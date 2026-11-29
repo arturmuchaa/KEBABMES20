@@ -42,21 +42,21 @@ export function BilansDostaw({ onOtworz }: { onOtworz: (cardId: string) => void 
         <div className="box">
           <table className="tbl kp-tbl" aria-label="Bilans dostaw DF">
             <thead><tr><th>Dostawa</th><th>Pozycja</th><th className="hide-s">Przyjęto dnia</th><th className="num">Przyjęto</th>
-              <th className="num">Rozpisano</th><th className="num">Zostało</th><th>Karty</th></tr></thead>
+              <th className="num">Otwarcie</th><th className="num">Rozpisano</th><th className="num">Zostało</th><th>Karty</th></tr></thead>
             <tbody>
               {widoczne.map(b => (
                 <tr key={`${b.lotKind}-${b.lotRef}`} className={b.przekroczenie ? 'kp-przekroczenie' : ''}>
                   <td><b>{b.dfNo}</b></td>
                   <td>{b.name}</td>
                   <td className="hide-s tnum">{dataPl(b.receivedDate)}</td>
-                  <td className="num tnum">{fmtKg(b.przyjeto, miejsc(b.unit))} <span className="sub">{b.unit}</span>
-                    {b.otwarcie != null && <div className="sub" data-tip="Stan w dniu startu ewidencji">otwarcie {fmtIle(b.otwarcie)}</div>}</td>
+                  <td className="num tnum">{fmtKg(b.przyjeto, miejsc(b.unit))} <span className="sub">{b.unit}</span></td>
+                  <td className="num tnum" data-tip="Stan w dniu startu ewidencji">{b.otwarcie != null ? fmtIle(b.otwarcie) : <span className="faint">—</span>}</td>
                   <td className="num tnum">{fmtKg(b.rozpisano, miejsc(b.unit))}</td>
                   <td className="num tnum">{b.przekroczenie
                     ? <span className="crit-ink"><b>rozpisano {fmtKg(b.rozpisano, 1)} z {fmtKg(b.otwarcie ?? b.przyjeto, 1)} {b.unit}</b></span>
                     : <b>{fmtKg(b.zostalo, miejsc(b.unit))}</b>}</td>
-                  <td className="kp-karty-linki">{b.karty.length ? b.karty.map(k => <button key={k.cardId} type="button" className="linkish"
-                    onClick={() => onOtworz(k.cardId)} data-tip={`${dataPl(k.date)} · ${fmtIle(k.qty)} ${b.unit}`}>{k.cardNo}</button>) : <span className="faint">—</span>}</td>
+                  <td><span className="kp-karty-linki">{b.karty.length ? b.karty.map(k => <button key={k.cardId} type="button" className="linkish"
+                    onClick={() => onOtworz(k.cardId)} data-tip={`${dataPl(k.date)} · ${fmtIle(k.qty)} ${b.unit}`}>{k.cardNo}</button>) : <span className="faint">—</span>}</span></td>
                 </tr>
               ))}
             </tbody>

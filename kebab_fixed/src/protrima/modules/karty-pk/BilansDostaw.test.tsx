@@ -45,6 +45,15 @@ describe('Bilans dostaw i stan otwarcia', () => {
     expect(screen.getByText('DF/4/11').closest('tr')!.className).not.toMatch(/kp-przekroczenie/)
   })
 
+  it('otwarcie w osobnej kolumnie', async () => {
+    pc.lotBalance.mockResolvedValue(BILANS)
+    wrap(<BilansDostaw onOtworz={vi.fn()} />)
+    const wiersz = (await screen.findByText('DF/4/11')).closest('tr')!
+    const kol = [...screen.getAllByRole('columnheader')].map(h => h.textContent)
+    expect(kol).toContain('Otwarcie')
+    expect(wiersz.children[kol.indexOf('Otwarcie')].textContent).toBe('300')
+  })
+
   it('filtr tylko przekroczenia', async () => {
     pc.lotBalance.mockResolvedValue(BILANS)
     wrap(<BilansDostaw onOtworz={vi.fn()} />)

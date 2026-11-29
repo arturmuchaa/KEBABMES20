@@ -60,10 +60,12 @@ export function KartyPkModule({ active, setCtx, setCmds }: {
   useNaZywo(['wyrob'], () => { odswiezDni(); if (wybor && karta?.status === 'zatwierdzona') wczytajKarte(wybor) }, { aktywny: active })
 
   const wszystkie = useMemo(() => (dni ?? []).flatMap(d => d.cards.map(c => ({ ...c, date: d.date }))), [dni])
-  const doZatwierdzenia = wszystkie.filter(c => c.status !== 'zatwierdzona').length
+  // Dni sprzed startu ewidencji są już na papierze — nie wiszą jako „do zatwierdzenia”.
+  const doZatwierdzenia = wszystkie.filter(c => c.status !== 'zatwierdzona' && (!start || c.date >= start)).length
+  const zatwierdzone = wszystkie.filter(c => c.status === 'zatwierdzona').length
   useEffect(() => {
-    if (active) setCtx(<span>Karty produkcji · do zatwierdzenia <b>{doZatwierdzenia}</b> · zatwierdzone <b>{wszystkie.length - doZatwierdzenia}</b></span>)
-  }, [active, doZatwierdzenia, wszystkie.length, setCtx])
+    if (active) setCtx(<span>Karty produkcji · do zatwierdzenia <b>{doZatwierdzenia}</b> · zatwierdzone <b>{zatwierdzone}</b></span>)
+  }, [active, doZatwierdzenia, zatwierdzone, setCtx])
   useEffect(() => { if (active && (!karta || zakladka !== 'karty')) setCmds([]) }, [active, karta, zakladka, setCmds])
 
   const otworzPoNumerze = (cardNo: string) => {

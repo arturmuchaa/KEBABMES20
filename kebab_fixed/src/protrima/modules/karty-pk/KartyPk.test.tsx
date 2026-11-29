@@ -211,4 +211,23 @@ describe('Karty produkcji — ekran', () => {
     expect(within(okno).getByText('Wydruk — 2 karty')).toBeTruthy()
     expect(pc.card).toHaveBeenCalledWith('2026-11-28', 'r2')
   })
+
+  it('licznik do zatwierdzenia liczy od startu ewidencji', async () => {
+    const ctx = vi.fn()
+    pc.days.mockResolvedValue([...DNI, { date: '2026-11-10', cards: [{ cardId: null, cardNo: null, recipeId: 'r9', recipeName: 'STARA', szt: 1, kg: 10, status: 'nowa', confirmedAt: null, confirmedBy: null }] }])
+    pc.opening.mockResolvedValue({ start: '2026-11-20', dostawy: [] })
+    render(<AppCtx.Provider value={app}><div className="app"><KartyPkModule active setCtx={ctx} setCmds={vi.fn()} /></div></AppCtx.Provider>)
+    await screen.findByText('STARA')
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Karty/ }).textContent).toBe('Karty2'))
+    const { container } = render(<>{ctx.mock.lastCall![0]}</>)
+    expect(container.textContent).toBe('Karty produkcji · do zatwierdzenia 2 · zatwierdzone 0')
+  })
+
+  it('długa lista wcześniejszych kart jest skrócona', async () => {
+    pc.card.mockResolvedValue({ ...KOMPLET, blokuja: ['PK/1/11/26', 'PK/2/11/26', 'PK/3/11/26', 'PK/4/11/26', 'PK/5/11/26'] })
+    mount()
+    fireEvent.click(await screen.findByText('PK/41/11/26'))
+    expect(await screen.findByText(/i jeszcze 2/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'PK/4/11/26' })).toBeNull()
+  })
 })

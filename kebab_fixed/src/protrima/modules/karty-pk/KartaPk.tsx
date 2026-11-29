@@ -189,7 +189,8 @@ export function KartaPkEdytor({ karta, active, setCmds, onZmiana, onOtworzKarte,
       {k.zmianyOdZatwierdzenia && <div className="note warn" role="status"><FlagIcon level="warn" size={15} />
         <div><b>Zmieniły się dane hali od zatwierdzenia</b> (wyroby tej receptury z tego dnia). Karta pokazuje stan z chwili zatwierdzenia — jeśli trzeba, użyj „Popraw kartę”.</div></div>}
       {!zatwierdzona && k.blokuja.length > 0 && <div className="note info" role="status"><FlagIcon level="info" size={15} />
-        <div>Najpierw zatwierdź {k.blokuja.map((b, i) => <React.Fragment key={b}>{i ? ', ' : ''}<button type="button" className="linkish" onClick={() => onOtworzKarte?.(b)}>{b}</button></React.Fragment>)} — wcześniejsze karty biorą z tych samych dostaw (FIFO).</div></div>}
+        <div>Najpierw zatwierdź {k.blokuja.slice(0, 3).map((b, i) => <React.Fragment key={b}>{i ? ', ' : ''}<button type="button" className="linkish" onClick={() => onOtworzKarte?.(b)}>{b}</button></React.Fragment>)}
+          {k.blokuja.length > 3 && <span data-tip={k.blokuja.slice(3).join(', ')}> i jeszcze {k.blokuja.length - 3}</span>} — wcześniejsze karty biorą z tych samych dostaw (FIFO).</div></div>}
       {k.ostrzezenia.length > 0 && <div className="note warn" role="status"><AlertTriangle size={15} />
         <div><b>Do sprawdzenia:</b><ul className="kp-ostrz">{k.ostrzezenia.map(o => <li key={o}>{o}</li>)}</ul></div></div>}
       {zatwierdzona && k.confirmNote && <div className="note" role="status"><div><b>Wyjaśnienie przy zatwierdzeniu:</b> {k.confirmNote}</div></div>}
