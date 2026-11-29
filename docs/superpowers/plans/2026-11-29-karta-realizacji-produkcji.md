@@ -20,14 +20,15 @@
 - Partia wyrobu = `finished_goods.batch_no` bez zmian; wsady = `kebab_batch_wsad(batch_no).split('/')`; TPS = `best_before(produced_date, recipes.shelf_life_days)` z `app/utils/unit_codes.py`.
 - Udział mięsa = 100 / (100 + Σ `recipe_ingredients.qty_per_100kg`), litry jak kg.
 - Ewidencja NIE zmienia `ingredient_stock.qty_available`, `packaging.kg_available` ani `stock_movements`.
+- Zasada „ostrzega, nie blokuje”: rozbieżność = ostrzeżenie; zatwierdzenie z ostrzeżeniami wymaga `uwagi` (min. 3 znaki). Jedyna twarda blokada: wiersz wymagający dostawy z pustym rozpisem (brak jakiegokolwiek `df_no`).
 - Statusy karty: `szkic` | `zatwierdzona`. Status rozpisu: `podpowiedz` | `zatwierdzona`. Źródło wiersza: `receptura` | `sztuki` | `reczne`.
 - Teksty UI po polsku, liczby `pl-PL`, kg z 1 miejscem po przecinku (przyprawy do 0,01 kg).
 - Standard UX PROTRIMA: Tab/Enter między polami, Esc zamyka listę, Ctrl+Enter zatwierdza, Ctrl+P drukuje, autofocus na pierwszym brakującym polu, komunikat błędu przy polu, puste stany.
 
 ## Review Focus
 
-1. Wyrób z wsadem, którego nie ma w `raw_batches` (literówka na hali) → wiersz mięsa czerwony „partia 7xx nie istnieje w przyjęciach”, zatwierdzenie odrzucone 409 z tym tekstem. Test w Task 3 i Task 5.
-2. Dwie osoby zatwierdzają jednocześnie karty biorące tę samą dostawę → druga dostaje 409 „dostawa DF/3/11 ma już tylko 1,2 kg” zamiast przekroczenia puli. Test w Task 5 (dwa zatwierdzenia z rozpisem większym niż pula łącznie).
+1. Wyrób z wsadem, którego nie ma w `raw_batches` (literówka na hali) → wiersz mięsa czerwony „partia 7xx nie istnieje w przyjęciach”; zatwierdzenie bez wyjaśnienia zwraca 409 z listą ostrzeżeń, z wyjaśnieniem przechodzi. Test w Task 3 i Task 5.
+2. Dwie osoby zatwierdzają jednocześnie karty biorące tę samą dostawę → druga widzi ostrzeżenie „dostawa DF/3/11 ma już tylko 1,2 kg” (blokada doradcza gwarantuje, że ostrzeżenie liczy się z aktualnej puli) i musi je wyjaśnić. Test w Task 5.
 3. Wyrób dopisany na hali po zatwierdzeniu karty (więcej sztuk niż w migawce) → karta pokazuje „Zmieniły się dane hali od zatwierdzenia” i proponuje „Popraw kartę”; migawka zatwierdzona się nie zmienia. Test w Task 5.
 4. Receptura bez składników albo składnik z ilością 0 → udział mięsa 100 %, wiersz z 0 pominięty, bez dzielenia przez zero. Test w Task 2.
 5. Dzień przed datą startu ewidencji → przyprawy i opakowania bez podpowiedzi FIFO, pole ręcznego numeru dostawy; zatwierdzenie nie wymaga dostawy z ewidencji. Test w Task 4.
@@ -44,7 +45,7 @@
 
 **Interfaces:**
 - Produces (tabele):
-  - `production_cards` + kolumny: `status TEXT NOT NULL DEFAULT 'szkic'`, `confirmed_at TIMESTAMPTZ`, `confirmed_by TEXT`, `freeze_temp_c NUMERIC(5,1)`, `freeze_hours NUMERIC(5,1)`, `organoleptic TEXT`, `organoleptic_note TEXT`, `loss_kg NUMERIC(10,1)`, `notes TEXT NOT NULL DEFAULT ''`, `done_by TEXT`, `revision INTEGER NOT NULL DEFAULT 0`, `meat_split JSONB NOT NULL DEFAULT '{}'`, `snapshot JSONB`.
+  - `production_cards` + kolumny: `status TEXT NOT NULL DEFAULT 'szkic'`, `confirmed_at TIMESTAMPTZ`, `confirmed_by TEXT`, `freeze_temp_c NUMERIC(5,1)`, `freeze_hours NUMERIC(5,1)`, `organoleptic TEXT`, `organoleptic_note TEXT`, `loss_kg NUMERIC(10,1)`, `notes TEXT NOT NULL DEFAULT ''`, `done_by TEXT`, `revision INTEGER NOT NULL DEFAULT 0`, `meat_split JSONB NOT NULL DEFAULT '{}'`, `snapshot JSONB`, `confirm_note TEXT`.
   - `production_card_items(id TEXT PK, card_id TEXT REFERENCES production_cards(id) ON DELETE CASCADE, kind TEXT CHECK (kind IN ('przyprawa','opakowanie')), item_ref TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, qty_needed NUMERIC(12,3) NOT NULL, source TEXT CHECK (source IN ('receptura','sztuki','reczne')), seq INTEGER NOT NULL DEFAULT 0)`.
   - `production_card_allocations(id TEXT PK, item_id TEXT REFERENCES production_card_items(id) ON DELETE CASCADE, lot_kind TEXT CHECK (lot_kind IN ('ingredient_stock','reception_packaging','reczna')), lot_ref TEXT, df_no TEXT NOT NULL, supplier_batch_no TEXT, expiry_date DATE, qty NUMERIC(12,3) NOT NULL CHECK (qty > 0), status TEXT CHECK (status IN ('podpowiedz','zatwierdzona')), chosen_by TEXT NOT NULL DEFAULT 'fifo', created_at TIMESTAMPTZ DEFAULT now())` + indeks `(lot_kind, lot_ref) WHERE status='zatwierdzona'`.
   - `production_card_revisions(id BIGSERIAL PK, card_id TEXT NOT NULL, revision INTEGER NOT NULL, action TEXT CHECK (action IN ('zatwierdzenie','poprawka')), reason TEXT, by_subject TEXT, at TIMESTAMPTZ DEFAULT now(), snapshot JSONB NOT NULL, UNIQUE(card_id, revision, action))`.
@@ -155,19 +156,20 @@
   - `SzkicDto(pola: dict, meat_split: dict[str, dict[str, float]], wiersze: list[WierszDto])`
   - `PoprawkaDto(reason: str = Field(min_length=3))`
 - Produces (funkcje):
-  - `zapisz_szkic(card_id: str, dto: SzkicDto, kto: str) -> dict` — 409 dla karty zatwierdzonej; `meat_split` każdej grupy musi sumować się do kg mięsa grupy ±0,1 (422 „podział partii 723/728 nie sumuje się do 1 871,0 kg”); zastępuje `production_card_items` i rozpisy (`status='podpowiedz'`, `chosen_by = kto` gdy różny od FIFO); zwraca `zbuduj_karte`.
-  - `zatwierdz(card_id: str, kto: str) -> dict` — jedna transakcja: `SELECT … FOR UPDATE` na `production_cards`; blokada doradcza `pg_advisory_xact_lock(hashtext(lot_kind||lot_ref))` dla każdej dostawy w rozpisie (posortowane, żeby uniknąć zakleszczeń); walidacje → 409 z listą komunikatów: nieznany wsad, wiersz wymagający dostawy bez rozpisu lub z sumą rozpisu ≠ qty (±0,001), rozpis > `zostalo` („dostawa DF/3/11 ma już tylko 1,2 kg”); zapis: rozpisy → `zatwierdzona`, `status='zatwierdzona'`, `revision += 1`, `confirmed_at/by`, `snapshot` = pełna karta, wiersz w `production_card_revisions` (`action='zatwierdzenie'`).
+  - `ostrzezenia_karty(karta: dict) -> list[str]` — wszystkie rozbieżności (nieznany wsad, podział mięsa ≠ kg grupy ±0,1 „podział partii 723/728 nie sumuje się do 1 871,0 kg”, suma rozpisu ≠ qty ±0,001, rozpis > `zostalo` „dostawa DF/3/11 ma już tylko 1,2 kg”).
+  - `zapisz_szkic(card_id: str, dto: SzkicDto, kto: str) -> dict` — 409 dla karty zatwierdzonej; zapisuje `meat_split` bez walidacji sumy (rozbieżność wychodzi w ostrzeżeniach); zastępuje `production_card_items` i rozpisy (`status='podpowiedz'`, `chosen_by = kto` gdy różny od FIFO); zwraca `zbuduj_karte`.
+  - `zatwierdz(card_id: str, kto: str, uwagi: str | None = None) -> dict` — jedna transakcja: `SELECT … FOR UPDATE` na `production_cards`; blokada doradcza `pg_advisory_xact_lock(hashtext(lot_kind||lot_ref))` dla każdej dostawy w rozpisie (posortowane); wiersz wymagający dostawy z pustym rozpisem → 409 `{'blokady': [...]}`; `ostrzezenia_karty` niepuste i `uwagi` puste/krótsze niż 3 znaki → 409 `{'ostrzezenia': [...], 'wymaga_uwag': True}`; zapis (`confirm_note = uwagi`): rozpisy → `zatwierdzona`, `status='zatwierdzona'`, `revision += 1`, `confirmed_at/by`, `snapshot` = pełna karta, wiersz w `production_card_revisions` (`action='zatwierdzenie'`).
   - `popraw(card_id: str, dto: PoprawkaDto, kto: str) -> dict` — tylko z `zatwierdzona`; rozpisy wracają do `podpowiedz` (zachowane), `status='szkic'`, `snapshot` zostaje do porównania, wiersz `production_card_revisions` (`action='poprawka'`, `reason`).
 
 - [ ] **Step 1: Write the failing tests:**
   - `test_zatwierdzenie_zapisuje_rozpis_i_rewizje`: po `zatwierdz` → rozpisy `zatwierdzona`, `revision == 1`, w `production_card_revisions` 1 wiersz z `snapshot['card_no']`.
   - `test_zatwierdzenie_odrzuca_brak_dostawy`: przyprawa bez rozpisu → `HTTPException` 409, w `detail` nazwa przyprawy.
-  - `test_zatwierdzenie_odrzuca_nieznany_wsad`: → 409 z `'partia 999 nie istnieje w przyjęciach'`.
-  - `test_dwa_zatwierdzenia_nie_przekraczaja_puli`: pula 5 kg, dwie karty z rozpisem po 3 kg tej dostawy; pierwsze `zatwierdz` OK, drugie 409 z `'ma już tylko 2'`.
+  - `test_nieznany_wsad_wymaga_wyjasnienia`: bez `uwagi` → 409, `detail['ostrzezenia']` zawiera `'partia 999 nie istnieje w przyjęciach'`; z `uwagi='literówka na hali, właściwa 799'` → zatwierdzona, `confirm_note` zapisane.
+  - `test_przekroczenie_puli_ostrzega`: pula 5 kg, dwie karty po 3 kg tej dostawy; pierwsze `zatwierdz` OK, drugie bez uwag 409 z `'ma już tylko 2'`, z uwagami OK.
   - `test_woda_nie_wymaga_dostawy`: składnik `is_unlimited` bez rozpisu → zatwierdzenie OK.
   - `test_poprawka_wymaga_powodu_i_wraca_do_szkicu`: `PoprawkaDto(reason='')` → `ValidationError`; z powodem → `status == 'szkic'`, rewizja `poprawka` zapisana, rozpisy `podpowiedz`.
   - `test_szkic_zatwierdzonej_karty_409`.
-  - `test_podzial_miesa_musi_sie_sumowac`: `meat_split` 1000 + 500 dla grupy 2375 kg wyrobu → 422.
+  - `test_podzial_miesa_nie_sumuje_sie_ostrzega`: `meat_split` 1000 + 500 dla grupy → szkic zapisany, `ostrzezenia_karty` zawiera `'nie sumuje się'`.
   - `test_zmiany_hali_po_zatwierdzeniu`: po zatwierdzeniu dopisać `finished_goods` tej receptury i dnia → `zbuduj_karte(...)['zmiany_od_zatwierdzenia'] is True`, a `wyroby` nadal z migawki.
   - `test_przed_startem_reczny_numer_wystarcza`: karta sprzed `karty_pk_start`, rozpis `lot_kind='reczna', df_no='DF/9/10'` → zatwierdzenie OK, pula niczego nie odejmuje.
 - [ ] **Step 2: Run** → FAIL.
@@ -229,7 +231,7 @@
 **Interfaces:**
 - Produces:
   - Typy TS 1:1 z odpowiedzią `zbuduj_karte` (camelCase przez istniejący wzór mapowania w `api.ts`): `KartaPk`, `WyrobKarty`, `MiesoKarty`, `WierszKarty`, `RozpisKarty`, `DzienKart`, `DostawaDoWyboru`, `BilansDostawy`, `StanOtwarcia`.
-  - `productionCardsApi = { days(od?, do?), card(date, recipeId), saveDraft(cardId, dto), confirm(cardId), reopen(cardId, reason), lots(kind, itemRef, date, cardId), lotBalance(kind?), opening(), saveOpening(dto) }`.
+  - `productionCardsApi = { days(od?, do?), card(date, recipeId), saveDraft(cardId, dto), confirm(cardId, uwagi?), reopen(cardId, reason), lots(kind, itemRef, date, cardId), lotBalance(kind?), opening(), saveOpening(dto) }`.
   - `model.ts`: `statusKarty(k: KartaPk): 'zatwierdzona' | 'brak-dostawy' | 'do-zatwierdzenia' | 'blad'`; `brakujaceWiersze(k): WierszKarty[]`; `sumaRozpisu(w): number`; `etykietaDostawy(d: DostawaDoWyboru): string` → `'DF/3/11 · Hurtownia Testowa · partia 4471 · ważna do 05.2027 · zostało 12,4 kg'`; `fmtKg(n, miejsc = 1)`.
 - [ ] **Step 1: Tests**: `statusKarty` dla karty z nieznanym wsadem → `'blad'`; z wierszem bez rozpisu → `'brak-dostawy'`; komplet → `'do-zatwierdzenia'`; `etykietaDostawy` dokładny tekst jak wyżej (pola puste pomijane razem z separatorem).
 - [ ] **Step 2: Run** `npx vitest run src/protrima/modules/karty-pk/model.test.ts` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
@@ -254,6 +256,7 @@
   - `pokazuje dni i statusy kart` — tekst `PK/41/11/26`, odznaka „Brak dostawy (1)”.
   - `zatwierdza podpowiedzi jednym kliknięciem` — klik „Zatwierdź kartę” → `saveDraft` potem `confirm` wywołane; po sukcesie odznaka „Zatwierdzona”.
   - `blokuje zatwierdzenie z brakiem dostawy` — przycisk wyłączony, przy wierszu tekst „brak dostawy – wybierz albo wpisz”, fokus na tym polu.
+  - `ostrzeżenia proszą o wyjaśnienie` — karta z ostrzeżeniem: „Zatwierdź kartę” otwiera okno z listą ostrzeżeń i polem „Wyjaśnienie”; `confirm` wywołane z `uwagi`.
   - `zmiana dostawy oznacza wiersz jako ręczny` — wybór innej dostawy z listy → tekst „wybrano ręcznie”.
   - `Ctrl+Enter zatwierdza`, `Esc zamyka listę dostaw`.
   - `poprawka pyta o powód` — „Popraw kartę” otwiera `Dialog`; pusty powód → komunikat przy polu, `reopen` nie wywołane.
@@ -287,7 +290,7 @@
 
 **Interfaces:**
 - Consumes: Task 8 `KartaPk`. Produces: `WydrukKartyPk({ karty: KartaPk[], firma })`.
-- [ ] **Step 1: Tests:** wydruk zawiera numer PK, „oPRP 2.5.1”, każdą partię przyjęcia i każdy numer DF, TPS w formacie `dd.mm.rrrr`; szkic ma znak wodny „SZKIC – niezatwierdzona”; `drukuj` wywołany z `rodzaj: 'karta-pk'`.
+- [ ] **Step 1: Tests:** wydruk zawiera numer PK, „oPRP 2.5.1”, wyjaśnienie rozbieżności (`confirmNote`) gdy jest, każdą partię przyjęcia i każdy numer DF, TPS w formacie `dd.mm.rrrr`; szkic ma znak wodny „SZKIC – niezatwierdzona”; `drukuj` wywołany z `rodzaj: 'karta-pk'`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(karta-pk): wydruk A4 karty realizacji produkcji`.
 
