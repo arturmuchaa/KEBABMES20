@@ -65,3 +65,9 @@
 .kp-nd { font-size: var(--fs-sm); }
 
 @media (max-width: 900px) { .kp-uklad { grid-template-columns: 1fr; } .kp-dni { max-height: 240px; } }
+
+.kp-pad { padding: var(--pad); overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.kp-pasek { margin: var(--sp-2) var(--pad) 0; }
+.kp-bilans, .kp-otwarcie { display: flex; flex-direction: column; gap: var(--sp-3); }
+.kp-przekroczenie td { background: var(--crit-tint); }
+.kp-karty-linki { display: flex; flex-wrap: wrap; gap: 8px; }

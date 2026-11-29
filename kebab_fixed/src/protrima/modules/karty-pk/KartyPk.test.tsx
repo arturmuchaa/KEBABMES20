@@ -46,6 +46,7 @@ describe('Karty produkcji — ekran', () => {
   beforeEach(() => {
     Object.values(pc).forEach(f => f.mockReset()); pk.list.mockReset(); (app.toast as ReturnType<typeof vi.fn>).mockClear()
     pc.days.mockResolvedValue(DNI)
+    pc.opening.mockResolvedValue({ start: '2026-11-01', dostawy: [] })
     pc.card.mockResolvedValue(KARTA)
     pc.lots.mockResolvedValue([
       { lotKind: 'ingredient_stock', lotRef: 'st1', dfNo: 'DF/3/11', supplierName: 'Hurtownia Testowa', supplierBatchNo: null, expiryDate: null, zostalo: 10, receivedDate: '2026-11-01' },

@@ -7,6 +7,8 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { productionCardsApi, type DzienKart, type KartaNaLiscie, type KartaPk } from '@/lib/api'
 import { KartaPkEdytor } from './KartaPk'
+import { BilansDostaw } from './BilansDostaw'
+import { StanOtwarcia } from './StanOtwarcia'
 import { fmtKg, fmtIle } from './model'
 import './karty-pk.css'
 
@@ -19,10 +21,8 @@ const isoDzien = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 
 export type ZakladkaKart = 'karty' | 'bilans' | 'otwarcie'
 
-export function KartyPkModule({ active, setCtx, setCmds, zakladki }: {
+export function KartyPkModule({ active, setCtx, setCmds }: {
   active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void
-  /** Dodatkowe zakładki modułu (bilans dostaw, stan otwarcia) — wstrzykiwane, żeby moduł kart nie znał ich szczegółów. */
-  zakladki?: { key: ZakladkaKart; label: string; render: (otworz: (cardId: string) => void) => React.ReactNode }[]
 }) {
   const [dni, setDni] = useState<DzienKart[] | null>(null)
   const [blad, setBlad] = useState<string | null>(null)
@@ -30,6 +30,8 @@ export function KartyPkModule({ active, setCtx, setCmds, zakladki }: {
   const [karta, setKarta] = useState<KartaPk | null>(null)
   const [bladKarty, setBladKarty] = useState<string | null>(null)
   const [zakladka, setZakladka] = useState<ZakladkaKart>('karty')
+  const [start, setStart] = useState<string | null | undefined>(undefined)
+  useEffect(() => { productionCardsApi.opening().then(s => setStart(s?.start ?? null)).catch(() => setStart(undefined)) }, [])
 
   const odswiezDni = useCallback(() => {
     const od = new Date(); od.setDate(od.getDate() - 90)
@@ -68,15 +70,17 @@ export function KartyPkModule({ active, setCtx, setCmds, zakladki }: {
 
   return (
     <div className="work kp-modul">
-      {zakladki && zakladki.length > 0 && (
-        <div className="toolbar" role="toolbar" aria-label="Widoki kart produkcji">
-          <div className="seg" role="group" aria-label="Widok">
-            <button type="button" aria-pressed={zakladka === 'karty'} onClick={() => setZakladka('karty')}>Karty<span className="count">{doZatwierdzenia}</span></button>
-            {zakladki.map(z => <button key={z.key} type="button" aria-pressed={zakladka === z.key} onClick={() => setZakladka(z.key)}>{z.label}</button>)}
-          </div>
+      <div className="toolbar" role="toolbar" aria-label="Widoki kart produkcji">
+        <div className="seg" role="group" aria-label="Widok">
+          <button type="button" aria-pressed={zakladka === 'karty'} onClick={() => setZakladka('karty')}>Karty<span className="count">{doZatwierdzenia}</span></button>
+          <button type="button" aria-pressed={zakladka === 'bilans'} onClick={() => setZakladka('bilans')}>Bilans dostaw DF</button>
+          <button type="button" aria-pressed={zakladka === 'otwarcie'} onClick={() => setZakladka('otwarcie')}>Stan otwarcia</button>
         </div>
-      )}
-      {zakladka !== 'karty' && zakladki?.find(z => z.key === zakladka)?.render(otworzPoId)}
+      </div>
+      {start === null && zakladka === 'karty' && <div className="note info kp-pasek" role="status"><FlagIcon level="info" size={15} />
+        <div>Ewidencja dostaw nie jest uruchomiona — przyprawy i opakowania wpisujesz ręcznie. <button type="button" className="btn sm" onClick={() => setZakladka('otwarcie')}>Ustaw stan otwarcia</button></div></div>}
+      {zakladka === 'bilans' && <div className="kp-pad"><BilansDostaw onOtworz={otworzPoId} /></div>}
+      {zakladka === 'otwarcie' && <div className="kp-pad"><StanOtwarcia onZapisano={s => { setStart(s.start); if (wybor) wczytajKarte(wybor) }} /></div>}
       {zakladka === 'karty' && (
         <div className="kp-uklad">
           <nav className="kp-dni" aria-label="Dni produkcji">
