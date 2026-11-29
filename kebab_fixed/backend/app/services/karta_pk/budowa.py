@@ -201,8 +201,51 @@ def zbuduj_karte(dzien: date, recipe_id: str) -> Dict[str, Any]:
         out["zmiany_od_zatwierdzenia"] = _sygnatura(swieza["wyroby"]) != _sygnatura(snap.get("wyroby", []))
         return out
     out = {**swieza, **naglowek, "zmiany_od_zatwierdzenia": False, "blokuja": []}
+    if karta.get("id"):
+        _wiersze_zapisane(out, karta["id"])
     from app.services.karta_pk.dostawy import podpowiedz_rozpis
     return podpowiedz_rozpis(out)
+
+
+def _wiersze_zapisane(out: Dict[str, Any], card_id: str) -> None:
+    """Szkic zapisany przez biuro zastępuje wiersze wyliczone (ilości i wybory).
+
+    Gdy ilość z receptury/sztuk zmieniła się od zapisu (hala dopisała wyroby),
+    zostaje zapisana, ale karta dostaje ostrzeżenie — biuro decyduje.
+    """
+    items = query_all(
+        """
+        SELECT it.*, COALESCE(i.is_unlimited, false) AS is_unlimited
+          FROM production_card_items it
+          LEFT JOIN ingredients i ON it.kind = 'przyprawa' AND i.id = it.item_ref
+         WHERE it.card_id = %s ORDER BY it.kind DESC, it.seq, it.id
+        """,
+        (card_id,),
+    )
+    if not items:
+        return
+    rozpisy: Dict[str, List[Dict[str, Any]]] = {}
+    for a in query_all(
+        "SELECT a.* FROM production_card_allocations a JOIN production_card_items it ON it.id = a.item_id "
+        "WHERE it.card_id = %s ORDER BY a.created_at, a.id", (card_id,)):
+        rozpisy.setdefault(a["item_id"], []).append({
+            "lot_kind": a["lot_kind"], "lot_ref": a["lot_ref"], "df_no": a["df_no"],
+            "supplier_batch_no": a["supplier_batch_no"], "expiry_date": _iso(a["expiry_date"]),
+            "qty": _f(a["qty"]), "chosen_by": a["chosen_by"],
+        })
+    wyliczone = {(w["kind"], w["item_ref"]): w["qty"] for w in out["skladniki"] + out["opakowania"]}
+    sk, op = [], []
+    for it in items:
+        w = {
+            "item_id": it["id"], "kind": it["kind"], "item_ref": it["item_ref"], "name": it["name"],
+            "unit": it["unit"], "qty": _f(it["qty_needed"]), "source": it["source"],
+            "bez_dostawy": bool(it["is_unlimited"]), "rozpis": rozpisy.get(it["id"], []),
+        }
+        teraz = wyliczone.get((it["kind"], it["item_ref"]))
+        if it["source"] != "reczne" and teraz is not None and abs(float(teraz) - w["qty"]) > 0.001:
+            out["ostrzezenia"].append(f"{it['name']}: z danych hali wychodzi teraz {teraz:g} {it['unit']}, zapisano {w['qty']:g}")
+        (sk if it["kind"] == "przyprawa" else op).append(w)
+    out["skladniki"], out["opakowania"] = sk, op
 
 
 def dni_z_produkcja(od: date, do: date) -> List[Dict[str, Any]]:
