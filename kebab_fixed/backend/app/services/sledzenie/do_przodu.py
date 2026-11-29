@@ -76,7 +76,7 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
         """
         SELECT w.number, w.issued_date, w.source_type, w.source_id, w.buyer_name, w.buyer_address,
                ln->>'batch_no' AS partia, SUM((ln->>'qty')::numeric) AS szt,
-               MAX(NULLIF((ln->>'total_kg')::numeric, 0) / NULLIF((ln->>'qty')::numeric, 0)) AS kg_szt,
+               SUM(COALESCE((ln->>'total_kg')::numeric, 0)) AS kg,
                o.client_id, c.name AS c_name, c.address, c.postal_code, c.city, c.phone, c.email, c.contact_name
           FROM wz_documents w CROSS JOIN LATERAL jsonb_array_elements(w.lines::jsonb) ln
           LEFT JOIN client_orders o ON w.source_type = 'order' AND o.id = w.source_id
@@ -148,7 +148,7 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
         k = _klient(klienci, r, r["c_name"] or r["buyer_name"], adres_awaryjny=r["buyer_address"])
         k["bez_hdi"] = True
         k["szt"] += szt
-        k["kg"] = round(k["kg"] + szt * float(r["kg_szt"] or 0), 1)
+        k["kg"] = round(k["kg"] + float(r["kg"] or 0), 1)
         if r["number"] not in k["dokumenty"]:
             k["dokumenty"].append(r["number"])
         bez_hdi += szt

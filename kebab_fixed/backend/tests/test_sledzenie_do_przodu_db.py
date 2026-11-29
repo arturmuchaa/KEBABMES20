@@ -145,3 +145,10 @@ def test_odbiorcy_bez_hdi_z_wydan(baza):
     assert kl["Odbiorca Bez HDI"]["phone"] == "+48 700 000 000" and kl["Odbiorca Bez HDI"]["dokumenty"] == ["WM/2/11/26"]
     assert kl["Osoba Prywatna"]["szt"] == 3 and kl["Osoba Prywatna"]["bez_hdi"] is True
     assert w["bilans"]["wydano_bez_hdi_szt"] == 10
+
+
+def test_kg_wydania_bez_hdi_to_suma_linii(baza):
+    _wydanie("w1", "WM/17/11/26", "Odbiorca", [{"qty": 30, "total_kg": 1500, "batch_no": "271126 743"},
+                                                {"qty": 40, "total_kg": 800, "batch_no": "271126 743"}], source_type="manual")
+    [k] = do_przodu(["271126 743"])["klienci"]
+    assert k["szt"] == 70 and k["kg"] == 2300.0
