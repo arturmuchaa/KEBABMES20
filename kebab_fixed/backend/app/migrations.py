@@ -14,6 +14,7 @@ from app.db import (
 )
 from app.logging_config import get_logger
 from app.deboning_settlement_schema import DDL as DEBONING_SETTLEMENT_DDL
+from app.production_cards_schema import DDL as PRODUCTION_CARDS_DDL
 from app.mroznia_schema import DDL as MROZNIA_DDL
 from app.vehicle_loading_colors_schema import SQL as VEHICLE_LOADING_COLORS_SQL
 from app.live_schema import SQL as LIVE_SQL
@@ -1413,6 +1414,8 @@ _DDL: list[str] = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         UNIQUE (plan_date, recipe_id)
     )""",
+    # Karta PK: ewidencja zużycia dostaw DF (oPRP 2.5.1) — po tabeli kart.
+    *PRODUCTION_CARDS_DDL,
 
     # Numery zwolnione anulowaniem — wracają do puli, żeby seria była CIĄGŁA
     # (decyzja właściciela 20.08.2026). Rejestr zamiast szukania dziur w całej
