@@ -15,3 +15,15 @@ def szukaj(q: str = Query("")):
 @router.get("/wynik")
 def wynik(typ: str, klucz: str):
     return policz(typ, klucz)
+
+
+@router.get("/dostawy")
+def dostawy(typ: str, klucz: str):
+    from app.services.sledzenie.karta_dostawy import dostawy_dla
+    return dostawy_dla(typ, klucz)
+
+
+@router.get("/karta-dostawy")
+def karta(przyjecie: str):
+    from app.services.sledzenie.karta_dostawy import karta_dostawy
+    return karta_dostawy(przyjecie)

@@ -138,6 +138,7 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
     # to też odbiorcy — przy wycofaniu muszą być na liście (oznaczeni „bez HDI”).
     pokryte = {(r["order_id"], r["partia"]) for r in hdi_rows if r["order_id"] and not _pomin(r)}
     wm_po_partii: Dict[str, List[Dict[str, Any]]] = {}
+    bez_po_partii: Dict[str, List[Dict[str, Any]]] = {}
     bez_hdi = 0
     for r in sorted(wm_rows, key=lambda x: (iso(x["issued_date"]) or "", x["number"])):
         szt = int(r["szt"] or 0)
@@ -147,6 +148,8 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
             continue
         k = _klient(klienci, r, r["c_name"] or r["buyer_name"], adres_awaryjny=r["buyer_address"])
         k["bez_hdi"] = True
+        bez_po_partii.setdefault(r["partia"], []).append({"number": r["number"], "client": k["name"], "date": iso(r["issued_date"]),
+                                                        "szt": szt, "kg": round(float(r["kg"] or 0), 1)})
         k["szt"] += szt
         k["kg"] = round(k["kg"] + float(r["kg"] or 0), 1)
         if r["number"] not in k["dokumenty"]:
@@ -159,7 +162,8 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
         hdi = list(hdi_po_partii.get(w["batch_no"], {}).values())
         szt, kg, mroz, wysl = int(w["szt"] or 0), round(float(w["kg"] or 0), 1), int(w["mroznia"] or 0), int(w["wyslano"] or 0)
         out_partie.append({"batch_no": w["batch_no"], "recipe": w["recipe"], "produced_date": iso(w["d"]), "szt": szt, "kg": kg,
-                           "w_mrozni_szt": mroz, "wyslano_szt": wysl, "hdi": hdi, "wydania": wm_po_partii.get(w["batch_no"], [])})
+                           "w_mrozni_szt": mroz, "wyslano_szt": wysl, "hdi": hdi, "wydania": wm_po_partii.get(w["batch_no"], []),
+                           "bez_hdi": bez_po_partii.get(w["batch_no"], [])})
         b["wyprodukowano_szt"] += szt
         b["wyprodukowano_kg"] = round(b["wyprodukowano_kg"] + kg, 1)
         b["na_hdi_szt"] += sum(h["szt"] for h in hdi if not h["wariant"])
