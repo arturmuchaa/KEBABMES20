@@ -4,7 +4,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import React from 'react'
 import type { KartaPk } from '@/lib/api'
 
-const druk = vi.hoisted(() => ({ drukuj: vi.fn(() => Promise.resolve()) }))
+const druk = vi.hoisted(() => ({ drukuj: vi.fn((_o: { rodzaj?: string; tytul?: string }) => Promise.resolve()) }))
 vi.mock('@/lib/print', () => druk)
 vi.mock('../../zaklad/firma', () => ({ useFirma: () => ({ name: 'Zakład Testowy', address: 'ul. Próbna 1', postalCode: '00-001', city: 'Testowo', vetNumber: '12345678' }) }))
 import { WydrukKartyPk, WydrukKartDialog } from './WydrukKartyPk'
