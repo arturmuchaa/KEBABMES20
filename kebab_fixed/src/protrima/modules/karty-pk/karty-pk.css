@@ -1,0 +1,67 @@
+/* Karty produkcji (HACCP) — tylko tokeny PROTRIMA. */
+.kp-modul { display: flex; flex-direction: column; min-height: 0; }
+.kp-uklad { display: grid; grid-template-columns: minmax(250px, 300px) 1fr; gap: var(--gap); min-height: 0; flex: 1; padding: var(--pad); }
+.kp-dni { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding-right: var(--sp-1); }
+.kp-dzien h3 { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2);
+  text-transform: none; margin: 0 0 var(--sp-1); padding: 0 var(--sp-2); }
+.kp-wiersz { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; border: 1px solid transparent; background: var(--surface);
+  border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); margin-bottom: 4px; box-shadow: var(--e1); cursor: pointer; color: var(--ink-1); font: inherit; }
+.kp-wiersz:hover { background: var(--row-hover); }
+.kp-wiersz.on { border-color: var(--accent); background: var(--accent-tint); }
+.kp-wiersz:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.kp-w1 { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+.kp-w1 .tag svg { margin-right: 3px; vertical-align: -1px; }
+.kp-w2 { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); min-width: 0; }
+.kp-w2 .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.kp-prawa { overflow: auto; min-height: 0; }
+.kp-karta { background: var(--surface); border-radius: var(--r-md); box-shadow: var(--e1); padding: var(--sp-5); display: flex; flex-direction: column;
+  gap: var(--sp-4); max-width: 1100px; outline: none; }
+.kp-naglowek { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-4); border-bottom: 1px solid var(--line); padding-bottom: var(--sp-3); }
+.kp-form { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.kp-naglowek h2 { font-size: var(--fs-xl); margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
+.kp-receptura { color: var(--ink-2); font-weight: 500; margin-left: var(--sp-2); }
+.kp-meta { color: var(--ink-2); font-size: var(--fs-sm); }
+.kp-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--warn-tint); color: var(--warn-ink);
+  font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.kp-status.ok { background: var(--ok-tint); color: var(--ok-ink); }
+.kp-sekcja h3 { font-size: var(--fs-md); margin: 0 0 var(--sp-2); }
+.kp-tbl { width: 100%; }
+.kp-tbl td { vertical-align: middle; }
+.kp-tbl tfoot td { font-weight: 600; border-top: 1px solid var(--line-strong); }
+.kp-wiersz-brak td { background: var(--crit-tint); }
+.kp-przypis { font-size: var(--fs-xs); margin-top: 4px; }
+.kp-uwaga { font-size: var(--fs-xs); margin-top: 2px; }
+.kp-ostrz { margin: 4px 0 0; padding-left: 18px; }
+.kp-dodaj { margin-top: calc(-1 * var(--sp-2)); }
+.kp-pola-siatka { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3); }
+.kp-pole { display: flex; flex-direction: column; gap: 4px; }
+.kp-pole .k { font-size: var(--fs-xs); color: var(--ink-3); }
+.kp-pole-w { display: inline-flex; align-items: center; gap: 6px; }
+.kp-szeroke { grid-column: 1 / -1; }
+.kp-stopka { display: flex; gap: var(--sp-2); justify-content: flex-end; border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+.kp-blad { margin-top: var(--sp-2); font-size: var(--fs-sm); }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Pole dostawy z listą */
+.kp-dostawa { position: relative; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kp-dostawa-pole { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ctl-h); padding: 0 8px; border: 1px solid var(--line-field);
+  border-radius: var(--r-sm); background: var(--field); color: var(--ink-1); font: inherit; cursor: pointer; }
+.kp-dostawa-pole:hover:not([disabled]) { border-color: var(--line-strong); }
+.kp-dostawa-pole:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.kp-dostawa-pole[disabled] { cursor: default; border-color: transparent; background: transparent; padding-left: 0; }
+.kp-dostawa-pole.brak { border-color: var(--crit); background: var(--crit-tint); color: var(--crit-ink); font-weight: 600; }
+.kp-rozpis { display: inline-flex; gap: 10px; flex-wrap: wrap; }
+.kp-chev { color: var(--ink-3); }
+.kp-lista { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 380px; max-width: 560px; max-height: 300px; overflow: auto;
+  background: var(--surface); border-radius: var(--r-sm); box-shadow: var(--shadow-float); padding: 4px; outline: none; }
+.kp-opcja { padding: 7px 10px; border-radius: var(--r-xs); cursor: pointer; font-size: var(--fs-sm); display: flex; align-items: center; gap: 6px; }
+.kp-opcja.on { background: var(--accent-tint); }
+.kp-opcja.pusta { color: var(--ink-3); }
+.kp-opcja-reczna { border-top: 1px solid var(--line-soft); margin-top: 2px; color: var(--ink-2); }
+.kp-lista-info { padding: 8px 10px; font-size: var(--fs-sm); }
+.kp-reczny { display: inline-flex; gap: 6px; align-items: center; }
+.kp-recznie { font-size: var(--fs-xs); }
+.kp-nd { font-size: var(--fs-sm); }
+
+@media (max-width: 900px) { .kp-uklad { grid-template-columns: 1fr; } .kp-dni { max-height: 240px; } }

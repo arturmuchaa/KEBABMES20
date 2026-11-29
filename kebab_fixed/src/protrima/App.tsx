@@ -36,6 +36,7 @@ import { PrzyjecieEditor } from './modules/przyjecia/formularz/PrzyjecieEditor'
 import { PapieryKursu } from './modules/wysylki/PapieryKursu'
 import { computeMetrics as metryki } from './data/model'
 import { Placeholder } from './modules/misc/Placeholder'
+import { KartyPkModule } from './modules/karty-pk/KartyPkModule'
 import { DesignSystem } from './modules/misc/DesignSystem'
 import { Logo } from './brand/Logo'
 import { FlagIcon } from './ui/Glyphs'
@@ -478,6 +479,7 @@ function Shell() {
     if (t.key === 'plan-produkcji') return <PlanProdukcjiModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'etykiety') return <EtykietyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'dokumenty') return <DokumentyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'karty-pk') return <KartyPkModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'system') return <DesignSystem />
     const def = moduleDef(t.key)
     return def ? <Placeholder def={def} /> : null

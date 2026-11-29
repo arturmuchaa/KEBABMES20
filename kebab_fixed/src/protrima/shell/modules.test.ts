@@ -31,3 +31,13 @@ describe('Kontrahenci (27.11.2026)', () => {
     expect(wszystkie.find(m => m.key === 'kontrahenci')?.info).toBeUndefined()
   })
 })
+
+describe('Karty produkcji HACCP (29.11.2026)', () => {
+  it('moduł jest w PROTRIMA, w sekcji Produkcja zaraz po Planie produkcji', async () => {
+    const { W_PROTRIMA, ALL_MODULES: wszystkie, NAV_SECTIONS: nav } = await import('./modules')
+    expect(W_PROTRIMA.has('karty-pk')).toBe(true)
+    expect(wszystkie.find(m => m.key === 'karty-pk')?.label).toBe('Karty produkcji (HACCP)')
+    const prod = nav.find(s => s.label === 'Produkcja')!.keys
+    expect(prod.indexOf('karty-pk')).toBe(prod.indexOf('plan-produkcji') + 1)
+  })
+})
