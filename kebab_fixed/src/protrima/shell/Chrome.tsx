@@ -261,7 +261,7 @@ function Polaczenie() {
   const { error, loading, stamp } = useOrders()
   const stan = error ? 'err' : loading && !stamp ? 'wait' : 'ok'
   return (
-    <span className={`conn hide-s ${stan}`} data-tip={error ? `Ostatnie pobranie się nie udało: ${error}` : `Dane z ${PROBA ? 'kopii bazy' : 'serwera zakładu'}, odświeżane co 30 s i klawiszem F5`}>
+    <span className={`conn hide-s ${stan}`} data-tip={error ? `Ostatnie pobranie się nie udało: ${error}` : `Dane z ${PROBA ? 'kopii bazy' : 'serwera zakładu'}, na żywo (F5 odświeża ręcznie)`}>
       <i />{error ? `Brak połączenia z serwerem${PROBA ? ' próby' : ''}` : loading && !stamp ? 'Łączenie…' : `Połączono z serwerem${PROBA ? ' próby' : ''}`}
     </span>
   )
@@ -269,5 +269,5 @@ function Polaczenie() {
 
 function Stamp() {
   const { stamp, refresh } = useOrders()
-  return <button className="hint" onClick={() => { refresh() }} data-tip="Odśwież teraz (F5). Dane odświeżają się też same co 30 s.">{stamp ? `Stan na ${stamp.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'Pobieranie…'} ⟳</button>
+  return <button className="hint" onClick={() => { refresh() }} data-tip="Odśwież teraz (F5). Dane odświeżają się same, na żywo.">{stamp ? `Stan na ${stamp.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'Pobieranie…'} ⟳</button>
 }

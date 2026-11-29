@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { ArrowRight, CheckCircle2, Check } from 'lucide-react'
 import { useApp, CommandBar, type Cmd, type DetailTab } from '../../shell/context'
 import { useOrders } from '../../data/store'
@@ -7,7 +7,7 @@ import { dataZApi } from '../../data/mapuj'
 import { posKg } from '../../data/stock'
 import { FlagIcon, StageNode, LEVEL_WORD } from '../../ui/Glyphs'
 import { useApi } from '@/hooks/useApi'
-import { useLiveRefresh } from '@/hooks/useLiveRefresh'
+import { useNaZywo } from '@/hooks/useNaZywo'
 import { deboningApi, meatStockApi, productionPlansApi, productionSessionsApi, rawBatchesApi, receptionChecksApi, seasonedMeatApi, zaladunkiApi, type ZaladunekDoWydruku } from '@/lib/api'
 import { filterDeboningBatches } from '@/features/dashboard/dashboardLists'
 import { computeDisplayStatus } from '@/components/ui/badge'
@@ -49,7 +49,10 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
   const matTypesRes = useApi(() => rawBatchesApi.materialTypes())
   const debRes = useApi(() => deboningApi.list())
   const meatRes = useApi(() => meatStockApi.list())
-  useLiveRefresh({ plansRes, seasonedRes, pendingRes, haccpRes, kursyRes, batchRes, debRes, meatRes }, 30_000)
+  const zrodla = { plansRes, seasonedRes, pendingRes, haccpRes, kursyRes, batchRes, debRes, meatRes }
+  const zrodlaRef = useRef(zrodla); zrodlaRef.current = zrodla
+  useNaZywo(['plan', 'przyjecia', 'rozbior', 'zamowienia', 'zaladunek'], () => Object.values(zrodlaRef.current).forEach(r => r.refetch()),
+    { aktywny: active, minOdstepMs: 2000 })
   const raw = useMemo(() => surowiec(batchRes.data?.data ?? [], (matTypesRes.data ?? []) as never[], (debRes.data?.data ?? []) as unknown[], (meatRes.data?.data ?? []) as Array<{ status?: string; kgAvailable: number; expiryDate?: string }>), [batchRes.data, matTypesRes.data, debRes.data, meatRes.data])
 
   const ext: Ext = {
@@ -67,7 +70,7 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
     if (!active) return
     const kgSum = open.reduce((a, x) => a + x.m.orderedKg, 0)
     const prob = open.filter(x => x.m.level === 'crit' || x.m.level === 'warn').length
-    setCtx(<><span>Otwarte zamówienia: <b>{open.length}</b> · <b>{kg(kgSum)}</b></span><span>Z problemem: <b className="crit-ink">{prob}</b></span><span className="hide-m">Pulpit odświeża się co 30 s</span></>)
+    setCtx(<><span>Otwarte zamówienia: <b>{open.length}</b> · <b>{kg(kgSum)}</b></span><span>Z problemem: <b className="crit-ink">{prob}</b></span><span className="hide-m">Pulpit na żywo</span></>)
   }, [active, open, setCtx])
 
   return (
@@ -396,7 +399,7 @@ function ShipmentsPanel({ kursy }: { kursy: ZaladunekDoWydruku[] }) {
       <div className="panel-h"><h2>Kursy po załadunku</h2><span className="sub">dokumenty dla kierowcy do wydruku</span>
         <span className="tools"><button className="btn sm ghost" onClick={() => app.openModule('wysylki')}>Wszystkie kursy<ArrowRight size={14} /></button></span>
       </div>
-      <KursyNiezakonczone />
+      <KursyNiezakonczone active={active} />
       <div className="panel-b">
         <table className="tbl">
           <thead><tr><th>Załadunek</th><th>Pojazd</th><th>Odbiorcy</th><th className="r">Dokumenty</th><th>Stan</th></tr></thead>

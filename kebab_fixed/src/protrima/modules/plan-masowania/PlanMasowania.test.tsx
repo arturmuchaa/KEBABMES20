@@ -10,6 +10,8 @@ const rec = vi.hoisted(() => ({ list: vi.fn() }))
 const ing = vi.hoisted(() => ({ stock: vi.fn() }))
 const meat = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), mixingOrdersApi: mix, recipesApi: rec, ingredientsApi: ing, meatStockApi: meat }))
+const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
+vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { PlanMasowaniaModule } from './PlanMasowaniaModule'
 import {
   bilans, bledy, doZapisu, dzisIso, nazwaDnia, odcisk, opisWsadow, polprodukt, potrzebyNaZywo, przesun, przesunDzien, przyprawyPlanu, rodzajDnia,
@@ -109,6 +111,7 @@ describe('Plan masowania — ekran', () => {
   afterEach(cleanup)
   beforeEach(() => {
     ;[...Object.values(mix), rec.list, ing.stock, meat.list, cmds].forEach(f => f.mockReset())
+    kanal.l?.reset()
     ;(app.toast as ReturnType<typeof vi.fn>).mockClear()
     mix.dayPlan.mockResolvedValue({ items: PLAN, rev: 'a', planDate: DZIS })
     mix.saveDayPlan.mockResolvedValue({ items: PLAN, rev: 'b', planDate: DZIS })
@@ -120,6 +123,26 @@ describe('Plan masowania — ekran', () => {
     ing.stock.mockResolvedValue([{ ingredientId: 'i-berg', ingredientName: 'BERG', unit: 'kg', isUnlimited: false, qtyAvailable: 10, qtyReserved: 0 }])
     meat.list.mockResolvedValue({ data: [{ id: 'ms1', lotNo: '712', kgAvailable: 600, expiryDate: '2026-11-15', materialTypeId: 'mat-mieso-zs', status: 'AVAILABLE' },
       { id: 'ms2', lotNo: '713', kgAvailable: 300, expiryDate: '2026-11-16', materialTypeId: 'mat-mieso-zs', status: 'AVAILABLE' }] })
+  })
+
+  it('na żywo: zmiana planu na hali → plan i potrzeby od razu; nigdy pod ręką piszącego', async () => {
+    mount()
+    const tbl = await screen.findByLabelText('Pozycje planu masowania')
+    await within(tbl).findByDisplayValue('600')
+    await waitFor(() => expect(kanal.l.ile('plan')).toBe(1))
+    expect(kanal.l.ile('zamowienia')).toBe(1)
+    mix.dayPlan.mockClear(); mix.demand.mockClear()
+    React.act(() => kanal.l.emit('plan'))
+    await waitFor(() => expect(mix.dayPlan).toHaveBeenCalledTimes(1))
+    expect(mix.demand).toHaveBeenCalledTimes(1)
+    // biuro dopisuje pozycję (szkic niezapisany) — kolejny sygnał nie nadpisuje planu
+    fireEvent.click(await screen.findByRole('button', { name: /800 kg mięsa/ }))
+    mix.dayPlan.mockClear()
+    await React.act(async () => { await new Promise(r => setTimeout(r, 1100)) })
+    React.act(() => kanal.l.emit('plan'))
+    await React.act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    expect(mix.dayPlan).not.toHaveBeenCalled()
+    expect(within(tbl).getByDisplayValue('800')).toBeTruthy()
   })
 
   it('potrzeba z zamówień → pozycja w planie → zapis z seq i uwagami', async () => {

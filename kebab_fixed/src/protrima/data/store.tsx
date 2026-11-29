@@ -4,6 +4,7 @@ import type { Client as ApiClient, ClientOrder, FinishedGoodsItem } from '@/lib/
 import { mapujWyrob, mapujZamowienie, planyPozycji } from './mapuj'
 import type { AutoZamowienia, Order } from './model'
 import type { StockPos } from './stock'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 /**
  * Stan PROTRIMA: zamówienia i magazyn wyrobu gotowego z API kopii bazy.
@@ -25,8 +26,10 @@ const Ctx = createContext<Store>(null as unknown as Store)
 export const useOrders = () => useContext(Ctx)
 export const useMes = useOrders
 
-/** Odświeżanie w tle — jak Pulpit starego MES. */
-const CO_ILE_MS = 30_000
+/** Na żywo (spec 2026-11-29, etap 2): sygnał zmiany z serwera → pobranie, najwyżej co 3 s
+ *  (pobranie jest ciężkie: zamówienia + palety każdego otwartego + kursy). Zapas co 60 s. */
+const TEMATY_STANU = ['zamowienia', 'zaladunek', 'wyrob', 'plan'] as const
+const MIN_ODSTEP_MS = 3000
 
 interface Surowe {
   orders: ClientOrder[]
@@ -99,11 +102,15 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     return p
   }, [])
 
+  useEffect(() => { refresh() }, [refresh])
+  // Okno zminimalizowane nie słucha; po powrocie pobiera od razu (useNaZywo: nieaktywny → aktywny).
+  const [widoczne, setWidoczne] = useState(() => typeof document === 'undefined' || !document.hidden)
   useEffect(() => {
-    refresh()
-    const t = window.setInterval(() => { if (!document.hidden) refresh() }, CO_ILE_MS)
-    return () => window.clearInterval(t)
-  }, [refresh])
+    const f = () => setWidoczne(!document.hidden)
+    document.addEventListener('visibilitychange', f)
+    return () => document.removeEventListener('visibilitychange', f)
+  }, [])
+  useNaZywo([...TEMATY_STANU], refresh, { aktywny: widoczne, minOdstepMs: MIN_ODSTEP_MS })
 
   const orders = useMemo<Order[]>(() => {
     if (!raw) return []

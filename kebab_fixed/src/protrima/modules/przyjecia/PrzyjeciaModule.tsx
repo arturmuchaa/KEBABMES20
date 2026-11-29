@@ -19,7 +19,7 @@ import { KartyHaccpDialog, kartaBiezaca, pobierzKarte } from './KartyHaccp'
 import { KontrolaHaccp } from './KontrolaHaccp'
 import { ZawieszkiDialog } from './zawieszki/ZawieszkiDialog'
 import { useApi } from '@/hooks/useApi'
-import { useLiveRefresh } from '@/hooks/useLiveRefresh'
+import { useNaZywo } from '@/hooks/useNaZywo'
 import { receptionChecksApi, suppliersApi, wzApi } from '@/lib/api'
 import type { ReceptionCheck } from '@/features/raw-batches/receptionCheck'
 import { progPrzyjecia } from '@/features/raw-batches/storageState'
@@ -60,8 +60,9 @@ export function PrzyjeciaModule({ cmd, active, setCtx, setCmds }: { cmd?: { n: n
   // Które dostawy MUSZĄ mieć kontrolę, wie serwer zakładu (próg ustawiany przy wdrożeniu,
   // `haccp_checks_from`) — bez daty wpisanej w kod; starsze mają kartę papierową.
   const pendingRes = useApi(() => receptionChecksApi.pending(DNI_HACCP) as Promise<Array<{ receptionId: string }>>)
-  useLiveRefresh({ recRes, stockRes }, 30_000)
-  useLiveRefresh({ checksRes, pendingRes }, 120_000)
+  const zrodla = { recRes, stockRes, checksRes, pendingRes }
+  const zrodlaRef = useRef(zrodla); zrodlaRef.current = zrodla
+  useNaZywo(['przyjecia'], () => Object.values(zrodlaRef.current).forEach(r => r.refetch()), { aktywny: active })
 
   const rodzaje = useMemo(() => mapujRodzaje(typesRes.data ?? []), [typesRes.data])
   const meat = useMemo(() => mapaMiesa(stockRes.data ?? []), [stockRes.data])

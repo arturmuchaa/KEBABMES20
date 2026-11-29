@@ -23,7 +23,7 @@ function Pasek({ tu, z, etykieta }: { tu: number; z: number; etykieta: string })
 
 /**
  * Pulpit: auta, które się TERAZ ładują — postęp palet i kg, zamówienia i klienci.
- * Chowa się, gdy nic się nie ładuje; odświeża co 15 s, gdy Pulpit jest aktywny.
+ * Chowa się, gdy nic się nie ładuje; na żywo (useNaZywo), gdy Pulpit jest aktywny.
  */
 export function ZaladunekNaZywo({ active }: { active: boolean }) {
   const res = useApi(() => biuroApi.zaladunekNaZywo())

@@ -9,6 +9,7 @@ import { Pusto } from '../../ui/Pusto'
 import { SzkieletWierszy } from '../../ui/Szkielet'
 import { Wybor, type WyborItem } from '../../ui/Wybor'
 import { useApi } from '@/hooks/useApi'
+import { useNaZywo } from '@/hooks/useNaZywo'
 import { ingredientsApi, meatStockApi, mixingOrdersApi, recipesApi, type MixingDemandRow, type StaleMixingOrder } from '@/lib/api'
 import type { IngredientStock, Recipe } from '@/features/ingredients/types'
 import { autoFefoDistribute } from '@/features/products/lib/autoFefo'
@@ -90,15 +91,18 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
   useEffect(() => {
     setWczytano(null); setSel(null); setPokazBledy(false); setBladZapisu(null)
     void wczytaj(dzien)
-    // Panel masowni zmienia statusy w ciągu dnia — odświeżamy, ale nigdy pod ręką piszącego.
-    const t = window.setInterval(() => { if (!zmienionyRef.current && !oknoRef.current) void wczytaj(dzienRef.current) }, 15000)
-    return () => window.clearInterval(t)
   }, [dzien, wczytaj])
 
   const odswiez = useCallback(() => {
     void odswiezPotrzeby(); void odswiezZalegle(); void odswiezStany()
     if (!zmienionyRef.current) void wczytaj(dzienRef.current)
   }, [odswiezPotrzeby, odswiezZalegle, odswiezStany, wczytaj])
+  // Na żywo: panel masowni i zamówienia zmieniają plan w ciągu dnia — odświeżamy od razu,
+  // ale nigdy pod ręką piszącego (niezapisany szkic albo otwarte okno).
+  useNaZywo(['plan', 'zamowienia'], () => {
+    void odswiezPotrzeby(); void odswiezZalegle(); void odswiezStany()
+    if (!zmienionyRef.current && !oknoRef.current) void wczytaj(dzienRef.current)
+  }, { aktywny: active })
 
   const partie = useMemo<PartiaMiesa[]>(() => withDayPool(
     mieso.filter(m => m.status !== 'DEPLETED' && m.status !== 'IN_PRODUCTION').map(m => ({

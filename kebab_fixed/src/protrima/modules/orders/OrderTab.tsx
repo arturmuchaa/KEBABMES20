@@ -32,7 +32,7 @@ export function OrderTab({ orderId, active, setCtx, setCmds }: { orderId: string
     setCtx(<><span><b>{order.no}</b> · {order.client.name} · {kg(m.orderedKg)}</span><span className="hint hide-m"><span className="kbd">Alt+1…{widoczneZakladki(app.prosty).length}</span> zakładki <span className="kbd">Ctrl+W</span> zamknij okno</span></>)
   }, [active, order, setCtx, app.prosty])
 
-  if (!order) return <div className="placeholder"><div className="ph-card"><h2>Nie znaleziono zamówienia</h2><p className="muted">Mogło zostać usunięte w starym MES. Lista odświeża się co 30 s.</p></div></div>
+  if (!order) return <div className="placeholder"><div className="ph-card"><h2>Nie znaleziono zamówienia</h2><p className="muted">Mogło zostać usunięte w starym MES.</p></div></div>
   return (
     <>
       <CommandBar title={order.no} count={order.client.name} cmds={cmds} right={<button className="btn ghost" onClick={() => app.gotoOrders({ select: order.id, tab, view: order.status === 'done' || order.status === 'cancelled' ? 'closed' : 'active' })}>Pokaż na liście</button>} />

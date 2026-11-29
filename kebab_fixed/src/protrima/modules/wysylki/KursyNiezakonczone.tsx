@@ -5,6 +5,7 @@ import { useOrders } from '../../data/store'
 import { kg, num } from '../../data/model'
 import { FlagIcon } from '../../ui/Glyphs'
 import { biuroApi, type KursOtwarty, type PartialLoadingConfirmation, type WynikKursu } from '@/lib/api'
+import { useNaZywo } from '@/hooks/useNaZywo'
 import { BrakiCzesciowe, WynikKursuNotka, czesciowe } from '../orders/biuro/kurs'
 
 const kiedy = (iso: string | null) => {
@@ -19,15 +20,12 @@ const kiedy = (iso: string | null) => {
  * nie potwierdził”). Biuro kończy kurs samo — te same dokumenty co z HMI.
  * Pusta lista = nic się nie wyświetla.
  */
-export function KursyNiezakonczone() {
+export function KursyNiezakonczone({ active = true }: { active?: boolean }) {
   const [kursy, setKursy] = useState<KursOtwarty[]>([])
   const [zamknij, setZamknij] = useState<KursOtwarty | null>(null)
   const wczytaj = useCallback(() => { biuroApi.kursyOtwarte().then(setKursy).catch(() => { /* panel pomocniczy — błąd nie psuje pulpitu */ }) }, [])
-  useEffect(() => {
-    wczytaj()
-    const t = window.setInterval(wczytaj, 60_000)
-    return () => window.clearInterval(t)
-  }, [wczytaj])
+  useEffect(() => { wczytaj() }, [wczytaj])
+  useNaZywo(['zaladunek', 'zamowienia'], wczytaj, { aktywny: active })
   if (!kursy.length) return null
   return (<>
     <div className="note warn" style={{ margin: '0 12px 10px' }} aria-label="Kursy niezakończone">
