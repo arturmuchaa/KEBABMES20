@@ -117,5 +117,5 @@ export function createLive(deps: { url: string; token: () => string | null; fetc
 export const live: Live = createLive({
   url: `${BASE}/live/zmiany`,
   token: () => tokenStore.get(),
-  fetch: (...a) => fetch(...a),
+  fetch: (input, init) => fetch(input, init),
 })

@@ -84,7 +84,7 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
           onZmiana={() => { void pendingRes.refetch(); void plansRes.refetch(); void seasonedRes.refetch() }} />
         {W === 'B' ? <DoZrobieniaPanel open={open} pending={ext.pending} haccp={ext.haccp} kursy={ext.kursy} /> : <AttentionPanel open={open} ext={ext} />}
         <DuePanel open={open} />
-        <ShipmentsPanel kursy={ext.kursy} />
+        <ShipmentsPanel kursy={ext.kursy} active={active} />
         <ProductionPanel plans={ext.plans} />
         <RawPanel raw={raw} />
         <MaterialsPanel open={open} seasoned={ext.seasoned} />
@@ -392,7 +392,7 @@ function DuePanel({ open }: { open: Open }) {
 }
 
 // ─── Wysyłki: kursy po załadunku ──────────────────────────────────────────
-function ShipmentsPanel({ kursy }: { kursy: ZaladunekDoWydruku[] }) {
+function ShipmentsPanel({ kursy, active }: { kursy: ZaladunekDoWydruku[]; active: boolean }) {
   const app = useApp()
   return (
     <section className="panel p-ship" aria-label="Kursy po załadunku">
