@@ -1,7 +1,7 @@
 /** Rodzaje dokumentów — każdy ma osobne zapamiętane ustawienia druku na komputerze. */
 export type RodzajDruku =
   | 'kartki-palet' | 'wz' | 'wm' | 'cmr' | 'hdi' | 'lista-kompletacji' | 'zamowienie'
-  | 'rozrachunki' | 'rozliczenie-dostawy' | 'paski-wyplat' | 'plan-masowania' | 'karta-produkcji' | 'karta-pk' | 'raport-sledzenia' | 'wz-pojemniki' | 'etykiety' | 'inne'
+  | 'rozrachunki' | 'rozliczenie-dostawy' | 'paski-wyplat' | 'plan-masowania' | 'karta-produkcji' | 'karta-pk' | 'raport-sledzenia' | 'raport-wycofania' | 'wz-pojemniki' | 'etykiety' | 'inne'
 
 export const NAZWA_RODZAJU: Record<RodzajDruku, string> = {
   'kartki-palet': 'Kartki palet',
@@ -18,6 +18,7 @@ export const NAZWA_RODZAJU: Record<RodzajDruku, string> = {
   'karta-produkcji': 'Karta produkcji',
   'karta-pk': 'Karta realizacji produkcji (HACCP)',
   'raport-sledzenia': 'Raport identyfikowalności',
+  'raport-wycofania': 'Raport z wycofania',
   'wz-pojemniki': 'WZ na pojemniki',
   etykiety: 'Etykiety',
   inne: 'Inne dokumenty',
