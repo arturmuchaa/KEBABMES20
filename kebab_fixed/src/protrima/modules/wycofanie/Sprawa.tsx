@@ -101,17 +101,17 @@ export function Sprawa({ s, onZmiana }: { s: SprawaWycofania; onZmiana: (s: Spra
       </section>
 
       <section className="kp-sekcja"><h3>Odbiorcy ({s.odbiorcy.length})</h3>
-        <table className="tbl kp-tbl wy-tbl">
+        <div className="wy-tabela"><table className="tbl kp-tbl wy-tbl">
           <thead><tr><th>Odbiorca</th><th>Kontakt</th><th className="num">Wysłano</th><th>Komunikat</th><th>Potwierdzenie</th>
             <th className="num">Zwrócono</th><th className="num">Zutyliz.</th><th className="num">Nieodz.</th></tr></thead>
           <tbody>{s.odbiorcy.map(o => (
             <tr key={o.id} className={o.poTerminie ? 'wy-po-terminie' : ''}>
-              <td><b>{o.name}</b>{o.bezHdi && <span className="tag warn sl-bez">bez HDI</span>}<div className="sub">{o.documents.join(', ')}</div></td>
+              <td><b>{o.name}</b>{o.bezHdi && <span className="tag warn sl-bez">bez HDI</span>}<div className="sub">{o.documents.join(', ')}</div>
+                <button type="button" className="btn sm ghost wy-komunikat-btn" onClick={() => setKomunikat(o)}><FileText size={13} />Komunikat</button></td>
               <td>{o.phone || o.email ? [o.contact, o.phone, o.email].filter(Boolean).map((x, i) => <div key={i}>{x}</div>) : <span className="crit-ink">brak kontaktu</span>}</td>
               <td className="num">{fmtIle(o.shippedSzt)}</td>
               <td>{o.notifiedAt ? <div>{godz(o.notifiedAt)} <span className="sub">{o.notifiedHow}</span></div>
-                : !zamknieta && <button type="button" className="btn sm" onClick={() => setWysylka({ o, jak: 'telefon' })}><Send size={13} />Wysłano</button>}
-                <button type="button" className="btn sm ghost" onClick={() => setKomunikat(o)}><FileText size={13} />Komunikat</button></td>
+                : !zamknieta && <button type="button" className="btn sm" onClick={() => setWysylka({ o, jak: 'telefon' })}><Send size={13} />Wysłano</button>}</td>
               <td>{o.confirmedAt ? <div className="ok-ink"><CheckCircle2 size={13} /> {godz(o.confirmedAt)}<div className="sub">{o.confirmedBy}</div></div>
                 : <>{o.poTerminie && <div className="crit-ink wy-ponow">ponów komunikat (minęły 24 h)</div>}
                   {!zamknieta && <button type="button" className="btn sm" onClick={() => setPotwierdz({ o, kto: o.contact ?? '' })}><CheckCircle2 size={13} />Potwierdzono</button>}</>}</td>
@@ -119,7 +119,7 @@ export function Sprawa({ s, onZmiana }: { s: SprawaWycofania; onZmiana: (s: Spra
               <td className="num"><Ilosc label={`Zutylizowano: ${o.name}`} value={o.utilizedSzt} disabled={zamknieta} onZapisz={n => void zmienO(o, { utilizedSzt: n })} /></td>
               <td className="num"><Ilosc label={`Nieodzyskiwalne: ${o.name}`} value={o.unrecoverableSzt} disabled={zamknieta} onZapisz={n => void zmienO(o, { unrecoverableSzt: n })} /></td>
             </tr>))}</tbody>
-        </table>
+        </table></div>
         {!zamknieta && <div className="kp-dodaj"><button type="button" className="btn sm ghost" onClick={() => setDopisz({ name: '', phone: '' })}><Plus size={14} />Dopisz odbiorcę</button></div>}
       </section>
 

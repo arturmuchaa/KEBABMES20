@@ -13,11 +13,14 @@
 .wy-stan { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .wy-tbl td { vertical-align: top; }
 .wy-tbl td .btn { margin: 2px 4px 2px 0; }
+.wy-tbl td:nth-child(4), .wy-tbl td:nth-child(5) { white-space: nowrap; }
 .wy-po-terminie td { background: var(--crit-tint); }
 .wy-ponow { font-size: var(--fs-xs); font-weight: 600; }
-.wy-ilosc { width: 64px; }
+.wy-tbl .field.wy-ilosc { width: 58px; min-width: 0; padding-left: 6px; padding-right: 6px; }
+.wy-tabela { overflow-x: auto; }
 .wy-ilosc.blad { border-color: var(--crit); }
 .wy-sluzby { margin: var(--sp-2) 0 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--ink-2); }
 .wy-chrono { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
 .wy-komunikat { width: 100%; font-family: var(--font-ui); line-height: 1.5; }
 @media (max-width: 1000px) { .wy-uklad { grid-template-columns: 1fr; } }
+.wy-komunikat-btn { margin-left: -8px !important; margin-top: 2px !important; }
