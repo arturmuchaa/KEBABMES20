@@ -140,3 +140,16 @@
 .pp-karta-pal { margin: 0; padding-left: 18px; }
 .pp-karta-pal li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border-bottom: 1px dotted #bbb; font-size: 9.5pt; }
 .pp-karta-waga { color: #333; white-space: nowrap; }
+
+/* ─── Karta realizacji produkcji PK (oPRP 2.5.1) ─────────────────────── */
+.kp-doc { position: relative; }
+.kp-doc + .kp-doc { break-before: page; }
+.kp-doc .kp-doc-h { margin: 12px 0 4px; }
+.kp-doc .dz-tbl tfoot td { font-weight: 700; border-top: 1.5px solid #1d2b3a; padding: 5px 8px; }
+.kp-doc-pola { margin-top: 12px; }
+.kp-doc-pola td:nth-child(odd) { color: #555; }
+.kp-doc-uwagi { margin: 8px 0 0; font-size: 9pt; }
+.kp-znak { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 40pt; font-weight: 800; color: rgba(200, 30, 30, .13);
+  transform: rotate(-24deg); pointer-events: none; letter-spacing: .05em; }
+.kp-papier + .kp-papier { margin-top: 16px; }
+@media print { .print-sheet .kp-doc h3, .print-sheet .kp-doc-h { break-after: avoid; } .print-sheet .kp-znak { color: rgba(200, 30, 30, .18) !important; } }

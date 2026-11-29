@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ClipboardCheck, Lock } from 'lucide-react'
+import { ClipboardCheck, Lock, Printer } from 'lucide-react'
 import type { Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletBloku } from '../../ui/Szkielet'
@@ -9,6 +9,7 @@ import { productionCardsApi, type DzienKart, type KartaNaLiscie, type KartaPk } 
 import { KartaPkEdytor } from './KartaPk'
 import { BilansDostaw } from './BilansDostaw'
 import { StanOtwarcia } from './StanOtwarcia'
+import { WydrukKartDialog } from './WydrukKartyPk'
 import { fmtKg, fmtIle } from './model'
 import './karty-pk.css'
 
@@ -31,6 +32,14 @@ export function KartyPkModule({ active, setCtx, setCmds }: {
   const [bladKarty, setBladKarty] = useState<string | null>(null)
   const [zakladka, setZakladka] = useState<ZakladkaKart>('karty')
   const [start, setStart] = useState<string | null | undefined>(undefined)
+  const [doDruku, setDoDruku] = useState<KartaPk[] | null>(null)
+  const [drukDnia, setDrukDnia] = useState<string | null>(null)
+  const drukujDzien = async (d: DzienKart) => {
+    setDrukDnia(d.date)
+    try { setDoDruku(await Promise.all(d.cards.map(c => productionCardsApi.card(d.date, c.recipeId)))); odswiezDni() }
+    catch (e) { setBlad(String((e as Error).message || e)) }
+    finally { setDrukDnia(null) }
+  }
   useEffect(() => { productionCardsApi.opening().then(s => setStart(s?.start ?? null)).catch(() => setStart(undefined)) }, [])
 
   const odswiezDni = useCallback(() => {
@@ -89,7 +98,9 @@ export function KartyPkModule({ active, setCtx, setCmds }: {
             {dni && dni.length === 0 && <Pusto ikona={<ClipboardCheck size={20} />} tytul="Brak produkcji w ostatnich 90 dniach">Karty powstają z wyrobów gotowych wpisanych w systemie.</Pusto>}
             {(dni ?? []).map(d => (
               <section key={d.date} className="kp-dzien">
-                <h3><span>{dzienSlowem(d.date)}</span><span className="faint">{d.cards.length === 1 ? '1 karta' : `${d.cards.length} karty`}</span></h3>
+                <h3><span>{dzienSlowem(d.date)}</span><span className="kp-dzien-r"><span className="faint">{d.cards.length === 1 ? '1 karta' : `${d.cards.length} karty`}</span>
+                  <button type="button" className="btn ghost icon sm" disabled={drukDnia === d.date} onClick={() => { void drukujDzien(d) }}
+                    aria-label={`Drukuj wszystkie karty dnia ${d.date.slice(8, 10)}.${d.date.slice(5, 7)}.${d.date.slice(0, 4)}`} data-tip="Drukuj wszystkie karty dnia"><Printer size={14} /></button></span></h3>
                 {d.cards.map(c => <WierszKarty key={c.recipeId} c={c} wybrana={wybor?.date === d.date && wybor.recipeId === c.recipeId}
                   onClick={() => setWybor({ date: d.date, recipeId: c.recipeId })} />)}
               </section>
@@ -99,10 +110,11 @@ export function KartyPkModule({ active, setCtx, setCmds }: {
             {!wybor && <Pusto ikona={<ClipboardCheck size={20} />} tytul="Wybierz kartę z listy">Karta realizacji produkcji (oPRP 2.5.1) — jedna receptura z jednego dnia. Program podpowiada dostawy przypraw i opakowań wg FIFO; zatwierdzasz jednym kliknięciem.</Pusto>}
             {wybor && bladKarty && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{bladKarty} <button type="button" className="btn sm" onClick={() => wczytajKarte(wybor)}>Spróbuj ponownie</button></div></div>}
             {wybor && !karta && !bladKarty && <SzkieletBloku linie={10} opis="Liczę kartę…" />}
-            {karta && <KartaPkEdytor karta={karta} active={active} setCmds={setCmds} onZmiana={naZmianie} onOtworzKarte={otworzPoNumerze} />}
+            {karta && <KartaPkEdytor karta={karta} active={active} setCmds={setCmds} onZmiana={naZmianie} onOtworzKarte={otworzPoNumerze} onDrukuj={k => setDoDruku([k])} />}
           </main>
         </div>
       )}
+      {doDruku && doDruku.length > 0 && <WydrukKartDialog karty={doDruku} onClose={() => setDoDruku(null)} />}
     </div>
   )
 }

@@ -10,6 +10,7 @@ const pc = vi.hoisted(() => ({
   lotBalance: vi.fn(), opening: vi.fn(), saveOpening: vi.fn(),
 }))
 const pk = vi.hoisted(() => ({ list: vi.fn() }))
+vi.mock('../../zaklad/firma', () => ({ useFirma: () => ({ name: 'Zakład Testowy' }) }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), productionCardsApi: pc, packagingApi: pk }))
 import { KartyPkModule } from './KartyPkModule'
 
@@ -191,5 +192,23 @@ describe('Karty produkcji — ekran', () => {
     const notes = await screen.findAllByText((_, el) => el?.tagName === 'DIV' && /^Najpierw zatwierdź PK\/40\/11\/26/.test(el.textContent ?? ''))
     const note = notes[notes.length - 1]
     expect(within(note).getByRole('button', { name: 'PK/40/11/26' })).toBeTruthy()
+  })
+
+  it('drukuje kartę z podglądem', async () => {
+    mount()
+    fireEvent.click(await screen.findByText('PK/41/11/26'))
+    await screen.findByLabelText('Karta realizacji produkcji')
+    fireEvent.click(screen.getByRole('button', { name: /^Drukuj$/ }))
+    const okno = await screen.findByRole('dialog')
+    expect(within(okno).getByText('Wydruk — PK/41/11/26')).toBeTruthy()
+  })
+
+  it('drukuje wszystkie karty dnia', async () => {
+    pc.card.mockImplementation(async (_d: string, r: string) => ({ ...KARTA, cardId: `c-${r}`, cardNo: r === 'r1' ? 'PK/41/11/26' : 'PK/42/11/26' }))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Drukuj wszystkie karty dnia 28.11.2026' }))
+    const okno = await screen.findByRole('dialog')
+    expect(within(okno).getByText('Wydruk — 2 karty')).toBeTruthy()
+    expect(pc.card).toHaveBeenCalledWith('2026-11-28', 'r2')
   })
 })
