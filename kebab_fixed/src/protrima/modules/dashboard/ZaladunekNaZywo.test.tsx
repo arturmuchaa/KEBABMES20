@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
 import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
 /** Pulpit — „Załadunek na żywo” (spec 2026-11-28 §C). Dane fikcyjne. */
 const biuro = vi.hoisted(() => ({ zaladunekNaZywo: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), biuroApi: biuro }))
+const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
+vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { ZaladunekNaZywo } from './ZaladunekNaZywo'
 
 const TERAZ = new Date('2026-11-28T11:00:00Z')
@@ -21,7 +23,7 @@ const AUTO = {
 const app = { openOrder: vi.fn() } as unknown as AppApi
 const mount = () => render(<AppCtx.Provider value={app}><ZaladunekNaZywo active /></AppCtx.Provider>)
 
-beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); vi.setSystemTime(TERAZ); biuro.zaladunekNaZywo.mockReset() })
+beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); vi.setSystemTime(TERAZ); biuro.zaladunekNaZywo.mockReset(); kanal.l?.reset() })
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('Załadunek na żywo', () => {
@@ -73,5 +75,12 @@ describe('Załadunek na żywo', () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: /TESTA\/Z\/7\/11\/26/ }))
     expect(app.openOrder).toHaveBeenCalledWith('o1')
+  })
+  it('paleta na aucie → panel odświeża się od razu (na żywo)', async () => {
+    biuro.zaladunekNaZywo.mockResolvedValue([AUTO])
+    render(<ZaladunekNaZywo active />)
+    await screen.findByText('na żywo')
+    act(() => kanal.l.emit('zaladunek'))
+    await waitFor(() => expect(biuro.zaladunekNaZywo).toHaveBeenCalledTimes(2))
   })
 })

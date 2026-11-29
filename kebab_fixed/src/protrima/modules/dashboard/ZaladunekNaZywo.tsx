@@ -1,7 +1,7 @@
 import { Truck, Check } from 'lucide-react'
 import { useApp } from '../../shell/context'
 import { useApi } from '@/hooks/useApi'
-import { useLiveRefresh } from '@/hooks/useLiveRefresh'
+import { useNaZywo } from '@/hooks/useNaZywo'
 import { biuroApi, type ZaladunekAuta } from '@/lib/api'
 import { num } from '../../data/model'
 import { ile } from '../../data/tekst'
@@ -27,12 +27,12 @@ function Pasek({ tu, z, etykieta }: { tu: number; z: number; etykieta: string })
  */
 export function ZaladunekNaZywo({ active }: { active: boolean }) {
   const res = useApi(() => biuroApi.zaladunekNaZywo())
-  useLiveRefresh(active ? { res } : {}, 15_000)
+  const stanLive = useNaZywo(['zaladunek'], res.refetch, { aktywny: active })
   const auta = res.data ?? []
   if (!auta.length) return null
   return (
     <section className="panel p-load" aria-label="Załadunek na żywo">
-      <div className="panel-h"><h2>Załadunek na żywo</h2><span className="sub">{ile(auta.length, 'auto', 'auta', 'aut')} w trakcie · odświeżane co 15 s</span></div>
+      <div className="panel-h"><h2>Załadunek na żywo</h2><span className="sub">{ile(auta.length, 'auto', 'auta', 'aut')} w trakcie · {stanLive === 'offline' ? <span data-tip="Brak połączenia na żywo z serwerem — połączenie wznawia się samo">odświeżane co minutę</span> : <span className="rs-live">na żywo</span>}</span></div>
       <div className="zl-auta">{auta.map(a => <Auto key={a.vehicleId} a={a} />)}</div>
     </section>
   )

@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronDown, Radio, Scale, Hand, HelpCircle, Building2, BarChart3 } from 'lucide-react'
 import { useApi } from '@/hooks/useApi'
-import { useLiveRefresh } from '@/hooks/useLiveRefresh'
+import { useNaZywo } from '@/hooks/useNaZywo'
 import { deboningApi, type DeboningStats } from '@/lib/api'
 import { num } from '../../../data/model'
 import { ile } from '../../../data/tekst'
@@ -50,7 +50,7 @@ export function Statystyki({ active, onPartia }: { active: boolean; onPartia: (b
   // Dane pamiętają swój okres: po zmianie okresu stare liczby nie stoją pod nowym opisem.
   const klucz = `${o.od}|${o.do}`
   const res = useApi(() => deboningApi.stats(o.od, o.do, true).then(s => ({ klucz: `${o.od}|${o.do}`, s })), [o.od, o.do])
-  useLiveRefresh(active && naZywo ? { res } : {}, 30_000)
+  const stanLive = useNaZywo(['rozbior'], res.refetch, { aktywny: active && naZywo })
   const reczneRef = useRef<HTMLElement>(null)
 
   const wybierz = (r: RodzajOkresu) => { setRodzaj(r); setO(okres(r, new Date())) }
@@ -74,7 +74,9 @@ export function Statystyki({ active, onPartia }: { active: boolean; onPartia: (b
           <button type="button" className="btn sm ghost" aria-label="Następny okres" disabled={przesun(o, 1, teraz) === o} onClick={() => przesunO(1)}><ChevronRight size={15} /></button>
         </div>
         <span className="rs-okres">{opisOkresu(o)}</span>
-        {naZywo && <span className="rs-live"><Radio size={13} aria-hidden />na żywo · odświeżane co 30 s</span>}
+        {naZywo && (stanLive === 'offline'
+          ? <span className="rs-live off" data-tip="Brak połączenia na żywo z serwerem — dane odświeżają się co minutę, połączenie wznawia się samo"><Radio size={13} aria-hidden />odświeżane co minutę</span>
+          : <span className="rs-live"><Radio size={13} aria-hidden />na żywo</span>)}
       </div>
 
       {res.error && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Serwer odmówił:</b> {res.error}</div></div>}

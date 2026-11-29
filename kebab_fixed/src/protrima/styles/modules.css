@@ -1618,6 +1618,8 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .rs-live svg { animation: rs-puls 2s ease-in-out infinite; }
 @keyframes rs-puls { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .rs-live svg { animation: none; } }
+.rs-live.off { color: var(--warn-ink); }
+.rs-live.off svg { animation: none; }
 .rs-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
 .rs-v-s { font-size: var(--fs-lg); color: var(--ink-3); font-weight: 500; }
 .rs-kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; }

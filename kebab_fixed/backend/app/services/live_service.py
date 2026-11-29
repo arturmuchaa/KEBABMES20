@@ -6,6 +6,7 @@ i wysyła temat "*" (= odśwież wszystko), bo zmiany z przerwy przepadły.
 """
 import asyncio
 import select
+import signal
 import threading
 import time
 from typing import AsyncIterator, Awaitable, Callable, Optional
@@ -27,6 +28,7 @@ class _Hub:
         self._gotowy = threading.Event()
 
     def subscribe(self) -> asyncio.Queue:
+        przechwyc_sygnaly()
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
         with self._lock:
             self._subs.add((asyncio.get_running_loop(), q))
@@ -100,18 +102,52 @@ def _wloz(q: asyncio.Queue, t: str) -> None:
 hub = _Hub()
 
 
+# Restart serwera (deploy): uvicorn czeka, aż wszystkie odpowiedzi się skończą, a strumień
+# „na żywo” nie kończy się sam — każdy restart trwałby pełne graceful_timeout (30 s).
+# Flaga ustawiana przy SIGTERM/SIGINT kończy strumienie od razu; klient łączy się z nowym workerem.
+zamykanie = threading.Event()
+
+
+def przechwyc_sygnaly() -> None:
+    """Owija bieżący handler SIGTERM/SIGINT (uvicorn: signal.signal) — najpierw flaga, potem on."""
+    if threading.current_thread() is not threading.main_thread():
+        return
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        poprzedni = signal.getsignal(sig)
+        if getattr(poprzedni, "_mes_live", False):
+            continue
+
+        def handler(s, f, poprzedni=poprzedni):
+            zamykanie.set()
+            if callable(poprzedni):
+                poprzedni(s, f)
+            elif poprzedni == signal.SIG_DFL:
+                signal.signal(s, signal.SIG_DFL)
+                signal.raise_signal(s)
+        handler._mes_live = True  # type: ignore[attr-defined]
+        signal.signal(sig, handler)
+
+
 async def strumien(q: asyncio.Queue, rozlaczony: Callable[[], Awaitable[bool]],
-                   ping_s: float = 20.0, okno_s: float = 0.25) -> AsyncIterator[str]:
-    """SSE: powitanie, potem tematy (scalane w oknie `okno_s`), `: ping` przy ciszy."""
+                   ping_s: float = 20.0, okno_s: float = 0.25, max_s: float = 300.0,
+                   krok_s: float = 1.0, zamykanie: threading.Event = zamykanie) -> AsyncIterator[str]:
+    """SSE: powitanie, potem tematy (scalane w oknie `okno_s`), `: ping` przy ciszy.
+
+    Kończy się przy zamykaniu serwera i po `max_s` (klient łączy się od razu ponownie) —
+    worker odnawiany po max_requests nie wisi na otwartych strumieniach.
+    """
     yield "retry: 2000\nevent: hello\ndata: ok\n\n"
     loop = asyncio.get_running_loop()
+    start = cisza = loop.time()
     while True:
-        if await rozlaczony():
+        if zamykanie.is_set() or loop.time() - start >= max_s or await rozlaczony():
             return
         try:
-            t = await asyncio.wait_for(q.get(), timeout=ping_s)
+            t = await asyncio.wait_for(q.get(), timeout=krok_s)
         except asyncio.TimeoutError:
-            yield ": ping\n\n"
+            if loop.time() - cisza >= ping_s:
+                cisza = loop.time()
+                yield ": ping\n\n"
             continue
         tematy = [t]
         koniec = loop.time() + okno_s
@@ -124,3 +160,4 @@ async def strumien(q: asyncio.Queue, rozlaczony: Callable[[], Awaitable[bool]],
                 tematy.append(x)
         for x in tematy:
             yield f"data: {x}\n\n"
+        cisza = loop.time()

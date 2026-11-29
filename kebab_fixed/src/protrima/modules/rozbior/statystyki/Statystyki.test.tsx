@@ -7,6 +7,8 @@ import { AppCtx, type AppApi } from '../../../shell/context'
 /** Statystyki rozbioru (spec 2026-11-28 §B). Dane fikcyjne w kształcie odpowiedzi serwera. */
 const deb = vi.hoisted(() => ({ stats: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), deboningApi: deb }))
+const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
+vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { Statystyki } from './Statystyki'
 
 import { STATS, PUSTE } from './fixture'
@@ -19,6 +21,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.setSystemTime(new Date(2026, 10, 28, 10, 0))
   deb.stats.mockReset()
+  kanal.l?.reset()
   deb.stats.mockResolvedValue(STATS)
   Element.prototype.scrollIntoView = vi.fn()
   // recharts ResponsiveContainer — jsdom nie ma ResizeObserver
@@ -62,17 +65,31 @@ describe('Statystyki rozbioru', () => {
     await waitFor(() => expect(deb.stats).toHaveBeenLastCalledWith('2026-11-22', '2026-11-28', true))
   })
 
-  it('odświeża co 30 s tylko, gdy karta jest aktywna', async () => {
+  it('na żywo: zmiana na hali → odświeża od razu; nieaktywna karta nie słucha', async () => {
     const { unmount } = mount({ active: false })
     await screen.findByText('64,1%')
-    await act(async () => { vi.advanceTimersByTime(31_000) })
-    expect(deb.stats).toHaveBeenCalledTimes(1)
+    expect(kanal.l.ile('rozbior')).toBe(0)
     unmount()
     deb.stats.mockClear()
     mount({ active: true })
     await screen.findByText('64,1%')
-    await act(async () => { vi.advanceTimersByTime(31_000) })
+    expect(screen.getByText('na żywo')).toBeTruthy()
+    act(() => kanal.l.emit('rozbior'))
     await waitFor(() => expect(deb.stats).toHaveBeenCalledTimes(2))
+  })
+
+  it('brak połączenia na żywo → napis „odświeżane co minutę”', async () => {
+    mount()
+    await screen.findByText('64,1%')
+    act(() => kanal.l.ustawStan('offline'))
+    expect(screen.getByText('odświeżane co minutę')).toBeTruthy()
+  })
+
+  it('archiwalny okres nie słucha zmian', async () => {
+    mount()
+    await screen.findByText('64,1%')
+    fireEvent.click(screen.getByRole('button', { name: 'Wczoraj' }))
+    await waitFor(() => expect(kanal.l.ile('rozbior')).toBe(0))
   })
 
   it('pracownicy: ręczne ważenia i furtki; klik w partię → korekty partii', async () => {
