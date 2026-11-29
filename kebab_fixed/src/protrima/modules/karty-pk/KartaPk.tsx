@@ -161,7 +161,7 @@ export function KartaPkEdytor({ karta, active, setCmds, onZmiana, onOtworzKarte,
                     poleRef={w === pierwszyBrak ? pierwszyBrakRef : undefined} onWybierz={r => ustawRozpis(w, r)} />
                   {niezgodna && <div className="kp-uwaga warn-ink">rozpisano {fmtIle(suma)} z {fmtIle(w.qty)} {w.unit}</div>}
                 </td>
-                <td className="num tnum"><b>{fmtKg(w.qty, w.unit === 'szt' ? 0 : 2)}</b> <span className="sub">{w.unit}</span></td>
+                <td className="num"><b>{fmtKg(w.qty, w.unit === 'szt' ? 0 : 2)}</b> <span className="sub">{w.unit}</span></td>
               </tr>
             )
           })}
@@ -206,7 +206,7 @@ export function KartaPkEdytor({ karta, active, setCmds, onZmiana, onOtworzKarte,
                 <td>{m.znaleziona ? <><b>{m.receptionNo ?? '—'}</b> <span className="sub">{dataPl(m.receivedDate)}</span></> : <span className="crit-ink">nie ma w przyjęciach</span>}</td>
                 <td className="hide-s ell" style={{ maxWidth: 260 }} title={m.supplierName ?? ''}>{m.supplierName ?? '—'}</td>
                 <td className="hide-m">{m.supplierBatches.length ? m.supplierBatches.map(b => b.no).join(', ') : <span className="faint">—</span>}</td>
-                <td className="num tnum">
+                <td className="num">
                   {(grupyMiesa.get(m.grupa) ?? 0) > 1 && !zatwierdzona
                     ? <PoleLiczby label={`kg mięsa z partii ${m.wsad}`} value={m.kg} width={100}
                         onChange={n => zmien(x => ({ ...x, mieso: x.mieso.map(y => (y === m ? { ...y, kg: n ?? 0 } : y)) }))} />
@@ -233,13 +233,13 @@ export function KartaPkEdytor({ karta, active, setCmds, onZmiana, onOtworzKarte,
                 <td className="tnum"><b>{w.batchNo}</b></td>
                 <td>{w.productTypeName ?? '—'} <span className="sub">{fmtIle(w.kgPerUnit)} kg</span></td>
                 <td className="hide-s">{w.clientName ?? <span className="faint">magazyn</span>}</td>
-                <td className="num tnum">{fmtIle(w.szt)}</td>
-                <td className="num tnum"><b>{fmtKg(w.kg)}</b></td>
+                <td className="num">{fmtIle(w.szt)}</td>
+                <td className="num"><b>{fmtKg(w.kg)}</b></td>
                 <td className="tnum">{dataPl(w.tps)}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td colSpan={3}>Razem</td><td className="num tnum">{fmtIle(k.wyroby.reduce((s, w) => s + w.szt, 0))}</td><td className="num tnum"><b>{fmtKg(k.kgWyrobu)}</b></td><td /></tr></tfoot>
+          <tfoot><tr><td colSpan={3}>Razem</td><td className="num">{fmtIle(k.wyroby.reduce((s, w) => s + w.szt, 0))}</td><td className="num"><b>{fmtKg(k.kgWyrobu)}</b></td><td /></tr></tfoot>
         </table>
       </section>
 

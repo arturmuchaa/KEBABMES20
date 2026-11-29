@@ -69,7 +69,7 @@ export function StanOtwarcia({ onZapisano }: { onZapisano?: (s: Stan) => void })
                 <tr key={`${d.lotKind}-${d.lotRef}`}>
                   <td><b>{d.dfNo}</b></td>
                   <td>{d.name} <span className="sub">{d.kind === 'przyprawa' ? 'przyprawa' : 'opakowanie'}</span></td>
-                  <td className="num tnum">{fmtIle(d.przyjeto)} <span className="sub">{d.unit}</span></td>
+                  <td className="num">{fmtIle(d.przyjeto)} <span className="sub">{d.unit}</span></td>
                   <td className="num">
                     <input className="field sm num" style={{ width: 110 }} inputMode="decimal" aria-label={`Zostało: ${d.name} ${d.dfNo}`}
                       value={wartosci[d.lotRef] ?? ''} onChange={e => setWartosci(w => ({ ...w, [d.lotRef]: e.target.value }))} /> <span className="sub">{d.unit}</span>

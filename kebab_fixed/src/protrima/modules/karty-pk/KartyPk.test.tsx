@@ -73,6 +73,13 @@ describe('Karty produkcji — ekran', () => {
     expect(pc.card).toHaveBeenCalledWith('2026-11-28', 'r1')
   })
 
+  it('liczby na karcie wyrównane do prawej (bez klasy tnum)', async () => {
+    const { container } = mount()
+    fireEvent.click(await screen.findByText('PK/41/11/26'))
+    await screen.findByLabelText('Karta realizacji produkcji')
+    expect(container.querySelectorAll('td.num.tnum').length).toBe(0)
+  })
+
   it('blokuje zatwierdzenie z brakiem dostawy', async () => {
     const cmds = vi.fn()
     mount(cmds)

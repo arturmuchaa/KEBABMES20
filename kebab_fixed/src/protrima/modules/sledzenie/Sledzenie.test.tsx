@@ -55,6 +55,13 @@ describe('Śledzenie partii — ekran', () => {
     expect(within(kl).getByText('+48 600 000 000')).toBeTruthy()
   })
 
+  it('liczby w tabelach wyrównane do prawej (bez klasy tnum, która wyrównuje do lewej)', async () => {
+    sl.szukaj.mockResolvedValue([WYNIK.start]); sl.wynik.mockResolvedValue(WYNIK)
+    const { container } = mount(); wpisz('051126 683')
+    await screen.findByLabelText('Odbiorcy')
+    expect(container.querySelectorAll('td.num.tnum').length).toBe(0)
+  })
+
   it('wariant HDI jest pokazany, ale przekreślony z powodem', async () => {
     sl.szukaj.mockResolvedValue([WYNIK.start]); sl.wynik.mockResolvedValue(WYNIK)
     mount(); wpisz('051126 683')

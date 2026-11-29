@@ -104,8 +104,8 @@ export function Wynik({ w }: { w: SledzenieWynik }) {
                 <td className="hide-s">{k.address ?? <span className="faint">—</span>}</td>
                 <td>{[k.contact, k.phone, k.email].filter(Boolean).map((x, i) => <div key={i}>{x}</div>)}{!k.phone && !k.email && <span className="faint">brak kontaktu</span>}</td>
                 <td>{k.dokumenty.join(', ')}</td>
-                <td className="num tnum"><b>{fmtIle(k.szt)}</b></td>
-                <td className="num tnum">{fmtKg(k.kg)}</td>
+                <td className="num"><b>{fmtIle(k.szt)}</b></td>
+                <td className="num">{fmtKg(k.kg)}</td>
               </tr>))}</tbody>
           </table></div>
         )}

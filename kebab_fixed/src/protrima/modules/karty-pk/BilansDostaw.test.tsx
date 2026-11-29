@@ -54,6 +54,13 @@ describe('Bilans dostaw i stan otwarcia', () => {
     expect(wiersz.children[kol.indexOf('Otwarcie')].textContent).toBe('300')
   })
 
+  it('liczby w bilansie wyrównane do prawej (bez klasy tnum)', async () => {
+    pc.lotBalance.mockResolvedValue(BILANS)
+    const { container } = wrap(<BilansDostaw onOtworz={vi.fn()} />)
+    await screen.findByText('DF/4/11')
+    expect(container.querySelectorAll('td.num.tnum').length).toBe(0)
+  })
+
   it('filtr tylko przekroczenia', async () => {
     pc.lotBalance.mockResolvedValue(BILANS)
     wrap(<BilansDostaw onOtworz={vi.fn()} />)

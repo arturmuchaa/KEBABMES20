@@ -56,9 +56,10 @@ export function Sprawa({ s, onZmiana }: { s: SprawaWycofania; onZmiana: (s: Spra
   const pole = (label: string, el: React.ReactNode, szerokie = false) => <label className={`kp-pole${szerokie ? ' kp-szeroke' : ''}`}><span className="k">{label}</span>{el}</label>
   const tekst = (k: keyof SprawaWycofania, label: string, wiersze = 0) => {
     const v = (s[k] as string | null) ?? ''
-    const props = { className: 'field sm', 'aria-label': label, defaultValue: v, disabled: zamknieta, key: `${s.id}-${String(k)}-${v}`,
+    const klucz = `${s.id}-${String(k)}-${v}`
+    const props = { className: 'field sm', 'aria-label': label, defaultValue: v, disabled: zamknieta,
       onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => { if (e.target.value !== v) void zmien({ [k]: e.target.value } as Partial<SprawaWycofania>) } }
-    return pole(label, wiersze ? <textarea rows={wiersze} {...props} /> : <input {...props} />, !!wiersze)
+    return pole(label, wiersze ? <textarea key={klucz} rows={wiersze} {...props} /> : <input key={klucz} {...props} />, !!wiersze)
   }
   const wybor = (k: keyof SprawaWycofania, label: string, opcje: Record<string, string>) => pole(label,
     <select className="field sm" aria-label={label} disabled={zamknieta} value={(s[k] as string | null) ?? ''}
@@ -107,7 +108,7 @@ export function Sprawa({ s, onZmiana }: { s: SprawaWycofania; onZmiana: (s: Spra
             <tr key={o.id} className={o.poTerminie ? 'wy-po-terminie' : ''}>
               <td><b>{o.name}</b>{o.bezHdi && <span className="tag warn sl-bez">bez HDI</span>}<div className="sub">{o.documents.join(', ')}</div></td>
               <td>{o.phone || o.email ? [o.contact, o.phone, o.email].filter(Boolean).map((x, i) => <div key={i}>{x}</div>) : <span className="crit-ink">brak kontaktu</span>}</td>
-              <td className="num tnum">{fmtIle(o.shippedSzt)}</td>
+              <td className="num">{fmtIle(o.shippedSzt)}</td>
               <td>{o.notifiedAt ? <div>{godz(o.notifiedAt)} <span className="sub">{o.notifiedHow}</span></div>
                 : !zamknieta && <button type="button" className="btn sm" onClick={() => setWysylka({ o, jak: 'telefon' })}><Send size={13} />Wysłano</button>}
                 <button type="button" className="btn sm ghost" onClick={() => setKomunikat(o)}><FileText size={13} />Komunikat</button></td>
