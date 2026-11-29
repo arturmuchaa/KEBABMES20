@@ -43,6 +43,8 @@ ANY_PREFIXES = (
     "/api/raw-batches",
     "/api/workers",
     "/api/production-sessions",
+    # Na żywo: strumień niesie same nazwy tematów (bez danych) — każdy zalogowany.
+    "/api/live",
 )
 
 # Tylko admin (konta biura)

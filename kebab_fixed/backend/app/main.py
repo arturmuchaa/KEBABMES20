@@ -105,6 +105,7 @@ def create_app() -> FastAPI:
         druk,
         biuro,
         label_designs,
+        live,
         suppliers,
         clients,
         client_groups,
@@ -252,6 +253,7 @@ def create_app() -> FastAPI:
         druk,
         biuro,
         label_designs,
+        live,
     ):
         app.include_router(getattr(mod, "router", mod))
 

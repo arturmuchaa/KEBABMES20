@@ -16,6 +16,7 @@ from app.logging_config import get_logger
 from app.deboning_settlement_schema import DDL as DEBONING_SETTLEMENT_DDL
 from app.mroznia_schema import DDL as MROZNIA_DDL
 from app.vehicle_loading_colors_schema import SQL as VEHICLE_LOADING_COLORS_SQL
+from app.live_schema import SQL as LIVE_SQL
 from app.utils.pallets import pallet_containers
 from app.services.product_catalog_service import (
     nadaj_kody_slownikowi_cx, odswiez_katalog_cx,
@@ -2302,6 +2303,11 @@ def _run_migrations_locked() -> None:
     # The new required colour and its insert trigger must become visible together.
     with transaction() as conn:
         for statement in VEHICLE_LOADING_COLORS_SQL:
+            cx_execute(conn, statement)
+
+    # Na żywo: pg_notify po zmianach rozbioru i załadunku (spec 2026-11-29).
+    with transaction() as conn:
+        for statement in LIVE_SQL:
             cx_execute(conn, statement)
 
     _seed_water()
