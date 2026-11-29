@@ -14,11 +14,41 @@ TEMATY: dict[str, tuple[str, ...]] = {
     "rozbior": (
         "deboning_entries", "deboning_take_weighings", "deboning_settlement_weighings",
         "batch_byproducts", "deboning_entry_corrections", "byproduct_weighing_corrections",
+        "raw_batches", "meat_stock", "meat_pallets",
     ),
     "zaladunek": (
         "order_pallets", "order_pallet_items", "stock_cartons", "vehicle_loading_orders",
         "client_orders", "vehicles",
     ),
+    # Etap 2: reszta PROTRIMA (zamówienia, wyrób gotowy, plany, przyjęcia).
+    "zamowienia": (
+        "client_orders", "client_order_lines", "clients", "wz_documents", "dispatches",
+        "loadings", "loading_orders", "cmr_documents",
+    ),
+    "wyrob": (
+        "finished_goods", "finished_units", "stock_cartons", "stock_carton_lines",
+        "order_pallets", "order_pallet_items", "cold_storage_positions", "cold_storage_weighings",
+        "plan_line_pallets", "seasoned_pallets",
+    ),
+    "plan": (
+        "production_plans", "production_plan_lines", "plan_line_pallets", "plan_batch_balance",
+        "production_sessions", "mixing_orders", "mixing_order_lots", "mixing_sessions",
+        "mixing_session_lots", "mixing_charges", "seasoned_meat", "seasoned_pallets",
+        "meat_stock", "meat_pallets",
+    ),
+    "przyjecia": (
+        "receptions", "reception_checks", "reception_supplier_batches", "raw_batches",
+        "meat_stock", "meat_pallets",
+    ),
+}
+
+# Triggery z etapu 1 mają nazwę bez tematu — zostają (sprawdzanie po nazwie);
+# każda dalsza para (tabela, temat) dostaje nazwę z tematem.
+_ETAP1 = {
+    **{t: "rozbior" for t in ("deboning_entries", "deboning_take_weighings", "deboning_settlement_weighings",
+                              "batch_byproducts", "deboning_entry_corrections", "byproduct_weighing_corrections")},
+    **{t: "zaladunek" for t in ("order_pallets", "order_pallet_items", "stock_cartons", "vehicle_loading_orders",
+                                "client_orders", "vehicles")},
 }
 
 _FUNKCJA = f"""CREATE OR REPLACE FUNCTION mes_zmiana() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -29,7 +59,8 @@ END $$"""
 
 
 def _trigger(tabela: str, temat: str) -> str:
-    nazwa = f"mes_zmiana_{tabela}"
+    nazwa = f"mes_zmiana_{tabela}" if _ETAP1.get(tabela) == temat else f"mes_zmiana_{tabela}_{temat}"
+    assert len(nazwa) <= 63, nazwa
     return f"""DO $$ BEGIN
   IF to_regclass('public.{tabela}') IS NOT NULL AND NOT EXISTS (
        SELECT 1 FROM pg_trigger WHERE tgname = '{nazwa}' AND tgrelid = 'public.{tabela}'::regclass) THEN
