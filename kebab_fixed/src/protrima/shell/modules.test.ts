@@ -49,3 +49,12 @@ describe('Śledzenie partii (29.11.2026)', () => {
     expect(wszystkie.find(m => m.key === 'sledzenie')?.info).toBeUndefined()
   })
 })
+
+describe('Wycofanie z rynku (29.11.2026)', () => {
+  it('moduł w sekcji Jakość zaraz po Śledzeniu partii', async () => {
+    const { W_PROTRIMA, NAV_SECTIONS: nav } = await import('./modules')
+    expect(W_PROTRIMA.has('wycofanie')).toBe(true)
+    const j = nav.find(s => s.label === 'Jakość i analiza')!.keys
+    expect(j.indexOf('wycofanie')).toBe(j.indexOf('sledzenie') + 1)
+  })
+})

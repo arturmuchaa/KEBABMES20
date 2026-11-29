@@ -5368,3 +5368,52 @@ export const sledzenieApi = {
   wynik: (typ: TypStartu, klucz: string) =>
     get<any>(`/sledzenie/wynik?typ=${encodeURIComponent(typ)}&klucz=${encodeURIComponent(klucz)}`).then(r => kartyCamel(r) as SledzenieWynik),
 }
+
+// ─── Wycofanie z rynku (oPRP 2.7) ──────────────────────────────────────────
+export interface OdbiorcaWycofania {
+  id: string; clientId: string | null; name: string; address: string | null; phone: string | null; email: string | null; contact: string | null
+  shippedSzt: number; shippedKg: number; documents: string[]; bezHdi: boolean
+  notifiedAt: string | null; notifiedHow: string | null; confirmedAt: string | null; confirmedBy: string | null
+  reportedSzt: number | null; returnedSzt: number; utilizedSzt: number; unrecoverableSzt: number; notes: string
+  poTerminie: boolean; komunikat?: string
+}
+export interface BilansWycofania {
+  wyprodukowano: number; wyslano: number; wZakladzieStan: number; uOdbiorcowZwrocono: number; uOdbiorcowZutylizowano: number
+  nieodzyskiwalne: number; wZakladzieZablokowano: number; wZakladzieZutylizowano: number; nierozliczone: number
+}
+export interface SprawaWycofania {
+  id: string; number: string; kind: 'wycofanie' | 'test'; status: 'otwarta' | 'zakonczona'; startTyp: string; startKlucz: string
+  productName: string | null; packaging: string | null; tps: string | null; reasonKind: string | null; reasonText: string
+  initiator: string | null; scope: string | null; responsible: string | null; phone24h: string | null
+  plwNotifiedAt: string | null; plwNotes: string; plantBlockedSzt: number; plantUtilizedSzt: number
+  causeAnalysis: string; preventiveActions: string; assessment: string; closeNote: string | null
+  startedAt: string; closedAt: string | null; createdBy: string | null
+  snapshot: { doPrzodu: { partie: { batchNo: string }[] } } & Record<string, any>
+  odbiorcy: OdbiorcaWycofania[]; bilans: BilansWycofania; zdarzenia: { at: string; by: string | null; text: string }[]
+  czasMin: number; wTerminie: boolean
+}
+export interface SprawaNaLiscie {
+  id: string; number: string; kind: 'wycofanie' | 'test'; status: 'otwarta' | 'zakonczona'; startKlucz: string
+  productName: string | null; startedAt: string; closedAt: string | null; odbiorcow: number
+}
+const wyMap = (r: any) => {
+  const s = kartyCamel(r)
+  // `phone_24h` → `phone24h` (camel z cyfrą)
+  if (r && 'phone_24h' in r) s.phone24h = r.phone_24h
+  return s
+}
+const wyDto = (dto: Record<string, unknown>) => {
+  const { phone24h, ...reszta } = dto as any
+  return { ...toSnake(reszta), ...(phone24h !== undefined ? { phone_24h: phone24h } : {}) }
+}
+export const wycofanieApi = {
+  lista: () => get<any>('/wycofanie').then(r => kartyCamel(r) as SprawaNaLiscie[]),
+  sprawa: (id: string) => get<any>(`/wycofanie/${encodeURIComponent(id)}`).then(r => wyMap(r) as SprawaWycofania),
+  zaloz: (typ: string, klucz: string, kind: 'wycofanie' | 'test') => post<any>('/wycofanie', { typ, klucz, kind }).then(r => wyMap(r) as SprawaWycofania),
+  zmien: (id: string, dto: Partial<SprawaWycofania>) => put<any>(`/wycofanie/${encodeURIComponent(id)}`, wyDto(dto)).then(r => wyMap(r) as SprawaWycofania),
+  zmienOdbiorce: (id: string, rid: string, dto: Partial<OdbiorcaWycofania>) =>
+    put<any>(`/wycofanie/${encodeURIComponent(id)}/odbiorcy/${encodeURIComponent(rid)}`, toSnake(dto)).then(r => wyMap(r) as SprawaWycofania),
+  dopisz: (id: string, dto: { name: string; phone?: string; email?: string; address?: string; contact?: string; shippedSzt?: number }) =>
+    post<any>(`/wycofanie/${encodeURIComponent(id)}/odbiorcy`, toSnake(dto)).then(r => wyMap(r) as SprawaWycofania),
+  zakoncz: (id: string, uwagi?: string) => post<any>(`/wycofanie/${encodeURIComponent(id)}/zakoncz`, uwagi ? { uwagi } : {}).then(r => wyMap(r) as SprawaWycofania),
+}

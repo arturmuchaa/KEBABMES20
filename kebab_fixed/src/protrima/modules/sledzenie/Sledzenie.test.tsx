@@ -6,11 +6,12 @@ import { AppCtx, type AppApi } from '../../shell/context'
 import { WYNIK } from './daneTestowe.fixture'
 
 const sl = vi.hoisted(() => ({ szukaj: vi.fn(), wynik: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), sledzenieApi: sl }))
+const wy = vi.hoisted(() => ({ zaloz: vi.fn() }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), sledzenieApi: sl, wycofanieApi: wy }))
 vi.mock('../../zaklad/firma', () => ({ useFirma: () => ({ name: 'Zakład Testowy', vetNumber: '12345678' }) }))
 import { SledzenieModule } from './SledzenieModule'
 
-const app = { toast: vi.fn(), setPanel: vi.fn(), panel: 'dol', appRef: { current: null }, scale: 1 } as unknown as AppApi
+const app = { toast: vi.fn(), setPanel: vi.fn(), panel: 'dol', appRef: { current: null }, scale: 1, openModule: vi.fn() } as unknown as AppApi
 const mount = () => render(<AppCtx.Provider value={app}><div className="app"><SledzenieModule active setCtx={vi.fn()} setCmds={vi.fn()} /></div></AppCtx.Provider>)
 const wpisz = (t: string) => { const p = screen.getByLabelText('Szukaj partii lub dokumentu'); fireEvent.change(p, { target: { value: t } }); fireEvent.keyDown(p, { key: 'Enter' }) }
 
@@ -73,5 +74,14 @@ describe('Śledzenie partii — ekran', () => {
     mount(); wpisz('051126 683')
     fireEvent.click(await screen.findByRole('button', { name: /Raport do druku/ }))
     expect(await screen.findByText('Raport identyfikowalności — 051126 683')).toBeTruthy()
+  })
+
+  it('zakłada test wycofania i przechodzi do modułu wycofania', async () => {
+    sl.szukaj.mockResolvedValue([WYNIK.start]); sl.wynik.mockResolvedValue(WYNIK); wy.zaloz.mockResolvedValue({ id: 's9', number: 'T/1/26' })
+    mount(); wpisz('051126 683')
+    fireEvent.click(await screen.findByRole('button', { name: /Test wycofania/ }))
+    await waitFor(() => expect(wy.zaloz).toHaveBeenCalledWith('partia_wyrobu', '051126 683', 'test'))
+    expect(sessionStorage.getItem('wycofanie:otworz')).toBe('s9')
+    expect(app.openModule).toHaveBeenCalledWith('wycofanie')
   })
 })

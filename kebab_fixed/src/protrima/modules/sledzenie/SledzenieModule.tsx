@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { FileText, GitBranch, Printer, Search } from 'lucide-react'
-import type { Cmd } from '../../shell/context'
+import { FileText, GitBranch, Printer, Search, ShieldAlert, Timer } from 'lucide-react'
+import { useApp, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletBloku } from '../../ui/Szkielet'
 import { FlagIcon } from '../../ui/Glyphs'
-import { sledzenieApi, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
+import { sledzenieApi, wycofanieApi, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
 import { Wynik } from './Wynik'
 import { RaportDialog } from './Raport'
 import './sledzenie.css'
@@ -17,6 +17,18 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
   const [laduje, setLaduje] = useState(false)
   const [blad, setBlad] = useState<string | null>(null)
   const [raport, setRaport] = useState(false)
+  const app = useApp()
+  const [zakladam, setZakladam] = useState(false)
+  const wycofaj = async (kind: 'wycofanie' | 'test') => {
+    if (!wynik) return
+    setZakladam(true)
+    try {
+      const s = await wycofanieApi.zaloz(wynik.start.typ, wynik.start.klucz, kind)
+      sessionStorage.setItem('wycofanie:otworz', s.id)
+      app.toast({ title: `Założono ${s.number}`, detail: kind === 'test' ? 'Licznik 4 h ruszył.' : 'Przejdź przez komunikat do odbiorców i potwierdzenia.', kind: 'info' })
+      app.openModule('wycofanie')
+    } catch (e) { setBlad(String((e as Error).message || e)) } finally { setZakladam(false) }
+  }
   const poleRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => { if (active) { setCmds(wynik ? [{ id: 'print', label: 'Raport do druku', icon: <Printer size={16} />, kbd: 'Ctrl+P', group: 1, run: () => setRaport(true) }] : []); setCtx(<span>Śledzenie partii{wynik ? <> · <b>{wynik.start.klucz}</b></> : null}</span>) } }, [active, wynik, setCmds, setCtx])
@@ -50,7 +62,12 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
           {!q && <span className="kbd">Ctrl F</span>}
         </div>
         <button type="button" className="btn primary" onClick={() => { void szukaj() }} disabled={laduje}>Śledź</button>
-        {wynik && !laduje && <button type="button" className="btn" onClick={() => setRaport(true)}><FileText size={15} />Raport do druku</button>}
+        {wynik && !laduje && <>
+          <button type="button" className="btn" onClick={() => setRaport(true)}><FileText size={15} />Raport do druku</button>
+          <span className="vsep" />
+          <button type="button" className="btn" disabled={zakladam} onClick={() => { void wycofaj('test') }}><Timer size={15} />Test wycofania</button>
+          <button type="button" className="btn danger" disabled={zakladam} onClick={() => { void wycofaj('wycofanie') }}><ShieldAlert size={15} />Wycofanie z rynku</button>
+        </>}
       </div>
       <div className="sl-tresc" aria-label="Wynik śledzenia albo pusty stan">
         {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{blad}</div></div>}

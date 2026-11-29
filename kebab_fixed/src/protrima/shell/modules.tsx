@@ -1,7 +1,7 @@
 import {
   LayoutGrid, ShoppingCart, Building2, Truck, FileText, Wallet, CalendarRange, ClipboardList, BookOpen, Tags,
   Factory, Scissors, Layers, MonitorSmartphone, History, Warehouse, PackageOpen, Beef, Package, Boxes, Archive,
-  ShieldCheck, GitBranch, ClipboardCheck, Thermometer, BarChart3, FileBarChart, Calculator, Settings, Users, type LucideIcon,
+  ShieldCheck, ShieldAlert, GitBranch, ClipboardCheck, Thermometer, BarChart3, FileBarChart, Calculator, Settings, Users, type LucideIcon,
   Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake,
 } from 'lucide-react'
 
@@ -46,6 +46,7 @@ export const AREAS: AreaDef[] = [
   ] },
   { key: 'jakosc', label: 'Jakość', icon: ShieldCheck, modules: [
     { key: 'sledzenie', label: 'Śledzenie partii', icon: GitBranch },
+    { key: 'wycofanie', label: 'Wycofanie z rynku', icon: ShieldAlert },
     { key: 'haccp', label: 'Kontrole HACCP', icon: ClipboardCheck, info: ['Arkusz kontroli sanitarnej', 'Kontrole przyjęć i podpisy'] },
     { key: 'temperatury', label: 'Rejestr temperatur', icon: Thermometer, info: ['Kontrola temperatury i historia pomiarów'] },
   ] },
@@ -66,7 +67,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'karty-pk', 'sledzenie'])
+export const W_PROTRIMA = new Set(['pulpit', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'karty-pk', 'sledzenie', 'wycofanie'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -100,5 +101,5 @@ export const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: 'Sprzedaż', keys: ['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki'] },
   { label: 'Produkcja', keys: ['plan-produkcji', 'karty-pk', 'plan-masowania', 'rozbior', 'masowanie', 'realizacja', 'receptury', 'etykiety'] },
   { label: 'Magazyn', keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety'] },
-  { label: 'Jakość i analiza', keys: ['sledzenie', 'haccp', 'raporty'] },
+  { label: 'Jakość i analiza', keys: ['sledzenie', 'wycofanie', 'haccp', 'raporty'] },
 ]
