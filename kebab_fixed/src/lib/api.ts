@@ -5231,3 +5231,104 @@ export interface WynikPrzeniesieniaPalet {
   ok: boolean; targetOrderId: string; targetOrderNo: string; created: boolean; units: number
   pallets: Array<{ palletId: string; fromPalletNo: number; palletNo: number; cartonNo: number | null }>
 }
+
+// ─── Karty realizacji produkcji PK (oPRP 2.5.1) ────────────────────────────
+// Backend odpowiada snake_case; klucze mapujemy rekurencyjnie. Klucze map
+// (`meatSplit`: numer partii → wsad → kg) nie mają podkreśleń, więc zostają.
+function kartyCamel(obj: any): any {
+  if (obj === null || obj === undefined) return obj
+  if (Array.isArray(obj)) return obj.map(kartyCamel)
+  if (typeof obj !== 'object') return obj
+  return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c) => c.toUpperCase()), kartyCamel(v)]))
+}
+export type LotKind = 'ingredient_stock' | 'reception_packaging' | 'reczna'
+export interface RozpisKarty {
+  lotKind: LotKind; lotRef: string | null; dfNo: string; qty: number
+  supplierBatchNo?: string | null; expiryDate?: string | null; chosenBy: string
+}
+export interface WierszKarty {
+  itemId: string | null; kind: 'przyprawa' | 'opakowanie'; itemRef: string; name: string; unit: string
+  qty: number; source: 'receptura' | 'sztuki' | 'reczne'; bezDostawy: boolean; rozpis: RozpisKarty[]
+  tryb?: 'fifo' | 'reczny' | 'zapisany' | 'nie-dotyczy'; brak?: number
+}
+export interface WyrobKarty {
+  batchNo: string; productTypeName: string | null; kgPerUnit: number; clientName: string | null
+  szt: number; kg: number; tps: string; wsady: string[]
+}
+export interface MiesoKarty {
+  grupa: string; wsad: string; kgGrupy: number; kg: number; znaleziona: boolean
+  materialName: string | null; receptionNo: string | null; receivedDate: string | null
+  supplierName: string | null; documentNo: string | null
+  supplierBatches: { no: string; slaughterDate: string | null; kg: number }[]
+}
+export interface PolaKarty {
+  freezeTempC: number | null; freezeHours: number | null; organoleptic: string | null
+  organolepticNote: string | null; lossKg: number | null; notes: string; doneBy: string | null
+}
+export interface KartaPk {
+  cardId: string; cardNo: string; date: string; recipe: { id: string; name: string }
+  status: 'szkic' | 'zatwierdzona'; revision: number; confirmedAt: string | null; confirmedBy: string | null
+  confirmNote: string | null; kgWyrobu: number; kgMiesa: number; udzialMiesa: number
+  wyroby: WyrobKarty[]; mieso: MiesoKarty[]; skladniki: WierszKarty[]; opakowania: WierszKarty[]
+  ostrzezenia: string[]; blokuja: string[]; zmianyOdZatwierdzenia: boolean; pola: PolaKarty
+}
+export interface KartaNaLiscie {
+  cardId: string | null; cardNo: string | null; recipeId: string; recipeName: string
+  szt: number; kg: number; status: 'nowa' | 'szkic' | 'zatwierdzona'; confirmedAt: string | null; confirmedBy: string | null
+}
+export interface DzienKart { date: string; cards: KartaNaLiscie[] }
+export interface DostawaDoWyboru {
+  lotKind: LotKind; lotRef: string; dfNo: string; supplierBatchNo: string | null; expiryDate: string | null
+  zostalo: number; receivedDate: string | null; supplierName: string | null
+}
+export interface BilansDostawy {
+  lotKind: LotKind; lotRef: string; kind: 'przyprawa' | 'opakowanie'; itemRef: string; dfNo: string
+  name: string; unit: string; receivedDate: string | null; przyjeto: number; otwarcie: number | null
+  rozpisano: number; zostalo: number; przekroczenie: boolean
+  karty: { cardId: string; cardNo: string; date: string; qty: number }[]
+}
+export interface DostawaOtwarcia {
+  lotKind: 'ingredient_stock' | 'reception_packaging'; lotRef: string; kind: 'przyprawa' | 'opakowanie'
+  dfNo: string; name: string; unit: string; przyjeto: number; podpowiedz: number | null; remaining: number | null
+}
+export interface StanOtwarcia { start: string | null; dostawy: DostawaOtwarcia[] }
+export interface SzkicKartyDto {
+  pola: Partial<PolaKarty>; meatSplit: Record<string, Record<string, number>>
+  wiersze: Omit<WierszKarty, 'itemId' | 'bezDostawy' | 'tryb' | 'brak'>[]
+}
+/** Odmowa zatwierdzenia: blokady (brak numeru dostawy) albo ostrzeżenia do wyjaśnienia. */
+export interface OdmowaZatwierdzenia { blokady: string[]; ostrzezenia: string[]; wymagaUwag?: boolean }
+
+const pkPath = (s: string) => encodeURIComponent(s)
+export const productionCardsApi = {
+  days: (od?: string, doDnia?: string) => {
+    const q = new URLSearchParams(); if (od) q.set('from', od); if (doDnia) q.set('to', doDnia)
+    return get<any>(`/production-cards/days${q.toString() ? `?${q}` : ''}`).then(r => kartyCamel(r) as DzienKart[])
+  },
+  card: (date: string, recipeId: string) => get<any>(`/production-cards/${pkPath(date)}/${pkPath(recipeId)}`).then(r => kartyCamel(r) as KartaPk),
+  saveDraft: (cardId: string, dto: SzkicKartyDto) => {
+    // meatSplit ma klucze-partie: nie wolno ich przepuścić przez toSnake (zmieniłby wielkość liter).
+    const { meatSplit, ...reszta } = dto
+    return put<any>(`/production-cards/${pkPath(cardId)}`, { ...toSnake(reszta), meat_split: meatSplit }).then(r => kartyCamel(r) as KartaPk)
+  },
+  confirm: (cardId: string, uwagi?: string) =>
+    post<any>(`/production-cards/${pkPath(cardId)}/confirm`, uwagi ? { uwagi } : {}).then(r => kartyCamel(r) as KartaPk),
+  reopen: (cardId: string, reason: string) =>
+    post<any>(`/production-cards/${pkPath(cardId)}/reopen`, { reason }).then(r => kartyCamel(r) as KartaPk),
+  lots: (kind: 'przyprawa' | 'opakowanie', itemRef: string, date: string, cardId?: string | null) => {
+    const q = new URLSearchParams({ kind, item_ref: itemRef, date }); if (cardId) q.set('card_id', cardId)
+    return get<any>(`/production-cards/lots?${q}`).then(r => kartyCamel(r) as DostawaDoWyboru[])
+  },
+  lotBalance: (kind?: 'przyprawa' | 'opakowanie') =>
+    get<any>(`/production-cards/lot-balance${kind ? `?kind=${kind}` : ''}`).then(r => kartyCamel(r) as BilansDostawy[]),
+  opening: () => get<any>('/production-cards/opening').then(r => kartyCamel(r) as StanOtwarcia),
+  saveOpening: (dto: { start: string; dostawy: { lotKind: string; lotRef: string; remaining: number }[] }) =>
+    put<any>('/production-cards/opening', toSnake(dto)).then(r => kartyCamel(r) as StanOtwarcia),
+}
+/** Szczegóły odmowy z `HTTPException(409, {...})` (pole `detail` w treści błędu). */
+export const odmowaZatwierdzenia = (e: unknown): OdmowaZatwierdzenia | null => {
+  const d = (e as { detail?: any; body?: any } | null)?.detail ?? (e as any)?.body?.detail
+  if (!d || typeof d !== 'object') return null
+  const k = kartyCamel(d)
+  return { blokady: k.blokady ?? [], ostrzezenia: k.ostrzezenia ?? [], wymagaUwag: k.wymagaUwag }
+}
