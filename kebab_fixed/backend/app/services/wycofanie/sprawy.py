@@ -127,3 +127,80 @@ def lista() -> List[Dict[str, Any]]:
     } for r in query_all(
         "SELECT c.*, (SELECT COUNT(*) FROM recall_recipients o WHERE o.case_id = c.id) AS odbiorcow "
         "FROM recall_cases c ORDER BY c.started_at DESC")]
+
+
+# ── Edycja ─────────────────────────────────────────────────────────────
+
+_NAZWY_POL = {
+    "reason_kind": "Przyczyna", "reason_text": "Opis przyczyny", "initiator": "Inicjator", "scope": "Zasięg",
+    "responsible": "Osoba odpowiedzialna", "phone_24h": "Telefon 24 h", "product_name": "Nazwa wyrobu",
+    "packaging": "Opakowanie", "tps": "Termin przydatności", "plw_notified_at": "Powiadomienie PLW", "plw_notes": "Uwagi PLW",
+    "plant_blocked_szt": "Zablokowano w zakładzie", "plant_utilized_szt": "Zutylizowano w zakładzie",
+    "cause_analysis": "Analiza przyczyn", "preventive_actions": "Działania zapobiegawcze", "assessment": "Ocena przebiegu",
+    "notified_at": "Komunikat wysłany", "notified_how": "Sposób", "confirmed_at": "Potwierdzenie", "confirmed_by": "Potwierdził",
+    "reported_szt": "U odbiorcy zgłoszono", "returned_szt": "Zwrócono", "utilized_szt": "Zutylizowano u odbiorcy",
+    "unrecoverable_szt": "Nieodzyskiwalne", "notes": "Uwagi", "phone": "Telefon", "email": "E-mail", "contact": "Osoba kontaktowa",
+    "address": "Adres",
+}
+
+
+def _otwarta(conn, case_id: str) -> Dict[str, Any]:
+    s = cx_query_one(conn, "SELECT * FROM recall_cases WHERE id=%s FOR UPDATE", (case_id,))
+    if not s:
+        raise HTTPException(404, "Nie ma takiej sprawy")
+    if s["status"] == "zakonczona":
+        raise HTTPException(409, "Sprawa jest zakończona — zapis jest archiwalny")
+    return s
+
+
+def _opis(pola: Dict[str, Any]) -> str:
+    return "; ".join(f"{_NAZWY_POL.get(k, k)}: {'—' if v in (None, '') else v}" for k, v in pola.items())
+
+
+def zmien(case_id: str, dto, kto: str) -> Dict[str, Any]:
+    pola = dto.model_dump(exclude_unset=True)
+    with transaction() as conn:
+        _otwarta(conn, case_id)
+        if pola:
+            cx_execute(conn, f"UPDATE recall_cases SET {', '.join(f'{k}=%s' for k in pola)} WHERE id=%s", (*pola.values(), case_id))
+            zdarzenie(conn, case_id, kto, _opis(pola))
+    return sprawa(case_id)
+
+
+def zmien_odbiorce(case_id: str, rid: str, dto, kto: str) -> Dict[str, Any]:
+    pola = dto.model_dump(exclude_unset=True)
+    with transaction() as conn:
+        _otwarta(conn, case_id)
+        o = cx_query_one(conn, "SELECT name FROM recall_recipients WHERE id=%s AND case_id=%s", (rid, case_id))
+        if not o:
+            raise HTTPException(404, "Nie ma takiego odbiorcy w sprawie")
+        if pola:
+            cx_execute(conn, f"UPDATE recall_recipients SET {', '.join(f'{k}=%s' for k in pola)} WHERE id=%s", (*pola.values(), rid))
+            zdarzenie(conn, case_id, kto, f"{o['name']} — {_opis(pola)}")
+    return sprawa(case_id)
+
+
+def dopisz_odbiorce(case_id: str, dto, kto: str) -> Dict[str, Any]:
+    with transaction() as conn:
+        _otwarta(conn, case_id)
+        seq = cx_query_one(conn, "SELECT COALESCE(MAX(seq), -1) + 1 AS n FROM recall_recipients WHERE case_id=%s", (case_id,))["n"]
+        cx_execute(conn,
+                   "INSERT INTO recall_recipients (id, case_id, name, address, phone, email, contact, shipped_szt, seq) "
+                   "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                   (cuid(), case_id, dto.name.strip(), dto.address, dto.phone, dto.email, dto.contact, dto.shipped_szt, seq))
+        zdarzenie(conn, case_id, kto, f"Dopisano odbiorcę {dto.name.strip()}")
+    return sprawa(case_id)
+
+
+def zakoncz(case_id: str, uwagi: Optional[str], kto: str) -> Dict[str, Any]:
+    teraz = sprawa(case_id)
+    nierozl = teraz["bilans"]["nierozliczone"]
+    uwagi = (uwagi or "").strip()
+    with transaction() as conn:
+        _otwarta(conn, case_id)
+        if nierozl != 0 and len(uwagi) < 3:
+            raise HTTPException(409, {"nierozliczone": nierozl, "wymaga_uwag": True})
+        cx_execute(conn, "UPDATE recall_cases SET status='zakonczona', closed_at=now(), close_note=%s WHERE id=%s",
+                   (uwagi or None, case_id))
+        zdarzenie(conn, case_id, kto, "Zakończono sprawę" + (f" (nierozliczone {nierozl} szt: {uwagi})" if nierozl else " — ilości rozliczone"))
+    return sprawa(case_id)
