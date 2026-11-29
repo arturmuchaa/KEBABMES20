@@ -20,10 +20,10 @@ Instrukcja 2.6 (identyfikacja) czyni z numeru PK spinacz identyfikowalności: �
 ## Cele
 
 1. Jedna karta = jedna receptura × jeden dzień produkcji, numer `PK/N/MM/RR` nadany raz (licznik miesięczny, ten sam co w starym MES: tabela `production_cards`, sekwencja `pk_YYYYMM` – karty nadane w starym MES zachowują numery).
-2. Sekcja **Mięso** wypełnia się sama i nie da się jej edytować na karcie: partia M (masowanie) → palety mięsa → partia przyjęcia (np. `3/11`), dostawca, partia dostawcy, kg z dokładnością do 0,1 kg.
-3. Sekcja **Przyprawy i dodatki**: ilości z rzeczywistych odważeń masowni (`mixing_spice_carts.ingredients`) dla użytych partii M, a gdy ich brak – z receptury (`recipe_ingredients.qty_per_100kg` × kg mięsa); przy każdej pozycji podpowiedziana dostawa DF wg FIFO.
-4. Sekcja **Opakowania**: tuleje (1 sztuka = 1 tuleja, opakowanie z pozycji planu), folie i kartony z „materiałów dnia” (`production_day_materials`) – również z podpowiedzią DF wg FIFO.
-5. Sekcja **Wyroby**: rodzaj, gramatura, sztuki, kg, klient/zamówienie, **numer partii i termin przydatności dokładnie takie, jak na etykiecie i HDI** (z `finished_units`, `kebab_batch_no`), strata produkcyjna (kg mięsa wydane − kg wyrobów − końcówki zwrócone).
+2. Sekcja **Mięso** wypełnia się sama: partia surowca (wsad z numeru partii wyrobu, np. `743`) → przyjęcie (np. `42/11`), dostawca, partie dostawcy, data uboju; kg mięsa wyliczone z receptury (kg wyrobu × udział mięsa). Edytować można tylko podział kg, gdy wyrób ma kilka wsadów (`723/728`).
+3. Sekcja **Przyprawy i dodatki**: ilości z receptury (`recipe_ingredients.qty_per_100kg` × kg mięsa / 100); przy każdej pozycji podpowiedziana dostawa wg FIFO.
+4. Sekcja **Opakowania**: opakowanie wyrobu (`finished_goods.packaging_id`: tuleje METAL xxCM, kartony KARTON xxCM), 1 sztuka = 1 opakowanie, z podpowiedzią dostawy DF wg FIFO; biuro może dopisać wiersz opakowania (np. folia stretch, etykiety) z ilością i dostawą.
+5. Sekcja **Wyroby**: rodzaj, gramatura, sztuki, kg, klient, **numer partii i termin przydatności dokładnie takie, jak na etykiecie i HDI** (`finished_goods.batch_no` = `ddmmrr wsad`, TPS = `best_before(produced_date, recipes.shelf_life_days)` – ta sama funkcja co HDI), strata produkcyjna – pole ręczne w kg (dane hali jej dziś nie dają).
 6. Pola ręczne ze wzoru 2.5.1: temperatura na koniec mrożenia wewnątrz szyszki, czas zamrażania, ocena organoleptyczna po wychłodzeniu, uwagi, kto wykonał (domyślnie zalogowany).
 7. Biuro zatwierdza kartę jednym przyciskiem („Zatwierdź podpowiedzi i kartę”); zatwierdzenie zapisuje rozpis dostaw DF w ewidencji zużycia.
 8. Wydruk A4 do segregatora HACCP przez istniejące okno druku (rejestr wydruków), układ zgodny z kolejnością wzoru 2.5.1, ale czytelny.
@@ -38,11 +38,11 @@ Instrukcja 2.6 (identyfikacja) czyni z numeru PK spinacz identyfikowalności: �
 
 ## Czego nie wolno zepsuć
 
-- Zatwierdzona karta jest dokumentem HACCP: nie zmienia się po cichu. Zmiana wymaga „Popraw kartę” z powodem; każda zmiana trafia do `audit_log` (kto, kiedy, co było, co jest).
+- Zatwierdzona karta jest dokumentem HACCP: nie zmienia się po cichu. Zmiana wymaga „Popraw kartę” z powodem; każde zatwierdzenie zapisuje pełną migawkę karty w `production_card_revisions` (rewizja, kto, kiedy, powód poprawki). `audit_log` zapisuje tylko ścieżkę żądania, więc treść historii trzymamy w osobnej tabeli.
 - Numer PK nigdy się nie przesuwa ani nie powtarza.
 - Partia i TPS na karcie = te z etykiety i HDI. Karta niczego nie przelicza po swojemu.
 - Suma rozpisana z jednej dostawy DF nie może po cichu przekroczyć przyjętej ilości – przekroczenie jest widoczne (czerwone) na karcie i w bilansie dostaw.
-- Sekcja mięsa nie może pokazać partii, której w tej produkcji nie było (żadnego zgadywania; brak powiązania = jawny komunikat „brak powiązania palety X z masowaniem”).
+- Sekcja mięsa nie może pokazać partii, której w tej produkcji nie było: partie biorą się wyłącznie z numerów partii wyrobów. Wsad, którego nie ma w przyjęciach, to jawny czerwony komunikat „partia 7xx nie istnieje w przyjęciach”, a karty nie da się zatwierdzić.
 
 ## Rozważone sposoby
 
@@ -54,16 +54,16 @@ Instrukcja 2.6 (identyfikacja) czyni z numeru PK spinacz identyfikowalności: �
 
 ## Jak to działa
 
-### Łańcuch mięsa (z danych hali, tylko odczyt)
+### Skąd karta bierze dane (sprawdzone na kopii produkcji z 29.11)
 
-Sztuki dnia: `finished_units` WHERE `produced_date = D` AND `recipe_id = R` (status ≠ anulowane).
-→ `plan_line_id` → `plan_line_pallets` → `seasoned_pallets` (partia M `batch_no`, `kg_weighed`, `kg_returned`, `parent_id`/`is_remainder` dla końcówek)
-→ `charge_id` → `mixing_charges` (wsad, `batch_no`, `kg_meat`) → `mixing_charge_pallets` (`lot_no`, `kg`, `meat_stock_id`)
-→ `meat_stock.lot_no` (= `raw_batches.internal_batch_no` + sufiks rozbioru) → `raw_batches` → `reception_supplier_batches` (partia dostawcy, data uboju) → `receptions` (numer przyjęcia `N/MM`, dostawca, dokument).
+Na kopii bazy z Falkensteina (`przed-hala-20261129.dump`): w listopadzie 408 pozycji `finished_goods`, prawie żadna bez powiązania z masowaniem (`source_seasoned_ids` wypełnione w 1, `mixing_charges` ostatnio 3.10, `mixing_sessions` jedna sesja w listopadzie). Tabele planu (`finished_units`, `plan_line_pallets`) mają 3 dni. **Jedynym pełnym i wiarygodnym powiązaniem jest numer partii wyrobu `ddmmrr wsad`, gdzie wsad = `raw_batches.internal_batch_no`** (np. `271126 743` → partia 743 → przyjęcie `42/11`, PS INWEST). 22 z 408 pozycji ma kilka wsadów (`201126 723/728`).
 
-Kilogramy mięsa z partii przyjęcia na karcie = kg pobrane z palet M na tę produkcję (waga − zwrot końcówki), rozdzielone proporcjonalnie do składu wsadu (`mixing_charge_pallets.kg / mixing_charges.kg_meat`). Końcówka zwrócona z dnia D i zużyta w dniu D+1 liczy się do karty D+1 (to ta sama partia M; skład dziedziczy po rodzicu przez `parent_id`). Gdy pozycja planu nie ma palet M, a ma `batch_allocation`/`seasoned_batch_nos` (starsze dni), łańcuch idzie przez te pola – ta sama logika co `hdi_service`.
+- **Wyroby dnia**: `finished_goods` WHERE `produced_date = D` AND `recipe_id = R`, grupowane po (`batch_no`, `product_type_name`, `kg_per_unit`, `client_name`): suma `qty`, suma `total_kg`.
+- **Wsady**: z `batch_no` po spacji, podział po `/` (`kebab_batch_wsad` w `app/utils/batch_numbers.py`). Każdy wsad → `raw_batches.internal_batch_no` → `receptions` (`reception_no`, `received_date`, `supplier_name`, `document_no`) + `reception_supplier_batches` (partie dostawcy, data uboju) + `raw_batches.material_name`.
+- **Kg mięsa**: kg wyrobu × udział mięsa w recepturze, gdzie udział = 100 / (100 + Σ `qty_per_100kg` wszystkich składników receptury; litry wody liczymy jak kg). Np. KIRMIZI: 100 / 126,95 = 78,8 %. Na karcie znacznik „wyliczone z receptury”. Wyrób z kilkoma wsadami: podpowiedź = po równo między wsady; biuro może zmienić podział (suma musi się zgadzać), wybór zapisuje się w karcie.
+- **Starsze i przyszłe dane hali**: gdy pozycja ma `source_seasoned_ids`/`seasoned_batch_nos` (masowanie z tabletu), na razie i tak używamy wsadu z numeru partii (to on jest na etykiecie i HDI). Pełny łańcuch przez masowanie i palety zostaje do kroku 2, gdy hala zacznie go prowadzić.
 
-Budowniczy weryfikuje ten łańcuch na kopii produkcyjnej bazy (najnowszy dump w `/opt/kebab/backups` na serwerze prod) dla min. 5 dni z listopada i zapisuje w teście regresyjnym przypadki: paleta częściowa, końcówka z dnia poprzedniego, dwie receptury jednego dnia, dzień sprzed palet M.
+Budowniczy pisze test regresyjny na danych z kopii: 27.11 (BEYAZ AFIYET wsady 735/736/737, VATAN 743), 20.11 (KIRMIZI z wsadem `723/728`), 23.11 (trzy receptury). Kopia jest wczytana lokalnie jako baza `kebab_prodcopy_kartapk` (tylko do testów ręcznych; nie trafia do repo – repo jest publiczne, w testach automatycznych tylko dane fikcyjne).
 
 ### Ewidencja zużycia dostaw DF (nowe tabele)
 
@@ -71,7 +71,9 @@ Budowniczy weryfikuje ten łańcuch na kopii produkcyjnej bazy (najnowszy dump w
 - `production_card_allocations` – rozpis wiersza na dostawy: `item_id`, `lot_ref` (`ingredient_stock.id` dla przypraw, `ingredient_reception_packaging.id` dla opakowań), `df_no` (numer przyjęcia DF z `ingredient_receptions.reception_no`), `supplier_batch_no`, `expiry_date`, `qty`, `status` (`podpowiedz` | `zatwierdzona`), `chosen_by` (`fifo` | login osoby, która zmieniła), `created_at`.
 - `production_cards` (istniejąca) dostaje kolumny: `status` (`szkic` | `zatwierdzona`), `confirmed_at`, `confirmed_by`, `freeze_temp_c`, `freeze_hours`, `organoleptic` (`zgodna` | `niezgodna` + opis), `notes`, `done_by`, `revision` (licznik poprawek).
 
-**Pula dostawy** = przyjęta ilość (`ingredient_stock.qty` przy przyjęciu / `ingredient_reception_packaging.qty`) − suma `qty` zatwierdzonych rozpisów ze wszystkich kart. Podpowiedzi (`podpowiedz`) puli nie zajmują.
+**Dostawy (pule)**: przyprawy – każdy wiersz `ingredient_stock` danego składnika (z przyjęcia DF, gdy `reception_id` wskazuje `ingredient_receptions`, wtedy etykieta `DF/3/11`; bez przyjęcia – etykieta „stan z <received_date> · faktura <invoice_no>”); opakowania – wiersze `ingredient_reception_packaging` (przyjęcia DF). Na kopii z 29.11: tuleje i kartony mają przyjęcia DF regularnie (DF/1/11…DF/5/11), przypraw z przyjęciem DF są tylko 3 – pierwsze tygodnie będą pokazywać dużo „brak dostawy”, dopóki biuro nie zacznie przyjmować przypraw w Przyjęciach DF (to trzeba powiedzieć właścicielowi przy wydaniu).
+
+**Pula dostawy** = przyjęta ilość (`ingredient_stock.qty_initial` / `ingredient_reception_packaging.qty`) − suma `qty` zatwierdzonych rozpisów ze wszystkich kart. Podpowiedzi (`podpowiedz`) puli nie zajmują.
 
 **FIFO**: dostawy danego składnika/opakowania z `received_date ≤ D`, z pulą > 0, w kolejności `received_date`, potem numer DF (`reception_period`, `reception_seq`), potem termin ważności. Jeśli jedna dostawa nie wystarcza – wiersz dzieli się na kilka dostaw (np. pieprz 3,2 kg = 2,0 z DF3/11 + 1,2 z DF7/11). Karty liczone są w kolejności daty, a w obrębie dnia numeru PK, więc podpowiedź dla karty z 28.11 nie zabiera dostawy przed niezatwierdzoną kartą z 27.11 – widok dnia pokazuje „najpierw zatwierdź 27.11 (2 karty)”.
 
@@ -89,13 +91,14 @@ Budowniczy weryfikuje ten łańcuch na kopii produkcyjnej bazy (najnowszy dump w
 
 ### Ilości przypraw i opakowań
 
-- Przyprawy: suma odważeń z pojemników (`mixing_spice_carts`, status wsypany, `charge_id` wsadów użytych partii M) × udział kg pobranych na tę produkcję w kg wsadu. Gdy pojemnik nie ma odważeń – receptura × kg mięsa (źródło „receptura”, szary znacznik).
-- Tuleje: liczba sztuk × opakowanie z pozycji planu (`production_plan_lines` / `product_catalog.packaging_id`).
-- Folie, kartony i inne materiały dnia: `production_day_materials` z dnia D rozdzielone między karty tego dnia proporcjonalnie do liczby sztuk (znacznik „podział materiałów dnia”). Kartony pakowane dzień później (po zamrożeniu) liczą się do karty dnia produkcji sztuk w nich – jeśli dane kartonów (`stock_cartons`/`finished_units.carton_id`) pozwalają przypisać karton do sztuk, używamy tego zamiast podziału proporcjonalnego.
+- Przyprawy i dodatki: `qty_per_100kg` × kg mięsa karty / 100, w jednostce receptury. Składniki z `ingredients.is_unlimited` (woda) pokazujemy z ilością, bez dostawy.
+- Opakowania: dla każdego `packaging_id` z wyrobów karty – suma sztuk. Wyroby bez opakowania pomijamy.
+- Dopisane ręcznie wiersze opakowań (folia, etykiety): nazwa z listy `packaging`, ilość wpisana przez biuro, dostawa wg FIFO jak wyżej.
+- `production_day_materials` jest dziś puste na produkcji – nie używamy.
 
 ### Ekran w PROTRIMA
 
-Nowy moduł **„Karty produkcji (HACCP)”** w obszarze Produkcja (klucz `karty-pk`, sekcja nawigacji Produkcja, obok Planu produkcji). Odświeżanie na żywo przez istniejące tematy `plan` i `wyrob` (`useNaZywo`).
+Nowy moduł **„Karty produkcji (HACCP)”** w obszarze Produkcja (klucz `karty-pk`, sekcja nawigacji Produkcja, obok Planu produkcji). Odświeżanie na żywo przez istniejący temat `wyrob` (`useNaZywo`).
 
 Lewa kolumna – dni (najnowsze u góry), pod dniem karty jako wiersze:
 
@@ -113,8 +116,8 @@ KARTA REALIZACJI PRODUKCJI   PK/41/11/26        Data produkcji 28.11.2026
 Kebab drobiowy 70/30 · receptura R-12          Realizowana ilość 4 120 kg
 
 MIĘSO                                      partia przyjęcia   dostawca      kg
-  M 271125-3  ← paleta 118, 119              3/11  (p. 4471)  Drobex     2 410,0
-                                             5/11  (p. 990)   Drobex     1 102,4
+  partia 736  Mięso z/s                      38/11 (p. 241126-01)  Mielewczyk  2 410,0
+  partia 737  Mięso z/s                      39/11 (p. 241126-03)  Mielewczyk  1 102,4
 PRZYPRAWY I DODATKI                         dostawa DF                    kg
   Przyprawa kebab A        odważono          DF3/11 · ważna 05.27  ▾    82,40  ✓
   Sól                      receptura         DF7/11            ▾        41,20  ✓
