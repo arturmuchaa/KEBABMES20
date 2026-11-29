@@ -44,6 +44,10 @@ Instrukcja 2.6 (identyfikacja) czyni z numeru PK spinacz identyfikowalności: �
 - Suma rozpisana z jednej dostawy DF nie może po cichu przekroczyć przyjętej ilości – przekroczenie jest widoczne (czerwone) na karcie i w bilansie dostaw.
 - Sekcja mięsa nie może pokazać partii, której w tej produkcji nie było: partie biorą się wyłącznie z numerów partii wyrobów. Wsad, którego nie ma w przyjęciach, to jawny czerwony komunikat „partia 7xx nie istnieje w przyjęciach”, a karty nie da się zatwierdzić.
 
+## Zasada: ostrzega, nie blokuje (właściciel 29.11)
+
+Właściciel: rozbieżności łatwiej poprawić w Excelu niż w programie, który blokuje. Dlatego karta pozwala poprawić każde pole, a rozbieżności (nieznany wsad, podział mięsa nie sumuje się, rozpis ≠ ilość, dostawa rozpisana ponad przyjętą ilość) tylko oznacza na żółto/czerwono. Zatwierdzenie z ostrzeżeniami wymaga jednego zdania wyjaśnienia (zapisane w karcie i w rewizji, widoczne na wydruku). **Twarda blokada tylko jedna:** wiersz przyprawy/opakowania bez żadnego numeru dostawy (pusta rubryka = brak identyfikowalności). Tam, gdzie niżej jest mowa o odrzuceniu zatwierdzenia przez rozbieżność, obowiązuje ta zasada.
+
 ## Rozważone sposoby
 
 | Sposób | Co daje | Dlaczego tak / nie |
