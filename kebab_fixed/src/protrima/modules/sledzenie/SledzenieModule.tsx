@@ -1,0 +1,67 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { GitBranch, Search } from 'lucide-react'
+import type { Cmd } from '../../shell/context'
+import { Pusto } from '../../ui/Pusto'
+import { SzkieletBloku } from '../../ui/Szkielet'
+import { FlagIcon } from '../../ui/Glyphs'
+import { sledzenieApi, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
+import { Wynik } from './Wynik'
+import './sledzenie.css'
+
+export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
+  const [q, setQ] = useState('')
+  const [szukane, setSzukane] = useState('')
+  const [trafienia, setTrafienia] = useState<SledzenieTrafienie[] | null>(null)
+  const [wynik, setWynik] = useState<SledzenieWynik | null>(null)
+  const [laduje, setLaduje] = useState(false)
+  const [blad, setBlad] = useState<string | null>(null)
+  const poleRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => { if (active) { setCmds([]); setCtx(<span>Śledzenie partii{wynik ? <> · <b>{wynik.start.klucz}</b></> : null}</span>) } }, [active, wynik, setCmds, setCtx])
+  useEffect(() => { if (active) poleRef.current?.focus() }, [active])
+
+  const otworz = async (t: SledzenieTrafienie) => {
+    setTrafienia(null); setLaduje(true); setBlad(null)
+    try { setWynik(await sledzenieApi.wynik(t.typ, t.klucz)) } catch (e) { setBlad(String((e as Error).message || e)) } finally { setLaduje(false) }
+  }
+  const szukaj = async () => {
+    const s = q.trim(); if (!s) return
+    setSzukane(s); setWynik(null); setBlad(null); setLaduje(true)
+    try {
+      const t = await sledzenieApi.szukaj(s)
+      if (t.length === 1) { await otworz(t[0]); return }
+      setTrafienia(t); setLaduje(false)
+    } catch (e) { setBlad(String((e as Error).message || e)); setLaduje(false) }
+  }
+  const naKlawiszu = (e: React.KeyboardEvent) => {
+    if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); poleRef.current?.focus(); poleRef.current?.select() }
+  }
+
+  return (
+    <div className="work sl-modul" onKeyDown={naKlawiszu}>
+      <div className="sl-szukaj">
+        <div className="field-wrap search sl-pole">
+          <Search size={16} />
+          <input ref={poleRef} className="field" value={q} onChange={e => setQ(e.target.value)} aria-label="Szukaj partii lub dokumentu"
+            placeholder="Partia wyrobu (271126 743), partia surowca, przyjęcie 42/11, partia dostawcy, DF/3/11, PK/2/11/26, HDI, WM/WZ…"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void szukaj() } }} />
+          {!q && <span className="kbd">Ctrl F</span>}
+        </div>
+        <button type="button" className="btn primary" onClick={() => { void szukaj() }} disabled={laduje}>Śledź</button>
+      </div>
+      <div className="sl-tresc" aria-label="Wynik śledzenia albo pusty stan">
+        {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{blad}</div></div>}
+        {laduje && <SzkieletBloku linie={8} opis="Śledzę partię…" />}
+        {!laduje && trafienia && trafienia.length === 0 && <Pusto ikona={<Search size={20} />} tytul={`Nic nie znaleziono dla „${szukane}”`}>
+          Sprawdzono partie wyrobu i surowca, przyjęcia, partie dostawców, dostawy DF, karty PK, HDI i dokumenty wydania.</Pusto>}
+        {!laduje && trafienia && trafienia.length > 1 && (
+          <div className="sl-wybor"><p>Ten numer pasuje do kilku rzeczy — wybierz:</p>
+            {trafienia.map(t => <button key={`${t.typ}-${t.klucz}`} type="button" className="sl-trafienie" onClick={() => { void otworz(t) }}>{t.opis}</button>)}
+          </div>)}
+        {!laduje && !trafienia && !wynik && !blad && <Pusto ikona={<GitBranch size={20} />} tytul="Śledzenie partii od A do Z">
+          Wpisz numer z dowolnego dokumentu. Program pokaże, skąd pochodzi surowiec (dostawca, przyjęcie, partie dostawcy, przyprawy i opakowania z karty PK) i dokąd poszedł wyrób (HDI, wydania, odbiorcy z kontaktem), z bilansem ilości.</Pusto>}
+        {!laduje && wynik && <Wynik w={wynik} />}
+      </div>
+    </div>
+  )
+}

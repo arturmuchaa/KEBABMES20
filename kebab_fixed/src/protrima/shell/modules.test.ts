@@ -41,3 +41,11 @@ describe('Karty produkcji HACCP (29.11.2026)', () => {
     expect(prod.indexOf('karty-pk')).toBe(prod.indexOf('plan-produkcji') + 1)
   })
 })
+
+describe('Śledzenie partii (29.11.2026)', () => {
+  it('moduł jest w PROTRIMA, nie zaślepką', async () => {
+    const { W_PROTRIMA, ALL_MODULES: wszystkie } = await import('./modules')
+    expect(W_PROTRIMA.has('sledzenie')).toBe(true)
+    expect(wszystkie.find(m => m.key === 'sledzenie')?.info).toBeUndefined()
+  })
+})

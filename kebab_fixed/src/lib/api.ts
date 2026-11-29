@@ -5332,3 +5332,39 @@ export const odmowaZatwierdzenia = (e: unknown): OdmowaZatwierdzenia | null => {
   const k = kartyCamel(d)
   return { blokady: k.blokady ?? [], ostrzezenia: k.ostrzezenia ?? [], wymagaUwag: k.wymagaUwag }
 }
+
+// ─── Śledzenie partii (wstecz / do przodu) ─────────────────────────────────
+export type TypStartu = 'partia_wyrobu' | 'wsad' | 'przyjecie' | 'partia_dostawcy' | 'dostawa_df' | 'karta_pk' | 'hdi' | 'wydanie'
+export interface SledzenieTrafienie { typ: TypStartu; klucz: string; opis: string }
+export interface SledzenieSurowiec {
+  wsad: string; znaleziona: boolean; material: string | null; receptionNo: string | null; receivedDate: string | null
+  supplier: string | null; documentNo: string | null; supplierBatches: { no: string; slaughterDate: string | null; kg: number }[]
+  rozbior: { dni: { date: string; kg: number }[]; kgMiesa: number }
+}
+export interface SledzenieKarta {
+  cardId: string | null; cardNo: string | null; date: string; recipe: string; recipeId: string
+  status: 'zatwierdzona' | 'szkic' | 'brak'; dostawy: { name: string; unit: string; dfNo: string; qty: number }[]
+}
+export interface SledzenieHdi { number: string; client: string; clientId: string | null; dateIso: string | null; szt: number; kg: number; wariant: boolean; powod: string | null }
+export interface SledzeniePartia {
+  batchNo: string; recipe: string | null; producedDate: string | null; szt: number; kg: number; wMrozniSzt: number; wyslanoSzt: number
+  hdi: SledzenieHdi[]; wydania: { number: string; date: string | null; szt: number }[]
+}
+export interface SledzenieKlient {
+  clientId: string | null; name: string; address: string | null; phone: string | null; email: string | null; contact: string | null
+  szt: number; kg: number; dokumenty: string[]; bezHdi: boolean
+}
+export interface SledzenieBilans {
+  wyprodukowanoSzt: number; wyprodukowanoKg: number; wyslanoSzt: number; wMrozniSzt: number; naHdiSzt: number; naHdiKg: number
+  roznicaSzt: number; hdiMinusWyslaneSzt: number; wydanoBezHdiSzt: number
+}
+export interface SledzenieWynik {
+  start: SledzenieTrafienie; czasMs: number
+  wstecz: { surowiec: SledzenieSurowiec[]; karty: SledzenieKarta[] }
+  doPrzodu: { partie: SledzeniePartia[]; klienci: SledzenieKlient[]; bilans: SledzenieBilans }
+}
+export const sledzenieApi = {
+  szukaj: (q: string) => get<any>(`/sledzenie/szukaj?q=${encodeURIComponent(q)}`).then(r => kartyCamel(r) as SledzenieTrafienie[]),
+  wynik: (typ: TypStartu, klucz: string) =>
+    get<any>(`/sledzenie/wynik?typ=${encodeURIComponent(typ)}&klucz=${encodeURIComponent(klucz)}`).then(r => kartyCamel(r) as SledzenieWynik),
+}

@@ -45,7 +45,7 @@ export const AREAS: AreaDef[] = [
     { key: 'opakowania', label: 'Opakowania i dodatki', icon: Archive, info: ['Tuleje, kartony, przyprawy, dodatki'] },
   ] },
   { key: 'jakosc', label: 'Jakość', icon: ShieldCheck, modules: [
-    { key: 'sledzenie', label: 'Śledzenie partii', icon: GitBranch, info: ['Śledzenie w obie strony: surowiec ↔ wyrób', 'Wycofanie partii'] },
+    { key: 'sledzenie', label: 'Śledzenie partii', icon: GitBranch },
     { key: 'haccp', label: 'Kontrole HACCP', icon: ClipboardCheck, info: ['Arkusz kontroli sanitarnej', 'Kontrole przyjęć i podpisy'] },
     { key: 'temperatury', label: 'Rejestr temperatur', icon: Thermometer, info: ['Kontrola temperatury i historia pomiarów'] },
   ] },
@@ -66,7 +66,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'karty-pk'])
+export const W_PROTRIMA = new Set(['pulpit', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'karty-pk', 'sledzenie'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
