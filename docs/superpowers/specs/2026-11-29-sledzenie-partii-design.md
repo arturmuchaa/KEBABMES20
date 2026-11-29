@@ -60,6 +60,10 @@ Wydruk dla PLW: nagłówek zakładu z WNI, czego szukano, data i godzina, kto; s
 
 ## Zasady
 
+- **HDI liczone raz** (sprawdzone na kopii produkcji): w jednym zamówieniu HDI `fv` to wariant do faktury tych samych sztuk co HDI `calosc` — liczony tylko, gdy całości brak. Ponownie wystawione HDI bez anulowania starego: każdy załadunek (`loading_id`) liczy się osobno (najnowsze HDI danego załadunku), HDI bez załadunku liczy się tylko, gdy zamówienie nie ma HDI z załadunkiem (wtedy najnowsze). Pominięte dokumenty zostają na liście z powodem („wariant do faktury”, „zastąpione przez 50/11/26”).
+- **Bilans** = wyprodukowano = wysłano (`qty_shipped`) + w mroźni (`qty_available`) — na produkcji zawsze się zgadza. HDI porównujemy osobno: więcej na HDI niż wysłano = towar z HDI czeka w mroźni; mniej = wydano bez HDI.
+- **Odbiorcy bez HDI**: wydania WM/WZ, których nie pokrywa liczone HDI tego zamówienia i partii (także WZ ręczne), dopisujemy do klientów z oznaczeniem „bez HDI” — przy wycofaniu muszą być na liście. Kopia 29.11: 12 partii listopada, 342 szt wydane bez ważnego HDI (np. `051126 683`: WM/17/11/26 OKAYTEKIN 120 szt, HDI 19/11/26 anulowane i niewystawione ponownie).
+
 - Tylko odczyt — moduł niczego nie zmienia.
 - Dokumenty anulowane pomijamy; HDI `wstepny` liczymy (tak wychodzą do klienta).
 - Partie porównujemy dokładnie po wsadzie (`743` nie łapie `1743`): wsady z `split_part(batch_no,' ',2)` dzielone po `/`.
