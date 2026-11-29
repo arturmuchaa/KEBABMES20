@@ -201,7 +201,8 @@ def zbuduj_karte(dzien: date, recipe_id: str) -> Dict[str, Any]:
         out["zmiany_od_zatwierdzenia"] = _sygnatura(swieza["wyroby"]) != _sygnatura(snap.get("wyroby", []))
         return out
     out = {**swieza, **naglowek, "zmiany_od_zatwierdzenia": False, "blokuja": []}
-    return out
+    from app.services.karta_pk.dostawy import podpowiedz_rozpis
+    return podpowiedz_rozpis(out)
 
 
 def dni_z_produkcja(od: date, do: date) -> List[Dict[str, Any]]:
