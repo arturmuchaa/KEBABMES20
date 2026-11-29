@@ -9,6 +9,7 @@ import { locationText, positioned } from './mrozniaSlots'
 import { clientLabel, compactCartonNo, findFreezerCartons, freezerTileLines, freezerTileSummary } from './mrozniaContents'
 import type { ZamowienieKolorowe } from './koloryZaladunku'
 import './plan-mrozni.css'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 export type CelMrozni = Pick<KartonNaPlanie, 'kind' | 'id' | 'cartonNo'>
 const key = (c: CelMrozni) => `${c.kind}:${c.id}`
@@ -111,6 +112,8 @@ export function PlanMrozni({ cel, zaladunek, onZamknij, onZapisano, onZmieniono 
     const timer = setInterval(() => { if (!zajety.current) void odswiez() }, 5000)
     return () => { clearInterval(timer); request.current++ }
   }, [odswiez])
+  // Na żywo (etap 3): zmiana z innego stanowiska → od razu (nie w trakcie przestawiania).
+  useNaZywo(['wyrob'], () => { if (!zajety.current) void odswiez() }, { aktywny: true, zapasMs: 0 })
   useEffect(() => {
     if (!komunikat) return
     const t = setTimeout(() => setKomunikat(''), 5000)

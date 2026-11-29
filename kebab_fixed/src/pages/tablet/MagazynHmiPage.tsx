@@ -35,6 +35,7 @@ import { EkranMrozni } from '@/features/magazyn/EkranMrozni'
 import { KartaKartonu } from '@/features/magazyn/KartaKartonu'
 import { drukujEtykieteWagi } from '@/features/magazyn/drukEtykietyWagi'
 import type { EkranMagazynu, OstatniaKartka, SkanOczekujacy, StanAlarmu } from '@/features/magazyn/magazynTypes'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 declare const __MAGAZYN_VERSION__: string
 
@@ -283,7 +284,9 @@ export function MagazynHmiPage() {
     return () => clearInterval(t)
   }, [])
 
-  // Żywy stan pod kaflami — tylko gdy kafle są na ekranie.
+  // Żywy stan pod kaflami — tylko gdy kafle są na ekranie. Na żywo: sygnał zmiany → od razu.
+  const [sygnalStanu, setSygnalStanu] = useState(0)
+  useNaZywo(['wyrob', 'zaladunek', 'zamowienia'], () => setSygnalStanu(n => n + 1), { aktywny: ekran === 'kafle', zapasMs: 0 })
   useEffect(() => {
     if (ekran !== 'kafle') return
     let zywy = true
@@ -293,7 +296,7 @@ export function MagazynHmiPage() {
     void wczytaj()
     const t = setInterval(wczytaj, 10000)
     return () => { zywy = false; clearInterval(t) }
-  }, [ekran])
+  }, [ekran, sygnalStanu])
 
   const meta = TYTULY[ekran]
   const k = stan?.kartony

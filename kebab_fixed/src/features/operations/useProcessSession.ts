@@ -13,6 +13,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { productionSessionsApi } from '@/lib/apiClient'
 import { todayIso } from '@/lib/utils'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 export type ProcessType = 'deboning' | 'mixing' | 'production'
 
@@ -54,6 +55,7 @@ export function useProcessSession(processType: ProcessType) {
     const t = setInterval(refetch, POLL_MS)
     return () => clearInterval(t)
   }, [refetch])
+  useNaZywo(['plan', 'rozbior'], refetch, { aktywny: true, zapasMs: 0 })
 
   const approve = useCallback(async (): Promise<string | null> => {
     if (!session) return 'Brak sesji do zatwierdzenia'

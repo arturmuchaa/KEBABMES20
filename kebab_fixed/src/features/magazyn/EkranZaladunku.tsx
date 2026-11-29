@@ -36,6 +36,7 @@ import type { PokazAlarm } from './magazynTypes'
 import { PlanMrozni } from './PlanMrozni'
 import { KlawiaturaHmi } from './KlawiaturaHmi'
 import { koloryZamowien } from './koloryZaladunku'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 /** Skaner działa jak klawiatura i potrafi „wpisać" kartkę w pole rejestracji.
  *  Sam ukośnik to jeszcze nie kod: spedycja podaje „ciągnik/naczepa". */
@@ -59,6 +60,7 @@ export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {
     const timer = setInterval(dostepneRes.refetch, 5000)
     return () => clearInterval(timer)
   }, [dostepneRes.refetch])
+  useNaZywo(['zaladunek', 'wyrob'], dostepneRes.refetch, { aktywny: true, zapasMs: 0 })
   const dostepne = useMemo(() => {
     const naAucie = new Set(zamowienia.map(o => o.id))
     return (dostepneRes.data ?? []).filter(o => !naAucie.has(o.id))

@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from 'react'
 import { vehiclesApi, type Vehicle } from '@/lib/api'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 const TYP: Record<string, string> = { dostawczy: 'dostawczy', tir: 'TIR', solo: 'solówka', inny: '' }
 
@@ -20,6 +21,8 @@ export function EkranWyboruAuta({ onWybor, onSztuki }: {
   const [pojazdy, setPojazdy] = useState<Vehicle[]>([])
   const [blad, setBlad] = useState('')
   const [ladowanie, setLadowanie] = useState(true)
+  const [sygnal, setSygnal] = useState(0)
+  useNaZywo(['zaladunek'], () => setSygnal(n => n + 1), { aktywny: true, zapasMs: 0 })
 
   useEffect(() => {
     let zywy = true
@@ -30,7 +33,7 @@ export function EkranWyboruAuta({ onWybor, onSztuki }: {
     void wczytaj()
     const timer = setInterval(wczytaj, 10000)
     return () => { zywy = false; clearInterval(timer) }
-  }, [])
+  }, [sygnal])
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 px-6">

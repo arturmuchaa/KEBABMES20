@@ -66,6 +66,7 @@ import { usePoleSkanu } from '@/features/scan/usePoleSkanu'
 import { ForecastPanel } from '@/features/production-hmi/components/ForecastPanel'
 import { wrappedTotal } from '@/features/production-hmi/wrapping'
 import { crewLabels, productionCrew, wrappingCrew } from '@/features/production-hmi/crew'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 declare const __PRODUKCJA_VERSION__: string
 
@@ -301,7 +302,10 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   // miejscu (patrz incydent zamrożonego licznika na rozbiorze). Plan i postęp
   // skanów NIE stoją tutaj: odświeża je harmonogram niżej (co 5 s bez skanów,
   // rzadziej niż co skan w trakcie serii, jeden odczyt naraz).
-  useLiveRefresh({ opsData, matData, wrapData, pkgData, ratesData, breaksData })
+  const zywe = { opsData, matData, wrapData, pkgData, ratesData, breaksData }
+  useLiveRefresh(zywe)
+  const zyweRef = useRef(zywe); zyweRef.current = zywe
+  useNaZywo(['plan'], () => Object.values(zyweRef.current).forEach(r => r.refetch()), { aktywny: true, zapasMs: 0 })
 
   const { refetch: odswiezPlan } = planData
   const { refetch: odswiezSkany } = scanData

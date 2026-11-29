@@ -3,7 +3,8 @@
  *
  * Sygnał tematu → odświeżenie od razu, najwyżej raz na `minOdstepMs` (seria ważeń
  * daje jedno odświeżenie od razu i jedno na końcu). Zapas: co `zapasMs` także bez
- * sygnału (zerwane Wi-Fi). Powrót na kartę (nieaktywny → aktywny) odświeża od razu.
+ * sygnału (zerwane Wi-Fi); `zapasMs: 0` = bez zapasu (ekran odpytuje sam, np. hala).
+ * Powrót na kartę (nieaktywny → aktywny) odświeża od razu.
  */
 import { useEffect, useRef, useState } from 'react'
 import { live as liveDomyslny, type Live, type StanLive, type TematLive } from '@/lib/live'
@@ -39,10 +40,10 @@ export function useNaZywo(
     const offs = klucz.split(',').map(t => l.subscribe(t as TematLive, sygnal))
     const offStan = l.onStan(setStan)
     setStan(l.stan())
-    const zapas = setInterval(odswiez, zapasMs)
+    const zapas = zapasMs > 0 ? setInterval(odswiez, zapasMs) : null
     return () => {
       offs.forEach(o => o()); offStan()
-      clearInterval(zapas)
+      if (zapas) clearInterval(zapas)
       if (koncowe) clearTimeout(koncowe)
     }
   }, [aktywny, klucz, zapasMs, minOdstepMs, l])

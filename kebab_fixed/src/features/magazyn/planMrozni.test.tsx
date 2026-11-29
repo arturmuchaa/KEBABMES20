@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { PlanMrozniDane } from '@/lib/api'
+const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
+vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { PlanMrozni } from './PlanMrozni'
 import { clientLabel, findFreezerCartons, freezerTileLines, freezerTileSummary, freezerTube, tubeLabel } from './mrozniaContents'
 import { kolorZaladunku } from './koloryZaladunku'
@@ -285,4 +287,13 @@ it('tile rows: equal items add up, standard tubes stay silent, odd tubes keep th
   ]).map(l => [l.text, l.tube])).toEqual([
     ['10×30kg KIRMIZI', 'METAL 80cm'], ['10×35kg KIRMIZI', 'METAL 80cm'], ['20×40kg KIRMIZI', null],
   ])
+})
+
+describe('plan mroźni — na żywo', () => {
+  it('zmiana w mroźni z innego stanowiska → plan pobrany od razu', async () => {
+    render(<PlanMrozni onZamknij={vi.fn()} />)
+    await waitFor(() => expect(api.read).toHaveBeenCalledTimes(1))
+    kanal.l.emit('wyrob')
+    await waitFor(() => expect(api.read).toHaveBeenCalledTimes(2))
+  })
 })

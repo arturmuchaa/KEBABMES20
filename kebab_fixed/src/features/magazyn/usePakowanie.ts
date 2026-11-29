@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { magazynApi, type OtwartyKarton, type PulaPozycja } from '@/lib/api'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 export const POLL_PAKOWANIA_MS = 4000
 
@@ -55,6 +56,7 @@ export function usePakowanie() {
     const t = setInterval(() => { void odswiez() }, POLL_PAKOWANIA_MS)
     return () => { zywy.current = false; numer.current++; clearInterval(t) }
   }, [odswiez])
+  useNaZywo(['wyrob', 'zamowienia', 'plan'], () => { void odswiez() }, { aktywny: true, zapasMs: 0 })
 
   return { kontenery, spakowane, pula, ladowanie, blad, aktualizacja, odswiez }
 }

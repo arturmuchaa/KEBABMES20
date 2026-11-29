@@ -50,4 +50,12 @@ describe('useNaZywo', () => {
     rerender({ a: true })
     expect(refetch).toHaveBeenCalledTimes(1)
   })
+  it('zapasMs: 0 — bez własnego odpytywania (ekran ma swoje, hala), tylko sygnały', () => {
+    const l = fakeLive(), refetch = vi.fn()
+    renderHook(() => useNaZywo(['wyrob'], refetch, { aktywny: true, live: l, zapasMs: 0 }))
+    act(() => { vi.advanceTimersByTime(300_000) })
+    expect(refetch).not.toHaveBeenCalled()
+    act(() => l.emit('wyrob'))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
 })

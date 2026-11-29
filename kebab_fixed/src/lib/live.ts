@@ -19,7 +19,7 @@ export interface Live {
 
 const PRZERWY = [1000, 2000, 5000, 15000]
 
-export function createLive(deps: { url: string; token: () => string | null; fetch: typeof fetch }): Live {
+export function createLive(deps: { url: string | (() => string); token: () => string | null; fetch: typeof fetch }): Live {
   const subs = new Map<string, Set<() => void>>()
   const stanCb = new Set<(s: StanLive) => void>()
   let stan: StanLive = 'offline'
@@ -66,7 +66,8 @@ export function createLive(deps: { url: string; token: () => string | null; fetc
     let czysto = false
     try {
       const tok = deps.token()
-      const res = await deps.fetch(deps.url, {
+      const url = typeof deps.url === 'function' ? deps.url() : deps.url
+      const res = await deps.fetch(url, {
         headers: { Accept: 'text/event-stream', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
         signal: c.signal, cache: 'no-store',
       })
@@ -115,7 +116,8 @@ export function createLive(deps: { url: string; token: () => string | null; fetc
 }
 
 export const live: Live = createLive({
-  url: `${BASE}/live/zmiany`,
+  // Adres odczytywany przy łączeniu, nie przy imporcie modułu.
+  url: () => `${BASE}/live/zmiany`,
   token: () => tokenStore.get(),
   fetch: (input, init) => fetch(input, init),
 })

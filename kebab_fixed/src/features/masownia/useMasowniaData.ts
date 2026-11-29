@@ -6,10 +6,11 @@
  * piątego źródła wystarczy zrobić TUTAJ — reszta ekranu bierze je z jednego
  * zwrotu.
  */
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useApi } from '@/hooks/useApi'
 import { useLiveRefresh } from '@/hooks/useLiveRefresh'
 import { masowniaApi, mixingOrdersApi, recipesApi, type MasowniaMeat } from '@/lib/api'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 /** Pojemnik z przyprawami, tak jak wraca z backendu (snake_case). */
 export interface SpiceCart {
@@ -70,7 +71,11 @@ export function useMasowniaData() {
 
   // 10 s: hala pracuje minutami, a nie sekundami — częstsze pytanie tylko
   // obciąża łącze panelu.
-  useLiveRefresh({ zlecenia, pojemniki, wsady, mieso, nastepnePp, dzisiaj }, 10_000)
+  const zywe = { zlecenia, pojemniki, wsady, mieso, nastepnePp, dzisiaj }
+  useLiveRefresh(zywe, 10_000)
+  // Na żywo (etap 3): plan z biura / partia mięsa → od razu; 10 s zostaje jako zapas.
+  const zyweRef = useRef(zywe); zyweRef.current = zywe
+  useNaZywo(['plan'], () => Object.values(zyweRef.current).forEach(r => r.refetch()), { aktywny: true, zapasMs: 0 })
 
   const odswiez = useCallback(() => {
     zlecenia.refetch()

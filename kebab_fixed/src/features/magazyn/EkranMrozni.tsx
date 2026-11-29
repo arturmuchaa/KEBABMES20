@@ -30,6 +30,7 @@ import { PlanMrozni, type CelMrozni } from './PlanMrozni'
 import { locationText, positioned } from './mrozniaSlots'
 import { ZawartoscMrozni } from './ZawartoscMrozni'
 import type { KartonNaPlanie, PlanMrozniDane } from '@/lib/api'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 /** Co robi skan na tym ekranie. Właściciel 29.09.2026: operator WYBIERA —
  *  wjazd (z ważeniem) albo wyjazd (karton wraca do pakowania na poprawki). */
@@ -144,6 +145,7 @@ export function EkranMrozni({ onAlarm, onOtworzKarton, onKartaKartonu, zablokowa
     const t = setInterval(() => { void wczytaj() }, 10000)
     return () => { clearInterval(t); pobranie.current++ }
   }, [wczytaj])
+  useNaZywo(['wyrob', 'zaladunek'], () => { void wczytaj() }, { aktywny: true, zapasMs: 0 })
 
   function alarmBlad(naglowek: string, szczegol: string) {
     grajBlad('L')

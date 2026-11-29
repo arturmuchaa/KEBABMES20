@@ -18,6 +18,7 @@ import type {
   CreateDeboningEntryDto, UpdateDeboningEntryDto, SessionSummary,
   CreateDeboningTakeDto, CompleteDeboningTakeDto, WeighPartTakeDto,
 } from '../types'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 // ─── 1. useTimeWindow — stan okna czasowego, tick co minutę ──────────────────
 
@@ -131,6 +132,7 @@ export function useDeboningEntries(sessionId: string | null) {
     pollRef.current = setInterval(() => refetch(), 5_000)
     return () => { if (pollRef.current) clearInterval(pollRef.current) }
   }, [sessionId, refetch])
+  useNaZywo(['rozbior'], refetch, { aktywny: !!sessionId, zapasMs: 0 })
 
   const createMutation = useMutation((dto: CreateDeboningEntryDto) => deboningApi.createEntry(dto))
   // Ostatnio utworzony wpis — dla przycisku „Cofnij" (sygnatura addEntry

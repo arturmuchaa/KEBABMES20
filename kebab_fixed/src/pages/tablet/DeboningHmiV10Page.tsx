@@ -62,6 +62,7 @@ import { getDevices, sendZpl, probeBrowserPrint } from '@/lib/zebra'
 import { getProductionDate } from '@/features/deboning/utils'
 import '@/features/hmi-theme/hmi-font.css'
 import { HMI_VARS } from '@/features/hmi-theme/vars'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 // Wstrzyknięte przez Vite (vite.config.ts) z tauri.rozbior-v10.conf.json —
 // widoczne na ekranie, żeby dało się na oko zweryfikować że cichy auto-update
@@ -922,9 +923,11 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   // `refetch()` plus tablica zależności — dołożenie źródła wymagało pamiętania
   // o DWÓCH miejscach i 24.08.2026 licznik partii przez to zamarzł. Teraz
   // dopisanie źródła tutaj wystarcza; useLiveRefresh odświeża cały obiekt.
-  useLiveRefresh({
-    batchData, workerData, byproductsData, byprodToday, meatStockData, palletData,
-  })
+  const zywe = { batchData, workerData, byproductsData, byprodToday, meatStockData, palletData }
+  useLiveRefresh(zywe)
+  // Na żywo (etap 3): ważenie z drugiej wagi / korekta biura → od razu; useLiveRefresh zostaje jako zapas.
+  const zyweRef = useRef(zywe); zyweRef.current = zywe
+  useNaZywo(['rozbior', 'przyjecia'], () => Object.values(zyweRef.current).forEach(r => r.refetch()), { aktywny: true, zapasMs: 0 })
 
   // Suma kg otwartych pobrań per partia — partia z pobraniami czekającymi na
   // wagę MUSI zostać aktywnym kaflem, nawet gdy kg_available spadło do zera

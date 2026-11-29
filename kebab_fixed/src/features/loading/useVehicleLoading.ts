@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { vehicleLoadingApi, type VehicleState } from '@/lib/api'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 /** Co ile dopytujemy serwer o stan auta. */
 export const POLL_MS = 4000
@@ -119,6 +120,9 @@ export function useVehicleLoading(vehicleId: string): UseVehicleLoading {
       window.removeEventListener('online', naWidocznosc)
     }
   }, [odswiez])
+
+  // Na żywo (etap 3): skan z drugiego skanera / biura → stan od razu; tik POLL_MS zostaje jako zapas.
+  useNaZywo(['zaladunek'], () => { void odswiez() }, { aktywny: true, zapasMs: 0 })
 
   return { stan, ladowanie, online, aktualizacja, czekaNaStan, odswiez, odswiezPoZapisie, przyjmij }
 }
