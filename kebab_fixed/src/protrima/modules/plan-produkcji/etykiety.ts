@@ -12,6 +12,7 @@
  */
 import { LABEL_DPI, fmtLabelDate, fmtLabelKg, mmToDots } from '@/features/deboning/byproductLabelZpl'
 import { ZEBRA_PROFILES } from '@/lib/zebraProfiles'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import type { UnitForLabel } from '@/lib/api'
 
 const W_MM = ZEBRA_PROFILES['100x150'].width
@@ -49,9 +50,9 @@ function kreska(y: number, dpi: number): string {
   return `^FO${mmToDots(M, dpi)},${mmToDots(y, dpi)}^GB${mmToDots(POLE, dpi)},${t},${t}^FS`
 }
 
-function qr(x: number, y: number, dane: string, dpi: number, mag = 8): string {
-  const m = Math.max(3, Math.round((mag * dpi) / 203))
-  return `^FO${mmToDots(x, dpi)},${mmToDots(y, dpi)}^BQN,2,${m}^FDQA,${dane}^FS`
+/** Kod sztuki: DataMatrix w kwadracie 29 mm — tam, gdzie był QR (29 modułów × 1 mm). */
+function kod(x: number, y: number, dane: string, dpi: number): string {
+  return dataMatrixZpl(mmToDots(x, dpi), mmToDots(y, dpi), kodNaEtykiete(dane), mmToDots(29, dpi))
 }
 
 function ramka(body: string[], dpi: number): string {
@@ -85,7 +86,7 @@ export function etykietaSztukiZpl(s: SztukaDoDruku, dpi = LABEL_DPI): string {
     text(M, 57.5, 14, `${fmtLabelKg(s.weightKg)} kg`, dpi),
     text(M, 76, 3.6, 'DATA PRODUKCJI', dpi),
     text(M, 80.5, 7, fmtLabelDate(s.producedDate), dpi),
-    qr(W_MM - M - 40, 52, s.qrCode, dpi),
+    kod(W_MM - M - 40, 52, s.qrCode, dpi),
     kreska(96, dpi),
     text(M, 99, 3.6, 'KLIENT', dpi),
     text(M, 103.5, 7, s.clientName || '—', dpi),

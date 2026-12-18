@@ -26,10 +26,10 @@ describe('ZPL szablonu Zebry', () => {
   it('obrót 90° → ^A0R', () => {
     expect(zplSzablonu(d([pole({ rotation: 90 })]), PRZYKLAD, {})).toMatch(/\^A0R,\d+,\d+/)
   })
-  it('QR 30 mm → ^BQN,2,8 z kodem sztuki', () => {
-    const z = zplSzablonu(d([pole({ kind: 'qr', qrMm: 30, xMm: 5, yMm: 5 })]), PRZYKLAD, {})
-    expect(z).toContain('^BQN,2,8')
-    expect(z).toContain('^FDQA,U|przyklad^FS')
+  it('kod 30 mm → DataMatrix wypełnia pole, treść bez „|”', () => {
+    const z = zplSzablonu(d([pole({ kind: 'qr', qrMm: 30, xMm: 5, yMm: 5 })]), { ...PRZYKLAD, qrCode: 'U|6ecfaf91b52e45cb8816' }, {})
+    expect(z).toContain('^FO40,40^BXN,12,200,20,20^FDU6ecfaf91b52e45cb8816^FS')
+    expect(z).not.toContain('^BQ')
   })
   it('znaki ^ i ~ w danych nie rozbijają ZPL', () => {
     const z = zplSzablonu(d([pole({ kind: 'client' })]), { ...PRZYKLAD, clientName: 'A^B~C' }, {})
@@ -38,7 +38,7 @@ describe('ZPL szablonu Zebry', () => {
   })
   it('pole poza etykietą pominięte — żadnego ^FO poza ^PW', () => {
     const z = zplSzablonu(d([pole({ kind: 'qr', qrMm: 30, xMm: 85, yMm: 5 })]), PRZYKLAD, {})
-    expect(z).not.toContain('^BQN')
+    expect(z).not.toContain('^BX')
   })
   it('biała zakrywka → wypełniony biały prostokąt', () => {
     const z = zplSzablonu(d([pole({ kind: 'box', wMm: 20, hMm: 5, fill: 'white', xMm: 10, yMm: 10 })]), PRZYKLAD, {})

@@ -10,12 +10,13 @@ describe('numer kebaba', () => {
 
 describe('etykieta sztuki 100 × 150', () => {
   const zpl = etykietaSztukiZpl({
-    id: 'abc', qrCode: 'U|abc', qrSeq: 3, razem: 20, planLineId: 'l1', linePosition: 1, batchNo: '724',
+    id: 'abc', qrCode: 'U|6ecfaf91b52e45cb8816', qrSeq: 3, razem: 20, planLineId: 'l1', linePosition: 1, batchNo: '724',
     recipeName: 'KIRMIZI', productTypeName: 'KEBAB 40', packagingName: 'METAL 65', clientName: 'YALCIN',
     weightKg: 40, producedDate: '2026-11-27', status: 'planned', labelPrintedAt: null,
   })
-  it('ma QR sztuki, polskie znaki i rozmiar rolki', () => {
-    expect(zpl).toContain('^FDQA,U|abc')
+  it('ma kod sztuki (DataMatrix w miejscu dawnego QR 29 mm), polskie znaki i rozmiar rolki', () => {
+    expect(zpl).toContain('^FO454,422^BXN,11,200,20,20^FDU6ecfaf91b52e45cb8816^FS')
+    expect(zpl).not.toContain('^BQ')
     expect(zpl).toContain('^CI28')
     expect(zpl).toContain('^PW799')
     expect(zpl).toContain('^LL1199')

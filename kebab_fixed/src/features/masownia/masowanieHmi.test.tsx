@@ -723,14 +723,14 @@ describe('etykieta po odbiorze z masownicy', () => {
     fireEvent.click(screen.getByRole('button', { name: /Zatwierdź|Zapisz/ }))
   }
 
-  it('etykieta po odbiorze niesie kod QR i numer palety z odpowiedzi serwera', async () => {
+  it('etykieta po odbiorze niesie kod palety (DataMatrix) i numer palety z odpowiedzi serwera', async () => {
     const { masowniaApi } = await import('@/lib/api')
     ;(masowniaApi.finish as any).mockResolvedValueOnce({
       out_pallet_no: 41, pallet_id: '0123456789abcdef0123', pallet_qr: 'SP|0123456789abcdef0123' })
     await odbierz('745')
     await waitFor(() => expect(zebra.sendZpl).toHaveBeenCalled())
     const zpl = (zebra.sendZpl as any).mock.calls[0][1] as string
-    expect(zpl).toContain('^FDQA,SP|0123456789abcdef0123^FS')
+    expect(zpl).toContain('^FDSP0123456789abcdef0123^FS')
     expect(zpl).toContain('41')
   })
 
@@ -814,12 +814,12 @@ describe('dziś wymieszane — historia i dodruk', () => {
     expect(screen.getByText('744 kg')).toBeInTheDocument()
   })
 
-  it('dodruk niesie ten sam kod QR palety', async () => {
+  it('dodruk niesie ten sam kod palety', async () => {
     stan.dzisiaj[1].pallet_qr = 'SP|aaaaaaaaaaaaaaaaaaaa'
     await otworz()
     fireEvent.click(screen.getAllByRole('button', { name: /Drukuj etykietę/i })[1])
     await waitFor(() => expect(zebra.sendZpl).toHaveBeenCalled())
-    expect((zebra.sendZpl as any).mock.calls[0][1]).toContain('SP|aaaaaaaaaaaaaaaaaaaa')
+    expect((zebra.sendZpl as any).mock.calls[0][1]).toContain('^FDSPaaaaaaaaaaaaaaaaaaaa^FS')
   })
 
   it('dodrukowuje etykietę tego samego wsadu', async () => {

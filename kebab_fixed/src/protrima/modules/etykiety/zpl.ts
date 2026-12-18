@@ -6,12 +6,11 @@
 import type { LabelDesign, LabelField, UnitForLabel } from '@/lib/api'
 import { ZEBRA_PROFILES, type ZebraProfileId } from '@/lib/zebraProfiles'
 import { poZaEtykieta, rozmiarStrony, wartosciPol } from './model'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 
 const dots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.4)
 const esc = (v: string) => (v ?? '').replace(/[\^~]/g, ' ')
 const OBROT: Record<number, string> = { 0: 'N', 90: 'R', 180: 'I', 270: 'B' }
-/** Moduły QR dla kodu sztuki (`U|` + id, poziom Q) — wersja 3, 29 modułów. */
-const MODULY_QR = 29
 
 export function profilRolki(d: LabelDesign): ZebraProfileId {
   const hit = (Object.keys(ZEBRA_PROFILES) as ZebraProfileId[])
@@ -22,10 +21,8 @@ export function profilRolki(d: LabelDesign): ZebraProfileId {
 
 function blok(f: LabelField, wartosc: string, dpi: number): string {
   const x = dots(f.xMm, dpi), y = dots(f.yMm, dpi)
-  if (f.kind === 'qr') {
-    const m = Math.max(2, Math.min(10, Math.floor(dots(f.qrMm ?? 25, dpi) / MODULY_QR)))
-    return `^FO${x},${y}^BQN,2,${m}^FDQA,${esc(wartosc)}^FS`
-  }
+  // Kod sztuki: DataMatrix wypełnia kwadrat pola (18.12.2026 — zamiast QR).
+  if (f.kind === 'qr') return dataMatrixZpl(x, y, kodNaEtykiete(wartosc), dots(f.qrMm ?? 25, dpi))
   if (f.kind === 'box') {
     const w = dots(f.wMm ?? 30, dpi), h = dots(f.hMm ?? 8, dpi)
     const bialy = f.fill === 'white'

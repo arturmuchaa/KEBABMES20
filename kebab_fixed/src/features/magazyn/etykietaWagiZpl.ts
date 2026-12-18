@@ -6,7 +6,7 @@
  * QR do załadunku: osobne pole 32×32 mm, minimum 4 moduły białego marginesu.
  * Dane i kod pochodzą z zapisanego ważenia — dodruk nie przelicza wyniku.
  */
-import QRCode from 'qrcode'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import type { WazenieMrozni } from '@/lib/api'
 import logo from './assets/ksiezyc-logo-203dpi.grf?raw'
 import { kgPl, opisPozycji, roznicaPl } from './wazenieMrozni'
@@ -68,16 +68,11 @@ function klient(value: string): string[] {
   return dwieLinie(text).map((line, i) => t(48, 28 + i * 4.2, 3.4, line, 47))
 }
 
-/** Rozmiar z pełnego kodu (UUID), a nie z krótkiego przykładu „c1”.
- * Tryb bajtowy daje bezpieczny górny limit liczby modułów dla auto-ZPL.
- * ^FO wskazuje symbol; biały margines mieści się w zarezerwowanym polu. */
+/** Kod DataMatrix (18.12.2026, zamiast QR) w ramce 32 mm od (63, 113) mm:
+ * symbol w kwadracie 28 mm, 2 mm bieli dookoła. Rozmiar symbolu z pełnej
+ * treści kodu (też długiego UUID), więc zawsze mieści się w ramce. */
 function qr(kod: string): string {
-  const text = esc(kod)
-  const modules = QRCode.create([{ data: new TextEncoder().encode(text), mode: 'byte' }], { errorCorrectionLevel: 'Q' }).modules.size
-  const box = mm(32)
-  const magnification = Math.min(10, Math.floor(box / (modules + 8)))
-  const inset = Math.floor((box - modules * magnification) / 2)
-  return `^FO${mm(63) + inset},${mm(113) + inset}^BQN,2,${magnification}^FDQA,${text}^FS`
+  return dataMatrixZpl(mm(65), mm(115), kodNaEtykiete(esc(kod)), mm(28))
 }
 
 /** „29.09.2026 10:24" w czasie lokalnym panelu. */

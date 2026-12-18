@@ -65,6 +65,13 @@ describe('druk', () => {
     expect(dataMatrixZpl(0, 0, `U${ID}`, 10)).toBe(`^FO0,0^BXN,1,200,20,20^FDU${ID}^FS`)
   })
 
+  it.each([2, 3, 4, 5, 6, 8, 10])('ZPL w śladzie dawnego QR (29 × %i punktów): kwadracik nie mniejszy niż w QR', mag => {
+    for (const dane of [`U${ID}`, `SP${ID}`, `SCARTON${ID}`]) {
+      const modul = Number(/\^BXN,(\d+),/.exec(dataMatrixZpl(0, 0, dane, 29 * mag))?.[1])
+      expect(modul).toBeGreaterThanOrEqual(mag)
+    }
+  })
+
   it('SVG: cisza 2 moduły, ostre krawędzie', () => {
     const svg = dataMatrixSvg(`U${ID}`)
     expect(svg).toContain('viewBox="0 0 24 24"')

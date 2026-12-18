@@ -17,6 +17,7 @@
  */
 import { LABEL_DPI, fmtLabelDate, fmtLabelKg, mmToDots } from '@/features/deboning/byproductLabelZpl'
 import { LOGO_DOTS_H, LOGO_DOTS_W, labelLogoZpl } from '@/lib/labelLogo'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 
 /** Rolka masowni: 100 mm w poprzek taśmy, 150 mm wzdłuż podawania. */
 export const LABEL_W_MM = 100
@@ -195,9 +196,9 @@ export function mixingLabelZpl(
   // idzie linijkę niżej — i tak czyta się ją dopiero wtedy, gdy coś nie gra.
   // Kod QR palety w prawym górnym rogu pola wagi — obok liczby, która i tak
   // zostawia tam wolne miejsce. Kierownik skanuje go przy wywozie na halę.
+  // DataMatrix (18.12.2026) w tym samym kwadracie 18 mm co dawny QR.
   if (input.palletQr) {
-    const mag = Math.max(3, Math.round((5 * dpi) / 203))
-    body.push(`^FO${mmToDots(M + W - 20, dpi)},${mmToDots(y - 2, dpi)}^BQN,2,${mag}^FDQA,${input.palletQr}^FS`)
+    body.push(dataMatrixZpl(mmToDots(M + W - 20, dpi), mmToDots(y - 2, dpi), kodNaEtykiete(input.palletQr), mmToDots(18, dpi)))
   }
   body.push(text(M, y, 3.6, 'ZWAŻONO', dpi))
   body.push(text(M, y + 4, 11, `${fmtLabelKg(input.kgWeighed)} kg`, dpi))

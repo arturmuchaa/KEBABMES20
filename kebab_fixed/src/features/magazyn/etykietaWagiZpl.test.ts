@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import QRCode from 'qrcode'
+import { kodNaEtykiete } from '@/features/labels/dataMatrix'
 import type { WazenieMrozni } from '@/lib/api'
 import { A0_SZER, dataGodzina, etykietaWagiZpl, mm, WAGA_H_MM, WAGA_W_MM } from './etykietaWagiZpl'
 
@@ -43,7 +43,7 @@ describe('etykieta ważenia 100×150', () => {
   it('treść z przykładu właściciela: skład, netto, brutto, werdykt, godzina', () => {
     const z = etykietaWagiZpl(W, { kod: 'SCARTON|c1' })
     for (const s of ['KARTON', '000123', 'YALCIN', 'MAGAZYN', '15 × 50 kg ZAGROS', '750 kg', '780 kg',
-      'Paleta EURO', 'ZGODNA', '29.09.2026 10:24', 'Jan', 'QA,SCARTON|c1']) {
+      'Paleta EURO', 'ZGODNA', '29.09.2026 10:24', 'Jan', '^FDSCARTON|c1^FS']) {
       expect(z).toContain(s)
     }
     expect(z).not.toContain('RĘCZNIE')
@@ -97,20 +97,21 @@ describe('etykieta ważenia 100×150', () => {
 
   it.each([
     'SCARTON|c1',
+    'SCARTON|6ecfaf91b52e45cb8816',
     'SCARTON|01234567-89ab-4cde-8f01-23456789abcd',
     'PAL|01234567-89ab-4cde-8f01-23456789abcd|123',
-  ])('większy QR z pełnym kodem %s mieści się z białym marginesem', kod => {
+  ])('DataMatrix z pełnym kodem %s mieści się w ramce 32 mm z białym marginesem', kod => {
     const z = etykietaWagiZpl(W, { kod })
-    const field = /\^FO(\d+),(\d+)\^BQN,2,(\d+)\^FDQA,([^^]*)\^FS/.exec(z)!
-    expect(field[4]).toBe(kod)
-    const [x, y, module] = field.slice(1, 4).map(Number)
-    const size = QRCode.create([{ data: new TextEncoder().encode(kod), mode: 'byte' }], { errorCorrectionLevel: 'Q' }).modules.size
-    // Poprzedni moduł = 4 punkty. UUID ma teraz co najmniej 6 (50% większy).
-    expect(module).toBeGreaterThanOrEqual(6)
-    expect(x - 4 * module).toBeGreaterThanOrEqual(mm(63))
-    expect(y - 4 * module).toBeGreaterThanOrEqual(mm(113))
-    expect(x + (size + 4) * module).toBeLessThanOrEqual(mm(95))
-    expect(y + (size + 4) * module).toBeLessThanOrEqual(mm(145))
+    expect(z).not.toContain('^BQ')
+    const field = /\^FO(\d+),(\d+)\^BXN,(\d+),200,(\d+),(\d+)\^FD([^^]*)\^FS/.exec(z)!
+    expect(field[6]).toBe(kodNaEtykiete(kod))
+    const [x, y, module, n] = field.slice(1, 5).map(Number)
+    // Dawny QR miał moduł 6 punktów — DataMatrix ma mieć większy.
+    expect(module).toBeGreaterThan(6)
+    expect(x - module).toBeGreaterThanOrEqual(mm(63))
+    expect(y - module).toBeGreaterThanOrEqual(mm(113))
+    expect(x + (n + 1) * module).toBeLessThanOrEqual(mm(95))
+    expect(y + (n + 1) * module).toBeLessThanOrEqual(mm(145))
     // Żaden tekst stopki nie może wejść do białego pola kodu.
     for (const m of z.matchAll(/\^FO(\d+),(\d+)\^A0N,\d+,(\d+)\^FD([^^]*)\^FS/g)) {
       if (Number(m[2]) < mm(113)) continue

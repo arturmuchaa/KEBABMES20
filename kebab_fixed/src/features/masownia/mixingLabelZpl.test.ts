@@ -230,12 +230,16 @@ describe('układ etykiety się nie zlewa', () => {
 })
 
 describe('kod QR palety (plan produkcji, 26.11.2026)', () => {
-  it('etykieta z palletQr niesie kod SP| do skanu przy wywozie na halę', () => {
+  it('etykieta z palletQr niesie kod palety (DataMatrix, bez „|”) do skanu przy wywozie na halę', () => {
     const out = mixingLabelZpl({ ...WSAD, palletQr: 'SP|0123456789abcdef0123' })
-    expect(out).toContain('^BQN,2,')
-    expect(out).toContain('^FDQA,SP|0123456789abcdef0123^FS')
+    expect(out).toContain('^FDSP0123456789abcdef0123^FS')
+    expect(out).not.toContain('^BQ')
+    // Ten sam ślad 18 mm co dawny QR (moduł 5 punktów) — kwadracik nie mniejszy.
+    const modul = Number(/\^BXN,(\d+),200,20,20/.exec(out)?.[1])
+    expect(modul).toBeGreaterThan(5)
   })
-  it('bez palletQr etykieta jest bez zmian (brak ^BQ)', () => {
+  it('bez palletQr etykieta jest bez zmian (brak kodu)', () => {
     expect(zpl()).not.toContain('^BQ')
+    expect(zpl()).not.toContain('^BX')
   })
 })
