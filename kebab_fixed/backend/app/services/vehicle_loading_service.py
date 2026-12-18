@@ -234,6 +234,8 @@ def vehicle_state(vehicle_id: str) -> Dict[str, Any]:
                      LEFT JOIN order_pallet_items pi ON pi.pallet_id = p.id
                      LEFT JOIN client_order_lines l  ON l.id = pi.order_line_id
                     WHERE p.order_id = ANY(%s)
+                      AND EXISTS (SELECT 1 FROM order_pallet_items live_pi
+                                   WHERE live_pi.pallet_id=p.id AND live_pi.qty>0)
                     GROUP BY p.id
                     ORDER BY p.order_id, p.pallet_no""",
                 (ids,))

@@ -140,6 +140,8 @@ def save_pallets(order_id: str, pallets: List[PalletDto]) -> List[Dict]:
             old_items.setdefault(it["pallet_id"], []).append((it["order_line_id"], int(it["qty"])))
 
         incoming = {}
+        empty = {}
+        seen = set()
         new = []
         for p in pallets:
             pn = int(p.pallet_no or 0)
@@ -149,9 +151,16 @@ def save_pallets(order_id: str, pallets: List[PalletDto]) -> List[Dict]:
             if current:
                 if pn and pn != current["pallet_no"]:
                     raise HTTPException(409, "Identyfikator i numer palety nie zgadzają się — odśwież rozpis")
-                if current["id"] in incoming:
+                if current["id"] in seen:
                     raise HTTPException(400, "Ta sama paleta występuje w rozpisie więcej niż raz")
-                incoming[current["id"]] = p
+                seen.add(current["id"])
+                # Moving all contents to another order leaves the source pallet empty.
+                # Delete the empty record so it cannot inflate the loading count;
+                # its number remains reserved by reserve_pallet_numbers_cx above.
+                if any(int(it.qty or 0) > 0 for it in p.items):
+                    incoming[current["id"]] = p
+                else:
+                    empty[current["id"]] = p
             else:
                 new.append(p)
 
@@ -161,6 +170,9 @@ def save_pallets(order_id: str, pallets: List[PalletDto]) -> List[Dict]:
             "SELECT DISTINCT pallet_id FROM pallet_scans WHERE pallet_id=ANY(%s)", (list(by_id),))}
         with_units = {r["pallet_id"] for r in cx_query_all(conn,
             "SELECT DISTINCT pallet_id FROM finished_units WHERE pallet_id=ANY(%s)", (list(by_id),))}
+        # Keep empty historical identities with audit/QR links. Loading counts
+        # ignore them, but removing the row would cascade-delete scan history.
+        incoming.update({pid: p for pid, p in empty.items() if pid in scanned or pid in with_units})
         for r in existing:
             p = incoming.get(r["id"])
             before = sorted(old_items.get(r["id"], []))
@@ -687,6 +699,11 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
     return wynik
 
 
+def _pallet_has_contents(pallet: Dict) -> bool:
+    """A pallet without positive-quantity lines is historical, not loadable."""
+    return any(int(item.get("qty") or 0) > 0 for item in pallet.get("items", []))
+
+
 def loading_status(order_id: str) -> Dict:
     """Status załadunku dla danego zamówienia — palety z flagami + agregaty."""
     order = query_one(
@@ -697,10 +714,11 @@ def loading_status(order_id: str) -> Dict:
         raise HTTPException(404, "Zamówienie nie istnieje")
     pallets = list_pallets(order_id)
 
-    total_pallets   = len(pallets)
-    loaded_pallets  = sum(1 for p in pallets if p.get("status") == "loaded")
-    cold_pallets    = sum(1 for p in pallets if p.get("status") == "cold_storage")
-    created_pallets = sum(1 for p in pallets if (p.get("status") or "created") == "created")
+    loadable = [p for p in pallets if _pallet_has_contents(p)]
+    total_pallets   = len(loadable)
+    loaded_pallets  = sum(1 for p in loadable if p.get("status") == "loaded")
+    cold_pallets    = sum(1 for p in loadable if p.get("status") == "cold_storage")
+    created_pallets = sum(1 for p in loadable if (p.get("status") or "created") == "created")
     total_kg  = 0.0
     loaded_kg = 0.0
     for p in pallets:
@@ -808,7 +826,9 @@ def active_orders_for_loading(include_done: bool = False) -> List[Dict]:
                   SUM(CASE WHEN p.status = 'created'      THEN 1 ELSE 0 END)::int AS created_pallets
            FROM client_orders o
            JOIN (
-               SELECT id, order_id, status FROM order_pallets
+               SELECT p.id, p.order_id, p.status FROM order_pallets p
+                WHERE EXISTS (SELECT 1 FROM order_pallet_items pi
+                               WHERE pi.pallet_id=p.id AND pi.qty>0)
                UNION ALL
                SELECT id, linked_order_id AS order_id,
                       CASE WHEN shipped_at IS NOT NULL THEN 'shipped'

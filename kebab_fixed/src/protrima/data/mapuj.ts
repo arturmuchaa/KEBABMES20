@@ -149,7 +149,11 @@ export function mapujZamowienie(o: ClientOrder, ctx: KontekstZamowien): Order {
     createdBy: '',
     notes: o.notes || undefined,
     lines: o.lines.map((l, i) => mapujPozycje(l, i + 1, ctx.planByLine[l.id])),
-    pallets: (palety ?? []).map(mapujPalete).sort((a, b) => a.no - b.no),
+    // Puste historyczne rekordy (np. zawartość przeniesiona do innego
+    // zamówienia) zostają w API dla zachowania numeru i historii skanów,
+    // ale nie są paletami do planowania ani załadunku.
+    pallets: (palety ?? []).filter(p => (p.items ?? []).some(it => Number(it.qty) > 0))
+      .map(mapujPalete).sort((a, b) => a.no - b.no),
     retiredPalletNos: [],
     history: o.createdAt ? [{ at: godzina(o.createdAt) ?? '', who: '', text: 'Zamówienie utworzone', kind: 'create' }] : [],
     docs: dokumentyZamowienia(o.id, ctx.wz),

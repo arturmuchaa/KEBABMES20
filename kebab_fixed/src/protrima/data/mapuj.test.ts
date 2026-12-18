@@ -81,6 +81,16 @@ describe('mapujZamowienie', () => {
     expect(o.pallets[1].carton).toBe('000645')
   })
 
+  it('pomija puste historyczne palety w biurze bez usuwania ich z danych źródłowych', () => {
+    const withEmpty = mapujZamowienie(api, {
+      ...ctx,
+      pallets: { o1: [...ctx.pallets.o1, { id: 'p-empty', palletNo: 2, cartonNo: '000645', notes: '', items: [] }] },
+    })
+    expect(withEmpty.pallets.map(p => p.no)).toEqual([1, 3])
+    expect(computeMetrics(withEmpty).palletsTotal).toBe(2)
+    expect(ctx.pallets.o1.some(p => p.id === 'p-empty')).toBe(false)
+  })
+
   it('daty i klient', () => {
     expect(o.delivery?.getDate()).toBe(5)
     expect(o.delivery?.getMonth()).toBe(10)
