@@ -83,6 +83,17 @@ describe('przeniesienie sztuk do innego zamówienia', () => {
     expect((screen.getByRole('button', { name: 'Przenieś sztuki' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('zmiana pozycji docelowej kasuje odpowiedź o tulei — pytanie wraca', async () => {
+    wrap(<PrzeniesSztukiDialog palletId="p3" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('option', { name: /KEVN GMBH/ }))
+    fireEvent.change(screen.getByLabelText(/Przenieś sztuk: .*10 kg/), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('radio', { name: /Tak, przypisz/ }))
+    fireEvent.change(screen.getByLabelText(/Pozycja docelowa: .*10 kg/), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(/Pozycja docelowa: .*10 kg/), { target: { value: 'k10' } })
+    expect((screen.getByRole('radio', { name: /Tak, przypisz/ }) as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByRole('button', { name: 'Przenieś sztuki' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('„Nie” dopisuje sztuki jako nową pozycję, bez zmiany tulei', async () => {
     biuro.przenies.mockResolvedValue({ ok: true, targetOrderId: 'kevn', targetOrderNo: 'KEVN-GMBH/Z/1/11/26', palletId: 'n1', palletNo: 4, cartonNo: '000960', sourceCartonNo: '000931', sourceWithdrawnFromColdStorage: true, wholeCarton: false, labelClientChanged: false })
     wrap(<PrzeniesSztukiDialog palletId="p3" onClose={vi.fn()} />)

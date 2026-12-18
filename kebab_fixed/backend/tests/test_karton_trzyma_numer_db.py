@@ -165,3 +165,35 @@ def test_caly_karton_dwie_pozycje_tak_i_nowa_pozycja(db):
         "JOIN client_order_lines l ON l.id=i.order_line_id WHERE i.pallet_id='p1' AND l.order_id='o2'")}
     assert w_kartonie == {("METAL 65CM", 30.0, 10), ("METAL 65CM", 15.0, 4)}
     assert int(query_one("SELECT qty FROM client_order_lines WHERE id='o2-l1'")["qty"]) == 15
+
+
+# ── Poprawki po przeglądzie końcowym ──────────────────────────────────────
+
+def test_caly_karton_do_innego_klienta_wazenie_i_sztuki_qr_maja_nowego_klienta(db):
+    _dwa_zamowienia(cel_qty=10)
+    execute("UPDATE client_orders SET client_name='KEVN GMBH' WHERE id='o2'")
+    execute("INSERT INTO finished_units (id, qr_code, order_id, client_name, weight_kg, status, pallet_id) "
+            "VALUES ('u1','UNIT|1','o1','YBM Gastro GmbH',30,'packed','p1')")
+    _caly(zrodlo="dorob")
+    assert query_one("SELECT client_name FROM cold_storage_weighings WHERE id='w1'")["client_name"] == "KEVN GMBH"
+    assert query_one("SELECT client_name FROM finished_units WHERE id='u1'")["client_name"] == "KEVN GMBH"
+
+
+def test_tuleja_rozdzial_zachowuje_pozycje_uslugowa(db):
+    _dwa_zamowienia(cel_qty=25, cel_tuleja=("pk60", "METAL 60CM"))
+    execute("UPDATE client_order_lines SET usluga=true WHERE id='o2-l1'")
+    biuro.przenies_sztuki("p1", "o2", [{"line_id": "o1-l1", "qty": 10, "target_line_id": "o2-l1",
+                                        "change_packaging": True}], "dorob", "biuro-test")
+    assert {r["packaging_name"]: r["usluga"] for r in query_all(
+        "SELECT packaging_name, usluga FROM client_order_lines WHERE order_id='o2'")} == \
+        {"METAL 60CM": True, "METAL 65CM": True}
+
+
+def test_przeniesienie_odmawia_gdy_zamowienie_ma_podzial_wz_faktura(db):
+    _dwa_zamowienia(cel_qty=25, cel_tuleja=("pk60", "METAL 60CM"))
+    execute("UPDATE client_order_lines SET qty_invoice=20 WHERE id='o2-l1'")
+    with pytest.raises(HTTPException) as e:
+        biuro.przenies_sztuki("p1", "o2", [{"line_id": "o1-l1", "qty": 10, "target_line_id": "o2-l1",
+                                            "change_packaging": True}], "dorob", "biuro-test")
+    assert e.value.status_code == 409 and "podział WZ/faktura" in str(e.value.detail)
+    assert query_one("SELECT order_id FROM order_pallets WHERE id='p1'")["order_id"] == "o1"

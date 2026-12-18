@@ -169,7 +169,7 @@ export function PrzeniesSztukiDialog({ palletId, onClose }: { palletId: string; 
                         <td className="num"><input className={`field num${tried && b ? ' invalid' : ''}`} inputMode="numeric" placeholder="0" value={ile[it.lineId] ?? ''}
                           onChange={e => setIle(x => ({ ...x, [it.lineId]: e.target.value }))} aria-label={`Przenieś sztuk: ${opisPozycji(it)}`} autoFocus={i === 0 && !!cel} /></td>
                         <td style={{ whiteSpace: 'normal' }}>
-                          <select className="field" style={{ width: '100%' }} disabled={!celZam} value={celLinii[it.lineId] ?? NOWA} onChange={e => setCelLinii(x => ({ ...x, [it.lineId]: e.target.value }))}
+                          <select className="field" style={{ width: '100%' }} disabled={!celZam} value={celLinii[it.lineId] ?? NOWA} onChange={e => { setCelLinii(x => ({ ...x, [it.lineId]: e.target.value })); setTuleja(x => ({ ...x, [it.lineId]: false })) }}
                             aria-label={`Pozycja docelowa: ${opisPozycji(it)}`}>
                             {!celZam && <option value="">najpierw wybierz zamówienie</option>}
                             {pasujace.map(l => <option key={l.lineId} value={l.lineId}>{l.packagingName || 'bez tulei'} — wolne {l.free} z {l.qty} szt.</option>)}

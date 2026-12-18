@@ -459,6 +459,11 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
         if (dst.get("status") or "") in ZAMKNIETE:
             raise HTTPException(409, f"Zamówienie {dst['order_no']} jest zakończone lub anulowane")
         for o in (src, dst):
+            # Jak przy „Przenieś palety”: zapisany podział WZ/faktura rozjechałby się z pozycjami.
+            if cx_query_one(conn, "SELECT 1 AS x FROM client_order_lines WHERE order_id=%s "
+                                  "AND qty_invoice IS NOT NULL LIMIT 1", (o["id"],)):
+                raise HTTPException(409, f"Zamówienie {o['order_no']} ma zapisany podział WZ/faktura — "
+                                         "usuń podział, przenieś sztuki i podziel zamówienia ponownie")
             docs = _dokumenty(conn, o["id"])
             if docs:
                 raise HTTPException(409, f"Zamówienie {o['order_no']} ma wystawione dokumenty "
@@ -561,11 +566,12 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
                             """INSERT INTO client_order_lines (id, order_id, position, qty, kg_per_unit, total_kg,
                                    product_type_id, product_type_name, recipe_id, recipe_name,
                                    packaging_id, packaging_name, notes, usluga)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false)""",
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (nowa, target_order_id, pozycja_max, ile, t["kg_per_unit"],
                              round(ile * float(t["kg_per_unit"] or 0), 3), t.get("product_type_id"),
                              t.get("product_type_name"), t.get("recipe_id"), t.get("recipe_name"),
-                             l.get("packaging_id"), l.get("packaging_name"), t.get("notes") or ""))
+                             l.get("packaging_id"), l.get("packaging_name"), t.get("notes") or "",
+                             bool(t.get("usluga"))))
                         linie_dst[nowa] = {**t, "id": nowa, "qty": ile,
                                            "packaging_id": l.get("packaging_id"),
                                            "packaging_name": l.get("packaging_name")}

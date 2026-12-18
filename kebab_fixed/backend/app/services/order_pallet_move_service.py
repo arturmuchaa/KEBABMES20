@@ -78,9 +78,13 @@ def przepnij_palete_cx(conn, paleta: Dict[str, Any], src: Dict[str, Any], dst: D
                  target_pallet_no=EXCLUDED.target_pallet_no, created_at=now()""",
         (src["id"], paleta["pallet_no"], dst["id"], nr))
     reserve_pallet_numbers_cx(conn, dst["id"])
-    cx_execute(conn, "UPDATE finished_units SET order_id=%s WHERE pallet_id=%s", (dst["id"], paleta["id"]))
-    cx_execute(conn, "UPDATE cold_storage_weighings SET order_no=%s "
-                     "WHERE container_id=%s AND invalid_at IS NULL", (dst["order_no"], paleta["id"]))
+    # Klient idzie za kartonem (przeniesienie sztuk bywa do innego klienta) —
+    # inaczej kartka wagi i sztuki QR pokazywałyby starego odbiorcę.
+    cx_execute(conn, "UPDATE finished_units SET order_id=%s, client_name=%s WHERE pallet_id=%s",
+               (dst["id"], dst.get("client_name") or "", paleta["id"]))
+    cx_execute(conn, "UPDATE cold_storage_weighings SET order_no=%s, client_name=%s "
+                     "WHERE container_id=%s AND invalid_at IS NULL",
+               (dst["order_no"], dst.get("client_name") or "", paleta["id"]))
     return nr
 
 
