@@ -28,6 +28,7 @@ from app.db import (cx_execute, cx_query_all, cx_query_one, query_all,
 from app.logging_config import get_logger
 from app.services.clients_service import client_short_name_sql
 from app.utils.ids import cuid
+from app.utils.paleta_z_towarem import sql_paleta_z_towarem
 
 logger = get_logger(__name__)
 
@@ -226,7 +227,7 @@ def vehicle_state(vehicle_id: str) -> Dict[str, Any]:
         if ids:
             palety = cx_query_all(
                 conn,
-                """SELECT p.id, p.order_id, p.pallet_no, p.carton_no, p.status, p.notes,
+                f"""SELECT p.id, p.order_id, p.pallet_no, p.carton_no, p.status, p.notes,
                           p.loaded_vehicle_id, p.cold_storage_at, p.loaded_at,
                           COALESCE(SUM(pi.qty), 0)::int AS total_qty,
                           COALESCE(SUM(pi.qty * COALESCE(l.kg_per_unit, 0)), 0)::float AS total_kg
@@ -234,8 +235,7 @@ def vehicle_state(vehicle_id: str) -> Dict[str, Any]:
                      LEFT JOIN order_pallet_items pi ON pi.pallet_id = p.id
                      LEFT JOIN client_order_lines l  ON l.id = pi.order_line_id
                     WHERE p.order_id = ANY(%s)
-                      AND EXISTS (SELECT 1 FROM order_pallet_items live_pi
-                                   WHERE live_pi.pallet_id=p.id AND live_pi.qty>0)
+                      AND {sql_paleta_z_towarem('p')}
                     GROUP BY p.id
                     ORDER BY p.order_id, p.pallet_no""",
                 (ids,))

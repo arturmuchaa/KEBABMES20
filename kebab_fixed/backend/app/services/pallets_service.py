@@ -11,10 +11,11 @@ from fastapi import HTTPException
 from app.db import cx_execute, cx_query_all, cx_query_one, query_all, query_one, transaction
 from app.logging_config import get_logger
 from app.models.orders import PalletDto
-from app.utils.ids import cuid, next_seq
+from app.utils.ids import cuid, format_carton_no, next_seq
 from app.utils.client_aliases import nazwy_klienta
 from app.utils.pallet_packing import counted_lines, line_accepts
 from app.utils.pallet_numbers import reserve_pallet_numbers_cx
+from app.utils.paleta_z_towarem import sql_paleta_z_towarem
 from app.utils.unit_codes import (
     PACKED, pallet_line_key, parse_unit_qr, validate_pack_to_pallet,
 )
@@ -544,6 +545,37 @@ def _odmow(result_code: str, message: str, status: int = 409) -> None:
     raise HTTPException(status, {"code": result_code, "message": message})
 
 
+def gdzie_sa_sztuki_cx(conn, carton_no: int) -> Optional[Dict[str, str]]:
+    """Karton z towarem, do którego biuro przeniosło sztuki pustego kartonu.
+
+    „Przenieś sztuki" zapisywało w nowym kartonie notatkę `z kartonu 001014 (…)`.
+    Idzie po łańcuchu (000995 → 001069 → 001070), max 10 kroków; zwraca pierwszy
+    karton ze sztukami albo None, gdy śladu nie ma."""
+    nr = carton_no
+    for _ in range(10):
+        nast = cx_query_one(conn,
+            f"""SELECT p.id, p.carton_no, o.order_no, {sql_paleta_z_towarem('p')} AS pelny
+                  FROM order_pallets p JOIN client_orders o ON o.id = p.order_id
+                 WHERE p.notes LIKE %s ORDER BY p.created_at DESC LIMIT 1""",
+            (f"z kartonu {format_carton_no(nr)} (%",))
+        if not nast or nast.get("carton_no") is None:
+            return None
+        if nast["pelny"]:
+            return {"cartonNo": format_carton_no(nast["carton_no"]), "orderNo": nast["order_no"] or ""}
+        nr = nast["carton_no"]
+    return None
+
+
+def _komunikat_pustego_kartonu_cx(conn, pallet: Dict[str, Any], pallet_no: int) -> str:
+    nr = pallet.get("carton_no")
+    kto = f"Karton {format_carton_no(nr)}" if nr is not None else f"Paleta P{pallet_no}"
+    cel = gdzie_sa_sztuki_cx(conn, nr) if nr is not None else None
+    if cel:
+        return (f"{kto} jest pusty — jego sztuki są w kartonie {cel['cartonNo']} ({cel['orderNo']}). "
+                "Zeskanuj właściwą kartkę albo wydrukuj nową.")
+    return f"{kto} jest pusty. Zeskanuj właściwą kartkę albo wydrukuj nową."
+
+
 def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = None) -> Dict:
     """Skan kartki palety. Wynik jest ZAWSZE jednoznaczny.
 
@@ -590,12 +622,19 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
             cx_query_one(conn, "SELECT id FROM vehicles WHERE id=%s FOR UPDATE", (veh_id,))
         pallet = cx_query_one(
             conn,
-            "SELECT id, status, loaded_vehicle_id FROM order_pallets "
+            "SELECT id, status, loaded_vehicle_id, carton_no FROM order_pallets "
             "WHERE order_id=%s AND pallet_no=%s FOR UPDATE",
             (order_id, pallet_no),
         )
         if not pallet:
             _odmow("INVALID", f"Paleta P{pallet_no} nie istnieje dla tego zamówienia", 404)
+
+        # Pusty karton (zawartość przeniesiona w biurze) nie jedzie ani do mroźni,
+        # ani na auto — prod 4.12.2026: widmo na aucie blokowało zakończenie kursu.
+        # Kod ERROR celowo: kiosk 1.0.30 pokazuje wtedy treść odmowy.
+        if not cx_query_one(conn, f"SELECT 1 AS x FROM order_pallets p WHERE p.id=%s AND {sql_paleta_z_towarem('p')}",
+                            (pallet["id"],)):
+            _odmow("ERROR", _komunikat_pustego_kartonu_cx(conn, pallet, pallet_no), 409)
 
         current = pallet.get("status") or "created"
 

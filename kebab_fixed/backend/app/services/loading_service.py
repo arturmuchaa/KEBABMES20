@@ -22,6 +22,7 @@ from fastapi import HTTPException
 from app.db import (atomic_operation, cx_execute, cx_query_all, cx_query_one, execute, query_all,
                     query_one, transaction)
 from app.utils.ids import cuid
+from app.utils.paleta_z_towarem import sql_paleta_z_towarem
 from app.utils.product_key import klucz_wyrobu
 from app.logging_config import get_logger
 from app.services import vehicle_loading_service
@@ -336,9 +337,13 @@ def finalize_loading(
             # (prod 12.11.2026: 29 palet z września na trzech autach) nie jest
             # zmianą zawartości i nie może blokować każdego kursu tym autem.
             zamowienia_kursu = sorted(set(order_ids))
+            # Pusta paleta (zawartość przeniesiona w biurze) nie liczy się — ten sam
+            # filtr co lista auta w kiosku (`vehicle_state`, poprawka 30.11). Bez tego
+            # widmo na aucie dawało kioskowi 409 przy każdej próbie (prod 4.12.2026).
             actual = cx_query_all(conn,
-                """SELECT id FROM order_pallets
+                f"""SELECT id FROM order_pallets
                     WHERE loaded_vehicle_id=%s AND status='loaded' AND order_id = ANY(%s)
+                      AND {sql_paleta_z_towarem('order_pallets')}
                    UNION ALL
                    SELECT id FROM stock_cartons
                     WHERE loaded_vehicle_id=%s AND shipped_at IS NULL AND linked_order_id = ANY(%s)""",
@@ -459,7 +464,12 @@ def finalize_loading(
             with_units = {u["container_id"] for u in units_all}
             # Karton magazynowy bez sztuk (tryb bez skanera) jedzie jak paleta bez
             # sztuk QR: zawartość z jego pozycji, partie z magazynu.
-            without_units = [p["id"] for p in pallets if p["id"] not in with_units]
+            # Pusta paleta (widmo po „Przenieś sztuki" sprzed 18.12) nic nie wiezie —
+            # nie wchodzi do rozpisu, inaczej psuje pokrycie reszty auta.
+            puste = {r["id"] for r in cx_query_all(conn,
+                f"SELECT p.id FROM order_pallets p WHERE p.id = ANY(%s) AND NOT {sql_paleta_z_towarem('p')}",
+                ([p["id"] for p in pallets if p["kind"] == "order"] or [""],))}
+            without_units = [p["id"] for p in pallets if p["id"] not in with_units and p["id"] not in puste]
             if not without_units:
                 z_rozpisu = []
             elif wm:
