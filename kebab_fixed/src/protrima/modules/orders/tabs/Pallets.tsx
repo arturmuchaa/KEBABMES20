@@ -13,6 +13,7 @@ import { WyjazdZBiuraDialog } from '../biuro/WyjazdZBiura'
 import { PrzeniesSztukiDialog } from '../biuro/PrzeniesSztuki'
 import { PrzeniesPaletyDialog } from '../biuro/PrzeniesPalety'
 import { WyjazdZMrozniDialog } from '../biuro/WyjazdZMrozni'
+import { WyslanePalety } from './WyslanePalety'
 import { bezPalety, bledyPalety, rozpisz, sztukNaPalete, wykryjSztuki, zDodanymi, zZmieniona, MAX_KG_RESZTKI, STANDARD_SZTUK, WARIANTY_SZTUK, rodzajKrotko, type ItemLite } from '../palety/model'
 
 /** Zasada numeracji palet — w notce przy szczegółach palety i w podpowiedzi „Nowa paleta”. */
@@ -24,6 +25,11 @@ const STALE_NUMERY = 'Numery palet i kartonów są stałe — usunięta paleta n
  * Kartki palet: KartkiPaletDialog (w próbie bez QR i bez druku — prawdziwe adresy palet).
  */
 export function PalletsTab({ order }: { order: Order }) {
+  // Zakończone: palety tylko do podglądu, doczytane na żądanie (reklamacje).
+  return order.status === 'done' ? <WyslanePalety order={order} /> : <PaletyZamowienia order={order} />
+}
+
+function PaletyZamowienia({ order }: { order: Order }) {
   const app = useApp()
   const { refresh, orders } = useOrders()
   const m = computeMetrics(order)

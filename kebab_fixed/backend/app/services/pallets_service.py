@@ -107,8 +107,17 @@ def list_pallets(order_id: str) -> List[Dict]:
         by_pallet.setdefault(it["pallet_id"], []).append(it)
     from app.services.druk_rejestr_service import ostatnie_wydruki_palet
     wydruki = ostatnie_wydruki_palet(ids)
+    # Ostatnie WAŻNE ważenie z hali — historia palet przy reklamacji (właściciel 18.12.2026).
+    wazenia = {w["container_id"]: w for w in query_all(
+        """SELECT DISTINCT ON (container_id) container_id, gross_kg, net_kg, diff_kg, ok,
+                  pallet_type_name, operator, weighed_at
+           FROM cold_storage_weighings
+           WHERE container_id = ANY(%s) AND invalid_at IS NULL
+           ORDER BY container_id, weighed_at DESC NULLS LAST""", (ids,))}
     for p in pallets:
         p["items"] = by_pallet.get(p["id"], [])
+        w = wazenia.get(p["id"])
+        p["wazenie"] = {k: v for k, v in w.items() if k != "container_id"} if w else None
         w = wydruki.get(p["id"])
         p["ostatni_wydruk_at"] = w["at"] if w else None
         p["ostatni_wydruk_kto"] = w["kto"] if w else None

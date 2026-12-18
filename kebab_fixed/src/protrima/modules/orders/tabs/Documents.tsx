@@ -59,7 +59,7 @@ export function DocumentsTab({ order }: { order: Order }) {
             <Kafel tytul="Zamówienie" opis="dla klienta, A4 z logo" ikona={<Printer size={18} />} onClick={() => app.printOrder(order.id)} />
             <Kafel tytul="Lista kompletacji" opis="wewnętrzna, z kratkami i paletami" ikona={<ClipboardList size={18} />} onClick={() => app.printPicking([order.id])} />
             {/* Zamknięte zamówienia nie wczytują palet (data/store.tsx) — „nierozpisane” byłoby tam nieprawdą. */}
-            <Kafel tytul="Kartki palet" opis={palet ? `${ile(palet, 'paleta', 'palety', 'palet')}, kartki z kodem QR` : closed ? 'palet zamkniętego zamówienia nie wczytujemy' : 'palety nie są jeszcze rozpisane'}
+            <Kafel tytul="Kartki palet" opis={palet ? `${ile(palet, 'paleta', 'palety', 'palet')}, kartki z kodem QR` : order.status === 'done' ? 'wysłane palety — zakładka Palety' : closed ? 'palet anulowanego zamówienia nie wczytujemy' : 'palety nie są jeszcze rozpisane'}
               ikona={<Boxes size={18} />} onClick={() => app.printPallets(order.id)}
               wylaczony={palet ? undefined : closed ? 'Zamówienie zamknięte' : 'Najpierw rozpisz palety (zakładka Palety)'} />
           </div>

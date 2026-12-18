@@ -29,6 +29,17 @@ afterEach(cleanup)
 beforeEach(() => { api.list.mockReset().mockResolvedValue(FRESH); api.save.mockReset().mockImplementation((_id, p) => Promise.resolve(p.map((x: { palletNo: number }, i: number) => ({ ...x, palletNo: x.palletNo || 4 + i })))); refresh.mockClear() })
 
 describe('zakładka Palety', () => {
+  it('zakończone zamówienie pokazuje wysłane palety (doczytane), anulowane bez zmian', async () => {
+    const o = (status: string) => mapujZamowienie(mapClientOrder({ ...RAW, status }), { clients: [], pallets: {}, wz: [], planByLine: {} })
+    render(<AppCtx.Provider value={app}><PalletsTab order={o('done')} /></AppCtx.Provider>)
+    expect(await screen.findByRole('heading', { name: 'Wysłane palety' })).toBeTruthy()
+    expect(api.list).toHaveBeenCalledWith('o1')
+    cleanup(); api.list.mockClear()
+    render(<AppCtx.Provider value={app}><PalletsTab order={o('cancelled')} /></AppCtx.Provider>)
+    expect(screen.queryByRole('heading', { name: 'Wysłane palety' })).toBeNull()
+    expect(api.list).not.toHaveBeenCalled()
+  })
+
   it('tuleja przy pozycji: ten sam kebab z różnymi tulejami rozróżniony na rozpisce i na karcie palety', () => {
     const RAW2 = { id: 'o2', order_no: 'T/Z/2', client_name: 'T', status: 'confirmed', lines: [
       { id: 'a', qty: 20, kg_per_unit: 15, recipe_id: 'b', recipe_name: 'BEYAZ', product_type_name: 'UDO', packaging_name: 'METAL 65CM' },

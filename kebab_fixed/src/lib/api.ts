@@ -2314,6 +2314,16 @@ export interface OrderPallet {
   lastPrintAt?:   string | null
   lastPrintBy?:   string | null
   printCount?:    number
+  /** Ostatnie ważne ważenie z hali (null — nie ważono albo unieważnione). */
+  weighing?:      PalletWeighing | null
+}
+
+export interface PalletWeighing { grossKg: number; netKg: number; diffKg: number; ok: boolean; palletType: string; operator: string; at: string | null }
+
+function mapWeighing(w: any): PalletWeighing | null {
+  if (!w) return null
+  return { grossKg: Number(w.gross_kg ?? 0), netKg: Number(w.net_kg ?? 0), diffKg: Number(w.diff_kg ?? 0), ok: !!w.ok,
+    palletType: w.pallet_type_name ?? '', operator: w.operator ?? '', at: w.weighed_at ?? null }
 }
 
 function mapPalletItem(raw: any): OrderPalletItem {
@@ -2345,6 +2355,7 @@ function mapPallet(raw: any): OrderPallet {
     lastPrintAt:     raw.ostatni_wydruk_at ?? raw.lastPrintAt ?? null,
     lastPrintBy:     raw.ostatni_wydruk_kto ?? raw.lastPrintBy ?? null,
     printCount:      Number(raw.liczba_wydrukow ?? raw.printCount ?? 0),
+    weighing:        raw.wazenie !== undefined ? mapWeighing(raw.wazenie) : (raw.weighing ?? null),
   }
 }
 
