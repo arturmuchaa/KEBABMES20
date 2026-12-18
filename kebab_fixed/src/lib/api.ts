@@ -5190,13 +5190,20 @@ export interface PozycjaDoPrzeniesienia {
   packagingId: string; packagingName: string; kgPerUnit: number; qty: number
 }
 export interface CelPrzeniesienia {
-  orderId: string; orderNo: string; clientName: string; delivery: string | null
+  orderId: string; orderNo: string; clientId: string; clientName: string; delivery: string | null
   lines: Array<PozycjaDoPrzeniesienia & { free: number }>
 }
 export interface PrzeniesienieOpcje {
   palletId: string; palletNo: number; cartonNo: string; status: string
-  orderId: string; orderNo: string; clientName: string
+  orderId: string; orderNo: string; clientId: string; clientName: string
   items: PozycjaDoPrzeniesienia[]; orders: CelPrzeniesienia[]
+}
+/** Wynik „Przenieś sztuki”. `wholeCarton` — przeszedł ten sam karton (numer bez zmian, 18.12.2026);
+ *  `labelClientChanged` — kartka ma starego odbiorcę, trzeba ją wydrukować dla nowego. */
+export interface WynikPrzeniesieniaSztuk {
+  ok: boolean; targetOrderId: string; targetOrderNo: string; palletId: string; palletNo: number
+  cartonNo: string; sourceCartonNo: string; sourceWithdrawnFromColdStorage: boolean
+  wholeCarton: boolean; labelClientChanged: boolean
 }
 export interface WynikKursu {
   ok: boolean; plate?: string
@@ -5214,7 +5221,7 @@ export const biuroApi = {
       { vehicle_id: vehicleId, container_ids: containerIds, partial_confirmation: partialConfirmation ?? null }),
   przeniesienieOpcje: (palletId: string) => req<PrzeniesienieOpcje>('GET', `/biuro/palety/${encodeURIComponent(palletId)}/przeniesienie`),
   przenies: (palletId: string, body: { targetOrderId: string; zrodlo: 'zmniejsz' | 'dorob'; items: Array<{ lineId: string; qty: number; targetLineId: string; changePackaging: boolean }> }) =>
-    req<{ ok: boolean; targetOrderNo: string; palletNo: number; cartonNo: string; sourceCartonNo: string; sourceWithdrawnFromColdStorage: boolean }>(
+    req<WynikPrzeniesieniaSztuk>(
       'POST', `/biuro/palety/${encodeURIComponent(palletId)}/przeniesienie`, {
         target_order_id: body.targetOrderId, zrodlo: body.zrodlo,
         items: body.items.map(i => ({ line_id: i.lineId, qty: i.qty, target_line_id: i.targetLineId, change_packaging: i.changePackaging })),

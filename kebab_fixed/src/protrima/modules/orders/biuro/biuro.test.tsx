@@ -24,16 +24,16 @@ import { WyjazdZBiuraDialog } from './WyjazdZBiura'
 import { KursyNiezakonczone } from '../../wysylki/KursyNiezakonczone'
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
-const app = { toast: vi.fn() } as unknown as AppApi
+const app = { toast: vi.fn(), printPallets: vi.fn() } as unknown as AppApi
 const wrap = (el: React.ReactElement) => render(<AppCtx.Provider value={app}>{el}</AppCtx.Provider>)
 
 const POZ = (o: Partial<PrzeniesienieOpcje['items'][number]>) => ({
   lineId: 'a10', recipeId: 'r1', recipeName: 'KIRMIZI', productTypeId: 'udo', productTypeName: 'KEBAB UDO 100%',
   packagingId: 'm65', packagingName: 'METAL 65CM', kgPerUnit: 10, qty: 31, ...o })
 const OPCJE: PrzeniesienieOpcje = {
-  palletId: 'p3', palletNo: 3, cartonNo: '000931', status: 'cold_storage', orderId: 'ali', orderNo: 'NIEMCY-PROBA/Z/1/11/26', clientName: 'ALI GOLD KEBAB',
+  palletId: 'p3', palletNo: 3, cartonNo: '000931', status: 'cold_storage', orderId: 'ali', orderNo: 'NIEMCY-PROBA/Z/1/11/26', clientId: 'c-ali', clientName: 'ALI GOLD KEBAB',
   items: [POZ({}), POZ({ lineId: 'a15', kgPerUnit: 15, qty: 10 })],
-  orders: [{ orderId: 'kevn', orderNo: 'KEVN-GMBH/Z/1/11/26', clientName: 'KEVN GMBH', delivery: '2026-11-24',
+  orders: [{ orderId: 'kevn', orderNo: 'KEVN-GMBH/Z/1/11/26', clientId: 'c-kevn', clientName: 'KEVN GMBH', delivery: '2026-11-24',
     lines: [{ ...POZ({ lineId: 'k10', packagingId: 'm50', packagingName: 'METAL 50CM', qty: 10 }), free: 10 },
             { ...POZ({ lineId: 'k15', kgPerUnit: 15, qty: 5 }), free: 5 }] }],
 }
@@ -56,12 +56,12 @@ describe('przeniesienie sztuk do innego zamówienia', () => {
     fireEvent.click(screen.getByRole('option', { name: /KEVN GMBH/ }))
     fireEvent.change(screen.getByLabelText(/Przenieś sztuk: .*10 kg/), { target: { value: '10' } })
     fireEvent.change(screen.getByLabelText(/Przenieś sztuk: .*15 kg/), { target: { value: '5' } })
+    // Inna tuleja bez odpowiedzi — przycisk nieaktywny, nic nie idzie do serwera.
+    expect((screen.getByRole('button', { name: 'Przenieś sztuki' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: /Tak, przypisz/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Przenieś sztuki' }))
-    // Inna tuleja i brak decyzji — nic nie poszło do serwera.
-    expect(await screen.findByText(/Inna tuleja/)).toBeTruthy()
-    expect(screen.getByText('Wybierz, co z zamówieniem źródłowym.')).toBeTruthy()
+    expect(await screen.findByText('Wybierz, co z zamówieniem źródłowym.')).toBeTruthy()
     expect(biuro.przenies).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByLabelText(/zmień tuleję w tej pozycji na METAL 65CM/))
     fireEvent.click(screen.getByRole('radio', { name: /dorobimy/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Przenieś sztuki' }))
     await waitFor(() => expect(biuro.przenies).toHaveBeenCalledWith('p3', {
@@ -71,6 +71,51 @@ describe('przeniesienie sztuk do innego zamówienia', () => {
     }))
     expect(refresh).toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('inna tuleja — wyraźne pytanie z obiema tulejami i zapowiedzią rozdziału pozycji', async () => {
+    wrap(<PrzeniesSztukiDialog palletId="p3" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('option', { name: /KEVN GMBH/ }))
+    fireEvent.change(screen.getByLabelText(/Przenieś sztuk: .*10 kg/), { target: { value: '4' } })
+    const pytanie = screen.getByRole('radiogroup', { name: 'Tuleje się różnią' })
+    expect(pytanie.textContent).toContain('W kartonie: METAL 65CM · W zamówieniu KEVN-GMBH/Z/1/11/26: METAL 50CM')
+    expect(within(pytanie).getByText(/pozycja rozdzieli się: 4 szt\. METAL 65CM, reszta 6 szt\. zostaje METAL 50CM/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Przenieś sztuki' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('„Nie” dopisuje sztuki jako nową pozycję, bez zmiany tulei', async () => {
+    biuro.przenies.mockResolvedValue({ ok: true, targetOrderId: 'kevn', targetOrderNo: 'KEVN-GMBH/Z/1/11/26', palletId: 'n1', palletNo: 4, cartonNo: '000960', sourceCartonNo: '000931', sourceWithdrawnFromColdStorage: true, wholeCarton: false, labelClientChanged: false })
+    wrap(<PrzeniesSztukiDialog palletId="p3" onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('option', { name: /KEVN GMBH/ }))
+    fireEvent.change(screen.getByLabelText(/Przenieś sztuk: .*10 kg/), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('radio', { name: /Nie — dopisz jako nową pozycję/ }))
+    expect(screen.queryByRole('radiogroup', { name: 'Tuleje się różnią' })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: /dorobimy/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Przenieś sztuki' }))
+    await waitFor(() => expect(biuro.przenies).toHaveBeenCalledWith('p3', {
+      targetOrderId: 'kevn', zrodlo: 'dorob',
+      items: [{ lineId: 'a10', qty: 4, targetLineId: '', changePackaging: false }],
+    }))
+  })
+
+  it('cały karton — numer zostaje, inny klient: podpowiedź i wydruk kartki z tym samym numerem', async () => {
+    biuro.przenies.mockResolvedValue({ ok: true, targetOrderId: 'kevn', targetOrderNo: 'KEVN-GMBH/Z/1/11/26', palletId: 'p3', palletNo: 4, cartonNo: '000931', sourceCartonNo: '000931', sourceWithdrawnFromColdStorage: false, wholeCarton: true, labelClientChanged: true })
+    const onClose = vi.fn()
+    wrap(<PrzeniesSztukiDialog palletId="p3" onClose={onClose} />)
+    fireEvent.click(await screen.findByRole('option', { name: /KEVN GMBH/ }))
+    fireEvent.change(screen.getByLabelText(/Przenieś sztuk: .*10 kg/), { target: { value: '31' } })
+    fireEvent.change(screen.getByLabelText(/Przenieś sztuk: .*15 kg/), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText(/Pozycja docelowa: .*10 kg/), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(/Pozycja docelowa: .*15 kg/), { target: { value: '' } })
+    expect(screen.getByText(/Przenosisz cały karton — zostaje numer 000931, miejsce w mroźni i ważenie\. Stara kartka dalej się skanuje\./)).toBeTruthy()
+    expect(screen.getByText(/Kartka ma odbiorcę ALI GOLD KEBAB — po przeniesieniu wydrukuj kartkę z tym samym numerem dla KEVN GMBH\./)).toBeTruthy()
+    expect(screen.queryByText(/sam z niej wyjedzie/)).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: /Zmniejsz/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Przenieś sztuki' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Drukuj kartkę 000931' }))
+    expect(app.printPallets).toHaveBeenCalledWith('kevn', [4])
+    expect(onClose).toHaveBeenCalled()
+    expect(app.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Karton 000931 przeniesiony do KEVN-GMBH/Z/1/11/26 — numer bez zmian' }))
   })
 
   it('więcej niż w kartonie albo ponad wolne w pozycji — odmowa przed zapisem', async () => {
