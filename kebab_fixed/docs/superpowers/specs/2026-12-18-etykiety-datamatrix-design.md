@@ -6,14 +6,14 @@ Data: 18.12.2026 · gałąź `feat/etykiety-datamatrix-20261218` (od prod 6787ac
 
 Skaner DS2278 źle czyta **małe kody na etykietach** (sztuki kebaba, palety
 mięsa, ważenie, kartony). Ma czytać za pierwszym razem i szybko — na produkcji
-i przy pakowaniu. Kartki palet czytają się dobrze — zostają bez zmian.
+i przy pakowaniu. Kartki palet czytają się dobrze, ale też przechodzą na
+DataMatrix — jeden system kodów w całym zakładzie (decyzja 18.12).
 
 ## Cele / nie-cele
 
 - Cel: na tej samej powierzchni etykiety kod z wyraźnie większymi kwadracikami.
 - Cel: stare, wydrukowane już etykiety z QR dalej się skanują.
 - Nie-cel: skanowanie telefonem (zakład używa tylko skanera — decyzja 18.12).
-- Nie-cel: kartki palet A4 (`KartkiPalet`, `PalletLabelsBatchPrintPage`) — zostają QR.
 - Nie-cel: nowe numery w bazie (to była opcja B, odrzucona).
 
 ## Podejścia (wybrane: A)
@@ -39,9 +39,12 @@ Treść kodu na etykiecie (jedna funkcja `kodNaEtykiete`):
 | paleta mięsa (masownia) | `SP\|<id>` QR | `SP<id>` DataMatrix |
 | karton magazynowy | `SCARTON\|<id>` QR | `SCARTON<id>` DataMatrix |
 | ważenie w mroźni — paleta zamówienia | `PAL\|<zam>\|<nr>` QR | ta sama treść, DataMatrix |
+| kartka palety A4 | `PAL\|<zam>\|<nr>\r` QR 60 mm | ta sama treść (z CR), DataMatrix 60 mm |
 
-`PAL` zachowuje `|`: parser palety potrzebuje separatora między numerem
-zamówienia a numerem palety, a zmiana treści kartek nie jest potrzebna.
+`PAL` zachowuje `|` i końcowe CR: parser palety (backend i aplikacje hali)
+wymaga separatora między numerem zamówienia a numerem palety, a CR zatwierdza
+skan jak Enter. Zmiana treści wymagałaby wydania wszystkich aplikacji hali
+PRZED drukiem pierwszej nowej kartki — nie warto. DataMatrix koduje CR.
 
 Miejsca druku:
 1. Sztuka: szablony A4 klientów (`LabelPrintPage`, podgląd w
@@ -54,6 +57,9 @@ Miejsca druku:
 2. Masownia: `masownia/mixingLabelZpl.ts`.
 3. Mroźnia: `magazyn/etykietaWagiZpl.ts`.
 4. Karton: `StockCartonLabelPage`.
+5. Kartki palet: `protrima/modules/orders/druk/KartkiPalet.tsx`,
+   `PalletLabelsBatchPrintPage` (stary MES); stała `CARTON_QR_OPTIONS`
+   w `features/labels/cartonQr.ts`.
 
 Druk:
 - Zebra: natywne `^BX…,200` (drukarka rysuje kod sama — ostre krawędzie).
