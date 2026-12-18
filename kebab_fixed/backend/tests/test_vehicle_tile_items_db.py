@@ -36,10 +36,14 @@ def test_loading_returns_latest_valid_weighing_for_both_container_kinds(db, monk
     execute("INSERT INTO vehicle_loading_orders (id,vehicle_id,order_id,position) VALUES ('vo','v','o',0)")
     execute("INSERT INTO order_pallets (id,order_id,pallet_no,status,loaded_vehicle_id) VALUES ('p','o',1,'loaded','v')")
     execute("INSERT INTO order_pallets (id,order_id,pallet_no,status) VALUES ('unweighed','o',2,'cold_storage')")
+    # Pusta paleta (zawartość przeniesiona do innego zamówienia, 30.11) nie jest paletą do załadunku.
+    execute("INSERT INTO order_pallets (id,order_id,pallet_no,status) VALUES ('empty','o',3,'created')")
     execute("INSERT INTO stock_cartons (id,carton_no,linked_order_id,status,loaded_vehicle_id) VALUES ('c',123,'o','open','v')")
     execute("INSERT INTO stock_cartons (id,carton_no,linked_order_id,status) VALUES ('invalidated',124,'o','open')")
     execute("INSERT INTO client_order_lines (id,order_id,kg_per_unit,qty,total_kg) VALUES ('l','o',30,2,60)")
     execute("INSERT INTO order_pallet_items (id,pallet_id,order_line_id,qty) VALUES ('i','p','l',2)")
+    execute("INSERT INTO client_order_lines (id,order_id,kg_per_unit,qty,total_kg) VALUES ('l2','o',30,1,30)")
+    execute("INSERT INTO order_pallet_items (id,pallet_id,order_line_id,qty) VALUES ('i2','unweighed','l2',1)")
     execute("INSERT INTO stock_carton_lines (id,carton_id,kg_per_unit,target_qty) VALUES ('cl','c',30,2)")
     for wid, kind, cid, gross, ok, invalid, day in [
         ('w-old', 'order', 'p', 95, True, False, 9),
@@ -72,5 +76,6 @@ def test_loading_returns_latest_valid_weighing_for_both_container_kinds(db, monk
     assert pallets['c']['on_this_vehicle'] is True
     assert pallets['unweighed']['weighing'] is None  # mroźnia != ważenie
     assert pallets['invalidated']['weighing'] is None
+    assert 'empty' not in pallets
     assert state['totals']['loaded_kg'] == 120  # nadal rozpis, NIE pomiar brutto
     assert sum('FROM cold_storage_weighings' in q for q in queries) == 1
