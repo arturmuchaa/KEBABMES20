@@ -1,3 +1,10 @@
+import { idSztuki } from '@/features/scan/skanKodu'
+
+/** Klucz porównania sztuki: id z kodu (etykieta DataMatrix `U<id>` = `U|<id>`
+ *  z bazy, 18.12.2026); inne kody bez zmian. */
+const klucz = (kod: string): string => idSztuki(kod) ?? kod
+const klucze = (kody: Iterable<string>): Set<string> => new Set(Array.from(kody, klucz))
+
 /**
  * Walidacja skanu sztuki OFFLINE względem pobranej (online) listy uprawnionych
  * sztuk kartonu + lokalnie już zeskanowanych. Pure — testowalna.
@@ -11,8 +18,9 @@ export interface LocalScanCheck {
 }
 
 export function validateScanLocally({ code, eligible, scanned }: LocalScanCheck): { ok: boolean; reason?: string } {
-  if (scanned.has(code)) return { ok: false, reason: 'Sztuka już zeskanowana' }
-  if (!eligible.has(code)) return { ok: false, reason: 'Sztuka nie pasuje do kartonu' }
+  const k = klucz(code)
+  if (klucze(scanned).has(k)) return { ok: false, reason: 'Sztuka już zeskanowana' }
+  if (!klucze(eligible).has(k)) return { ok: false, reason: 'Sztuka nie pasuje do kartonu' }
   return { ok: true }
 }
 
@@ -38,18 +46,21 @@ export interface PerLineScanCheck {
  * jeszcze miejsce w którejś pasującej pozycji. Pure — testowalna.
  */
 export function validateScanPerLine({ code, lines, scanned }: PerLineScanCheck): { ok: boolean; reason?: string } {
-  if (scanned.includes(code)) return { ok: false, reason: 'Sztuka już zeskanowana' }
-  if (!lines.some(l => l.eligible.has(code))) return { ok: false, reason: 'Sztuka nie pasuje do kartonu' }
+  const k = klucz(code)
+  const wKolejce = scanned.map(klucz)
+  const uprawnione = lines.map(l => klucze(l.eligible))
+  if (wKolejce.includes(k)) return { ok: false, reason: 'Sztuka już zeskanowana' }
+  if (!uprawnione.some(e => e.has(k))) return { ok: false, reason: 'Sztuka nie pasuje do kartonu' }
 
   const used = lines.map(() => 0)
   const assign = (c: string): boolean => {
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i].eligible.has(c) && used[i] < lines[i].remaining) { used[i]++; return true }
+      if (uprawnione[i].has(c) && used[i] < lines[i].remaining) { used[i]++; return true }
     }
     return false
   }
   // Odtwórz zużycie miejsca przez wcześniejsze skany z kolejki (best-effort).
-  for (const c of scanned) assign(c)
-  if (!assign(code)) return { ok: false, reason: 'Pozycja kartonu pełna — brak miejsca dla tej sztuki' }
+  for (const c of wKolejce) assign(c)
+  if (!assign(k)) return { ok: false, reason: 'Pozycja kartonu pełna — brak miejsca dla tej sztuki' }
   return { ok: true }
 }

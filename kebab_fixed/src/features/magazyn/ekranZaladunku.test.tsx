@@ -180,6 +180,19 @@ describe('potwierdzanie kursu', () => {
     expect(alarm).toHaveBeenCalledWith(expect.objectContaining({ naglowek: 'TO KOD SKANERA, NIE REJESTRACJA' }))
   })
 
+  it.each(['SCARTON6ecfaf91b52e45cb8816', 'U6ecfaf91b52e45cb8816', 'sp6ecfaf91b52e45cb8816'])(
+    'odrzuca kod z etykiety DataMatrix (bez „|”) %s wpisany w numer rejestracyjny', async kod => {
+      loaded()
+      s.migawka.vehicle = { ...MIGAWKA.vehicle, kind: 'external' }
+      const alarm = vi.fn()
+      render(<EkranZaladunku vehicleId="v1" onAlarm={alarm} onKoniec={vi.fn()} />)
+      fireEvent.click(await screen.findByText('Zakończ załadunek'))
+      fireEvent.change(screen.getByLabelText('Numer rejestracyjny (spedycja)'), { target: { value: kod } })
+      fireEvent.click(screen.getByText('Zakończ', { exact: true }))
+      expect(s.finalize).not.toHaveBeenCalled()
+      expect(alarm).toHaveBeenCalledWith(expect.objectContaining({ naglowek: 'TO KOD SKANERA, NIE REJESTRACJA' }))
+    })
+
   it('przyjmuje rejestrację ciągnik/naczepa z ukośnikiem', async () => {
     loaded()
     s.migawka.vehicle = { ...MIGAWKA.vehicle, kind: 'external' }

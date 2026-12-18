@@ -88,6 +88,9 @@ export default defineConfig(({ mode }) => ({
           if (id.includes('pdfjs-dist')) return 'pdfjs'
           if (id.includes('pdf-lib') || id.includes('@pdf-lib')) return 'pdflib'
           if (id.includes('html5-qrcode')) return 'qr'
+          // Kody DataMatrix (18.12.2026) — osobno, żeby nie siedziały we wspólnej
+          // paczce `vendor` aplikacji, które ich nie rysują (hala drukuje ZPL).
+          if (id.includes('bwip-js')) return 'bwipjs'
           if (id.includes('@fontsource')) return 'fonts'
           return 'vendor'
         },

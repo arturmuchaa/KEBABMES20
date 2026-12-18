@@ -14,6 +14,9 @@ napis ZPL.
 from __future__ import annotations
 
 import re
+from typing import Optional
+
+from app.utils.unit_codes import parse_unit_qr
 
 # Kwadratowe symbole ECC200: bok → liczba słów kodowych danych.
 _POJEMNOSC = ((10, 3), (12, 5), (14, 8), (16, 12), (18, 18), (20, 22), (22, 30),
@@ -21,10 +24,16 @@ _POJEMNOSC = ((10, 3), (12, 5), (14, 8), (16, 12), (18, 18), (20, 22), (22, 30),
 
 _SKROCONY = re.compile(r"^(U|SP|SCARTON)\|([0-9a-fA-F]{20})$")
 _NIEDOZWOLONE = re.compile(r"[\^~\x00-\x1f\x7f]")
-# Pole QR z szablonu Zebry PO scaleniu wartości: ^FO x,y ^BQ…,2,mag … ^FD?A,dane ^FS.
-_POLE_QR = re.compile(r"\^FO(\d+),(\d+)\^BQ[NRIB],2,(\d+)[^^]*\^FD[HQML]A,([^^]*)\^FS")
-# Dawny QR kodu sztuki (`U|` + 20 hex, poziom Q/M) miał 29 modułów — ten sam ślad.
-_MODULY_DAWNEGO_QR = 29
+# Pole QR z szablonu Zebry PO scaleniu wartości: ^FO x,y ^BQ…,2,mag … ^FD<poziom>A,dane ^FS.
+_POLE_QR = re.compile(r"\^FO(\d+),(\d+)\^BQ[NRIB],2,(\d+)[^^]*\^FD([HQML])A,([^^]*)\^FS")
+# Pojemność QR w trybie bajtowym (wersje 1–10) dla poziomów korekcji — z niej
+# liczymy, ile modułów miał dawny QR, żeby DataMatrix nie wyszedł poza jego kwadrat.
+_QR_BAJTY = {
+    "L": (17, 32, 53, 78, 106, 134, 154, 192, 230, 271),
+    "M": (14, 26, 42, 62, 84, 106, 122, 152, 180, 213),
+    "Q": (11, 20, 32, 46, 60, 74, 86, 108, 130, 151),
+    "H": (7, 14, 24, 34, 44, 58, 64, 84, 98, 119),
+}
 
 
 def kod_na_etykiete(kod: str) -> str:
@@ -51,10 +60,35 @@ def datamatrix_zpl(x: int, y: int, dane: str, pole_dots: int) -> str:
     return f"^FO{x + inset},{y + inset}^BXN,{m},200,{n},{n}^FD{czyste}^FS"
 
 
+def moduly_dawnego_qr(dane: str, poziom: str) -> Optional[int]:
+    """Bok (w modułach) QR z tymi danymi w trybie bajtowym; None powyżej wersji 10."""
+    n = len((dane or "").encode("utf-8"))
+    for wersja, pojemnosc in enumerate(_QR_BAJTY.get(poziom, _QR_BAJTY["Q"]), 1):
+        if pojemnosc >= n:
+            return 17 + 4 * wersja
+    return None
+
+
+def datamatrix_w_miejscu_qr(x: int, y: int, dane: str, poziom: str, mag: int) -> Optional[str]:
+    """DataMatrix zamiast QR KODU SZTUKI, w kwadracie, który zajmował dawny QR
+    (moduły wg poziomu korekcji × mag). None, gdy to nie kod sztuki (np. adres
+    strony na szablonie klienta) albo dane się nie mieszczą — wtedy zostaje QR."""
+    if parse_unit_qr(dane) is None:
+        return None
+    moduly = moduly_dawnego_qr(dane, poziom)
+    if moduly is None:
+        return None
+    try:
+        return datamatrix_zpl(x, y, kod_na_etykiete(dane), moduly * mag)
+    except ValueError:
+        return None
+
+
 def qr_na_datamatrix(zpl: str) -> str:
-    """Zamienia pola QR (`^FO…^BQ…^FD?A,…^FS`) scalonego szablonu na DataMatrix
-    w tym samym kwadracie. Pola z `^FT` i wszystko inne zostają bez zmian."""
+    """Zamienia pole QR kodu sztuki (`^FO…^BQ…^FD?A,U|…^FS`) scalonego szablonu
+    na DataMatrix w tym samym kwadracie. Inne QR (statyczne), pola z `^FT`
+    i wszystko inne zostają bez zmian."""
     def _zamien(m: re.Match) -> str:
         x, y, mag = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        return datamatrix_zpl(x, y, kod_na_etykiete(m.group(4)), _MODULY_DAWNEGO_QR * mag)
+        return datamatrix_w_miejscu_qr(x, y, m.group(5), m.group(4), mag) or m.group(0)
     return _POLE_QR.sub(_zamien, zpl or "")

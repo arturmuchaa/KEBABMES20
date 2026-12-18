@@ -43,7 +43,7 @@ async function a4(): Promise<Uint8Array> {
     tekst(`${id} · ${opis}`, xMm, yMm + bokMm + 1.5, 8, pogr)
   }
   const dm = (id: string, dane: string, xMm: number, yMm: number, bokMm: number, opis: string) => {
-    rysujDataMatrixPdf(s, kodNaEtykiete(dane), xMm * MM, H - yMm * MM, bokMm * MM)
+    rysujDataMatrixPdf(s, kodNaEtykiete(dane), xMm * MM, H - yMm * MM, bokMm * MM, rgb)
     tekst(`${id} · ${opis}`, xMm, yMm + bokMm + 1.5, 8, pogr)
   }
 

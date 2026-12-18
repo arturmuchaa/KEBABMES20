@@ -17,7 +17,7 @@
  */
 import { LABEL_DPI, fmtLabelDate, fmtLabelKg, mmToDots } from '@/features/deboning/byproductLabelZpl'
 import { LOGO_DOTS_H, LOGO_DOTS_W, labelLogoZpl } from '@/lib/labelLogo'
-import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/kodEtykiety'
 
 /** Rolka masowni: 100 mm w poprzek taśmy, 150 mm wzdłuż podawania. */
 export const LABEL_W_MM = 100

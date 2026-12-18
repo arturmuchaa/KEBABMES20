@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import { BinaryBitmap, DataMatrixReader, HybridBinarizer, RGBLuminanceSource } from '@zxing/library'
+import { rgb } from 'pdf-lib'
 import {
   dataMatrixDataUrl, dataMatrixSvg, dataMatrixZpl, kodNaEtykiete, macierzDataMatrix,
   rozmiarDataMatrix, rysujDataMatrixPdf,
@@ -82,7 +83,7 @@ describe('druk', () => {
 
   it('PDF: białe tło pod kodem i ścieżka od górnej krawędzi', () => {
     const strona = { drawRectangle: vi.fn(), drawSvgPath: vi.fn() }
-    rysujDataMatrixPdf(strona as never, `U${ID}`, 10, 130, 60)
+    rysujDataMatrixPdf(strona as never, `U${ID}`, 10, 130, 60, rgb)
     expect(strona.drawRectangle).toHaveBeenCalledWith(expect.objectContaining({ x: 10, y: 70, width: 60, height: 60 }))
     expect(strona.drawSvgPath).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ x: 10, y: 130, scale: 60 / 24, borderWidth: 0 }))
     const [d] = strona.drawSvgPath.mock.calls[0]

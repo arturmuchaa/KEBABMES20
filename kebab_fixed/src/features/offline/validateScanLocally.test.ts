@@ -64,3 +64,22 @@ describe('validateScanPerLine — offline walidacja per pozycja kartonu mieszane
     expect(r).toEqual({ ok: true })
   })
 })
+
+describe('offline: etykieta DataMatrix bez „|” (18.12.2026)', () => {
+  const ID = '6ecfaf91b52e45cb8816'
+  it('sztuka z nowej etykiety (U<id>) pasuje do kartonu, który zna ją jako U|<id>', () => {
+    expect(validateScanLocally({ code: `U${ID}`, eligible: new Set([`U|${ID}`]), scanned: new Set() })).toEqual({ ok: true })
+  })
+  it('dubel rozpoznany niezależnie od zapisu (U|<id> w kolejce, skan U<id>)', () => {
+    const r = validateScanLocally({ code: `U${ID}`, eligible: new Set([`U|${ID}`]), scanned: new Set([`U|${ID}`]) })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/już/i)
+  })
+  it('karton mieszany: nowa etykieta trafia do swojej pozycji i liczy miejsce', () => {
+    const lines = [{ lineId: 'A', eligible: new Set([`U|${ID}`, 'U|aaaaaaaaaaaaaaaaaaaa']), remaining: 1 }]
+    expect(validateScanPerLine({ code: `U${ID}`, lines, scanned: [] })).toEqual({ ok: true })
+    const pelna = validateScanPerLine({ code: `U${ID}`, lines, scanned: ['Uaaaaaaaaaaaaaaaaaaaa'] })
+    expect(pelna.ok).toBe(false)
+    expect(pelna.reason).toMatch(/pełna|miejsca/i)
+  })
+})

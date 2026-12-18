@@ -44,8 +44,9 @@ def test_qr_na_datamatrix_po_scaleniu():
 
 
 def test_qr_na_datamatrix_szablon_ze_starego_edytora():
-    # Zapisany szablon ma ^FDLA (stary edytor) — też zamieniamy.
-    assert qr_na_datamatrix(f"^FO10,10^BQN,2,4^FDLA,U|{ID}^FS") == f"^FO18,18^BXN,5,200,20,20^FDU{ID}^FS"
+    # Zapisany szablon ma ^FDLA (stary edytor) — też zamieniamy; QR L dla kodu
+    # sztuki miał 25 modułów, więc DataMatrix wypełnia 25 × 4 = 100 punktów.
+    assert qr_na_datamatrix(f"^FO10,10^BQN,2,4^FDLA,U|{ID}^FS") == f"^FO10,10^BXN,5,200,20,20^FDU{ID}^FS"
 
 
 def test_qr_z_ft_zostaje():
@@ -58,3 +59,30 @@ def test_walidator_druku_przepuszcza_datamatrix():
     from app.services.label_unit_selection import one_copy
     zpl = "^XA\n" + datamatrix_zpl(10, 10, f"U{ID}", 116) + "\n^XZ"
     assert "^BXN,5,200,20,20" in one_copy(zpl)
+
+
+# ── Przegląd końcowy 18.12: tylko kod sztuki, ślad wg poziomu korekcji dawnego QR ──
+
+def test_statyczny_qr_szablonu_zostaje_qr():
+    # Np. adres strony klienta na szablonie — to nie kod sztuki, zostaje QR.
+    zpl = "^FO10,10^BQN,2,2^FDQA,https://example.com/produkty/kebab-drobiowy-premium-40kg-informacja^FS"
+    assert qr_na_datamatrix(zpl) == zpl
+
+
+def test_za_dlugie_dane_nie_wywracaja_druku():
+    zpl = "^FO10,10^BQN,2,3^FDQA,U|" + "x" * 200 + "^FS"
+    assert qr_na_datamatrix(zpl) == zpl
+
+
+def test_slad_dawnego_qr_wg_poziomu_korekcji():
+    # U|+20 hex przy L/M to QR 25×25, przy Q/H 29×29 — DataMatrix nie wychodzi poza dawny kwadrat.
+    assert qr_na_datamatrix(f"^FO10,10^BQN,2,4^FDLA,U|{ID}^FS") == f"^FO10,10^BXN,5,200,20,20^FDU{ID}^FS"
+    assert qr_na_datamatrix(f"^FO10,10^BQN,2,4^FDMA,U|{ID}^FS") == f"^FO10,10^BXN,5,200,20,20^FDU{ID}^FS"
+    assert qr_na_datamatrix(f"^FO10,10^BQN,2,4^FDHA,U|{ID}^FS") == f"^FO18,18^BXN,5,200,20,20^FDU{ID}^FS"
+
+
+def test_moduly_dawnego_qr():
+    from app.utils.kod_etykiety import moduly_dawnego_qr
+    assert moduly_dawnego_qr(f"U|{ID}", "L") == 25
+    assert moduly_dawnego_qr(f"U|{ID}", "Q") == 29
+    assert moduly_dawnego_qr("x" * 300, "H") is None

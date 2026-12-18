@@ -12,7 +12,7 @@
  */
 import { LABEL_DPI, fmtLabelDate, fmtLabelKg, mmToDots } from '@/features/deboning/byproductLabelZpl'
 import { ZEBRA_PROFILES } from '@/lib/zebraProfiles'
-import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/kodEtykiety'
 import type { UnitForLabel } from '@/lib/api'
 
 const W_MM = ZEBRA_PROFILES['100x150'].width

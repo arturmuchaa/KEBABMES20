@@ -38,7 +38,7 @@ export function czyKompletnyKodPalety(wartosc: string): boolean {
  *  skanera ≠ układ Windows), a CapsLock odwraca wielkość liter. Stąd jeden
  *  dowolny znak nie-alfanumeryczny zamiast `|` albo żaden. Ta sama reguła
  *  żyje w backendzie (`unit_codes.parse_unit_qr`). */
-const SZTUKA = /^[uU][^0-9A-Za-z]?[0-9a-fA-F]{20}$/
+const SZTUKA = /^[uU][^0-9A-Za-z]?([0-9a-fA-F]{20})$/
 const KARTON = /^SCARTON[^0-9A-Za-z]?([0-9a-fA-F]{20})$/i
 /** Paleta mięsa przyprawionego z masowni (`SP|<20 hex>`, plan produkcji
  *  26.11.2026) — kierownik skanuje ją przy wywozie z chłodni na halę.
@@ -61,6 +61,15 @@ export function idPaletyMiesa(wartosc: string): string | null {
 
 export function czyKompletnyKodSztuki(wartosc: string): boolean {
   return SZTUKA.test(oczyscKod(wartosc))
+}
+
+/** Id sztuki (20 hex, małymi literami) z kodu w dowolnym zapisie: `U|<id>`
+ *  z bazy, `U<id>` z etykiety DataMatrix (18.12.2026), z innym znakiem albo
+ *  CapsLockiem; null, gdy to nie kod sztuki. Porównuj sztuki po id, nie po
+ *  tekście kodu. */
+export function idSztuki(wartosc: string): string | null {
+  const m = SZTUKA.exec(oczyscKod(wartosc))
+  return m ? m[1].toLowerCase() : null
 }
 
 /** Id kartonu magazynowego z kodu karty kartonu; null, gdy to nie karton.

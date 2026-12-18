@@ -6,7 +6,7 @@
  * QR do załadunku: osobne pole 32×32 mm, minimum 4 moduły białego marginesu.
  * Dane i kod pochodzą z zapisanego ważenia — dodruk nie przelicza wyniku.
  */
-import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/kodEtykiety'
 import type { WazenieMrozni } from '@/lib/api'
 import logo from './assets/ksiezyc-logo-203dpi.grf?raw'
 import { kgPl, opisPozycji, roznicaPl } from './wazenieMrozni'

@@ -6,7 +6,7 @@
 import type { LabelDesign, LabelField, UnitForLabel } from '@/lib/api'
 import { ZEBRA_PROFILES, type ZebraProfileId } from '@/lib/zebraProfiles'
 import { poZaEtykieta, rozmiarStrony, wartosciPol } from './model'
-import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/dataMatrix'
+import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/kodEtykiety'
 
 const dots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.4)
 const esc = (v: string) => (v ?? '').replace(/[\^~]/g, ' ')

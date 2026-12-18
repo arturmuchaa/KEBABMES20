@@ -107,7 +107,7 @@ export async function zbudujPdfA4(d: LabelDesign, units: UnitForLabel[], opts: O
         if (f.kind === 'qr') {
           // DataMatrix wektorowo (18.12.2026): ten sam kwadrat co dawny obrazek QR.
           const bok = (f.qrMm ?? 25) * MM * Math.min(t.Sx, t.Sy)
-          rysujDataMatrixPdf(strona, kodNaEtykiete(w.qr), p.xPt, p.yPt + bok, bok)
+          rysujDataMatrixPdf(strona, kodNaEtykiete(w.qr), p.xPt, p.yPt + bok, bok, rgb)
           continue
         }
         if (f.kind === 'box') {

@@ -41,7 +41,9 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 /** Skaner działa jak klawiatura i potrafi „wpisać" kartkę w pole rejestracji.
  *  Sam ukośnik to jeszcze nie kod: spedycja podaje „ciągnik/naczepa". */
 export function toKodSkanera(plate: string): boolean {
-  return /[|\\]|:|\/M\/P\//.test(plate) || /^(SCARTON|PAL|UNIT)[^0-9A-Z][0-9A-Z]{12,}/.test(plate) || plate.length > 30
+  return /[|\\]|:|\/M\/P\//.test(plate) || /^(SCARTON|PAL|UNIT)[^0-9A-Z][0-9A-Z]{12,}/.test(plate)
+    // Etykiety DataMatrix (18.12.2026) niosą kod bez „|”: U/SP/SCARTON + 20 hex.
+    || /^(SCARTON|SP|U)[0-9A-F]{20}$/i.test(plate) || plate.length > 30
 }
 
 export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {

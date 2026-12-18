@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 from app.db import cx_execute_returning, query_all, query_one, transaction
 from app.logging_config import get_logger
 from app.utils.ids import cuid
-from app.utils.kod_etykiety import datamatrix_zpl, kod_na_etykiete
+from app.utils.kod_etykiety import datamatrix_w_miejscu_qr
 from app.services.zebra_labels_service import _zpl_escape, unit_zpl_values
 from app.services.label_templates_service import client_key_candidates
 from app.services.label_unit_selection import select_existing_units, unique_unit_qrs, one_copy, validate_template_binding, selected_unit_ids, bounded_unit_zpl
@@ -55,10 +55,11 @@ def _element_blocks(elements, dpi, values) -> List[str]:
             txt = _merge(el.get("value") or "", values)
             out.append(f"^FO{x},{y}^A0N,{fw},{fw}^FB{bw},50,0,{just},0^FD{txt}^FS")
         elif t == "qr":
-            # DataMatrix (18.12.2026) w kwadracie dawnego QR: 29 modułów × mag.
+            # Kod sztuki → DataMatrix (18.12.2026) w kwadracie dawnego QR (projektant
+            # drukował ^FDLA); każdy inny QR (np. adres strony) zostaje QR.
             mag = int(el.get("mag") or 4)
             data = _merge(el.get("value") or "", values)
-            out.append(datamatrix_zpl(x, y, kod_na_etykiete(data), 29 * mag))
+            out.append(datamatrix_w_miejscu_qr(x, y, data, "L", mag) or f"^FO{x},{y}^BQN,2,{mag}^FDLA,{data}^FS")
         elif t == "box":
             bw = _mm_to_dots(el.get("w") or 10, dpi)
             bh = _mm_to_dots(el.get("h") or 10, dpi)

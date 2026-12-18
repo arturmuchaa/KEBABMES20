@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Camera, CheckCircle2, AlertTriangle, Truck, X, Undo2 } from 'lucide-react'
 import { dispatchesApi, clientsApi, type DispatchScanResult, type DispatchBatchRow } from '@/lib/api'
 import { useSkanAutoSubmit } from '@/features/scan/useSkanAutoSubmit'
+import { idKartonu } from '@/features/scan/skanKodu'
 import { useApi } from '@/hooks/useApi'
 import { QrScannerModal } from '@/components/scan/QrScannerModal'
 import { beepOk, beepErr } from '@/features/pwa/beep'
@@ -55,10 +56,13 @@ export function MobileWydanieLuzemPage() {
     const trimmed = code.trim()
     if (!trimmed || busy || !dispatch) return
     // Skan całego kartonu magazynowego → dorzuca wszystkie jego sztuki na wyjazd.
-    if (mode === 'scan' && /^SCARTON\|/i.test(trimmed)) {
+    // Karton po kształcie kodu: `SCARTON|<id>`, `SCARTON<id>` z etykiety
+    // DataMatrix (18.12.2026), z prefiksem AIM skanera — do serwera kanonicznie.
+    const karton = mode === 'scan' ? idKartonu(trimmed) : null
+    if (karton) {
       setBusy(true)
       try {
-        const r = await dispatchesApi.scanCarton(dispatch.id, trimmed)
+        const r = await dispatchesApi.scanCarton(dispatch.id, `SCARTON|${karton}`)
         beepOk(); try { navigator.vibrate?.(80) } catch {}
         setDispatch(prev => prev ? { ...prev, qty: r.qty } : null)
         setBatch(r.batchBreakdown ?? [])

@@ -337,7 +337,7 @@ export async function buildVectorPdf(
         const qpt = tsSquare(qrPos.size * MM)   // kod kwadratowy nawet przy rozciąganiu
         const xPt = tx((qrPos.x / 100) * pageW)
         const yTopEdge = ty(pageH - (qrPos.y / 100) * pageH)  // górna krawędź kodu (układ lewy-dolny)
-        rysujDataMatrixPdf(page, kodNaEtykiete(unit.qrCode), xPt, yTopEdge, qpt)
+        rysujDataMatrixPdf(page, kodNaEtykiete(unit.qrCode), xPt, yTopEdge, qpt, rgb)
       }
     }
   }
