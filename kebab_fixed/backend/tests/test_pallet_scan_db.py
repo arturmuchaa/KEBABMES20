@@ -38,8 +38,14 @@ def _zamowienie(oid="o1", nr="YALCIN/Z/4/09/26"):
 
 
 def _paleta(pid="p1", oid="o1", nr=1, status="created"):
+    """Paleta ROZPISANA: ma pozycję rozpisu. Pusty karton (widmo po przeniesieniu
+    sztuk) skan odrzuca od 18.12.2026 — patrz test_pusty_karton_db."""
     execute("INSERT INTO order_pallets (id, order_id, pallet_no, notes, status) "
             "VALUES (%s,%s,%s,'',%s)", (pid, oid, nr, status))
+    execute("INSERT INTO client_order_lines (id,order_id,qty,kg_per_unit,total_kg) "
+            "VALUES (%s,%s,10,25,250) ON CONFLICT (id) DO NOTHING", (f"{oid}-lp", oid))
+    execute("INSERT INTO order_pallet_items (id,pallet_id,order_line_id,qty) VALUES (%s,%s,%s,1)",
+            (f"{pid}-ip", pid, f"{oid}-lp"))
     return pid
 
 
@@ -76,6 +82,7 @@ def test_scan_response_contains_committed_vehicle_snapshot(db, code):
 
     _zamowienie(); _paleta(); _pojazd()
     execute("INSERT INTO client_order_lines (id,order_id,qty,kg_per_unit,total_kg) VALUES ('l1','o1',10,25,250)")
+    execute("DELETE FROM order_pallet_items WHERE pallet_id='p1'")   # tylko własny rozpis testu
     execute("INSERT INTO order_pallet_items (id,pallet_id,order_line_id,qty) VALUES ('i1','p1','l1',10)")
     req = Request({"type": "http", "state": {}})
     dto = PalletScanRequest(code=code, action="loaded", vehicle_id="v1", include_vehicle_state=True)
