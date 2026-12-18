@@ -4,7 +4,7 @@
 
 **Goal:** Zakończone zamówienie pokazuje swoje palety (tylko podgląd), a biuro ptaszkiem decyduje, czy WZ klienta drukuje się z saldem.
 
-**Architecture:** C: nowa kolumna klienta `rozl_saldo_na_wz` (domyślnie true) w istniejących ustawieniach rozrachunków; `zestawienie_dla_wz` zwraca None, gdy false — wydruk WZ (serwerowy PDF i stary MES, oba przez `/rozliczenia/na-wz`) słucha bez zmian adresów. PROTRIMA dostaje `saldo_na_wz` w liście dokumentów zamówienia i w pozycjach kursu, a ptaszek zapisuje ustawienie klienta. B: osobny komponent tylko do odczytu, który doczytuje palety zakończonego zamówienia z istniejącego API.
+**Architecture:** B dostaje też ważenie z hali: `list_pallets` dokłada do każdej palety ostatnie ważne ważenie (`cold_storage_weighings`, `invalid_at IS NULL`). C: nowa kolumna klienta `rozl_saldo_na_wz` (domyślnie true) w istniejących ustawieniach rozrachunków; `zestawienie_dla_wz` zwraca None, gdy false — wydruk WZ (serwerowy PDF i stary MES, oba przez `/rozliczenia/na-wz`) słucha bez zmian adresów. PROTRIMA dostaje `saldo_na_wz` w liście dokumentów zamówienia i w pozycjach kursu, a ptaszek zapisuje ustawienie klienta. B: osobny komponent tylko do odczytu, który doczytuje palety zakończonego zamówienia z istniejącego API.
 
 **Tech Stack:** FastAPI + psycopg (PostgreSQL), React + TS (PROTRIMA), pytest z bazą, vitest.
 
@@ -22,6 +22,7 @@
 1. Przełączenie ptaszka przy kliencie, który ma kilka WZ w jednym kursie — wszystkie WZ tego klienta w widoku pokazują nowy stan od razu (jeden stan na klienta, nie na dokument).
 2. Zapis ptaszka odrzucony przez serwer — ptaszek wraca do poprzedniego stanu i jest komunikat, nie „udaje” zmiany.
 3. Zakończone zamówienie bez palet albo z samymi pustymi rekordami (sztuki przeniesione) — „Brak palet w tym zamówieniu”, nie pusta tabela; puste rekordy nie liczą się do „ile palet”.
+3a. Paleta, której ważenie unieważniono (przeniesienie części sztuk) albo sprzed wagi (przed 29.09.2026) — „nie ważono”, nie zero kg i nie stare ważenie.
 4. Błąd pobrania palet zakończonego zamówienia — komunikat w zakładce, nie wieczne „Wczytuję…”.
 5. Zamówienie anulowane — zakładka Palety bez zmian (nie doczytuje palet).
 
@@ -79,21 +80,27 @@ def test_pozycja_kursu_niesie_saldo_na_wz(db): # zaladunek(...) pozycja ["saldo_
 - [ ] **Step 4:** vitest jak wyżej → Expected: PASS; scoped tsc (tsconfig.scope.json z nowymi plikami) → 0 błędów.
 - [ ] **Step 5: Commit** `feat(protrima): ptaszek „z saldem” przy WZ (pamiętany dla klienta)`
 
-### Task 3: PROTRIMA — wysłane palety zakończonego zamówienia (podgląd)
+### Task 3: Wysłane palety zakończonego zamówienia (podgląd + ważenie z hali)
 
 **Files:**
+- Modify: `backend/app/services/pallets_service.py:86` (`list_pallets`: klucz `wazenie` = ostatnie ważne ważenie palety albo None)
+- Test: `backend/tests/test_lista_palet_wazenie_db.py` (nowy)
+- Modify: `src/lib/api.ts` (`OrderPallet.weighing?: { grossKg: number; netKg: number; diffKg: number; ok: boolean; palletType: string; operator: string; at: string } | null`, mapowanie w `mapPallet`)
 - Create: `src/protrima/modules/orders/tabs/WyslanePalety.tsx`
 - Modify: `src/protrima/modules/orders/tabs/Pallets.tsx` (na początku `PalletsTab`: `if (order.status === 'done') return <WyslanePalety order={order} />` — przed hookami nie wolno: wydziel do komponentu-rozdzielacza albo wstaw warunek w JSX)
 - Modify: `src/protrima/modules/orders/tabs/Documents.tsx` (kafel „Kartki palet” dla zakończonego: opis „palety — zakładka Palety” zamiast „palet zamkniętego zamówienia nie wczytujemy”)
 - Test: `src/protrima/modules/orders/tabs/WyslanePalety.test.tsx`
 
 **Interfaces:**
-- Consumes: `orderPalletsApi.list(orderId): Promise<OrderPallet[]>` (pola `palletNo, cartonNo, items[{qty, kgPerUnit, productTypeName, recipeName, packagingName}], totalKg, loadedAt, status`).
+- Consumes: `orderPalletsApi.list(orderId): Promise<OrderPallet[]>` (pola `palletNo, cartonNo, items[{qty, kgPerUnit, productTypeName, recipeName, packagingName}], totalKg, loadedAt, status, weighing`).
+- Produces (serwer): `list_pallets(order_id)[i]["wazenie"]: {"gross_kg","net_kg","diff_kg","ok","pallet_type_name","operator","weighed_at"} | None` — jedno zapytanie `DISTINCT ON (container_id) … WHERE container_id = ANY(ids) AND invalid_at IS NULL ORDER BY container_id, weighed_at DESC`.
 - Produces: `export function WyslanePalety({ order }: { order: Order }): JSX.Element`.
 
-Widok: nagłówek „Wysłane palety” + podtytuł „{N} palet · {szt} szt. · {kg}” (+ „auto {plate}” gdy `order.zaladunek?.plate`); tabela tylko do odczytu: Paleta (P{n}), Karton (`code`), Zawartość (każda pozycja w linii: „{szt} × {produkt} {kg/szt} kg · {tuleja}”), Sztuk, kg, Załadowano (data/godz. z `loadedAt` albo „—”). Palety bez sztuk (qty>0 nigdzie) pominięte. Żadnych przycisków.
+Widok: nagłówek „Wysłane palety” + podtytuł „{N} palet · {szt} szt. · {kg}” (+ „auto {plate}” gdy `order.zaladunek?.plate`); tabela tylko do odczytu: Paleta (P{n}), Karton (`code`), Zawartość (każda pozycja w linii: „{szt} × {produkt} {kg/szt} kg · {tuleja}”), Sztuk, kg (z zamówienia), Ważenie na hali („netto {net} · brutto {gross}”, pod spodem różnica „+/-{diff} kg” z oznaczeniem „w normie”/„poza tolerancją” wg `ok`, oraz „{operator}, {dd.mm HH:MM}”; brak ważenia → „nie ważono”), Załadowano (data/godz. z `loadedAt` albo „—”). Palety bez sztuk (qty>0 nigdzie) pominięte. Żadnych przycisków.
 
+- [ ] **Step 0: Serwer (RED→GREEN)** `test_lista_palet_niesie_ostatnie_wazne_wazenie` (dwa ważenia, starsze ważne + nowsze ważne → nowsze; netto/brutto/operator), `test_unieważnione_wazenie_nie_liczy_sie` (jedyne ważenie z `invalid_at` → `wazenie is None`), `test_paleta_bez_wazenia` (→ None). Run pytest na pliku + `tests/test_pallet_scan_db.py tests/test_pallet_identity_db.py` → PASS.
 - [ ] **Step 1: Testy (RED)**
+  - `pokazuje ważenie z hali` (weighing net 351.2, gross 378.4, diff 2.4 ok, operator „Jan”) → „netto 351,2 kg”, „w normie”; paleta bez weighing → „nie ważono”
   - `pokazuje ile palet i co w nich było` (2 palety: nagłówek zawiera „2 palety”, wiersz z „000001”, „10 × KIRMIZI 30 kg · METAL 65CM”)
   - `pomija puste rekordy palet` (paleta z qty 0 nie liczy się i nie ma wiersza)
   - `brak palet → komunikat` („Brak palet w tym zamówieniu”)

@@ -25,7 +25,9 @@
 - Zakończone (`done`) zamówienie: zakładka Palety doczytuje palety na żądanie
   (istniejące API palet zamówienia) i pokazuje listę tylko do odczytu: liczba palet,
   dla każdej numer palety i kartonu, pozycje (sztuki, tuleja), waga netto/brutto,
-  z którym kursem/autem pojechała (jeśli wiadomo).
+  z którym kursem/autem pojechała (jeśli wiadomo), oraz ostatnie ważne ważenie z hali
+  (netto, brutto, różnica i czy w tolerancji, kto i kiedy) — właściciel 18.12: „przy
+  reklamacjach byłoby to przydatne”. Paleta bez ważenia: „nie ważono”.
 - Żadnych przycisków akcji na tej liście. Odświeżanie całego programu bez zmian
   (dalej tylko otwarte zamówienia).
 - Anulowane zamówienia: bez zmian (nie dotyczy).
