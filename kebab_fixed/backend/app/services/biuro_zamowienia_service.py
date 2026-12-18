@@ -536,13 +536,40 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
                 if not _ta_sama_specyfikacja(l, t):
                     raise HTTPException(409, "Pozycja docelowa to inny wyrób (receptura, rodzaj albo waga sztuki)")
                 if (t.get("packaging_id") or "") != (l.get("packaging_id") or ""):
+                    # Właściciel 18.12: „tuleja inna niż w zamówieniu → wyraźne pytanie,
+                    # że się różnią, i czy przypisać, czy nie".
                     if not it.get("change_packaging"):
-                        raise HTTPException(409, f"Inna tuleja: w kartonie {l.get('packaging_name') or '—'}, "
-                                                 f"w zamówieniu {t.get('packaging_name') or '—'}. "
-                                                 "Zaznacz zmianę tulei w pozycji albo dodaj nową pozycję")
-                    cx_execute(conn, "UPDATE client_order_lines SET packaging_id=%s, packaging_name=%s WHERE id=%s",
-                               (l.get("packaging_id"), l.get("packaging_name"), cel))
-                    t["packaging_id"], t["packaging_name"] = l.get("packaging_id"), l.get("packaging_name")
+                        raise HTTPException(409, f"Tuleje się różnią: w kartonie {l.get('packaging_name') or '—'}, "
+                                                 f"w zamówieniu {dst['order_no']} {t.get('packaging_name') or '—'}. "
+                                                 "Wybierz: przypisać tuleję z kartonu albo dopisać nową pozycję")
+                    if ile >= int(t.get("qty") or 0):
+                        # Karton pokrywa całą pozycję — pozycja dostaje tuleję kartonu.
+                        cx_execute(conn, "UPDATE client_order_lines SET packaging_id=%s, packaging_name=%s "
+                                         "WHERE id=%s", (l.get("packaging_id"), l.get("packaging_name"), cel))
+                        t["packaging_id"], t["packaging_name"] = l.get("packaging_id"), l.get("packaging_name")
+                    else:
+                        # Karton pokrywa część pozycji — rozdział: sztuki z kartonu z tuleją kartonu,
+                        # reszta zostaje z zamówioną. Pozycje planu produkcji zostają przy pozycji
+                        # z zamówioną tuleją (decyzja 18.12: plan dotyczy tego, co jeszcze trzeba zrobić).
+                        reszta_poz = int(t["qty"]) - ile
+                        cx_execute(conn, "UPDATE client_order_lines SET qty=%s, total_kg=%s WHERE id=%s",
+                                   (reszta_poz, round(reszta_poz * float(t["kg_per_unit"] or 0), 3), cel))
+                        t["qty"] = reszta_poz
+                        nowa = cuid()
+                        pozycja_max += 1
+                        cx_execute(conn,
+                            """INSERT INTO client_order_lines (id, order_id, position, qty, kg_per_unit, total_kg,
+                                   product_type_id, product_type_name, recipe_id, recipe_name,
+                                   packaging_id, packaging_name, notes, usluga)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false)""",
+                            (nowa, target_order_id, pozycja_max, ile, t["kg_per_unit"],
+                             round(ile * float(t["kg_per_unit"] or 0), 3), t.get("product_type_id"),
+                             t.get("product_type_name"), t.get("recipe_id"), t.get("recipe_name"),
+                             l.get("packaging_id"), l.get("packaging_name"), t.get("notes") or ""))
+                        linie_dst[nowa] = {**t, "id": nowa, "qty": ile,
+                                           "packaging_id": l.get("packaging_id"),
+                                           "packaging_name": l.get("packaging_name")}
+                        cel = nowa
             else:
                 cel = cuid()
                 pozycja_max += 1

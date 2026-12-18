@@ -117,3 +117,51 @@ def test_cele_przeniesienia_maja_klienta(db):
     c = biuro.cele_przeniesienia("p1")
     assert c["clientId"] == "c1"
     assert next(o for o in c["orders"] if o["orderId"] == "o2")["clientId"] == "c2"
+
+
+# ── Inna tuleja: wyraźne pytanie (właściciel 18.12) ───────────────────────
+
+def test_tuleja_tak_karton_pokrywa_czesc_pozycji_rozdziela(db):
+    _dwa_zamowienia(cel_qty=25, cel_tuleja=("pk60", "METAL 60CM"))   # karton 10 szt. METAL 65CM
+    biuro.przenies_sztuki("p1", "o2", [{"line_id": "o1-l1", "qty": 10, "target_line_id": "o2-l1",
+                                        "change_packaging": True}], "dorob", "biuro-test")
+    linie = {(r["packaging_name"], int(r["qty"])) for r in query_all(
+        "SELECT packaging_name, qty FROM client_order_lines WHERE order_id='o2'")}
+    assert linie == {("METAL 60CM", 15), ("METAL 65CM", 10)}
+    assert query_one("SELECT l.packaging_name FROM order_pallet_items i JOIN client_order_lines l "
+                     "ON l.id=i.order_line_id WHERE i.pallet_id='p1'")["packaging_name"] == "METAL 65CM"
+    assert int(query_one("SELECT total_units FROM client_orders WHERE id='o2'")["total_units"]) == 25
+
+
+def test_tuleja_tak_karton_pokrywa_cala_pozycje_zmienia_ja(db):
+    _dwa_zamowienia(cel_qty=10, cel_tuleja=("pk60", "METAL 60CM"))
+    biuro.przenies_sztuki("p1", "o2", [{"line_id": "o1-l1", "qty": 10, "target_line_id": "o2-l1",
+                                        "change_packaging": True}], "dorob", "biuro-test")
+    assert [(r["id"], r["packaging_name"]) for r in query_all(
+        "SELECT id, packaging_name FROM client_order_lines WHERE order_id='o2'")] == [("o2-l1", "METAL 65CM")]
+
+
+def test_tuleja_bez_odpowiedzi_odmawia_bez_zmian(db):
+    _dwa_zamowienia(cel_qty=10, cel_tuleja=("pk60", "METAL 60CM"))
+    with pytest.raises(HTTPException) as e:
+        biuro.przenies_sztuki("p1", "o2", [{"line_id": "o1-l1", "qty": 10, "target_line_id": "o2-l1"}],
+                              "dorob", "biuro-test")
+    assert "Tuleje się różnią" in str(e.value.detail)
+    assert query_one("SELECT order_id, status FROM order_pallets WHERE id='p1'") == \
+        {"order_id": "o1", "status": "cold_storage"}
+
+
+def test_caly_karton_dwie_pozycje_tak_i_nowa_pozycja(db):
+    """Review Focus 1: jedna pozycja do innej tulei z „Tak” (rozdział), druga dopisana — jeden karton."""
+    _dwa_zamowienia(cel_qty=25, cel_tuleja=("pk60", "METAL 60CM")); _druga_pozycja()
+    execute("DELETE FROM client_order_lines WHERE id='o2-l2'")
+    w = biuro.przenies_sztuki("p1", "o2", [
+        {"line_id": "o1-l1", "qty": 10, "target_line_id": "o2-l1", "change_packaging": True},
+        {"line_id": "o1-l2", "qty": 4, "target_line_id": ""}], "dorob", "biuro-test")
+    assert w["wholeCarton"] is True and w["cartonNo"] == "000931"
+    assert query_one("SELECT count(*) AS n FROM order_pallets")["n"] == 1
+    w_kartonie = {(r["packaging_name"], float(r["kg_per_unit"]), int(r["qty"])) for r in query_all(
+        "SELECT l.packaging_name, l.kg_per_unit, i.qty FROM order_pallet_items i "
+        "JOIN client_order_lines l ON l.id=i.order_line_id WHERE i.pallet_id='p1' AND l.order_id='o2'")}
+    assert w_kartonie == {("METAL 65CM", 30.0, 10), ("METAL 65CM", 15.0, 4)}
+    assert int(query_one("SELECT qty FROM client_order_lines WHERE id='o2-l1'")["qty"]) == 15

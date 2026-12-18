@@ -148,7 +148,7 @@ def test_przeniesienie_inna_tuleja_wymaga_decyzji(db):
     with pytest.raises(HTTPException) as e:
         biuro.przenies_sztuki("p1", "o2", [{"line_id": "o1-l1", "qty": 3, "target_line_id": "o2-l1"}],
                               "dorob", "biuro-test")
-    assert "tuleja" in str(e.value.detail).lower()
+    assert "tuleje się różnią" in str(e.value.detail).lower()
     assert query_one("SELECT status FROM order_pallets WHERE id='p1'")["status"] == "cold_storage"
 
     biuro.przenies_sztuki("p1", "o2", [{"line_id": "o1-l1", "qty": 3, "target_line_id": "o2-l1",
