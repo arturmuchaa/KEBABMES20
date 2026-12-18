@@ -58,6 +58,8 @@ def test_design_to_zpl_qr_and_box():
     d = {"width_mm": 100, "height_mm": 150, "dpi": 203, "elements": [
         {"id": "q", "type": "qr", "x": 5, "y": 5, "mag": 4, "value": "[[QR]]"},
         {"id": "b", "type": "box", "x": 0, "y": 0, "w": 50, "h": 20, "thickMm": 0.5}]}
-    z = design_to_zpl(d, {"QR": "U|abc"})
-    assert "^BQN,2,4^FDLA,U|abc^FS" in z
+    z = design_to_zpl(d, {"QR": "U|6ecfaf91b52e45cb8816"})
+    # DataMatrix (18.12.2026) w kwadracie dawnego QR: 29 modułów × mag 4 = 116 punktów.
+    assert "^FO48,48^BXN,5,200,20,20^FDU6ecfaf91b52e45cb8816^FS" in z
+    assert "^BQ" not in z
     assert "^GB" in z

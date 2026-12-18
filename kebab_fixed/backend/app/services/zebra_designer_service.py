@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 from app.db import cx_execute_returning, query_all, query_one, transaction
 from app.logging_config import get_logger
 from app.utils.ids import cuid
+from app.utils.kod_etykiety import datamatrix_zpl, kod_na_etykiete
 from app.services.zebra_labels_service import _zpl_escape, unit_zpl_values
 from app.services.label_templates_service import client_key_candidates
 from app.services.label_unit_selection import select_existing_units, unique_unit_qrs, one_copy, validate_template_binding, selected_unit_ids, bounded_unit_zpl
@@ -15,7 +16,8 @@ logger = get_logger(__name__)
 _TOKEN_RE = re.compile(r"\[\[[A-Z_]+\]\]")
 
 _SAMPLE = {
-    "QR": "U|sample", "PARTIA": "030626333", "DATA_PROD": "01.06.2026",
+    # Próbka o rozmiarze DataMatrix prawdziwej sztuki (20×20), nie do pomylenia ze sztuką.
+    "QR": "TEST|a1b2c3d4e5f6a7b8c", "PARTIA": "030626333", "DATA_PROD": "01.06.2026",
     "DATA_MROZ": "01.06.2026", "BEST_BEFORE": "01.06.2027", "WAGA": "15",
     "NETTO": "15", "KLIENT": "Zagros", "RECEPTURA": "Kebab", "PRODUKT": "Kebab",
 }
@@ -53,9 +55,10 @@ def _element_blocks(elements, dpi, values) -> List[str]:
             txt = _merge(el.get("value") or "", values)
             out.append(f"^FO{x},{y}^A0N,{fw},{fw}^FB{bw},50,0,{just},0^FD{txt}^FS")
         elif t == "qr":
+            # DataMatrix (18.12.2026) w kwadracie dawnego QR: 29 modułów × mag.
             mag = int(el.get("mag") or 4)
             data = _merge(el.get("value") or "", values)
-            out.append(f"^FO{x},{y}^BQN,2,{mag}^FDLA,{data}^FS")
+            out.append(datamatrix_zpl(x, y, kod_na_etykiete(data), 29 * mag))
         elif t == "box":
             bw = _mm_to_dots(el.get("w") or 10, dpi)
             bh = _mm_to_dots(el.get("h") or 10, dpi)

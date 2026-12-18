@@ -20,6 +20,7 @@ from app.services.label_unit_selection import (
     select_existing_units, unique_unit_qrs, validate_template_binding, has_unit_qr, one_copy,
     MAX_LABEL_BYTES, MAX_JOB_BYTES, MAX_UNITS,
 )
+from app.utils.kod_etykiety import qr_na_datamatrix
 
 SCOPE = 'legacy-single-company'  # NOT a tenant identifier supplied by a browser.
 MAX_STORED_BYTES = 16 * 1024 * 1024
@@ -196,7 +197,8 @@ def _freeze_current(conn, dto: dict) -> tuple[int, str, list[dict], dict]:
     else:
         if not has_unit_qr(template.get('zpl') or ''):
             raise HTTPException(422, 'Szablon wymaga dynamicznego QR [[QR]]')
-        render = lambda values: merge_zpl(template['zpl'], values)
+        # Zapisany szablon ma pole QR (^BQ…[[QR]]); drukujemy DataMatrix (18.12.2026).
+        render = lambda values: qr_na_datamatrix(merge_zpl(template['zpl'], values))
     items, total, stored, snapshot_bytes = [], 0, 0, 0
     recipe_size = len(canonical(recipe).encode('utf-8'))
     for ordinal, unit in enumerate(units):

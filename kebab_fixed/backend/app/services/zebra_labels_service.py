@@ -5,6 +5,7 @@ from typing import Any, Dict
 from app.db import query_all, query_one
 from app.utils.unit_codes import best_before
 from app.services.label_unit_selection import select_existing_units, has_unit_qr, unique_unit_qrs, validate_template_binding, selected_unit_ids, bounded_unit_zpl
+from app.utils.kod_etykiety import qr_na_datamatrix
 
 _PLACEHOLDER_RE = re.compile(r"\[\[[A-Z_]+\]\]")
 
@@ -85,7 +86,8 @@ def render_zebra_labels(plan_line_id: str, client_id: str, recipe_id: str, unit_
         return {"ok": False, "reason": "Szablon produkcyjny wymaga dynamicznego QR [[QR]] w polu kodu QR"}
     if not unique_unit_qrs(units):
         return {"ok": False, "reason": "Brak unikalnych identyfikatorów QR sztuk — druk zablokowany"}
-    blocks = (merge_zpl(zpl_tpl, unit_zpl_values(u, recipe)) for u in units)
+    # Zapisany szablon ma pole QR (^BQ…[[QR]]); drukujemy DataMatrix (18.12.2026).
+    blocks = (qr_na_datamatrix(merge_zpl(zpl_tpl, unit_zpl_values(u, recipe))) for u in units)
     # Every piece has its own QR. Never group product labels into ^PQ copies.
     return bounded_unit_zpl(blocks)
 

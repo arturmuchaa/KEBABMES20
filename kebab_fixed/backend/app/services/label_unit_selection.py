@@ -75,7 +75,7 @@ def validate_print_zpl(zpl: str) -> None:
     if not zpl or len(zpl) > 4 * 1024 * 1024 or "~" in zpl or any(ord(c) < 32 and c not in "\r\n\t" for c in zpl):
         raise HTTPException(422, "Nieprawidłowy ZPL lub niedozwolone polecenia urządzenia")
     allowed = {"XA", "XZ", "FO", "FT", "FS", "FD", "FH", "PW", "LL", "LH", "LS", "LT", "CI", "CF",
-               "A0", "GB", "GF", "BQ", "BC", "BY", "FB", "FR", "FW", "FX", "PQ"}
+               "A0", "GB", "GF", "BQ", "BX", "BC", "BY", "FB", "FR", "FW", "FX", "PQ"}
     cursor = 0
     for match in re.finditer(r"\^([A-Z0-9]{2})([^\^]*)", zpl):
         if zpl[cursor:match.start()].strip():
