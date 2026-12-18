@@ -188,7 +188,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                       </span>}
                       {ptaszekSalda(p) && <SaldoNaWz clientId={p.client_id!} klient={p.client_name || p.order_no || ''}
                         wlaczone={saldoWz[p.client_id!] ?? p.saldo_na_wz ?? true} zablokowany={!!busy}
-                        onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} />}
+                        onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} onZapisuje={t => setBusy(t ? 'saldo' : null)} />}
                       {!papiery.length && <span className="muted">{p.wz_status === 'do_wystawienia' ? 'czeka na wystawienie' : 'brak dokumentów'}</span>}
                       {p.wz.length > 0 && <button className="btn sm ghost" disabled={!!busy} onClick={() => setDopisz((p.wz.find(w => w.doc_series !== 'WM') ?? p.wz[0]).id)}
                         data-tip="Towar spoza zamówienia: z ręki (np. jogurt) albo z magazynu surowca (np. łój)" aria-label={`Dopisz pozycję — ${p.client_name || p.order_no}`}><ListPlus size={15} />Dopisz pozycję…</button>}

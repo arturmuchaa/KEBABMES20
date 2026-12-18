@@ -45,6 +45,7 @@ export function DocumentsTab({ order }: { order: Order }) {
   }, [dok])
   const z = useZaznaczonePapiery(papiery, `${order.no} — dokumenty`)
   const [saldoWz, setSaldoWz] = useState(true)
+  const [zapisSalda, setZapisSalda] = useState(false)
   useEffect(() => { setSaldoWz(dok?.saldo_na_wz ?? true) }, [dok])
   const pdf = async (docId: string, nr?: string) => {
     try { await downloadDocPdf(wzApi.pdfUrl(docId), `${(nr ?? 'WZ').replace(/\//g, '-')}.pdf`) }
@@ -84,11 +85,11 @@ export function DocumentsTab({ order }: { order: Order }) {
       {dok ? <>
         <div className="sect-h"><h3>Wszystkie dokumenty zamówienia</h3><span className="sub">zaznacz ptaszkiem — drukujesz raz albo zapisujesz każdy w osobnym pliku</span>
           <span style={{ marginLeft: 'auto' }} className="row-wrap">
-            {ptaszekSalda(dok) && <SaldoNaWz clientId={dok.client_id!} klient={dok.client_name || order.client.name} wlaczone={saldoWz} onZmiana={setSaldoWz} zablokowany={!!z.busy} />}
+            {ptaszekSalda(dok) && <SaldoNaWz clientId={dok.client_id!} klient={dok.client_name || order.client.name} wlaczone={saldoWz} onZmiana={setSaldoWz} onZapisuje={setZapisSalda} zablokowany={!!z.busy} />}
             {papiery.length > 0 && <button className="btn sm ghost" disabled={!!z.busy} onClick={() => z.ustaw(papiery.map(p => p.key), z.zaznaczone.length !== papiery.length)}>
               {z.zaznaczone.length === papiery.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie'}</button>}
-            <ZapiszZaznaczone z={z} />
-            <DrukujZaznaczone z={z} />
+            <ZapiszZaznaczone z={z} zablokowany={zapisSalda} />
+            <DrukujZaznaczone z={z} zablokowany={zapisSalda} />
           </span></div>
         <div className="box">
           <table className="tbl">

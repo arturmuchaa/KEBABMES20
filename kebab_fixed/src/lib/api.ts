@@ -2318,11 +2318,11 @@ export interface OrderPallet {
   weighing?:      PalletWeighing | null
 }
 
-export interface PalletWeighing { grossKg: number; netKg: number; diffKg: number; ok: boolean; palletType: string; operator: string; at: string | null }
+export interface PalletWeighing { grossKg: number; netKg: number; diffKg: number | null; ok: boolean; palletType: string; operator: string; at: string | null }
 
 function mapWeighing(w: any): PalletWeighing | null {
   if (!w) return null
-  return { grossKg: Number(w.gross_kg ?? 0), netKg: Number(w.net_kg ?? 0), diffKg: Number(w.diff_kg ?? 0), ok: !!w.ok,
+  return { grossKg: Number(w.gross_kg ?? 0), netKg: Number(w.net_kg ?? 0), diffKg: w.diff_kg == null ? null : Number(w.diff_kg), ok: !!w.ok,
     palletType: w.pallet_type_name ?? '', operator: w.operator ?? '', at: w.weighed_at ?? null }
 }
 

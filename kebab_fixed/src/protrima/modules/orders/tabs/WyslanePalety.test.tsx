@@ -23,6 +23,20 @@ afterEach(cleanup)
 beforeEach(() => { lista.mockReset() })
 
 describe('wysłane palety zakończonego zamówienia', () => {
+  it('ważenie bez zapisanej różnicy nie udaje „0,0 kg w normie”', async () => {
+    lista.mockResolvedValue([{ ...P[0], weighing: { ...P[0].weighing!, diffKg: null } }])
+    mount()
+    const w = (await screen.findByText('000001')).closest('tr')!
+    expect(w.textContent).toMatch(/netto 351,2 kg/)
+    expect(w.textContent).not.toMatch(/0,0 kg|w normie/)
+  })
+
+  it('paleta, która nie pojechała, oznaczona „nie załadowano”', async () => {
+    lista.mockResolvedValue([{ ...P[1], status: 'cold_storage' }])
+    mount()
+    expect((await screen.findByText('000002')).closest('tr')!.textContent).toMatch(/nie załadowano/)
+  })
+
   it('pokazuje ile palet i co w nich było', async () => {
     lista.mockResolvedValue(P)
     mount()

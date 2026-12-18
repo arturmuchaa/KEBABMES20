@@ -56,10 +56,10 @@ export function WyslanePalety({ order }: { order: Order }) {
               <td className="num">{kg(kgZamowienia(p))}</td>
               <td style={{ whiteSpace: 'normal' }}>{w ? <>
                 <div>netto {kg1(w.netKg)} · brutto {kg1(w.grossKg)}</div>
-                <div className="muted">{w.diffKg > 0 ? '+' : ''}{kg1(w.diffKg)} <span className={`tag ${w.ok ? 'ok' : 'warn'}`}>{w.ok ? 'w normie' : 'poza tolerancją'}</span></div>
+                {w.diffKg != null && <div className="muted">{w.diffKg > 0 ? '+' : ''}{kg1(w.diffKg)} <span className={`tag ${w.ok ? 'ok' : 'warn'}`}>{w.ok ? 'w normie' : 'poza tolerancją'}</span></div>}
                 <div className="muted">{[w.operator, kiedy(w.at)].filter(x => x && x !== '—').join(', ')}</div>
               </> : <span className="muted">nie ważono</span>}</td>
-              <td className="tnum">{kiedy(p.loadedAt)}</td>
+              <td className="tnum">{p.status === 'loaded' || p.loadedAt ? kiedy(p.loadedAt) : <span className="tag warn">nie załadowano</span>}</td>
             </tr>
           )
         })}</tbody>

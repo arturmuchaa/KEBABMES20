@@ -17,6 +17,20 @@ afterEach(cleanup)
 beforeEach(() => { ustaw.mockReset(); app.toast.mockReset() })
 
 describe('ptaszek „z saldem” przy WZ', () => {
+  it('w trakcie zapisu ptaszek zablokowany i rodzic o tym wie (druk nie wyprzedzi zapisu)', async () => {
+    let koniec: (v: unknown) => void = () => {}
+    ustaw.mockReturnValue(new Promise(r => { koniec = r }))
+    const zapis = vi.fn()
+    render(<AppCtx.Provider value={app as unknown as AppApi}><SaldoNaWz clientId="c1" klient="KEVN" wlaczone onZmiana={vi.fn()} onZapisuje={zapis} /></AppCtx.Provider>)
+    const cb = screen.getByRole('checkbox', { name: /Saldo klienta na WZ/ }) as HTMLInputElement
+    fireEvent.click(cb)
+    expect(cb.disabled).toBe(true)
+    expect(zapis).toHaveBeenLastCalledWith(true)
+    koniec({ ok: true })
+    await waitFor(() => expect(cb.disabled).toBe(false))
+    expect(zapis).toHaveBeenLastCalledWith(false)
+  })
+
   it('zaznaczony wg ustawienia klienta', () => {
     mount(true)
     expect((screen.getByRole('checkbox', { name: 'Saldo klienta na WZ: KEVN' }) as HTMLInputElement).checked).toBe(true)

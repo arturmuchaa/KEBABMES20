@@ -34,8 +34,9 @@
 
 ### C
 - Nowe pole klienta „saldo na WZ” (domyślnie TAK — zachowanie jak dziś).
-- Wydruk WZ (`/wz/{id}/pdf` → strona druku) przyjmuje `saldo=0|1`; bez parametru
-  bierze ustawienie klienta. `saldo=0` → brak tabelki salda.
+- Wydruk WZ (`/wz/{id}/pdf` → strona druku → `/rozliczenia/na-wz`) bierze ustawienie
+  klienta; adresy wydruku bez zmian (osobny parametr `saldo=0|1` niepotrzebny — wybór
+  jest zawsze ustawieniem klienta, właściciel wybrał pamięć na serwerze).
 - PROTRIMA: przy każdej WZ (nie WM) w zakładce Dokumenty zamówienia i w papierach
   kursu ptaszek „z saldem”, zaznaczony wg ustawienia klienta. Zmiana ptaszka zapisuje
   ustawienie klienta na serwerze i od razu dotyczy kolejnych wydruków (także „Drukuj

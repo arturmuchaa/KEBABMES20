@@ -130,16 +130,16 @@ export interface SaldoKursu extends PapierKursu {
   doWszystkich: boolean
 }
 
+/** Ptaszek „z saldem” ma sens tylko przy WZ (nie WM) klienta z otwartymi rozrachunkami. */
+export const ptaszekSalda = (p: ZrodloPapierow): boolean =>
+  !!p.client_id && !!p.rozliczenia_otwarte && p.wz.some(d => d.doc_series !== 'WM')
+
 /**
  * Zestawienie należności odbiorcy — papier „na dziś”. Odbiorca bez `client_id` nie ma go wcale,
  * tak samo klient bez wprowadzonego salda otwarcia: wciąż winny z Excela dostałby „Brak należności”.
  * Gdy wysyłka idzie bez WZ do klienta (wszystko na fakturę; WM jest wewnętrzny), saldo nie ma
  * gdzie się pojawić, więc dochodzi do wydruku; przy WZ klienta jest już pod nim.
  */
-/** Ptaszek „z saldem” ma sens tylko przy WZ (nie WM) klienta z otwartymi rozrachunkami. */
-export const ptaszekSalda = (p: ZrodloPapierow): boolean =>
-  !!p.client_id && !!p.rozliczenia_otwarte && p.wz.some(d => d.doc_series !== 'WM')
-
 export function saldoPozycji(p: ZrodloPapierow, dzis: string): SaldoKursu | null {
   if (!p.client_id || !p.rozliczenia_otwarte) return null
   const brakWz = !p.wz.some(d => d.doc_series !== 'WM')
