@@ -129,6 +129,15 @@ describe('zakładka Palety', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('karton w mroźni: podpowiedź o przenoszeniu — cały karton zostaje z numerem w mroźni (18.12)', () => {
+    const P = [{ id: 'p1', palletNo: 1, cartonNo: '000931', notes: '', status: 'cold_storage', items: [{ orderLineId: 'a', qty: 10 }] }]
+    const o = mapujZamowienie(mapClientOrder(RAW), { clients: [], pallets: { o1: P as never }, wz: [], planByLine: {} })
+    render(<AppCtx.Provider value={app}><PalletsTab order={o} /></AppCtx.Provider>)
+    fireEvent.click(screen.getByLabelText(/Paleta 1, karton 000931/))
+    expect(screen.getByText(/Cały karton przeniesiesz z tym samym numerem i miejscem w mroźni; przy części sztuk karton wyjedzie z mroźni\./)).toBeTruthy()
+    expect(screen.queryByText(/karton sam wyjedzie z mroźni/)).toBeNull()
+  })
+
   it('wyjazd z mroźni: odmowa serwera (karton już na aucie) zostaje w oknie', async () => {
     const P = [{ id: 'p1', palletNo: 1, cartonNo: '000931', notes: '', status: 'cold_storage', items: [{ orderLineId: 'a', qty: 10 }] }]
     const o = mapujZamowienie(mapClientOrder(RAW), { clients: [], pallets: { o1: P as never }, wz: [], planByLine: {} })

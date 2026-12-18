@@ -178,7 +178,7 @@ export function PalletsTab({ order }: { order: Order }) {
                       <button className="btn sm" disabled={busy} onClick={() => setDlg({ t: 'edit', p: sel })}><Pencil size={14} />Zmień zawartość</button>
                       <button className="btn sm danger" disabled={busy} onClick={() => setDlg({ t: 'del', p: sel })}><Trash2 size={14} />Usuń paletę</button>
                     </div>
-                  : <div className="note"><Lock size={15} /><div>Paleta jest w obiegu ({PALLET_STATUS[sel.status].toLowerCase()}) — zawartość zmienisz po cofnięciu na halę.{sel.status === 'cold' || sel.status === 'packed' ? ' Sztuki możesz przenieść do innego zamówienia — karton sam wyjedzie z mroźni.' : ''}</div></div>)}
+                  : <div className="note"><Lock size={15} /><div>Paleta jest w obiegu ({PALLET_STATUS[sel.status].toLowerCase()}) — zawartość zmienisz po cofnięciu na halę.{sel.status === 'cold' || sel.status === 'packed' ? ' Sztuki możesz przenieść do innego zamówienia. Cały karton przeniesiesz z tym samym numerem i miejscem w mroźni; przy części sztuk karton wyjedzie z mroźni.' : ''}</div></div>)}
                 {!closed && sel.status === 'cold' && (
                   <button className="btn sm" disabled={busy} onClick={() => setDlg({ t: 'mroznia', p: sel })}
                     data-tip="Karton wraca z mroźni do pakowania — do poprawek, jak „Wyjedź z mroźni” na HMI"><LogOut size={14} />Wyjedź z mroźni (poprawki)…</button>)}
