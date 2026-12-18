@@ -19,14 +19,11 @@ vi.mock('@/lib/clientNames', () => ({
   useClientRecipeNames: () => nazwaReceptury,
 }))
 vi.mock('@/lib/print', () => ({ drukuj: vi.fn() }))
-vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(() => Promise.resolve('data:image/png;base64,AAA')) } }))
 
 import { StockCartonLabelPage } from './StockCartonLabelPage'
-import QRCode from 'qrcode'
-import { CARTON_QR_OPTIONS } from '@/features/labels/cartonQr'
+import { dataMatrixDataUrl } from '@/features/labels/dataMatrix'
 
 afterEach(cleanup)
-beforeEach(() => vi.mocked(QRCode.toDataURL).mockClear())
 
 async function pokaz() {
   render(
@@ -50,7 +47,7 @@ describe('StockCartonLabelPage — nazwa receptury odbiorcy', () => {
       kgPerUnit: 20, targetQty: 10, packedQty: 0, status: 'open',
     }
     await pokaz()
-    expect(QRCode.toDataURL).toHaveBeenCalledWith('SCARTON|k1', CARTON_QR_OPTIONS)
+    for (const img of screen.getAllByAltText('QR')) expect(img.getAttribute('src')).toBe(dataMatrixDataUrl('SCARTON|k1'))
     for (const slot of screen.getAllByTestId('label-qr-slot')) {
       expect(slot.style.width).toBe('60mm')
       expect(slot.style.height).toBe('60mm')

@@ -2,33 +2,23 @@
  * Etykieta kartonu magazynowego — IDENTYCZNY layout jak etykieta palety
  * zamówienia (wspólny komponent CartonLabel). QR `SCARTON|<id>` do pakowania.
  */
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { useParams } from 'react-router-dom'
-import QRCode from 'qrcode'
 import { useApi } from '@/hooks/useApi'
 import { stockCartonsApi } from '@/lib/api'
 import { formatCartonNo } from '@/lib/unitLocation'
 import { useClientNames, useClientRecipeNames } from '@/lib/clientNames'
 import { CartonLabel } from '@/features/labels/CartonLabel'
 import { buildCartonLabelContent, cartonLabelTotalKg } from '@/features/labels/cartonLabelLines'
-import { CARTON_QR_OPTIONS } from '@/features/labels/cartonQr'
+import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 
 export function StockCartonLabelPage() {
   const { id = '' } = useParams<{ id: string }>()
   const clientDisplay = useClientNames()
   const nazwaReceptury = useClientRecipeNames()
   const { data: carton } = useApi(() => stockCartonsApi.get(id), [id])
-  const [qrUrl, setQrUrl] = useState('')
-
-  useEffect(() => {
-    if (!id) return
-    let porzucone = false
-    setQrUrl('')
-    QRCode.toDataURL(`SCARTON|${id}`, CARTON_QR_OPTIONS)
-      .then(url => { if (!porzucone) setQrUrl(url) })
-      .catch(() => { if (!porzucone) setQrUrl('') })
-    return () => { porzucone = true }
-  }, [id])
+  // Kod DataMatrix kartonu (18.12.2026): `SCARTON<id>` — skaner MES przyjmuje go jak `SCARTON|<id>`.
+  const qrUrl = useMemo(() => (id ? dataMatrixDataUrl(kodNaEtykiete(`SCARTON|${id}`)) : ''), [id])
 
   if (!carton) return <div className="p-10 text-center text-slate-500">Ładowanie etykiety…</div>
 

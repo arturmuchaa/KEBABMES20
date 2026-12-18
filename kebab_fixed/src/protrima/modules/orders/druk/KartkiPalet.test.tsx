@@ -30,7 +30,7 @@ vi.mock('@/lib/clientNames', () => ({ useClientNames: () => nazwy.klient, useCli
 // Rodzaje: „Nazwa na dokumentach” skraca KEBAB UDO 100% → KEBAB UDO.
 const typy = vi.hoisted(() => ({ list: vi.fn(() => Promise.resolve([{ id: 't1', name: 'KEBAB UDO 100%', documentName: 'KEBAB UDO' }])) }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), productTypesApi: typy }))
-vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn((s: string) => Promise.resolve(`data:image/png;base64,${btoa(s)}`)) } }))
+import { dataMatrixDataUrl } from '@/features/labels/dataMatrix'
 import { KartkiPaletDialog, zbudujKartki, naglowekWLiniach } from './KartkiPalet'
 
 const app = { toast: vi.fn() } as unknown as AppApi
@@ -161,16 +161,18 @@ describe('Kartki palet — okno', () => {
     // jsdom nie liczy układu — dopasowanie kończy się na dolnym stopniu, ale się kończy.
     await waitFor(() => expect(btn.disabled).toBe(false))
     // Arkusz istnieje tylko na czas druku (po nim drukuj() go sprząta) — oglądamy go w chwili druku.
-    let strony = -1, kody = -1
+    let strony = -1, kody: string[] = []
     window.print = vi.fn(() => {
       const arkusz = document.querySelector('.print-sheet.kartki-print') as HTMLElement
       strony = arkusz.querySelectorAll('.kp-page').length
-      kody = arkusz.querySelectorAll('img[alt="QR"]').length
+      kody = Array.from(arkusz.querySelectorAll('img[alt="QR"]')).map(i => i.getAttribute('src') ?? '')
     })
     fireEvent.click(btn)
     await waitFor(() => expect(window.print).toHaveBeenCalled())
     expect(strony).toBe(4)
-    expect(kody).toBe(4)
+    // DataMatrix z adresem kartki (z Enterem na końcu) — po dwie kopie każdej palety.
+    expect(kody).toHaveLength(4)
+    expect(new Set(kody)).toEqual(new Set([dataMatrixDataUrl('PAL|o1|1\r'), dataMatrixDataUrl('PAL|o1|2\r')]))
     // Rejestr wydruków (serwer w teście nieosiągalny → kolejka offline) zna drukowane palety.
     await waitFor(() => expect(JSON.parse(localStorage.getItem('druk.rejestr.kolejka') || '[]')[0])
       .toMatchObject({ rodzaj: 'kartki-palet', orderId: 'o1', palletIds: ['p1', 'p2'] }))

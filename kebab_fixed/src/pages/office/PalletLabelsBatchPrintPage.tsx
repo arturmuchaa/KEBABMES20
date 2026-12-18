@@ -14,7 +14,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Printer } from 'lucide-react'
-import QRCode from 'qrcode'
 
 import { useApi } from '@/hooks/useApi'
 import { clientOrdersApi, orderPalletsApi } from '@/lib/apiClient'
@@ -24,7 +23,8 @@ import {
   CARTON_LABEL_STYLES, CartonLabelPages, KOPII_NA_PALETE,
 } from '@/features/labels/CartonLabel'
 import { buildCartonLabelContent, cartonLabelTotalKg } from '@/features/labels/cartonLabelLines'
-import { CARTON_QR_OPTIONS, palletQrPayload } from '@/features/labels/cartonQr'
+import { palletQrPayload } from '@/features/labels/cartonQr'
+import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import '@/features/orders/order-planning.css'
 
 /** Numery palet z `?palety=1,3,4`. Brak parametru = wszystkie (null).
@@ -46,7 +46,6 @@ export function PalletLabelsBatchPrintPage() {
   const orderRes = useApi(() => clientOrdersApi.byId(id), [id])
   const palletsRes = useApi(() => orderPalletsApi.list(id), [id])
   // Pełny adres, nie sam numer: P1 innego zamówienia to inny karton.
-  const [qrByCode, setQrByCode] = useState<Record<string, string>>({})
 
   const order = orderRes.data
   const pallets = palletsRes.data ?? []
@@ -101,18 +100,10 @@ export function PalletLabelsBatchPrintPage() {
       : 'Kartki palet'
   }, [order])
 
-  useEffect(() => {
-    if (!order || !kartki.length) return
-    let porzucone = false
-    Promise.all(kartki.map(async k => {
-      const dataUrl = await QRCode.toDataURL(k.qrCode, CARTON_QR_OPTIONS).catch(() => '')
-      return [k.qrCode, dataUrl] as const
-    })).then(pary => {
-      if (porzucone) return
-      setQrByCode(Object.fromEntries(pary))
-    })
-    return () => { porzucone = true }
-  }, [order, kartki])
+  // Kod DataMatrix (18.12.2026) liczony razem z kartkami — nie ma chwili, w której
+  // kartka nowego zamówienia nosiłaby kod poprzedniego.
+  const qrByCode = useMemo<Record<string, string>>(
+    () => Object.fromEntries(kartki.map(k => [k.qrCode, dataMatrixDataUrl(kodNaEtykiete(k.qrCode))])), [kartki])
 
   // Auto-druk dopiero, gdy KAŻDA kartka ma swój kod — inaczej z drukarki
   // wychodzą palety bez QR, którego magazynier nie ma jak zeskanować.

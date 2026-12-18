@@ -35,14 +35,11 @@ vi.mock('@/lib/clientNames', () => ({
   useClientRecipeNames: () => nazwaReceptury,
 }))
 vi.mock('@/lib/print', () => ({ drukuj: vi.fn() }))
-vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(() => Promise.resolve('data:image/png;base64,AAA')) } }))
 
 import { PalletLabelsBatchPrintPage } from './PalletLabelsBatchPrintPage'
-import QRCode from 'qrcode'
-import { CARTON_QR_OPTIONS } from '@/features/labels/cartonQr'
+import { dataMatrixDataUrl } from '@/features/labels/dataMatrix'
 
 beforeEach(() => {
-  vi.mocked(QRCode.toDataURL).mockReset().mockImplementation(() => Promise.resolve('data:image/png;base64,AAA'))
   stan.zamowienie = {
     id: 'o1', orderNo: 'YALCIN/Z/4/09/26', clientName: 'YALCIN',
     lines: [
@@ -79,28 +76,24 @@ describe('PalletLabelsBatchPrintPage — ile kartek', () => {
     render(<RouterProvider router={router} />)
     await waitFor(() => expect(screen.getAllByAltText('QR')).toHaveLength(2))
 
+    for (const img of screen.getAllByAltText('QR')) expect(img.getAttribute('src')).toBe(dataMatrixDataUrl('PAL|o1|1\r'))
+
     stan.zamowienie = { ...stan.zamowienie, id: 'o2', orderNo: 'NOWE/Z/1/10/26' }
     stan.palety = [{ ...stan.palety[0], id: 'p4', cartonNo: '000004' }]
-    let finishQr!: (url: string) => void
-    vi.mocked(QRCode.toDataURL).mockImplementationOnce(() => new Promise<string>(resolve => { finishQr = resolve }))
     await act(async () => { await router.navigate('/office/zamowienia/o2/palety/druk?palety=1') })
     await waitFor(() => expect(screen.getAllByTestId('label-corner-no')[0].textContent).toBe('000004'))
-    expect(screen.queryAllByAltText('QR')).toHaveLength(0)
-    expect(screen.getByRole('button', { name: /drukuj wszystkie/i })).toHaveProperty('disabled', true)
-
-    await act(async () => { finishQr('data:image/png;base64,NEW') })
-    for (const img of screen.getAllByAltText('QR')) expect(img.getAttribute('src')).toBe('data:image/png;base64,NEW')
+    // Kod liczy się razem z kartką — nigdy kod palety poprzedniego zamówienia.
+    for (const img of screen.getAllByAltText('QR')) expect(img.getAttribute('src')).toBe(dataMatrixDataUrl('PAL|o2|1\r'))
     expect(screen.getByRole('button', { name: /drukuj wszystkie/i })).toHaveProperty('disabled', false)
   })
 
   it('luki i inna kolejność wydruku nie zmieniają adresu QR kartonu', async () => {
     stan.palety = [stan.palety[1], { ...stan.palety[2], cartonNo: '000366' }]
     await pokaz('?palety=3,2')
-    await waitFor(() => expect(QRCode.toDataURL).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(QRCode.toDataURL).mock.calls.map(c => c[0])).toEqual([
-      'PAL|o1|3\r', 'PAL|o1|2\r',
+    expect(screen.getAllByAltText('QR').map(img => img.getAttribute('src'))).toEqual([
+      dataMatrixDataUrl('PAL|o1|3\r'), dataMatrixDataUrl('PAL|o1|3\r'),
+      dataMatrixDataUrl('PAL|o1|2\r'), dataMatrixDataUrl('PAL|o1|2\r'),
     ])
-    expect(QRCode.toDataURL).toHaveBeenCalledWith('PAL|o1|3\r', CARTON_QR_OPTIONS)
     expect(screen.getAllByTestId('label-corner-no').map(el => el.textContent))
       .toEqual(['000366', '000366', '000002', '000002'])
   })

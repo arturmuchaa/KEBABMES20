@@ -1,23 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import QRCode from 'qrcode'
-import { CARTON_QR_OPTIONS, CARTON_QR_SIZE_MM, palletQrPayload } from './cartonQr'
+import { CARTON_QR_SIZE_MM, palletQrPayload } from './cartonQr'
+import { CISZA_DM, kodNaEtykiete, rozmiarDataMatrix } from './dataMatrix'
 import { czyKompletnyKod, kodKartki } from '@/features/scan/skanKodu'
 import { utworzBuforSkanu, type Ramka } from '@/features/scan/buforSkanu'
 
 const ID = '3a314e1a29c64d1ab676'
 
-describe('QR pod stretch — krótki zapis i większe moduły', () => {
-  it('ma mniej modułów niż poprzedni URL, bez utraty danych identyfikacyjnych', () => {
+describe('kod kartki pod stretch — krótki zapis i większe moduły', () => {
+  it('DataMatrix 22×22 na 60 mm: kwadracik ≥ 2,3 mm (dawny QR 29×29 + margines 4: 1,6 mm)', () => {
     const code = palletQrPayload(ID, 13)
-    const old = `http://tauri.localhost/m/p/${ID}/13`
-    const small = QRCode.create(code, CARTON_QR_OPTIONS)
-    const large = QRCode.create(old, CARTON_QR_OPTIONS)
     expect(code).toBe(`PAL|${ID}|13\r`)
-    expect(code.length).toBeLessThan(old.length)
-    expect(small.modules.size).toBeLessThan(large.modules.size)
-    const oldModuleMm = 38 / (large.modules.size + 8)
-    const newModuleMm = CARTON_QR_SIZE_MM / (small.modules.size + 8)
-    expect(newModuleMm).toBeGreaterThan(oldModuleMm * 1.8)
+    expect(kodNaEtykiete(code)).toBe(code)
+    const modulMm = CARTON_QR_SIZE_MM / (rozmiarDataMatrix(code) + 2 * CISZA_DM)
+    expect(modulMm).toBeGreaterThanOrEqual(2.3)
   })
 
   it.each([1, 13, 125])('nowa i stara kartka P%i są rozpoznawane przez skaner MES', no => {
@@ -44,6 +39,5 @@ describe('QR pod stretch — krótki zapis i większe moduły', () => {
 
   it('karton magazynowy zachowuje swój odrębny format i id', () => {
     expect(kodKartki(`SCARTON|${ID}`)).toEqual({ rodzaj: 'stock', id: ID, kod: `SCARTON|${ID}` })
-    expect(CARTON_QR_OPTIONS).toMatchObject({ errorCorrectionLevel: 'Q', margin: 4, scale: 20 })
   })
 })

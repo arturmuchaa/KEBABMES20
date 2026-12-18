@@ -24,7 +24,6 @@ const nazwy = vi.hoisted(() => ({
   receptura: (_c: unknown, rid: string | undefined, fb: string) => (rid === 'r1' ? 'BEYAZ' : fb),
 }))
 vi.mock('@/lib/clientNames', () => ({ useClientNames: () => nazwy.klient, useClientRecipeNames: () => nazwy.receptura }))
-vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn((s: string) => Promise.resolve(`data:image/png;base64,${btoa(s)}`)) } }))
 import { bledyKartonu, doUtworzenia, kartkaKartonu, pozycjaZMagazynu, skladKartonu, stanKartonu, pustaPozycja } from './model'
 import { KartonyMagazynowe } from './KartonyMagazynowe'
 import { NowyKartonDialog } from './NowyKartonDialog'

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { drukuj } from '@/lib/print'
 import { createPortal } from 'react-dom'
 import { Printer, Boxes } from 'lucide-react'
-import QRCode from 'qrcode'
 import { Dialog } from '../../../shell/context'
 import { useOrders } from '../../../data/store'
 import { kg, type Order } from '../../../data/model'
@@ -10,7 +9,8 @@ import { FlagIcon } from '../../../ui/Glyphs'
 import { PROBA_DRUK_KARTEK } from '../../../proba'
 import { useClientNames, useClientRecipeNames } from '@/lib/clientNames'
 import { buildCartonLabelContent, cartonLabelTotalKg, formatKgCompact } from '@/features/labels/cartonLabelLines'
-import { CARTON_QR_OPTIONS, palletQrPayload } from '@/features/labels/cartonQr'
+import { palletQrPayload } from '@/features/labels/cartonQr'
+import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import { KOPII_NA_PALETE } from '@/features/labels/CartonLabel'
 import { BEZ_ZAMIAN, TRYBY_NAZWY, naglowekWLiniach, nazwaNaKartce, type OpcjeKartki, type TrybNazwy, type Zamiany } from './nazwaKartki'
 export { BEZ_ZAMIAN, DLUGA_NAZWA, TRYBY_NAZWY, naglowekWLiniach, nazwaNaKartce, type OpcjeKartki, type TrybNazwy, type Zamiany } from './nazwaKartki'
@@ -194,25 +194,18 @@ export function useRodzajNaDokumentach() {
 }
 
 /**
- * Druk kartek: kody QR (tylko brakujące), dobrany stopień pisma każdej kartki
- * i okno drukowania. Druk dopiero, gdy KAŻDA kartka ma kod i stopień — kartka
- * bez QR jest nie do zeskanowania. W próbie bez kodów (numery z kopii).
+ * Druk kartek: kody DataMatrix (od 18.12.2026, liczone od razu), dobrany
+ * stopień pisma każdej kartki i okno drukowania. Druk dopiero, gdy KAŻDA kartka
+ * ma kod i stopień — kartka bez kodu jest nie do zeskanowania. W próbie bez
+ * kodów (numery z kopii).
  */
 export function useDrukKartek(kartki: Kartka[], proba: boolean, tytul: string, rejestr?: { orderId: string; palletIds: string[] }) {
-  const [qr, setQr] = useState<Record<string, string>>({})
   const [pt, setPt] = useState<Record<string, number>>({})
   const [druk, setDruk] = useState(false)
-  // Klucz efektu to zestaw adresów, nie tożsamość tablicy (inaczej pętla przy każdym renderze).
+  // Klucz to zestaw adresów, nie tożsamość tablicy (inaczej liczenie przy każdym renderze).
   const adresy = kartki.map(k => k.qr).join('\n')
-  useEffect(() => {
-    if (proba || !adresy) return
-    let zywe = true
-    const brak = adresy.split('\n').filter(a => !qr[a])
-    if (!brak.length) return
-    Promise.all(brak.map(async a => [a, await QRCode.toDataURL(a, CARTON_QR_OPTIONS).catch(() => '')] as const))
-      .then(p => { if (zywe) setQr(s => ({ ...s, ...Object.fromEntries(p) })) })
-    return () => { zywe = false }
-  }, [adresy, proba]) // eslint-disable-line react-hooks/exhaustive-deps
+  const qr = useMemo<Record<string, string>>(() => (proba || !adresy ? {}
+    : Object.fromEntries(adresy.split('\n').map(a => [a, dataMatrixDataUrl(kodNaEtykiete(a))]))), [adresy, proba])
   // W próbie kartka nie ma QR z założenia — gotowa po dopasowaniu pisma.
   const gotowe = kartki.length > 0 && kartki.every(k => (proba || qr[k.qr]) && pt[k.qr])
   useEffect(() => {
