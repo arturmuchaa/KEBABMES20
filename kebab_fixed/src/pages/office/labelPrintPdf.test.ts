@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
-import QRCode from 'qrcode'
 import type { FinishedUnitCard, LabelTemplate } from '@/lib/api'
-import { SAMPLE_UNIT_QR, UNIT_QR_OPTIONS } from '@/features/labels/unitQr'
+import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import { buildVectorPdf } from './LabelPrintPage'
 
 let result: Blob
@@ -41,11 +40,34 @@ async function fixture(width: number, height: number): Promise<LabelTemplate> {
 }
 
 async function render(template: LabelTemplate) {
-  const qrMap = Object.fromEntries(await Promise.all(units.map(async u => [
-    u.id, await QRCode.toDataURL(u.qrCode, UNIT_QR_OPTIONS),
-  ])))
+  const qrMap = Object.fromEntries(units.map(u => [u.id, kod(u)]))
   await buildVectorPdf(template, units, 2, 365, qrMap)
   return PDFDocument.load(await result.arrayBuffer())
+}
+
+const kod = (u: FinishedUnitCard) => dataMatrixDataUrl(kodNaEtykiete(u.qrCode))
+
+function operatory(doc: PDFDocument, pageIndex: number): string {
+  const contents = doc.getPage(pageIndex).node.lookup(PDFName.of('Contents'))
+  const streams = contents instanceof PDFArray
+    ? contents.asArray().map(ref => doc.context.lookup(ref) as PDFRawStream)
+    : [contents as PDFRawStream]
+  return streams.map(s => new TextDecoder().decode(decodePDFRawStream(s).decode())).join('\n')
+}
+
+/** Kody DataMatrix z operatorów gotowego PDF: białe pole (`1 1 1 rg`, prostokąt
+ *  od `cm`), a zaraz po nim czarna ścieżka modułów (`0 0 0 rg`). */
+function kody(doc: PDFDocument, pageIndex: number) {
+  const bloki = [...operatory(doc, pageIndex).matchAll(/q\s+([\s\S]*?)\s+Q/g)].map(m => m[1])
+  return bloki.flatMap((b, i) => {
+    if (!/^1 1 1 rg$/m.test(b) || !/^0 0 0 rg$/m.test(bloki[i + 1] ?? '')) return []
+    const cm = /([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) cm/.exec(b)!.slice(1).map(Number)
+    const pkt = [...b.matchAll(/([-\d.]+) ([-\d.]+) l/g)].map(m => [Number(m[1]), Number(m[2])])
+    return [{
+      width: Math.max(...pkt.map(p => p[0])) / mm, height: Math.max(...pkt.map(p => p[1])) / mm,
+      x: cm[4] / mm, y: cm[5] / mm,
+    }]
+  })
 }
 
 // Odczyt rzeczywistych rozmiarów obrazów z operatorów gotowego PDF (bez mocka pdf-lib).
@@ -81,9 +103,10 @@ describe('PDF etykiet — rozmiar w edytorze = rozmiar na A4', () => {
       expect(page.getWidth() / mm).toBeCloseTo(210, 5)
       expect(page.getHeight() / mm).toBeCloseTo(297, 5)
     }
-    const first = images(doc, 0)
+    expect(images(doc, 0)).toHaveLength(0)
+    const first = kody(doc, 0)
     expect(first).toHaveLength(2)
-    expect(images(doc, 1)).toHaveLength(1)
+    expect(kody(doc, 1)).toHaveLength(1)
     for (const box of first) {
       expect(box.width).toBeCloseTo(35, 5)
       expect(box.height).toBeCloseTo(35, 5)
@@ -96,7 +119,7 @@ describe('PDF etykiet — rozmiar w edytorze = rozmiar na A4', () => {
     const tpl = await fixture(734.52, 1039.56)
     tpl.printCalib = { scale: 98, dxMm: 2, dyMm: 1 }
     tpl.slotFieldPositions = { '1': { qr: { x: 60, y: 70, size: 40 } } }
-    const boxes = images(await render(tpl), 0)
+    const boxes = kody(await render(tpl), 0)
     expect(boxes[0].width).toBeCloseTo(34.3, 5)
     expect(boxes[1].width).toBeCloseTo(39.2, 5)
     expect(boxes[1].height).toBeCloseTo(39.2, 5)
@@ -107,12 +130,12 @@ describe('PDF etykiet — rozmiar w edytorze = rozmiar na A4', () => {
     const tpl = await fixture(734.52, 1039.56)
     tpl.printCalib = { scale: 98.7654321, dxMm: 2.123456789, dyMm: -1.123456789 }
     tpl.slotFieldPositions = { '1': { qr: { x: 60.123456789, y: 70.987654321, size: 40 } } }
-    const originalBox = images(await render(tpl), 0)[1]
+    const originalBox = kody(await render(tpl), 0)[1]
     const unit = units[1]
-    await buildVectorPdf(tpl, [unit], 2, 365, { [unit.id]: await QRCode.toDataURL(unit.qrCode, UNIT_QR_OPTIONS) }, 'HALAL-001', [{ sheet: 0, slot: 1 }])
+    await buildVectorPdf(tpl, [unit], 2, 365, { [unit.id]: kod(unit) }, 'HALAL-001', [{ sheet: 0, slot: 1 }])
     const replay = await PDFDocument.load(await result.arrayBuffer())
     expect(replay.getPageCount()).toBe(1)
-    const boxes = images(replay, 0)
+    const boxes = kody(replay, 0)
     expect(boxes).toHaveLength(1)
     expect(boxes[0]).toEqual(originalBox)
   })
@@ -120,14 +143,14 @@ describe('PDF etykiet — rozmiar w edytorze = rozmiar na A4', () => {
   it('wybrane sztuki z różnych arkuszy nie są przepakowywane do pierwszego slotu', async () => {
     const tpl = await fixture(210 * mm, 297 * mm)
     const chosen = [units[1], units[2]]
-    const qrMap = Object.fromEntries(await Promise.all(chosen.map(async u => [u.id, await QRCode.toDataURL(u.qrCode, UNIT_QR_OPTIONS)])))
+    const qrMap = Object.fromEntries(chosen.map(u => [u.id, kod(u)]))
     await buildVectorPdf(tpl, chosen, 2, 365, qrMap, '', [{ sheet: 0, slot: 1 }, { sheet: 1, slot: 0 }])
     const replay = await PDFDocument.load(await result.arrayBuffer())
     expect(replay.getPageCount()).toBe(2)
-    expect(images(replay, 0)).toHaveLength(1)
-    expect(images(replay, 1)).toHaveLength(1)
-    expect(images(replay, 0)[0].x).toBeCloseTo(210 * (0.051 + 0.475), 5)
-    expect(images(replay, 1)[0].x).toBeCloseTo(210 * 0.051, 5)
+    expect(kody(replay, 0)).toHaveLength(1)
+    expect(kody(replay, 1)).toHaveLength(1)
+    expect(kody(replay, 0)[0].x).toBeCloseTo(210 * (0.051 + 0.475), 5)
+    expect(kody(replay, 1)[0].x).toBeCloseTo(210 * 0.051, 5)
   })
 
   it.each([false, true])('historyczny slot zachowuje fit / fitStretch=%s i kwadratowy QR', async fitStretch => {
@@ -148,11 +171,11 @@ describe('PDF etykiet — rozmiar w edytorze = rozmiar na A4', () => {
     tpl.backgroundData = 'synthetic-crop-pixels'
     tpl.printCalib = { fit: true, fitStretch, scale: 98, dxMm: 1.23, dyMm: -0.45 }
     tpl.slotFieldPositions = { '1': { qr: { x: 60.123456789, y: 70, size: 40 } } }
-    const originalBox = images(await render(tpl), 0)[1]
+    const originalBox = kody(await render(tpl), 0)[1]
     const unit = units[1]
-    await buildVectorPdf(tpl, [unit], 2, 365, { [unit.id]: await QRCode.toDataURL(unit.qrCode, UNIT_QR_OPTIONS) }, '', [{ sheet: 2, slot: 1 }])
+    await buildVectorPdf(tpl, [unit], 2, 365, { [unit.id]: kod(unit) }, '', [{ sheet: 2, slot: 1 }])
     const replay = await PDFDocument.load(await result.arrayBuffer())
-    expect(images(replay, 0)).toEqual([originalBox])
+    expect(kody(replay, 0)).toEqual([originalBox])
     expect(originalBox.width).toBeCloseTo(40 / 0.8 * 0.98, 5)
     expect(originalBox.height).toBeCloseTo(originalBox.width, 5)
     expect(replay.getPage(0).getWidth() / mm).toBeCloseTo(210, 5)
@@ -163,12 +186,5 @@ describe('PDF etykiet — rozmiar w edytorze = rozmiar na A4', () => {
     controller.abort()
     await expect(buildVectorPdf(await fixture(400, 500), units, 2, 365, {}, '', undefined, controller.signal)).rejects.toThrow('Przerwano')
     expect(URL.createObjectURL).not.toHaveBeenCalled()
-  })
-
-  it('próbny QR ma gęstość rzeczywistej sztuki i własny prefix testowy', () => {
-    const sample = QRCode.create(SAMPLE_UNIT_QR, UNIT_QR_OPTIONS)
-    const real = QRCode.create(units[0].qrCode, UNIT_QR_OPTIONS)
-    expect(sample.modules.size).toBe(real.modules.size)
-    expect(SAMPLE_UNIT_QR.startsWith('U|')).toBe(false)
   })
 })

@@ -7,6 +7,7 @@
  * przesunięte o `slotOffset`, chyba że pole ma własną pozycję w `slot2Fields`.
  */
 import type { LabelDesign, LabelField, LabelFieldKind, UnitForLabel } from '@/lib/api'
+import { SAMPLE_UNIT_QR } from '@/features/labels/unitQr'
 import { numerKebaba } from '../plan-produkcji/etykiety'
 
 export const A4_MM = { w: 210, h: 297 }
@@ -20,7 +21,7 @@ export const RODZAJE_POL: Record<LabelFieldKind, { nazwa: string; domyslnie: Par
   freeze_date: { nazwa: 'Data zamrożenia', domyslnie: { sizePt: 10, bold: true, font: 'arial' } },
   best_before: { nazwa: 'Termin przydatności', domyslnie: { sizePt: 10, bold: true, font: 'arial' } },
   org_code: { nazwa: 'Kod HALAL', domyslnie: { sizePt: 10, font: 'arial' } },
-  qr: { nazwa: 'Kod QR sztuki', domyslnie: { qrMm: 25 } },
+  qr: { nazwa: 'Kod sztuki (DataMatrix)', domyslnie: { qrMm: 25 } },
   client: { nazwa: 'Klient', domyslnie: { sizePt: 10, font: 'arial' } },
   recipe: { nazwa: 'Receptura', domyslnie: { sizePt: 10, font: 'arial' } },
   product_type: { nazwa: 'Rodzaj', domyslnie: { sizePt: 10, font: 'arial' } },
@@ -66,7 +67,7 @@ export function wartosciPol(u: UnitForLabel, opts: { orgCode?: string; razem?: n
 
 /** Przykładowa sztuka do podglądu i próbnego druku. */
 export const PRZYKLAD: UnitForLabel = {
-  id: 'przyklad', qrCode: 'U|przyklad', qrSeq: 3, planLineId: '', linePosition: 1, batchNo: '724',
+  id: 'przyklad', qrCode: SAMPLE_UNIT_QR, qrSeq: 3, planLineId: '', linePosition: 1, batchNo: '724',
   recipeName: 'KIRMIZI', productTypeName: 'KEBAB UDO 100%', packagingName: 'METAL 65CM', clientName: 'KLIENT',
   weightKg: 40, producedDate: new Date().toISOString().slice(0, 10), status: 'planned', labelPrintedAt: null, shelfLifeDays: 364,
 }

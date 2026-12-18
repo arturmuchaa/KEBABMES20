@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { PDFDocument } from 'pdf-lib'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PDFDocument, PDFPage } from 'pdf-lib'
 import type { LabelDesign, LabelField } from '@/lib/api'
 import { nowySzablon, PRZYKLAD } from './model'
 import { punktPola, transformacjaA4, zbudujPdfA4 } from './pdfA4'
@@ -17,6 +17,18 @@ async function pdfTla(wMm: number, hMm: number): Promise<string> {
 }
 
 describe('silnik PDF A4', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+  it('pole kodu: DataMatrix wektorowo od górnej krawędzi pola, bez obrazka', async () => {
+    const svg = vi.spyOn(PDFPage.prototype, 'drawSvgPath')
+    const img = vi.spyOn(PDFPage.prototype, 'drawImage')
+    const f = pole({ id: 'q', kind: 'qr', qrMm: 30, xMm: 5, yMm: 250 })
+    const d = szablon({ fields: [f] })
+    await zbudujPdfA4(d, [{ ...PRZYKLAD, qrCode: 'U|6ecfaf91b52e45cb8816' }], { czcionki: null })
+    expect(img).not.toHaveBeenCalled()
+    expect(svg).toHaveBeenCalledOnce()
+    const p = punktPola(f, transformacjaA4(d))
+    expect(svg.mock.calls[0][1]).toMatchObject({ x: p.xPt, y: p.yPt + 30 * MM, scale: (30 * MM) / 24 })
+  })
   it('kalibracja 100 % bez przesunięcia → przekształcenie tożsamościowe', () => {
     expect(transformacjaA4(szablon())).toEqual({ Sx: 1, Sy: 1, Tx: 0, Ty: 0 })
   })

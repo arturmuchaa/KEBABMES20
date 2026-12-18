@@ -8,7 +8,6 @@ vi.mock('@/lib/apiClient', () => ({
   labelTemplatesApi: { get: api.get, save: api.save },
   clientsApi: { list: api.clients }, recipesApi: { list: api.recipes },
 }))
-vi.mock('qrcode', () => ({ default: { toDataURL: () => Promise.resolve('data:image/png;base64,AAA') } }))
 vi.mock('@/lib/pdfToImage', () => ({ pdfFirstPageToPng: vi.fn() }))
 vi.mock('./LabelPrintPage', () => ({ buildVectorPdf: vi.fn() }))
 import { LabelTemplateSetupPage } from './LabelTemplateSetupPage'

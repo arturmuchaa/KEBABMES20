@@ -55,7 +55,7 @@ export function PanelPola({ projekt, pole, slot, zakladka, onZakladka, klienci, 
             <div className="et-h">{RODZAJE_POL[pole.kind].nazwa}{slot ? ' — etykieta 2' : ''}
               {slot === 0 && <button className="btn ghost icon sm danger" aria-label="Usuń pole" onClick={onUsunPole}><Trash2 size={14} /></button>}</div>
             {poza && <div className="note warn"><AlertTriangle size={15} /><div>Pole wychodzi poza etykietę — na wydruku zostanie pominięte albo ucięte.</div></div>}
-            {pole.kind === 'qr' && (pole.qrMm ?? 25) < MIN_QR_MM && <div className="note warn"><AlertTriangle size={15} /><div>Kod QR mniejszy niż {MIN_QR_MM} mm może się nie zeskanować na hali.</div></div>}
+            {pole.kind === 'qr' && (pole.qrMm ?? 25) < MIN_QR_MM && <div className="note warn"><AlertTriangle size={15} /><div>Kod mniejszy niż {MIN_QR_MM} mm może się nie zeskanować na hali.</div></div>}
             {slot === 1 && <p className="muted">Na drugiej etykiecie arkusza zmienia się tylko położenie tego pola.</p>}
             <div className="et-2">
               <Liczba label="X (mm)" value={naPlotnie.xMm} onChange={v => onPole({ xMm: v })} />

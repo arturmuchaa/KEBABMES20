@@ -8,16 +8,16 @@
  *   4. Zapisz szablon
  */
 import { EtykietyWProtrima } from '@/features/labels/EtykietyWProtrima'
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Save, Upload, ImageIcon, Tag, ZoomIn, ZoomOut, ArrowLeft, Download } from 'lucide-react'
-import QRCode from 'qrcode'
 import { useApi } from '@/hooks/useApi'
 import { clientsApi, recipesApi, labelTemplatesApi } from '@/lib/apiClient'
 import { pdfFirstPageToPng } from '@/lib/pdfToImage'
 import type { FinishedUnitCard, LabelFieldPos, LabelSlotOffset, LabelPrintCalib, LabelTemplate } from '@/lib/api'
-import { SAMPLE_UNIT_QR, UNIT_QR_OPTIONS } from '@/features/labels/unitQr'
+import { SAMPLE_UNIT_QR } from '@/features/labels/unitQr'
+import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import { A4_MM, mmToPercent, percentToMm, moveField } from '@/features/labels/studioGeometry'
 import { useStudioHistory } from '@/features/labels/useStudioHistory'
 import { buildVectorPdf } from './LabelPrintPage'
@@ -402,7 +402,8 @@ export function LabelTemplateSetupPage() {
   const [buildingProof,   setBuildingProof]   = useState(false)
   const [templateLoaded,  setTemplateLoaded]  = useState(false)
   const [zoom,            setZoom]            = useState(1)
-  const [sampleQrUrl,     setSampleQrUrl]     = useState('')
+  // Próbny kod w podglądzie: DataMatrix o tym samym rozmiarze co prawdziwa sztuka.
+  const sampleQrUrl = useMemo(() => dataMatrixDataUrl(kodNaEtykiete(SAMPLE_UNIT_QR)), [])
   const [kind,            setKind]            = useState<'overlay' | 'zpl'>('overlay')
   const [zpl,             setZpl]             = useState('')
   const [studio, setStudio] = useState(true)
@@ -433,13 +434,6 @@ export function LabelTemplateSetupPage() {
 
   // Szerokość podglądu w px (używana do przeliczania rozmiarów WYSIWYG)
   const previewW = BASE_PREVIEW_WIDTH * zoom
-
-  // Wygeneruj przykładowy QR raz przy montowaniu
-  useEffect(() => {
-    QRCode.toDataURL(SAMPLE_UNIT_QR, UNIT_QR_OPTIONS)
-      .then(url => setSampleQrUrl(url))
-      .catch(() => {})
-  }, [])
 
   // Dane list
   const { data: clients, loading: clientsLoading } = useApi(() => clientsApi.list())

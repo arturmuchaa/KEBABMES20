@@ -1,7 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Maximize, Minus, Plus } from 'lucide-react'
 import type { LabelDesign, LabelField } from '@/lib/api'
-import { UNIT_QR_OPTIONS } from '@/features/labels/unitQr'
+import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import { KROK_MM, PRZYKLAD, RODZAJE_POL, polePlotna, poZaEtykieta, prostokat, rozmiarStrony, wartosciPol } from './model'
 
 const PT_MM = 25.4 / 72
@@ -40,12 +40,8 @@ export function Plotno({ projekt, sel, onSel, onZmien, onPrzeciaganie }: {
   const [dopasowanie, setDopasowanie] = useState(3)
   const [zoom, setZoom] = useState<number | null>(null)
   const px = zoom ?? dopasowanie
-  const [qrSrc, setQrSrc] = useState('')
-  useEffect(() => {
-    let zywy = true
-    import('qrcode').then(m => m.default.toDataURL(PRZYKLAD.qrCode, UNIT_QR_OPTIONS)).then(u => { if (zywy) setQrSrc(u) }).catch(() => {})
-    return () => { zywy = false }
-  }, [])
+  // Podgląd kodu: DataMatrix z przykładowej sztuki — tyle modułów co na wydruku.
+  const qrSrc = useMemo(() => dataMatrixDataUrl(kodNaEtykiete(PRZYKLAD.qrCode)), [])
 
   // Dopasuj do okna: cała strona widoczna.
   useLayoutEffect(() => {

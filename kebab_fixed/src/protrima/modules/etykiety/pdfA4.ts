@@ -10,7 +10,7 @@
  * pdf-lib, fontkit i Liberation Sans (Arial) ładowane na żądanie.
  */
 import type { LabelDesign, LabelField, UnitForLabel } from '@/lib/api'
-import { UNIT_QR_OPTIONS } from '@/features/labels/unitQr'
+import { kodNaEtykiete, rysujDataMatrixPdf } from '@/features/labels/dataMatrix'
 import { A4_MM, polePlotna, wartosciPol } from './model'
 
 const MM = 72 / 25.4
@@ -94,7 +94,6 @@ export async function zbudujPdfA4(d: LabelDesign, units: UnitForLabel[], opts: O
   }
   const t = transformacjaA4(d)
   const naArkusz = d.labelsPerSheet === 2 ? 2 : 1
-  const QRCode = (await import('qrcode')).default
 
   for (let i = 0; i < units.length; i += naArkusz) {
     const strona = out.addPage([W, H])
@@ -106,10 +105,9 @@ export async function zbudujPdfA4(d: LabelDesign, units: UnitForLabel[], opts: O
         const f = polePlotna(d, baza, slot)
         const p = punktPola(f, t)
         if (f.kind === 'qr') {
-          const png = await QRCode.toDataURL(w.qr, UNIT_QR_OPTIONS)
-          const img = await out.embedPng(zBase64(png))
+          // DataMatrix wektorowo (18.12.2026): ten sam kwadrat co dawny obrazek QR.
           const bok = (f.qrMm ?? 25) * MM * Math.min(t.Sx, t.Sy)
-          strona.drawImage(img, { x: p.xPt, y: p.yPt, width: bok, height: bok })
+          rysujDataMatrixPdf(strona, kodNaEtykiete(w.qr), p.xPt, p.yPt + bok, bok)
           continue
         }
         if (f.kind === 'box') {

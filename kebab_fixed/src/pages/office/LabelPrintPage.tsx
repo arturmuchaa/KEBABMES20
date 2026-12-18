@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Download, Printer } from 'lucide-react'
-import QRCode from 'qrcode'
 // pdf-lib + fontkit ładowane NA ŻĄDANIE (patrz buildVectorPdf) — razem ~500 kB
 // po gzipie, a potrzebne wyłącznie przy składaniu etykiety wektorowej.
 // W paczce wejściowej były największą pozycją i na słabym łączu biura
@@ -12,7 +11,7 @@ import { useApi } from '@/hooks/useApi'
 import { finishedUnitsApi, labelTemplatesApi, recipesApi, clientsApi } from '@/lib/apiClient'
 import type { A4Placement, LabelRenderUnit, LabelTemplate, LabelSlotOffset, LabelFieldPos } from '@/lib/api'
 import { drukuj } from '@/lib/print'
-import { UNIT_QR_OPTIONS } from '@/features/labels/unitQr'
+import { dataMatrixDataUrl, kodNaEtykiete, rysujDataMatrixPdf } from '@/features/labels/dataMatrix'
 import { groupA4Units } from '@/features/labels/a4Layout'
 import { useA4PrintJob } from '@/features/labels/useA4PrintJob'
 import { labelJobStateLabel } from '@/features/labels/printJobWorkflow'
@@ -332,18 +331,13 @@ export async function buildVectorPdf(
 
       // QR code
       const qrPos = resolveFieldPos(fp['qr'], slotFP, slot, 'qr', offsetX, offsetY)
-      const qrUrl = qrMapRef[unit.id]
-      if (qrPos && qrUrl) {
-        const img = await out.embedPng(dataUrlToBytes(qrUrl))
-        const qpt = tsSquare(qrPos.size * MM)   // QR kwadratowy nawet przy rozciąganiu
+      // Kod DataMatrix (18.12.2026) rysowany wektorowo z kodu sztuki; mapa
+      // obrazków jest tylko bramką „wszystkie kody gotowe” i podglądem.
+      if (qrPos && qrMapRef[unit.id]) {
+        const qpt = tsSquare(qrPos.size * MM)   // kod kwadratowy nawet przy rozciąganiu
         const xPt = tx((qrPos.x / 100) * pageW)
-        const yTopEdge = ty(pageH - (qrPos.y / 100) * pageH)  // górna krawędź QR (układ lewy-dolny)
-        page.drawImage(img, {
-          x: xPt,
-          y: yTopEdge - qpt,
-          width: qpt,
-          height: qpt,
-        })
+        const yTopEdge = ty(pageH - (qrPos.y / 100) * pageH)  // górna krawędź kodu (układ lewy-dolny)
+        rysujDataMatrixPdf(page, kodNaEtykiete(unit.qrCode), xPt, yTopEdge, qpt)
       }
     }
   }
@@ -439,7 +433,7 @@ export function LabelPrintPage() {
         if (cancelled) return
         if (!u.qrCode?.startsWith('U|') || u.qrCode.length <= 2 || codes.has(u.qrCode)) throw new Error('Brak unikalnego QR sztuki')
         codes.add(u.qrCode)
-        map[u.id] = await QRCode.toDataURL(u.qrCode, UNIT_QR_OPTIONS)
+        map[u.id] = dataMatrixDataUrl(kodNaEtykiete(u.qrCode))
       }
       if (!cancelled) setQrState({ key: renderKey, map })
     })().catch(e => { if (!cancelled) setQrFailure({ key: renderKey, error: e instanceof Error ? e.message : 'Błąd QR — druk zablokowany' }) })

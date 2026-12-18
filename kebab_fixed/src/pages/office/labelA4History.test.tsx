@@ -11,7 +11,12 @@ vi.mock('@/lib/apiClient', () => ({ finishedUnitsApi: { listByPlanLine: api.unit
   recipesApi: { byId: api.recipe }, clientsApi: { list: api.clients } }))
 vi.mock('@/lib/api', () => ({ labelA4JobsApi: { get: api.get, prepare: api.prepare, findByKey: api.find, action: api.action } }))
 vi.mock('@/lib/print', () => ({ drukuj: api.print }))
-vi.mock('qrcode', () => ({ default: { toDataURL: api.qr } }))
+// Kod drukowany z ZAMROŻONEJ sztuki zadania (U|original), nie z bieżącej (U|preview).
+const kodSztuki = vi.hoisted(() => vi.fn())
+vi.mock('@/features/labels/dataMatrix', async orig => {
+  const m = await orig<typeof import('@/features/labels/dataMatrix')>()
+  return { ...m, kodNaEtykiete: (kod: string) => { kodSztuki(kod); return m.kodNaEtykiete(kod) } }
+})
 import { LabelPrintPage } from './LabelPrintPage'
 
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
@@ -30,7 +35,6 @@ beforeEach(() => {
   api.template.mockResolvedValue({ exists: true, template })
   api.recipe.mockResolvedValue({ shelfLifeDays: 5 })
   api.clients.mockResolvedValue([])
-  api.qr.mockResolvedValue(png)
   api.find.mockResolvedValue(null)
   api.get.mockImplementation(async () => structuredClone(saved))
   api.prepare.mockImplementation(async () => structuredClone(saved))
@@ -58,7 +62,7 @@ describe('A4 history over the existing renderer', () => {
     await waitFor(() => expect(api.action).toHaveBeenCalledWith('saved-a4', { action: 'dialog_opened', attempt_token: 'attempt-a4' }))
     expect(api.prepare).toHaveBeenCalledOnce()
     expect(api.print).toHaveBeenCalledOnce()
-    expect(api.qr).toHaveBeenCalledWith('U|original', expect.anything())
+    expect(kodSztuki).toHaveBeenCalledWith('U|original')
     expect(api.prepare.mock.calls[0][0]).toMatchObject({ language: 'a4', transport: 'browser', printer_uid: 'browser:dialog' })
     expect(api.action.mock.calls.map(call => call[1].action)).toEqual(['begin', 'dialog_opened'])
   })
