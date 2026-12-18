@@ -21,6 +21,20 @@ afterEach(cleanup)
 beforeEach(() => { Object.values(app).forEach(f => f.mockReset()); dokumenty.mockReset(); dokumenty.mockRejectedValue(new Error('brak')); otworzBlob.mockClear() })
 
 describe('zakładka Dokumenty', () => {
+  it('ptaszek „z saldem” tylko gdy rozliczenia otwarte i jest WZ', async () => {
+    const dok = (otwarte: boolean) => ({ order_id: 'o1', order_no: 'T/Z/1', client_id: 'c1', client_name: 'T', rozliczenia_otwarte: otwarte, saldo_na_wz: false,
+      wz: [{ id: 'w1', number: 'WZ/1/12/26', doc_series: 'WZ' }], hdi: [], cmr: [] })
+    dokumenty.mockResolvedValue(dok(false))
+    mount()
+    await screen.findByText('WZ/1/12/26')
+    expect(screen.queryByRole('checkbox', { name: /Saldo klienta na WZ/ })).toBeNull()
+    cleanup()
+    dokumenty.mockResolvedValue(dok(true))
+    mount()
+    const cb = await screen.findByRole('checkbox', { name: 'Saldo klienta na WZ: T' }) as HTMLInputElement
+    expect(cb.checked).toBe(false)
+  })
+
   it('Wystaw HDI: najpierw pytanie (numer HDI nie wraca do puli), Wróć niczego nie wystawia', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /Wystaw HDI/ }))

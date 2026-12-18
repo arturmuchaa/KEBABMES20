@@ -9,10 +9,11 @@ import { VatUeBadge } from '../kontrahenci/VatUeBadge'
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import { INSTRUKCJE_DOMYSLNE } from '../orders/dokumenty/Cmr'
 import {
-  PUSTA_DECYZJA, calosc, doWystawienia, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
+  PUSTA_DECYZJA, calosc, doWystawienia, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
   type Decyzja, type Kurs, type PozycjaKursu, type Transport,
 } from './kurs'
 import { PapierChip, useZaznaczonePapiery, zapiszPapiery } from './Papiery'
+import { SaldoNaWz } from './SaldoNaWz'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 
 const dzisIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -39,6 +40,8 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   const [pytanie, setPytanie] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [dopisz, setDopisz] = useState<string | null>(null)
+  /** Saldo na WZ — jeden stan na klienta (kilka zamówień tego samego klienta w kursie). */
+  const [saldoWz, setSaldoWz] = useState<Record<string, boolean>>({})
   const lock = useRef(false)
   // VAT UE odbiorców (27.11.2026): sprawdzenie przy każdym otwarciu papierów.
   // Tylko ostrzeżenie — nieaktywny = faktura z VAT; nic tu nie blokuje.
@@ -183,6 +186,9 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                         <PapierChip p={saldo} z={z} zablokowany={!!busy} />
                         {saldo.doWszystkich && <span className="tag warn">do wydruku — brak WZ</span>}
                       </span>}
+                      {ptaszekSalda(p) && <SaldoNaWz clientId={p.client_id!} klient={p.client_name || p.order_no || ''}
+                        wlaczone={saldoWz[p.client_id!] ?? p.saldo_na_wz ?? true} zablokowany={!!busy}
+                        onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} />}
                       {!papiery.length && <span className="muted">{p.wz_status === 'do_wystawienia' ? 'czeka na wystawienie' : 'brak dokumentów'}</span>}
                       {p.wz.length > 0 && <button className="btn sm ghost" disabled={!!busy} onClick={() => setDopisz((p.wz.find(w => w.doc_series !== 'WM') ?? p.wz[0]).id)}
                         data-tip="Towar spoza zamówienia: z ręki (np. jogurt) albo z magazynu surowca (np. łój)" aria-label={`Dopisz pozycję — ${p.client_name || p.order_no}`}><ListPlus size={15} />Dopisz pozycję…</button>}

@@ -12,7 +12,7 @@ import type { RodzajDruku } from '@/lib/druk/rodzaje'
 
 export interface DokKursu { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; date?: string | null; status?: string | null; loading_status?: string | null }
 /** Tyle wystarczy, żeby złożyć listę papierów: pozycja kursu albo dokumenty zamówienia. */
-export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'client_id' | 'client_name' | 'rozliczenia_otwarte'>
+export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz'>
 export interface PozycjaKursu {
   order_id: string
   order_no: string | null
@@ -21,6 +21,8 @@ export interface PozycjaKursu {
   client_id?: string | null
   /** Biuro wprowadziło klientowi saldo otwarcia — bez tego zestawienie nie idzie do klienta. */
   rozliczenia_otwarte?: boolean
+  /** Ustawienie klienta: tabelka salda pod WZ (domyślnie tak). */
+  saldo_na_wz?: boolean
   /** 'do_wystawienia' — czeka na biuro; 'wystawiony'; 'rozjazd' — dokument ≠ załadunek. */
   wz_status: string | null
   /** Co FAKTYCZNIE wyjechało tym kursem (razem z usługą). */
@@ -134,6 +136,10 @@ export interface SaldoKursu extends PapierKursu {
  * Gdy wysyłka idzie bez WZ do klienta (wszystko na fakturę; WM jest wewnętrzny), saldo nie ma
  * gdzie się pojawić, więc dochodzi do wydruku; przy WZ klienta jest już pod nim.
  */
+/** Ptaszek „z saldem” ma sens tylko przy WZ (nie WM) klienta z otwartymi rozrachunkami. */
+export const ptaszekSalda = (p: ZrodloPapierow): boolean =>
+  !!p.client_id && !!p.rozliczenia_otwarte && p.wz.some(d => d.doc_series !== 'WM')
+
 export function saldoPozycji(p: ZrodloPapierow, dzis: string): SaldoKursu | null {
   if (!p.client_id || !p.rozliczenia_otwarte) return null
   const brakWz = !p.wz.some(d => d.doc_series !== 'WM')

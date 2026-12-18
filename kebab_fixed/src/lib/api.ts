@@ -1998,6 +1998,8 @@ export interface OrderProductionProgress {
 export interface OrderDocumentRow { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; status?: string | null; loading_status?: string | null; date?: string | null }
 export interface OrderDocuments {
   order_id: string; order_no: string | null; client_id: string | null; client_name: string | null; rozliczenia_otwarte: boolean
+  /** Ustawienie klienta: tabelka salda pod WZ (domyślnie tak). */
+  saldo_na_wz?: boolean
   wz: OrderDocumentRow[]; hdi: OrderDocumentRow[]; cmr: OrderDocumentRow[]
 }
 

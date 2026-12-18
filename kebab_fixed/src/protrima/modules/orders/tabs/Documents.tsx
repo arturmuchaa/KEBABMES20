@@ -5,7 +5,8 @@ import { computeMetrics, kg, type Order } from '../../../data/model'
 import { ile } from '../../../data/tekst'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { clientOrdersApi, downloadDocPdf, wzApi, type OrderDocuments } from '@/lib/api'
-import { papieryPozycji, saldoPozycji } from '../../wysylki/kurs'
+import { papieryPozycji, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
+import { SaldoNaWz } from '../../wysylki/SaldoNaWz'
 import { DrukujZaznaczone, PapierChip, ZapiszZaznaczone, useZaznaczonePapiery } from '../../wysylki/Papiery'
 import { DopiszPozycjeDialog } from '../wz/DopiszPozycjeDialog'
 
@@ -43,6 +44,8 @@ export function DocumentsTab({ order }: { order: Order }) {
     return [...papieryPozycji(dok), ...(saldo ? [{ ...saldo, data: dzisIso() }] : [])]
   }, [dok])
   const z = useZaznaczonePapiery(papiery, `${order.no} — dokumenty`)
+  const [saldoWz, setSaldoWz] = useState(true)
+  useEffect(() => { setSaldoWz(dok?.saldo_na_wz ?? true) }, [dok])
   const pdf = async (docId: string, nr?: string) => {
     try { await downloadDocPdf(wzApi.pdfUrl(docId), `${(nr ?? 'WZ').replace(/\//g, '-')}.pdf`) }
     catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się pobrać PDF', detail: e instanceof Error ? e.message : '' }) }
@@ -81,6 +84,7 @@ export function DocumentsTab({ order }: { order: Order }) {
       {dok ? <>
         <div className="sect-h"><h3>Wszystkie dokumenty zamówienia</h3><span className="sub">zaznacz ptaszkiem — drukujesz raz albo zapisujesz każdy w osobnym pliku</span>
           <span style={{ marginLeft: 'auto' }} className="row-wrap">
+            {ptaszekSalda(dok) && <SaldoNaWz clientId={dok.client_id!} klient={dok.client_name || order.client.name} wlaczone={saldoWz} onZmiana={setSaldoWz} zablokowany={!!z.busy} />}
             {papiery.length > 0 && <button className="btn sm ghost" disabled={!!z.busy} onClick={() => z.ustaw(papiery.map(p => p.key), z.zaznaczone.length !== papiery.length)}>
               {z.zaznaczone.length === papiery.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie'}</button>}
             <ZapiszZaznaczone z={z} />

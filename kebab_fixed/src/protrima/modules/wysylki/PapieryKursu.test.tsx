@@ -11,7 +11,8 @@ const pdf = vi.hoisted(() => vi.fn((_u: string, n: string) => Promise.resolve({ 
 const otworzBlob = vi.hoisted(() => vi.fn((_b: Blob, _n: string) => Promise.resolve()))
 const pobraneUrl = vi.hoisted(() => [] as string[])
 const vatUe = vi.hoisted(() => ({ sprawdzKurs: vi.fn(), sprawdzKlienta: vi.fn(), historia: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), vatUeApi: vatUe, wzApi: { ...((await orig() as { wzApi: object }).wzApi), ...wzMock }, zaladunkiApi: api, downloadDocPdf: pdf, zapiszDokumentPdf: pdf, openDocumentBlob: otworzBlob,
+const ustawKlienta = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true })))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), rozliczeniaApi: { ...((await orig() as { rozliczeniaApi: object }).rozliczeniaApi), ustawKlienta }, vatUeApi: vatUe, wzApi: { ...((await orig() as { wzApi: object }).wzApi), ...wzMock }, zaladunkiApi: api, downloadDocPdf: pdf, zapiszDokumentPdf: pdf, openDocumentBlob: otworzBlob,
   fetchBlob: async (url: string) => { pobraneUrl.push(url); const { PDFDocument } = await import('pdf-lib'); const d = await PDFDocument.create(); d.addPage([200, 200]); const b = await d.save(); return { arrayBuffer: async () => b.slice().buffer } }, carriersApi: { list: () => Promise.resolve([{ id: 'c1', name: 'TRANS-POL', city: 'Kraków', defaultPlate: 'KR1234A' }]) } }))
 const refresh = vi.fn(() => Promise.resolve())
 vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh }) }))
@@ -46,6 +47,20 @@ let cmds: Array<{ id: string; run?: () => void; disabled?: boolean }> = []
 const run = (id: string) => cmds.find(c => c.id === id)!.run!()
 afterEach(cleanup)
 beforeEach(() => { Object.values(api).forEach(f => f.mockReset()); pdf.mockClear(); refresh.mockClear(); api.get.mockResolvedValue(KURS); api.wystaw.mockResolvedValue({}); Object.values(vatUe).forEach(f => f.mockReset()); vatUe.sprawdzKurs.mockResolvedValue([]) })
+
+describe('Papiery kursu — saldo na WZ', () => {
+  it('dwa zamówienia jednego klienta mają jeden ptaszek „z saldem”', async () => {
+    const poz = (oid: string, wz: string) => ({ order_id: oid, order_no: oid, client_id: 'c1', rozliczenia_otwarte: true, saldo_na_wz: true, client_name: 'KEVN', wz_status: 'wystawiony', kg_zaladowane: 100, zaladowano: [],
+      wz: [{ id: wz, number: `WZ/${wz}`, doc_series: 'WZ' }], hdi: [], cmr: [] })
+    api.get.mockResolvedValue({ ...KURS_SALDO, pozycje: [poz('A/1', '1'), poz('A/2', '2')] })
+    render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><PapieryKursu kursId="k2" active setCmds={() => {}} onDone={() => {}} /></AppCtx.Provider>)
+    const cb = await screen.findAllByRole('checkbox', { name: 'Saldo klienta na WZ: KEVN' }) as HTMLInputElement[]
+    expect(cb).toHaveLength(2)
+    fireEvent.click(cb[0])
+    await waitFor(() => expect(cb.map(c => c.checked)).toEqual([false, false]))
+    expect(ustawKlienta).toHaveBeenCalledWith('c1', { saldo_na_wz: false })
+  })
+})
 
 describe('Papiery kursu — logika', () => {
   it('nic nie wpisano = całość na fakturę; HDI do faktury domyślnie', () => {
