@@ -343,7 +343,7 @@ def cele_przeniesienia(pallet_id: str) -> Dict[str, Any]:
             WHERE pi.pallet_id = %s AND pi.qty > 0
             ORDER BY l.kg_per_unit DESC, l.recipe_name""", (pallet_id,))
     zamowienia = query_all(
-        """SELECT o.id, o.order_no, o.client_name, o.delivery_date, o.status
+        """SELECT o.id, o.order_no, o.client_id, o.client_name, o.delivery_date, o.status
              FROM client_orders o
             WHERE o.status NOT IN ('done','cancelled') AND o.id <> %s
               AND NOT EXISTS (SELECT 1 FROM wz_documents w WHERE w.source_type='order'
@@ -364,16 +364,18 @@ def cele_przeniesienia(pallet_id: str) -> Dict[str, Any]:
             "packagingId": l["packaging_id"] or "", "packagingName": l["packaging_name"] or "",
             "kgPerUnit": l["kg_per_unit"], "qty": int(l["qty"] or 0),
             "free": max(0, int(l["qty"] or 0) - int(l["na_paletach"] or 0))})
-    zrodlo = query_one("SELECT order_no, client_name FROM client_orders WHERE id=%s", (p["order_id"],)) or {}
+    zrodlo = query_one("SELECT order_no, client_id, client_name FROM client_orders WHERE id=%s",
+                       (p["order_id"],)) or {}
     return {
         "palletId": p["id"], "palletNo": p["pallet_no"], "cartonNo": format_carton_no(p.get("carton_no")),
         "status": p["status"], "orderId": p["order_id"], "orderNo": zrodlo.get("order_no") or "",
-        "clientName": zrodlo.get("client_name") or "",
+        "clientId": zrodlo.get("client_id") or "", "clientName": zrodlo.get("client_name") or "",
         "items": [{"lineId": r["line_id"], "recipeId": r["recipe_id"], "recipeName": r["recipe_name"] or "",
                    "productTypeId": r["product_type_id"], "productTypeName": r["product_type_name"] or "",
                    "packagingId": r["packaging_id"] or "", "packagingName": r["packaging_name"] or "",
                    "kgPerUnit": r["kg_per_unit"], "qty": int(r["qty"])} for r in pozycje],
-        "orders": [{"orderId": z["id"], "orderNo": z["order_no"], "clientName": z["client_name"] or "",
+        "orders": [{"orderId": z["id"], "orderNo": z["order_no"], "clientId": z.get("client_id") or "",
+                    "clientName": z["client_name"] or "",
                     "delivery": z.get("delivery_date"), "lines": wg.get(z["id"], [])} for z in zamowienia],
     }
 
@@ -407,20 +409,29 @@ def przestempluj_wyrob_cx(conn, src_order_no: str, dst_order_no: str, line: Dict
 
 def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, Any]],
                     zrodlo: str, operator: str = "") -> Dict[str, Any]:
-    """Przenieś sztuki z kartonu zamówienia do (nowego) kartonu innego zamówienia.
+    """Przenieś sztuki z kartonu zamówienia do innego zamówienia.
+
+    CAŁA zawartość kartonu (każda pozycja w pełnej ilości) = przenosi się TEN
+    SAM karton (właściciel 18.12.2026: „karton spakowany i zważony dostaje nowy
+    numer, gubi się w mroźni"): numer, status, miejsce w mroźni i ważne ważenie
+    zostają, stara kartka skanuje się dalej (`przepnij_palete_cx`), sztuki QR
+    idą za kartonem. Część sztuk = nowy karton dla przeniesionej części (to
+    fizycznie nowe pudło); źródło trzyma numer i resztę, nigdy nie zostaje puste.
 
     `items`: [{line_id, qty, target_line_id ('' = nowa pozycja w zamówieniu
     docelowym), change_packaging (pozycja docelowa dostaje tuleję źródła)}].
     `zrodlo`: 'zmniejsz' — pozycje zamówienia źródłowego maleją o przeniesione
     sztuki; 'dorob' — zostają (braki pokaże plan produkcji).
 
-    Karton w mroźni najpierw z niej wyjeżdża (ważenie traci ważność — zawartość
-    się zmienia). Karton na aucie, wydany albo ze sztukami QR — odmowa.
+    Przy części sztuk karton w mroźni najpierw z niej wyjeżdża (ważenie traci
+    ważność — zawartość się zmienia), a karton ze sztukami QR — odmowa.
+    Karton na aucie albo wydany — odmowa zawsze.
     Wyrób gotowy ostemplowany zamówieniem źródłowym dostaje stempel
     docelowego (bez nowej produkcji i bez ruchów magazynu), jak przy
     `przepnij_do_pilniejszego_cx`.
     """
     from app.services import rozpis_palet_limit
+    from app.services.order_pallet_move_service import przepnij_palete_cx
     from app.services.stock_carton_link_service import check_order_reservations_cx
     from app.utils.pallet_numbers import reserve_pallet_numbers_cx
 
@@ -456,29 +467,42 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
         nr = format_carton_no(paleta.get("carton_no"))
         if stan in ("loaded", "shipped") or paleta.get("loaded_vehicle_id"):
             raise HTTPException(409, f"Karton {nr} jest na aucie albo wydany — zdejmij go z auta przed przeniesieniem")
-        if cx_query_one(conn, "SELECT 1 AS x FROM finished_units WHERE pallet_id=%s LIMIT 1", (pallet_id,)):
-            raise HTTPException(409, f"Karton {nr} ma zeskanowane sztuki QR — przenieś je na pakowaniu w magazynie")
+        na_palecie = {r["order_line_id"]: int(r["qty"]) for r in cx_query_all(
+            conn, "SELECT order_line_id, qty FROM order_pallet_items WHERE pallet_id=%s", (pallet_id,))}
+        ile_wg_linii: Dict[str, int] = {}
+        for it in pozycje:
+            lid = it.get("line_id") or ""
+            ile_wg_linii[lid] = ile_wg_linii.get(lid, 0) + int(it["qty"])
+        # Cały karton: każda pozycja kartonu w pełnej ilości → przechodzi ten sam karton.
+        caly = ile_wg_linii == {lid: q for lid, q in na_palecie.items() if q > 0}
+        if not caly and cx_query_one(conn, "SELECT 1 AS x FROM finished_units WHERE pallet_id=%s LIMIT 1",
+                                     (pallet_id,)):
+            raise HTTPException(409, f"Karton {nr} ma zeskanowane sztuki QR — przenieś je na pakowaniu w magazynie "
+                                     "albo przenieś cały karton")
 
         przed_src = (rozpis_palet_limit.nadmiar_cx(conn, src_id), check_order_reservations_cx(conn, src_id))
         przed_dst = (rozpis_palet_limit.nadmiar_cx(conn, target_order_id),
                      check_order_reservations_cx(conn, target_order_id))
 
-        na_palecie = {r["order_line_id"]: int(r["qty"]) for r in cx_query_all(
-            conn, "SELECT order_line_id, qty FROM order_pallet_items WHERE pallet_id=%s", (pallet_id,))}
         linie_src = {r["id"]: r for r in cx_query_all(
             conn, "SELECT * FROM client_order_lines WHERE order_id=%s FOR UPDATE", (src_id,))}
         linie_dst = {r["id"]: r for r in cx_query_all(
             conn, "SELECT * FROM client_order_lines WHERE order_id=%s FOR UPDATE", (target_order_id,))}
 
-        if stan == "cold_storage" or paleta.get("cold_storage_at"):
-            cx_execute(conn, "UPDATE order_pallets SET status='created', cold_storage_at=NULL WHERE id=%s",
-                       (pallet_id,))
-            cx_execute(conn, "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
-                             "VALUES (%s,%s,'undo',%s,NULL)", (cuid(), pallet_id, operator))
-        elif stan == "packed":
-            cx_execute(conn, "UPDATE order_pallets SET status='created' WHERE id=%s", (pallet_id,))
-        cx_execute(conn, "UPDATE cold_storage_weighings SET invalid_at=now() "
-                         "WHERE container_id=%s AND invalid_at IS NULL", (pallet_id,))
+        # Część sztuk zmienia zawartość kartonu: wyjazd z mroźni, ważenie nieważne.
+        # Cały karton ma tę samą zawartość — zostaje w mroźni z ważnym ważeniem.
+        wycofany = False
+        if not caly:
+            if stan == "cold_storage" or paleta.get("cold_storage_at"):
+                wycofany = True
+                cx_execute(conn, "UPDATE order_pallets SET status='created', cold_storage_at=NULL WHERE id=%s",
+                           (pallet_id,))
+                cx_execute(conn, "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
+                                 "VALUES (%s,%s,'undo',%s,NULL)", (cuid(), pallet_id, operator))
+            elif stan == "packed":
+                cx_execute(conn, "UPDATE order_pallets SET status='created' WHERE id=%s", (pallet_id,))
+            cx_execute(conn, "UPDATE cold_storage_weighings SET invalid_at=now() "
+                             "WHERE container_id=%s AND invalid_at IS NULL", (pallet_id,))
 
         nowe_pozycje: List[tuple] = []
         pozycja_max = max([int(l.get("position") or 0) for l in linie_dst.values()] or [-1])
@@ -538,13 +562,19 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
             # Wyrób gotowy: stempel źródła → cel, od najstarszej produkcji, tylko nieruszony.
             przestempluj_wyrob_cx(conn, src["order_no"], dst["order_no"], l, ile)
 
-        # Nowy karton w zamówieniu docelowym — nowy numer i nowa kartka.
-        nowy_id = cuid()
-        nowy_nr_palety = reserve_pallet_numbers_cx(conn, target_order_id, allocate=True)
-        nowy_karton = next_seq("carton_seq")
-        cx_execute(conn, "INSERT INTO order_pallets (id, order_id, pallet_no, notes, carton_no) "
-                         "VALUES (%s,%s,%s,%s,%s)",
-                   (nowy_id, target_order_id, nowy_nr_palety, f"z kartonu {nr} ({src['order_no']})", nowy_karton))
+        if caly:
+            # Ten sam karton w zamówieniu docelowym — numer i kartka zostają.
+            nowy_id = pallet_id
+            nowy_nr_palety = przepnij_palete_cx(conn, paleta, src, dst)
+            nowy_karton = paleta.get("carton_no")
+        else:
+            # Część sztuk: nowy karton w zamówieniu docelowym — nowy numer i nowa kartka.
+            nowy_id = cuid()
+            nowy_nr_palety = reserve_pallet_numbers_cx(conn, target_order_id, allocate=True)
+            nowy_karton = next_seq("carton_seq")
+            cx_execute(conn, "INSERT INTO order_pallets (id, order_id, pallet_no, notes, carton_no) "
+                             "VALUES (%s,%s,%s,%s,%s)",
+                       (nowy_id, target_order_id, nowy_nr_palety, f"z kartonu {nr} ({src['order_no']})", nowy_karton))
         for cel, ile in nowe_pozycje:
             cx_execute(conn, "INSERT INTO order_pallet_items (id, pallet_id, order_line_id, qty) "
                              "VALUES (%s,%s,%s,%s)", (cuid(), nowy_id, cel, ile))
@@ -559,10 +589,12 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
     logger.info("biuro.przeniesienie_sztuk", extra={
         "z_kartonu": nr, "z_zamowienia": src["order_no"], "do_zamowienia": dst["order_no"],
         "nowy_karton": format_carton_no(nowy_karton), "sztuki": ", ".join(opis),
-        "zrodlo": zrodlo, "operator": operator})
-    return {"ok": True, "targetOrderNo": dst["order_no"], "palletNo": nowy_nr_palety,
+        "caly_karton": caly, "zrodlo": zrodlo, "operator": operator})
+    return {"ok": True, "targetOrderId": target_order_id, "targetOrderNo": dst["order_no"],
+            "palletId": nowy_id, "palletNo": nowy_nr_palety,
             "cartonNo": format_carton_no(nowy_karton), "sourceCartonNo": nr,
-            "sourceWithdrawnFromColdStorage": stan == "cold_storage"}
+            "sourceWithdrawnFromColdStorage": wycofany, "wholeCarton": caly,
+            "labelClientChanged": caly and (dst.get("client_id") or "") != (src.get("client_id") or "")}
 
 
 # ── Usunięcie kartonu magazynowego z biura ────────────────────────────────

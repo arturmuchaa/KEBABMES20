@@ -51,6 +51,39 @@ def _uzyte_numery(conn, order_id: str) -> set:
         UNION SELECT target_pallet_no FROM pallet_label_aliases WHERE target_order_id=%s""", (order_id,) * 4)}
 
 
+def przepnij_palete_cx(conn, paleta: Dict[str, Any], src: Dict[str, Any], dst: Dict[str, Any]) -> int:
+    """Ten sam wiersz `order_pallets` przechodzi do zamówienia `dst`.
+
+    Numer kartonu, status, miejsce w mroźni i pozycje zostają nietknięte —
+    pozycje przepina wywołujący. Numer palety zostaje, jeśli w `dst` jest wolny,
+    inaczej następny wolny; stara kartka `PAL|<src>|<nr>` wskazuje nowy adres
+    przez `pallet_label_aliases`. Sztuki QR i ważne ważenie idą za paletą.
+    Używają tego „Przenieś palety” i „Przenieś sztuki” przy całym kartonie
+    (właściciel 18.12.2026: karton przy rotacji zawsze trzyma numer).
+    Zwraca nowy numer palety w `dst`."""
+    from app.utils.pallet_numbers import reserve_pallet_numbers_cx
+    reserve_pallet_numbers_cx(conn, src["id"])   # licznik źródła pamięta stary numer
+    zajete = _uzyte_numery(conn, dst["id"])
+    nr = int(paleta["pallet_no"])
+    if nr in zajete:
+        nr = max(zajete | {reserve_pallet_numbers_cx(conn, dst["id"])}) + 1
+    skad = f"z {src['order_no']} P{paleta['pallet_no']}"
+    cx_execute(conn, "UPDATE order_pallets SET order_id=%s, pallet_no=%s, notes=%s WHERE id=%s",
+               (dst["id"], nr, f"{paleta['notes']} · {skad}" if paleta.get("notes") else skad, paleta["id"]))
+    cx_execute(conn,
+        """INSERT INTO pallet_label_aliases (order_id, pallet_no, target_order_id, target_pallet_no)
+           VALUES (%s,%s,%s,%s)
+           ON CONFLICT (order_id, pallet_no) DO UPDATE
+             SET target_order_id=EXCLUDED.target_order_id,
+                 target_pallet_no=EXCLUDED.target_pallet_no, created_at=now()""",
+        (src["id"], paleta["pallet_no"], dst["id"], nr))
+    reserve_pallet_numbers_cx(conn, dst["id"])
+    cx_execute(conn, "UPDATE finished_units SET order_id=%s WHERE pallet_id=%s", (dst["id"], paleta["id"]))
+    cx_execute(conn, "UPDATE cold_storage_weighings SET order_no=%s "
+                     "WHERE container_id=%s AND invalid_at IS NULL", (dst["order_no"], paleta["id"]))
+    return nr
+
+
 def _nowe_zamowienie_cx(conn, src: Dict[str, Any], delivery_date: str) -> Dict[str, Any]:
     from app.services.orders_service import _next_client_order_no
     client = cx_query_one(conn, "SELECT * FROM clients WHERE id=%s", (src.get("client_id"),)) or {}
@@ -76,7 +109,6 @@ def przenies_palety(order_id: str, pallet_ids: List[str], target_order_id: str =
     from app.services import rozpis_palet_limit
     from app.services.biuro_zamowienia_service import _przelicz_sumy, przestempluj_wyrob_cx
     from app.services.stock_carton_link_service import check_order_reservations_cx
-    from app.utils.pallet_numbers import reserve_pallet_numbers_cx
 
     ids = list(dict.fromkeys(pallet_ids or []))
     if not ids:
@@ -178,33 +210,14 @@ def przenies_palety(order_id: str, pallet_ids: List[str], target_order_id: str =
             przestempluj_wyrob_cx(conn, src["order_no"], dst["order_no"], l, ile)
 
         # Palety: ten sam wiersz, nowe zamówienie i adres; stara kartka przez alias.
-        reserve_pallet_numbers_cx(conn, src["id"])
-        zajete = _uzyte_numery(conn, dst["id"])
         przeniesione = []
         for p in palety:
-            nr = int(p["pallet_no"])
-            if nr in zajete:
-                nr = max(zajete | {reserve_pallet_numbers_cx(conn, dst["id"])}) + 1
-            zajete.add(nr)
-            skad = f"z {src['order_no']} P{p['pallet_no']}"
-            cx_execute(conn, "UPDATE order_pallets SET order_id=%s, pallet_no=%s, notes=%s WHERE id=%s",
-                       (dst["id"], nr, f"{p['notes']} · {skad}" if p.get("notes") else skad, p["id"]))
-            cx_execute(conn,
-                """INSERT INTO pallet_label_aliases (order_id, pallet_no, target_order_id, target_pallet_no)
-                   VALUES (%s,%s,%s,%s)
-                   ON CONFLICT (order_id, pallet_no) DO UPDATE
-                     SET target_order_id=EXCLUDED.target_order_id,
-                         target_pallet_no=EXCLUDED.target_pallet_no, created_at=now()""",
-                (src["id"], p["pallet_no"], dst["id"], nr))
+            nr = przepnij_palete_cx(conn, p, src, dst)
             przeniesione.append({"palletId": p["id"], "fromPalletNo": p["pallet_no"], "palletNo": nr,
                                  "cartonNo": p.get("carton_no")})
-        reserve_pallet_numbers_cx(conn, dst["id"])
         for it in pozycje:
             cx_execute(conn, "UPDATE order_pallet_items SET order_line_id=%s WHERE id=%s",
                        (cel_linii[it["order_line_id"]], it["id"]))
-        cx_execute(conn, "UPDATE finished_units SET order_id=%s WHERE pallet_id = ANY(%s)", (dst["id"], ids))
-        cx_execute(conn, "UPDATE cold_storage_weighings SET order_no=%s "
-                         "WHERE container_id = ANY(%s) AND invalid_at IS NULL", (dst["order_no"], ids))
 
         # Źródło maleje o to, co wyjechało; pusta pozycja znika, chyba że trzyma ją plan produkcji.
         for lid, ile in wyjezdza.items():
