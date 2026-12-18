@@ -61,7 +61,8 @@ KSIEGI = ("wz", "fv")
 _ZERO = Decimal("0.00")
 
 _SQL_KLIENT = ("SELECT id, name, display_name, nip, settlement_currency, rozl_termin_wz, "
-               "       rozl_termin_fv, rozl_forma_wz, rozl_forma_fv, rozl_notatka, rozl_wylaczony "
+               "       rozl_termin_fv, rozl_forma_wz, rozl_forma_fv, rozl_notatka, rozl_wylaczony, "
+               "       rozl_saldo_na_wz "
                "FROM clients")
 _SQL_DOKUMENTY = ("SELECT id, client_id, ksiega, zrodlo, numer, data_dok, kwota, waluta, "
                   "       termin, forma, stan_zrodla, brak_vat, uwagi, kg, nie_licz, nie_licz_powod "
@@ -357,6 +358,7 @@ def karta(client_id: str, dzis: Optional[date] = None, od: Optional[date] = None
                    "forma_wz": klient["rozl_forma_wz"], "forma_fv": klient["rozl_forma_fv"],
                    "notatka": klient["rozl_notatka"] or "",
                    "wylaczony": bool(klient["rozl_wylaczony"]),
+                   "saldo_na_wz": bool(klient["rozl_saldo_na_wz"]),
                    "waluta_podpowiedz": (podpowiedz if podpowiedz != klient["settlement_currency"]
                                          else None)},
         "start": start.isoformat(),
@@ -1398,16 +1400,18 @@ def ustaw_otwarcie(client_id: str, ksiega: str, *, kwota: Any, zalegle_od: Optio
 _POLA_KLIENTA = {"waluta": "settlement_currency", "termin_wz": "rozl_termin_wz",
                  "termin_fv": "rozl_termin_fv", "forma_wz": "rozl_forma_wz",
                  "forma_fv": "rozl_forma_fv", "notatka": "rozl_notatka",
-                 "wylaczony": "rozl_wylaczony"}
+                 "wylaczony": "rozl_wylaczony", "saldo_na_wz": "rozl_saldo_na_wz"}
 _OPIS_KLIENTA = {"waluta": "waluta rozliczeń", "termin_wz": "termin płatności WZ (dni)",
                  "termin_fv": "termin płatności FV (dni)", "forma_wz": "forma płatności WZ",
                  "forma_fv": "forma płatności FV", "notatka": "notatka o kliencie",
-                 "wylaczony": "rozrachunki"}
+                 "wylaczony": "rozrachunki", "saldo_na_wz": "saldo na WZ"}
 
 
 def _wartosc_opisu(x: Any, pole: str = "") -> str:
     if pole == "wylaczony":
         return "wyłączone" if x else "prowadzone"
+    if pole == "saldo_na_wz":
+        return "drukowane" if x else "bez salda"
     return "—" if x is None or x == "" else {"gotowka": "gotówka"}.get(str(x), str(x))
 
 
@@ -1433,6 +1437,9 @@ def ustaw_klienta(client_id: str, zmiany: dict, kto: str) -> None:
         elif pole == "wylaczony":
             if not isinstance(wartosc, bool):
                 raise HTTPException(400, "Prowadzenie rozrachunków: tak albo nie")
+        elif pole == "saldo_na_wz":
+            if not isinstance(wartosc, bool):
+                raise HTTPException(400, "Saldo na WZ: tak albo nie")
         else:
             wartosc = str(wartosc or "")
         nowe[pole] = wartosc
@@ -1643,14 +1650,14 @@ def zestawienie_dla_wz(wz_id: str) -> Optional[dict]:
     synchronizuj_wz()
     row = query_one(
         "SELECT d.client_id, d.data_dok, d.waluta, d.stan_zrodla, d.nie_licz, "
-        "       c.settlement_currency "
+        "       c.settlement_currency, COALESCE(c.rozl_saldo_na_wz, true) AS saldo_na_wz "
         "FROM rozl_dokumenty d LEFT JOIN clients c ON c.id = d.client_id "
         "WHERE d.zrodlo='mes_wz' AND d.source_id=%s AND d.usuniety_at IS NULL", (wz_id,))
     if not row or not row["client_id"] or row["data_dok"] < data_startu():
         return None
     if row["stan_zrodla"] != "aktywny" or row["waluta"] != row["settlement_currency"]:
         return None
-    if row["nie_licz"]:
+    if row["nie_licz"] or not row["saldo_na_wz"]:
         return None
     if not rozliczenia_otwarte(row["client_id"]):
         return None

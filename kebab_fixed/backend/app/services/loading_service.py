@@ -747,7 +747,8 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "       (EXISTS (SELECT 1 FROM clients rc WHERE rc.id = o.client_id AND NOT rc.rozl_wylaczony) "
             "        AND (EXISTS (SELECT 1 FROM rozl_otwarcia ro WHERE ro.client_id = o.client_id) "
             "             OR EXISTS (SELECT 1 FROM rozl_dokumenty rd WHERE rd.client_id = o.client_id "
-            "                        AND rd.zrodlo='otwarcie' AND rd.usuniety_at IS NULL))) AS rozliczenia_otwarte "
+            "                        AND rd.zrodlo='otwarcie' AND rd.usuniety_at IS NULL))) AS rozliczenia_otwarte, "
+            "       COALESCE((SELECT rc.rozl_saldo_na_wz FROM clients rc WHERE rc.id = o.client_id), true) AS saldo_na_wz "
             "FROM loading_orders lo LEFT JOIN client_orders o ON o.id = lo.order_id "
             "WHERE lo.loading_id=%s ORDER BY o.client_name", (loading_id,)):
         oid = r["order_id"]
@@ -773,6 +774,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "client_name": r.get("client_name"),
             "client_id": r.get("client_id"),
             "rozliczenia_otwarte": bool(r.get("rozliczenia_otwarte")),
+            "saldo_na_wz": bool(r.get("saldo_na_wz", True)),
             "wz_status": r.get("wz_status"),
             "zaladowano": zapisane,
             "kg_zaladowane": kg_kursu,

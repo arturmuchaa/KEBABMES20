@@ -815,12 +815,14 @@ def order_documents(order_id: str) -> Dict[str, Any]:
         """SELECT (EXISTS (SELECT 1 FROM clients rc WHERE rc.id = %s AND NOT rc.rozl_wylaczony)
                    AND (EXISTS (SELECT 1 FROM rozl_otwarcia ro WHERE ro.client_id = %s)
                         OR EXISTS (SELECT 1 FROM rozl_dokumenty rd WHERE rd.client_id = %s
-                                   AND rd.zrodlo='otwarcie' AND rd.usuniety_at IS NULL))) AS otwarte""",
-        (o.get("client_id"), o.get("client_id"), o.get("client_id")))
+                                   AND rd.zrodlo='otwarcie' AND rd.usuniety_at IS NULL))) AS otwarte,
+                  COALESCE((SELECT rozl_saldo_na_wz FROM clients WHERE id = %s), true) AS saldo_na_wz""",
+        (o.get("client_id"), o.get("client_id"), o.get("client_id"), o.get("client_id")))
     return {
         "order_id": o["id"], "order_no": o.get("order_no"),
         "client_id": o.get("client_id"), "client_name": o.get("client_name"),
         "rozliczenia_otwarte": bool((rozl or {}).get("otwarte")),
+        "saldo_na_wz": bool((rozl or {}).get("saldo_na_wz", True)),
         "wz": query_all(
             "SELECT id, number, doc_series, split_scope, status, loading_status, issued_date AS date "
             "FROM wz_documents WHERE source_type='order' AND source_id=%s "

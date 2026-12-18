@@ -2065,6 +2065,9 @@ _DDL: list[str] = [
     # (jego WZ dalej synchronizują się do księgi — dane nie giną).
     "ALTER TABLE clients ADD COLUMN IF NOT EXISTS "
     "rozl_wylaczony BOOLEAN NOT NULL DEFAULT false",
+    # Saldo pod WZ do wyboru (właściciel 18.12.2026) — domyślnie drukowane, jak dotąd.
+    "ALTER TABLE clients ADD COLUMN IF NOT EXISTS "
+    "rozl_saldo_na_wz BOOLEAN NOT NULL DEFAULT true",
     # WZ „nie licz do rozrachunków” (tylko WZ; FV zawsze liczone) — z powodem.
     # Synchronizacja z MES nigdy tych kolumn nie dotyka.
     "ALTER TABLE rozl_dokumenty ADD COLUMN IF NOT EXISTS "
