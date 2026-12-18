@@ -92,6 +92,7 @@ Druk:
 - DS2278 ma DataMatrix włączony fabrycznie; jeśli ktoś go wyłączył —
   wyjdzie na stronie testowej (wtedy kod ustawień ze skanera).
 - Szablony Zebry zapisane w bazie (np. Vatan) mają pole `^BQ…^FDQA,[[QR]]`.
-  Przy druku pole zamieniamy na `^BX` (z tą samą pozycją, większym modułem);
-  sprawdzenie `label_unit_selection.has_unit_qr` musi przepuszczać oba,
-  a `unique_unit_qrs` dalej sprawdza `qr_code` z bazy (`U|…`), nie treść druku.
+  Przy druku, PO scaleniu wartości, pole zamieniamy na `^BX` (ta sama pozycja,
+  większy moduł). Zapisany szablon zostaje z `^BQ`, więc sprawdzenie
+  `label_unit_selection.has_unit_qr` bez zmian, a `unique_unit_qrs` dalej
+  sprawdza `qr_code` z bazy (`U|…`), nie treść druku.
