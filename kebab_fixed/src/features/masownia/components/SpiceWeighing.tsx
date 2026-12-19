@@ -59,6 +59,11 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
   // operator waży od razu, a „Zmień dostawę” otwiera listę tylko na żądanie.
   const [wybor, setWybor] = useState<Record<number, { lotId: string; powod?: string }>>({})
   const [zmienia, setZmienia] = useState(false)
+  // „Wróć” z odważonymi pozycjami pyta — jedno dotknięcie nie może wyrzucić
+  // kwadransa ważenia.
+  const [pytaOWyjscie, setPytaOWyjscie] = useState(false)
+  const ileOdwazonych = Object.keys(weighed).length
+  const wroc = () => (ileOdwazonych > 0 ? setPytaOWyjscie(true) : onBack())
   const [reczne, setReczne] = useState('')
   const dwellRef = useRef<number | null>(null)
   // Bramka uzbrojona = wolno zapisać pozycję. Rozbraja ją każdy zapis, uzbraja
@@ -149,7 +154,7 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
   return (
     <>
       <div className="shrink-0 flex items-center gap-4 p-3 px-4" style={{ borderBottom: '1px solid var(--line)' }}>
-        <button type="button" onClick={onBack} className="text-sm font-extrabold" style={{ color: 'var(--accent)' }}>
+        <button type="button" onClick={wroc} className="text-sm font-extrabold" style={{ color: 'var(--accent)' }}>
           ← Wróć
         </button>
 <span className="text-[22px] font-extrabold tracking-tight">{przyMaszynie ? 'Przyprawy do masownicy' : 'Przyprawy do worków'}</span>
@@ -344,6 +349,31 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
           )}
         </div>
       </div>
+      {pytaOWyjscie ? (
+        <div className="absolute inset-0 z-50 flex items-center justify-center p-9" style={{ background: 'rgba(15,23,42,.45)' }}>
+          <div className="rounded-2xl p-8 flex flex-col items-center gap-3 text-center max-w-[560px]"
+            style={{ background: 'var(--panel)' }}>
+            <span className="text-[28px] font-extrabold">Przerwać ważenie?</span>
+            <span className="text-[18px]" style={{ color: 'var(--mut)' }}>
+              Odważone {ileOdwazonych} z {items.length} przepadną.{przyMaszynie
+                ? ' Po powrocie zważysz je od nowa.'
+                : ' Nic nie zeszło ze stanu — paczka powstaje dopiero po odważeniu wszystkiego.'}
+            </span>
+            <div className="flex gap-3 mt-3">
+              <button type="button" onClick={() => setPytaOWyjscie(false)}
+                className="h-[64px] px-8 rounded-xl text-lg font-extrabold"
+                style={{ background: 'var(--accent)', color: '#fff' }}>
+                Ważę dalej
+              </button>
+              <button type="button" onClick={() => { setPytaOWyjscie(false); onBack() }}
+                className="h-[64px] px-8 rounded-xl text-lg font-extrabold"
+                style={{ background: 'transparent', border: '2px solid var(--red)', color: 'var(--red)' }}>
+                Przerwij ważenie
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   )
 }

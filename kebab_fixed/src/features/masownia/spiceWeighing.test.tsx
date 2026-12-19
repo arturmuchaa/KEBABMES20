@@ -184,3 +184,27 @@ describe('pasek dosypywania', () => {
     expect(screen.getByText('Za dużo o 120 g — zdejmij')).toBeInTheDocument()
   })
 })
+
+describe('wyjście z ważenia', () => {
+  it('z odważonymi pozycjami „Wróć” pyta, zanim je wyrzuci', () => {
+    const onBack = vi.fn()
+    render(<SpiceWeighing items={PRZYPRAWY} weighed={{ 0: { weighed: 2, manual: false } }}
+      onWeigh={vi.fn()} onDone={vi.fn()} onBack={onBack} />)
+    fireEvent.click(screen.getByRole('button', { name: /Wróć/ }))
+    expect(onBack).not.toHaveBeenCalled()
+    expect(screen.getByText(/Przerwać ważenie\?/)).toBeInTheDocument()
+    expect(screen.getByText(/Odważone 1 z 2 przepadną/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ważę dalej' }))
+    expect(screen.queryByText(/Przerwać ważenie\?/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Wróć/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Przerwij ważenie' }))
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('bez odważonych pozycji „Wróć” wychodzi od razu', () => {
+    const onBack = vi.fn()
+    render(<SpiceWeighing items={PRZYPRAWY} weighed={{}} onWeigh={vi.fn()} onDone={vi.fn()} onBack={onBack} />)
+    fireEvent.click(screen.getByRole('button', { name: /Wróć/ }))
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+})
