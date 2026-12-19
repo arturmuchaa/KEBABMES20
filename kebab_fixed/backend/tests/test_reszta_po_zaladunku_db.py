@@ -115,3 +115,59 @@ def test_karton_magazynowy_niezaladowany_wraca_na_magazyn():
             " linked_order_id) VALUES ('sc1','001300','r1',30,3,3,'closed','o1')")
     finalize_loading("v1", ["o1"])
     assert query_one("SELECT linked_order_id FROM stock_cartons WHERE id='sc1'")["linked_order_id"] is None
+
+
+def _ostemplowane(order_no):
+    return int(query_one("SELECT COALESCE(SUM(qty_available),0) AS n FROM finished_goods WHERE client_order_no=%s",
+                         (order_no,))["n"])
+
+
+def test_reszta_nie_zabiera_stempli_wydanego_towaru():
+    """Wyrób 18 szt. ostemplowany zamówieniem (10 pojechało, 8 na P2), 5 niewyprodukowanych.
+    Do szkicu przechodzi stempel tylko 8 szt. z P2 — 10 wydanych (WZ jeszcze ich nie zdjęła)
+    zostaje przy źródle, inaczej pokrycie źródła pokazałoby brak."""
+    _seed()
+    execute("UPDATE finished_goods SET qty=18, qty_available=18, total_kg=540, client_order_no='YALCIN/Z/4/09/26'")
+    finalize_loading("v1", ["o1"])
+    s = _szkice()[0]
+    assert _ostemplowane("YALCIN/Z/4/09/26") == 10
+    assert _ostemplowane(s["order_no"]) == 8
+
+
+def test_reszta_nie_zabiera_partii_ktora_pojechala():
+    """Dwie partie ze stemplem: fa 10 (najstarsza — pojechała), fb 8 (na P2). Do szkicu
+    idzie stempel 8 szt. (P2) z fb; fa zostaje przy źródle pod WZ z kursu."""
+    _seed()
+    execute("UPDATE finished_goods SET qty=10, qty_available=10, total_kg=300, client_order_no='YALCIN/Z/4/09/26', "
+            "produced_date='2026-09-01' WHERE id='f1'")
+    _wyrob(gid="fb", qty=8)
+    execute("UPDATE finished_goods SET client_order_no='YALCIN/Z/4/09/26', produced_date='2026-09-05' WHERE id='fb'")
+    finalize_loading("v1", ["o1"])
+    s = _szkice()[0]
+    assert query_one("SELECT client_order_no FROM finished_goods WHERE id='f1'")["client_order_no"] == "YALCIN/Z/4/09/26"
+    assert _ostemplowane(s["order_no"]) == 8
+
+
+def test_blad_reszty_nie_blokuje_kursu(monkeypatch):
+    from fastapi import HTTPException
+    from app.services import dostawy_service
+
+    def zle(*a, **k):
+        raise HTTPException(409, "coś nie tak")
+    monkeypatch.setattr(dostawy_service, "podziel_na_dostawy_cx", zle)
+    _seed()
+    out = finalize_loading("v1", ["o1"])
+    assert out["ok"] is True and out["orders"][0]["reszta"] is None
+    assert out["orders"][0]["resztaPominieta"].startswith("Reszty nie udało się wydzielić automatycznie")
+    assert query_one("SELECT status FROM order_pallets WHERE id='p1'")["status"] == "shipped"
+    assert query_one("SELECT order_id FROM order_pallets WHERE id='p2'")["order_id"] == "o1"
+    assert _szkice() == []
+
+
+def test_pominieta_reszta_widoczna_w_biurze():
+    _seed()
+    execute("INSERT INTO wz_documents (id, number, seq, year_month, valued, status, currency, pallets_h1, "
+            " pallets_other, source_type, source_id, lines, created_at) "
+            "VALUES ('wz1','WZ/1/12/26',1,'2026-12',false,'wystawiony','EUR',0,0,'order','o1','[]'::jsonb,now())")
+    finalize_loading("v1", ["o1"])
+    assert POMINIETA in query_one("SELECT notes FROM client_orders WHERE id='o1'")["notes"]

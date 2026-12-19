@@ -380,7 +380,8 @@ def cele_przeniesienia(pallet_id: str) -> Dict[str, Any]:
     }
 
 
-def przestempluj_wyrob_cx(conn, src_order_no: str, dst_order_no: str, line: Dict[str, Any], ile: int) -> None:
+def przestempluj_wyrob_cx(conn, src_order_no: str, dst_order_no: str, line: Dict[str, Any], ile: int,
+                          pomin: Optional[Dict[str, int]] = None) -> None:
     """Wyrób gotowy ostemplowany zamówieniem źródłowym → stempel docelowego,
     `ile` sztuk tej specyfikacji, od najstarszej produkcji, tylko nieruszony
     (bez nowej produkcji i ruchów magazynu — jak `przepnij_do_pilniejszego_cx`)."""
@@ -398,7 +399,12 @@ def przestempluj_wyrob_cx(conn, src_order_no: str, dst_order_no: str, line: Dict
              line.get("packaging_id") or "", line.get("packaging_id") or "")):
         if potrzeba <= 0:
             break
-        bierz = min(potrzeba, int(w["qty"]))
+        # `pomin` — sztuki wiersza, które wyjechały kursem bez WZ (stan zdejmie
+        # dopiero biuro): ich stempel zostaje przy źródle (część D, 19.12.2026).
+        wolne = int(w["qty"]) - int((pomin or {}).get(w["id"], 0))
+        if wolne <= 0:
+            continue
+        bierz = min(potrzeba, wolne)
         if bierz == int(w["qty"]):
             cx_execute(conn, "UPDATE finished_goods SET client_order_no=%s WHERE id=%s",
                        (dst_order_no, w["id"]))

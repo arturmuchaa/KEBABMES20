@@ -27,7 +27,7 @@ from app.utils.product_key import klucz_wyrobu
 from app.logging_config import get_logger
 from app.services import vehicle_loading_service
 from app.services.dispatch_completeness import dispatch_contents_cx
-from app.services.dostawy_service import POMINIETA, reszta_po_kursie_cx
+from app.services.dostawy_service import NIE_WYDZIELONO, POMINIETA, dopisz_uwage_cx, reszta_po_kursie_cx
 from app.services.order_stock_service import picks_for_pallets, picks_z_dokumentu
 from app.services.settings_service import get_company
 from app.services.wz_service import (_insert_wz, _seller_block, build_goods_wz_lines, linie_wyrobu,
@@ -647,8 +647,22 @@ def finalize_loading(
                                              "WHERE order_id=%s AND qty_invoice IS NOT NULL LIMIT 1", (order_id,))
                 if existing or podzial:
                     reszta_pominieta = POMINIETA
+                    dopisz_uwage_cx(conn, order_id, POMINIETA)
                 else:
-                    reszta = reszta_po_kursie_cx(conn, order_id, effective_plate)
+                    # Reszta nigdy nie zatrzymuje auta: odmowa wewnątrz wraca do
+                    # punktu zapisu, kurs commituje, biuro dostaje polecenie.
+                    wydane: Dict[str, int] = {}
+                    for poz in pozycje_kursu:
+                        wydane[poz["stock_id"]] = wydane.get(poz["stock_id"], 0) + int(poz["szt"] or 0)
+                    cx_execute(conn, "SAVEPOINT reszta_dostawy")
+                    try:
+                        reszta = reszta_po_kursie_cx(conn, order_id, effective_plate, wydane)
+                        cx_execute(conn, "RELEASE SAVEPOINT reszta_dostawy")
+                    except HTTPException as exc:
+                        cx_execute(conn, "ROLLBACK TO SAVEPOINT reszta_dostawy")
+                        logger.warning("loading.reszta_nieudana", extra={"order_id": order_id, "detail": str(exc.detail)})
+                        reszta_pominieta = NIE_WYDZIELONO
+                        dopisz_uwage_cx(conn, order_id, NIE_WYDZIELONO)
 
             results.append({
                 "reszta": reszta,

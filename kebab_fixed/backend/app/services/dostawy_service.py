@@ -30,9 +30,24 @@ def _rozpisane(conn, order_id: str) -> Dict[str, int]:
                   GROUP BY i.order_line_id""", (order_id,))}
 
 
+def _ostemplowane_cx(conn, order_no: str, l: Dict[str, Any], pomin: Optional[Dict[str, int]] = None) -> tuple:
+    """(dostępne, pominięte): nieruszony wyrób ze stemplem zamówienia tej specyfikacji
+    (filtr jak `przestempluj_wyrob_cx`) bez sztuk `pomin` i ile z nich pominięto."""
+    rows = cx_query_all(conn,
+        """SELECT id, qty FROM finished_goods
+            WHERE client_order_no=%s AND recipe_id=%s AND kg_per_unit=%s
+              AND (%s='' OR COALESCE(product_type_id,'')='' OR product_type_id=%s)
+              AND (%s='' OR COALESCE(packaging_id,'')='' OR packaging_id=%s)
+              AND COALESCE(qty_shipped,0)=0 AND qty_available=qty AND qty>0""",
+        (order_no, l.get("recipe_id"), l["kg_per_unit"], l.get("product_type_id") or "", l.get("product_type_id") or "",
+         l.get("packaging_id") or "", l.get("packaging_id") or ""))
+    pominiete = sum(min(int(r["qty"]), int((pomin or {}).get(r["id"], 0))) for r in rows)
+    return sum(int(r["qty"]) for r in rows) - pominiete, pominiete
+
+
 def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztuki: Dict[str, int], *,
                           delivery_date: Optional[str], status: str, notatka: str,
-                          z_kursu: bool = False) -> Dict[str, Any]:
+                          z_kursu: bool = False, wydane: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
     """Nowe zamówienie tego klienta z paletami `pallet_ids` i sztukami `sztuki`
     (id pozycji źródła → ile sztuk NIEROZPISANYCH na palety przechodzi).
 
@@ -120,7 +135,20 @@ def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztu
                  l.get("packaging_id"), l.get("packaging_name"), l.get("notes") or "", bool(l.get("usluga"))))
             po_spec[klucz] = t
         cel_linii[lid] = t["id"]
-        przestempluj_wyrob_cx(conn, src["order_no"], dst["order_no"], l, ile)
+        # Stempel wyrobu idzie za towarem: za paletami w całości, za sztukami bez palet
+        # tylko z nadwyżki ponad to, co zostaje w źródle. Po kursie wydany towar wciąż
+        # leży na stanie ze stemplem źródła (zdejmie go WZ z biura) — nie może przejść
+        # do szkicu reszty, bo pokrycie źródła pokazałoby brak (zrzut 19.12.2026).
+        # `wydane` — wiersze wyrobu, które ten kurs wywiózł (stan zdejmie WZ z biura): ich
+        # stempel zostaje przy źródle, nawet gdy to najstarsza partia (review 19.12.2026).
+        if na_paletach.get(lid):
+            przestempluj_wyrob_cx(conn, src["order_no"], dst["order_no"], l, na_paletach[lid], pomin=wydane)
+        if sztuki.get(lid):
+            dostepne, pominiete = _ostemplowane_cx(conn, src["order_no"], l, wydane)
+            zostaje = max(0, int(l["qty"] or 0) - ile - pominiete)
+            nadwyzka = max(0, dostepne - zostaje)
+            if min(sztuki[lid], nadwyzka):
+                przestempluj_wyrob_cx(conn, src["order_no"], dst["order_no"], l, min(sztuki[lid], nadwyzka), pomin=wydane)
 
     przeniesione = []
     for p in palety:
@@ -164,7 +192,16 @@ def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztu
 POMINIETA = "WZ była wystawiona na całość, a pojechała część — popraw WZ i podziel zamówienie w biurze"
 
 
-def reszta_po_kursie_cx(conn, order_id: str, plate: str) -> Optional[Dict[str, str]]:
+NIE_WYDZIELONO = "Reszty nie udało się wydzielić automatycznie — podziel zamówienie w biurze"
+
+
+def dopisz_uwage_cx(conn, order_id: str, tekst: str) -> None:
+    cx_execute(conn, "UPDATE client_orders SET notes = CASE WHEN COALESCE(notes,'')='' THEN %s "
+                     "ELSE notes || ' · ' || %s END WHERE id=%s", (tekst, tekst, order_id))
+
+
+def reszta_po_kursie_cx(conn, order_id: str, plate: str,
+                        wydane: Optional[Dict[str, int]] = None) -> Optional[Dict[str, str]]:
     """Po potwierdzonym niepełnym kursie: reszta zamówienia → szkic następnej dostawy.
 
     Reszta pozycji = to, czego nie ma ani w wydanym, ani na innym aucie w trakcie
@@ -200,12 +237,11 @@ def reszta_po_kursie_cx(conn, order_id: str, plate: str) -> Optional[Dict[str, s
     if not ids and not sztuki:
         return None
     dzis = datetime.now(ZoneInfo("Europe/Warsaw")).strftime("%d.%m.%Y")
-    dst = podziel_na_dostawy_cx(conn, src, ids, sztuki, delivery_date=None, status="draft",
+    import app.services.dostawy_service as _ja  # przez moduł — test podmienia funkcję
+    dst = _ja.podziel_na_dostawy_cx(conn, src, ids, sztuki, delivery_date=None, status="draft",
                                 notatka=f"Reszta z {src['order_no']} (kurs {plate or 'bez numeru'}, {dzis})",
-                                z_kursu=True)
-    dopisek = f"Reszta przeszła do {dst['order_no']}"
-    cx_execute(conn, "UPDATE client_orders SET notes = CASE WHEN COALESCE(notes,'')='' THEN %s "
-                     "ELSE notes || ' · ' || %s END WHERE id=%s", (dopisek, dopisek, order_id))
+                                z_kursu=True, wydane=wydane)
+    dopisz_uwage_cx(conn, order_id, f"Reszta przeszła do {dst['order_no']}")
     logger.info("zamowienie.reszta_po_kursie", extra={
         "z_zamowienia": src["order_no"], "do_zamowienia": dst["order_no"],
         "palety": len(dst["pallets"]), "sztuki": dst["units"]})
