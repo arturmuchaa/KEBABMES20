@@ -135,3 +135,14 @@ describe('wczytywanie dostaw', () => {
     expect(onWeigh).not.toHaveBeenCalled()
   })
 })
+
+describe('lista odważonych', () => {
+  it('przy odważonej przyprawie widać dostawę, z której poszła', () => {
+    render(<SpiceWeighing items={[SOL, { ...SOL, seq: 1, name: 'Papryka', ingredientId: 'ing-pap' }]}
+      weighed={{ 0: { weighed: 1.2, manual: false,
+        dostawa: { lots: [{ lotId: 'a', kg: 1.2 }], suggestedLotId: 'a', overrideReason: undefined } } }}
+      onWeigh={vi.fn()} onDone={vi.fn()} onBack={vi.fn()}
+      dostawy={{ 'ing-sol': [D('a', 'DF/3/11', 4, true)], 'ing-pap': [D('p', 'DF/9/12', 4, true)] }} />)
+    expect(screen.getByTestId('odwazona-0')).toHaveTextContent('DF/3/11')
+  })
+})

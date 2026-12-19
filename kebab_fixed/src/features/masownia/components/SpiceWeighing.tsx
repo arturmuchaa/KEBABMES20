@@ -42,7 +42,7 @@ const qty = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 3 
 export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, onBack, dostawy }: {
   items: SpiceItem[]
   /** Co już odważone: seq → kg. Żyje w panelu do czasu zatwierdzenia całości. */
-  weighed: Record<number, { weighed: number; manual: boolean }>
+  weighed: Record<number, { weighed: number; manual: boolean; dostawa?: DostawyPozycji }>
   /** Ważenie PRZY MASZYNIE (brak gotowego pojemnika) — przyprawy idą wprost
    *  do masownicy, więc nie ma numeru pojemnika ani „odstaw przy maszynie". */
   przyMaszynie?: boolean
@@ -170,7 +170,7 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
             const w = weighed[i.seq]
             const teraz = biezacy?.seq === i.seq
             return (
-              <div key={i.seq} className="flex items-center gap-3 w-full p-2.5 px-3 rounded-[9px]"
+              <div key={i.seq} data-testid={`odwazona-${i.seq}`} className="flex items-center gap-3 w-full p-2.5 px-3 rounded-[9px]"
                 style={{
                   background: w ? 'var(--successSoft)' : teraz ? 'var(--accentSoft)' : 'var(--panel)',
                   border: `${teraz ? 2 : 1.5}px solid ${
@@ -179,9 +179,18 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
                 <span className="hmi-v10-mono text-xs font-bold w-4 shrink-0" style={{ color: 'var(--mut)' }}>
                   {i.seq + 1}
                 </span>
-                <span className="flex-1 min-w-0 text-[15px] font-extrabold truncate"
-                  style={{ color: w ? 'var(--success)' : teraz ? 'var(--accent)' : undefined }}>
-                  {i.name}
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span className="text-[15px] font-extrabold truncate"
+                    style={{ color: w ? 'var(--success)' : teraz ? 'var(--accent)' : undefined }}>
+                    {i.name}
+                  </span>
+                  {w?.dostawa && i.ingredientId && dostawy?.[i.ingredientId] ? (
+                    <span className="text-[13px] font-bold truncate" style={{ color: 'var(--mut)' }}>
+                      {w.dostawa.lots
+                        .map(l => dostawy[i.ingredientId!]!.find(d => d.lotId === l.lotId))
+                        .map(d => (d ? nazwaDostawy(d) : '?')).join(' + ')}
+                    </span>
+                  ) : null}
                 </span>
                 {w?.manual ? (
                   <span className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 rounded"
