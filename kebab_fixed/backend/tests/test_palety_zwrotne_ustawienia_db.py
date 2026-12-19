@@ -86,3 +86,22 @@ def test_backfill_jednorazowy_nie_przepisuje_po_odznaczeniu(db):
     run_migrations()
     w = query_one("SELECT pallet_returnable FROM cold_storage_weighings WHERE container_id=%s", (k["id"],))
     assert w["pallet_returnable"] is False
+
+
+def test_migracja_plastikowa_zwrotna_z_prod(db):
+    """Na prod jest już „PLASTIKOWA ZWROTNA” (id plastikowa-zwrotna) — właściciel: zwrotna, plastikowa w saldzie."""
+    execute("DELETE FROM app_settings WHERE key='migracja_palety_zwrotne_wstecz'")
+    k = _pelny_karton()
+    save_pallet_types([*get_pallet_types(), {"id": "plastikowa-zwrotna", "name": "PLASTIKOWA ZWROTNA",
+                                             "tareMinKg": 26, "tareMaxKg": 33, "marginPct": 1}])
+    zwaz_i_wstaw(f"SCARTON|{k['id']}", "plastikowa-zwrotna", 85.0, "auto", "Jan")
+    # Stan sprzed wdrożenia: ustawienia bez pól zwrotności, ważenie bez flag.
+    execute("""UPDATE app_settings SET value = jsonb_build_object('pallets', (SELECT jsonb_agg(p - 'returnable' - 'assetType')
+               FROM jsonb_array_elements(value->'pallets') p)) WHERE key='magazyn_pallet_tares'""")
+    execute("UPDATE cold_storage_weighings SET pallet_returnable=false, pallet_asset_type=''")
+    run_migrations()
+    typy = {p["id"]: p for p in get_pallet_types()}
+    assert typy["plastikowa-zwrotna"]["returnable"] is True and typy["plastikowa-zwrotna"]["assetType"] == "pallet_plastic"
+    assert typy["plastikowa"]["returnable"] is False
+    w = query_one("SELECT pallet_returnable, pallet_asset_type FROM cold_storage_weighings WHERE container_id=%s", (k["id"],))
+    assert w["pallet_returnable"] is True and w["pallet_asset_type"] == "pallet_plastic"

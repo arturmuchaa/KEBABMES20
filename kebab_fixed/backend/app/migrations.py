@@ -2271,17 +2271,23 @@ _DDL: list[str] = [
     "UPDATE cold_storage_weighings SET pallet_returnable=true, pallet_asset_type='pallet_euro' "
     "WHERE pallet_type_id='euro' AND invalid_at IS NULL AND NOT pallet_returnable AND pallet_asset_type='' "
     "AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='migracja_palety_zwrotne_wstecz')",
+    # Prod 19.12: biuro dodało już „PLASTIKOWA ZWROTNA” — właściciel: plastikowa zwrotna jest zwrotna.
+    "UPDATE cold_storage_weighings SET pallet_returnable=true, pallet_asset_type='pallet_plastic' "
+    "WHERE pallet_type_id='plastikowa-zwrotna' AND invalid_at IS NULL AND NOT pallet_returnable AND pallet_asset_type='' "
+    "AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='migracja_palety_zwrotne_wstecz')",
     "INSERT INTO app_settings (key, value) VALUES ('migracja_palety_zwrotne_wstecz', '\"2026-12-19\"'::jsonb) "
     "ON CONFLICT (key) DO NOTHING",
     # Ustawienia zapisane przed zmianą: EURO zwrotna — tylko gdy pola jeszcze nie ma
     # (świadome odznaczenie przez biuro zostaje).
     """UPDATE app_settings SET value = jsonb_set(value, '{pallets}', (
          SELECT jsonb_agg(CASE WHEN p->>'id'='euro' AND NOT (p ? 'returnable')
-                               THEN p || '{"returnable": true, "assetType": "pallet_euro"}'::jsonb ELSE p END)
+                               THEN p || '{"returnable": true, "assetType": "pallet_euro"}'::jsonb
+                               WHEN p->>'id'='plastikowa-zwrotna' AND NOT (p ? 'returnable')
+                               THEN p || '{"returnable": true, "assetType": "pallet_plastic"}'::jsonb ELSE p END)
          FROM jsonb_array_elements(value->'pallets') p)), updated_at = now()
        WHERE key='magazyn_pallet_tares' AND jsonb_typeof(value->'pallets')='array'
          AND EXISTS (SELECT 1 FROM jsonb_array_elements(value->'pallets') p
-                     WHERE p->>'id'='euro' AND NOT (p ? 'returnable'))""",
+                     WHERE p->>'id' IN ('euro', 'plastikowa-zwrotna') AND NOT (p ? 'returnable'))""",
     # Druk palet z kursu: jeden na klienta na kurs (source_key = kurs:partner).
     "ALTER TABLE container_docs ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE container_docs ADD COLUMN IF NOT EXISTS source_key TEXT",
