@@ -2,7 +2,7 @@
 masowni; dopiero gdy inaczej zamówienie nie zdąży — do maksimum (9000 kg)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
 
@@ -24,6 +24,9 @@ class Potrzeba:
     kg_wyrobu: float
     kg_miesa: float
     termin: Termin
+    # Pozycje zamówienia za tą potrzebą: {line_id, qty, kg_per_unit, packaging_*,
+    # product_type_*} — szkic planu produkcji robi z nich linie (Task 6).
+    linie: List[dict] = field(default_factory=list)
 
 
 @dataclass

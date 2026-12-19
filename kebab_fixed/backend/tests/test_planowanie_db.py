@@ -1,0 +1,76 @@
+"""Planowanie: widok dni z prawdziwych zamówień, pokrycia i kalendarza."""
+from datetime import date
+
+import pytest
+
+from app.db import execute
+from app.services import planowanie_service as svc
+
+DZIS = date(2026, 12, 14)   # poniedziałek
+
+
+@pytest.fixture
+def dzis(monkeypatch):
+    monkeypatch.setattr(svc, '_dzis', lambda: DZIS)
+    return DZIS
+
+
+def seed(wyjazd='2026-12-18', qty=100):
+    execute("INSERT INTO clients(id, code, name) VALUES ('c1','TK','TEST KLIENT A') ON CONFLICT DO NOTHING")
+    execute("INSERT INTO recipes(id, name) VALUES ('rb','BEYAZ TEST') ON CONFLICT DO NOTHING")
+    execute("INSERT INTO ingredients(id, name, unit, is_unlimited) VALUES ('woda','Woda','l',true) ON CONFLICT DO NOTHING")
+    execute("INSERT INTO recipe_ingredients(id, recipe_id, ingredient_id, qty_per_100kg, unit) "
+            "VALUES ('ri1','rb','woda',50,'l') ON CONFLICT DO NOTHING")
+    execute("INSERT INTO client_orders(id, order_no, client_id, client_name, status, order_date, delivery_date) "
+            "VALUES ('o1','Z/1','c1','TEST KLIENT A','confirmed','2026-12-10',%s)", (wyjazd,))
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l1','o1',%s,15,'rb')", (qty,))
+
+
+def _dzien(w, iso):
+    return next(d for d in w['dni'] if d['data'] == iso)
+
+
+def test_przydzial_na_wlasciwy_dzien(db, dzis):
+    seed()
+    w = svc.widok(DZIS, 5)
+    assert _dzien(w, '2026-12-16')['masowanieDoZaplanowaniaKg'] == 1000.0
+    assert _dzien(w, '2026-12-17')['produkcjaDoZaplanowaniaKg'] == 1500.0
+    assert _dzien(w, '2026-12-18')['wyjazdy'][0]['orderNo'] == 'Z/1'
+    assert w['ustawienia'] == {'celKg': 8000.0, 'maxKg': 9000.0}
+
+
+def test_wolny_polprodukt_zmniejsza_potrzebe(db, dzis):
+    seed()
+    execute("INSERT INTO seasoned_meat(id, batch_no, recipe_id, kg_produced, kg_available) "
+            "VALUES ('sm1','PP/1','rb',600,600)")
+    w = svc.widok(DZIS, 5)
+    assert _dzien(w, '2026-12-16')['masowanieDoZaplanowaniaKg'] == 600.0
+
+
+def test_wyjazd_wczoraj_nie_zdazy(db, dzis):
+    seed(wyjazd='2026-12-13')
+    w = svc.widok(DZIS, 5)
+    assert [o['typ'] for o in w['ostrzezenia']] == ['nie_zdazy']
+
+
+def test_pracujaca_sobota_i_ustawienia(db, dzis):
+    seed(wyjazd='2026-12-21', qty=1000)        # 15 000 kg wyrobu = 10 000 kg mięsa
+    svc.zapisz_ustawienia(4000, 4500)
+    w = svc.widok(DZIS, 7)
+    assert _dzien(w, '2026-12-18')['masowanieDoZaplanowaniaKg'] == 4000.0
+    assert _dzien(w, '2026-12-19')['masowanieDoZaplanowaniaKg'] == 0.0
+    svc.zapisz_dzien(date(2026, 12, 19), 'masownia', True)
+    w = svc.widok(DZIS, 7)
+    # wyjazd pon: produkcja sob → masowanie sob nie jest „przed” produkcją sob,
+    # więc sobota przydaje się tylko jako dzień wcześniejszy dla produkcji… niedz. nie ma
+    assert _dzien(w, '2026-12-19')['pracuje']['masownia'] is True
+    kal = svc.kalendarz_miesiaca('2026-12')
+    sob = next(d for d in kal['dni'] if d['data'] == '2026-12-19')
+    assert sob['pracuje']['masownia'] is True and sob['zmienione']['masownia'] is True
+    svc.zapisz_dzien(date(2026, 12, 19), 'masownia', None)
+    assert next(d for d in svc.kalendarz_miesiaca('2026-12')['dni'] if d['data'] == '2026-12-19')['zmienione']['masownia'] is False
+
+
+def test_zle_ustawienia(db):
+    with pytest.raises(Exception):
+        svc.zapisz_ustawienia(9000, 8000)
