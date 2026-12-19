@@ -2902,6 +2902,9 @@ export const palletScanApi = {
         diff?: WzLoadingDiff[]
         coverage?: ShipmentCoverage
         hdi_number?: string | null; hdi_error?: string | null
+        /** Część D: reszta niepełnego kursu jako szkic następnej dostawy. */
+        reszta?: { orderId: string; orderNo: string } | null
+        resztaPominieta?: string | null
       }>
     }>(
       '/pallets/finalize-loading',

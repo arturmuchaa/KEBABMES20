@@ -272,6 +272,8 @@ export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {
               <b>{o.client_name} · {o.order_no}</b>
               <ShipmentWarning coverage={o.coverage} />
             </section>)}
+            {partial ? <p className="mt-2 rounded-xl border p-3 font-bold" style={{ borderColor: 'var(--accentLine)', color: 'var(--accent)' }}>
+              To, co zostaje, biuro dostanie jako szkic następnej dostawy.</p> : null}
             {potwierdzane.map(z => <div key={z.id} className="rounded-xl border p-3">
               <b>{z.clientName} · {z.orderNo}</b>
               <div>Wyjeżdża: {z.pallets.filter(p => p.onThisVehicle).length} kartonów/palet · {Math.round(z.totals.loadedKg)} kg</div>
@@ -316,6 +318,8 @@ export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {
             <b>{o.client_name} · {o.order_no}</b>
             {o.skipped ? <p>Nie wydano: {o.skipped}</p> : o.wz_status === 'rozjazd' ? <p>Zawartość auta różni się od dokumentu. Dokument wymaga korekty.</p> : null}
             <ShipmentWarning coverage={o.coverage} />
+            {o.reszta ? <p className="font-bold">Reszta: {o.reszta.orderNo} — szkic w biurze</p> : null}
+            {o.resztaPominieta ? <p className="font-bold text-amber-800">{o.resztaPominieta}</p> : null}
           </div>)}
           <button className="min-h-12 rounded-xl border p-3 font-bold" onClick={() => { setWynik(null); onKoniec() }}>Rozumiem — wróć do menu</button>
         </DialogContent>

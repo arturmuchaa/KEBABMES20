@@ -94,6 +94,44 @@ describe('potwierdzanie kursu', () => {
     expect(screen.getByText(/Dokumenty obejmują tylko potwierdzony załadunek/)).toBeTruthy()
   })
 
+  it('mówi, że reszta idzie do szkicu następnej dostawy, i pokazuje jej numer po zapisie', async () => {
+    loaded()
+    const coverage = { complete: false, extra_qty: 0, missing: [
+      { order_line_id: 'l1', name: 'KIRMIZI', kg_per_unit: 20, ordered_qty: 160, missing_qty: 40, missing_kg: 800 },
+    ] }
+    s.finalize.mockRejectedValueOnce({ code: 'PARTIAL_LOADING_CONFIRMATION_REQUIRED', detail: {
+      confirmation_token: 't', orders: [{ order_id: 'polat', client_name: 'POLAT', order_no: 'Z/2', coverage }],
+    } }).mockResolvedValueOnce({ ok: true, loading_id: 'partial', orders: [
+      { order_id: 'polat', client_name: 'POLAT', order_no: 'Z/2', coverage, pallets: 1, wz_status: 'do_wystawienia',
+        reszta: { orderId: 'r', orderNo: 'POLAT/Z/3/12/26' }, resztaPominieta: null },
+    ] })
+    render(<EkranZaladunku vehicleId="v1" onAlarm={vi.fn()} onKoniec={vi.fn()} />)
+    fireEvent.click(await screen.findByText('Zakończ załadunek'))
+    fireEvent.click(screen.getByText('Zakończ', { exact: true }))
+    await screen.findByText('To, co zostaje, biuro dostanie jako szkic następnej dostawy.')
+    fireEvent.click(screen.getByText('Potwierdzam wydanie częściowe'))
+    await screen.findByText('Reszta: POLAT/Z/3/12/26 — szkic w biurze')
+  })
+
+  it('gdy WZ była wystawiona wcześniej, mówi biuru, co poprawić', async () => {
+    loaded()
+    const coverage = { complete: false, extra_qty: 0, missing: [
+      { order_line_id: 'l1', name: 'KIRMIZI', kg_per_unit: 20, ordered_qty: 160, missing_qty: 40, missing_kg: 800 },
+    ] }
+    const tekst = 'WZ była wystawiona na całość, a pojechała część — popraw WZ i podziel zamówienie w biurze'
+    s.finalize.mockRejectedValueOnce({ code: 'PARTIAL_LOADING_CONFIRMATION_REQUIRED', detail: {
+      confirmation_token: 't', orders: [{ order_id: 'polat', client_name: 'POLAT', order_no: 'Z/2', coverage }],
+    } }).mockResolvedValueOnce({ ok: true, loading_id: 'partial', orders: [
+      { order_id: 'polat', client_name: 'POLAT', order_no: 'Z/2', coverage, pallets: 1, wz_status: 'rozjazd',
+        reszta: null, resztaPominieta: tekst },
+    ] })
+    render(<EkranZaladunku vehicleId="v1" onAlarm={vi.fn()} onKoniec={vi.fn()} />)
+    fireEvent.click(await screen.findByText('Zakończ załadunek'))
+    fireEvent.click(screen.getByText('Zakończ', { exact: true }))
+    fireEvent.click(await screen.findByText('Potwierdzam wydanie częściowe'))
+    await screen.findByText(tekst)
+  })
+
   it('po cofnięciu potwierdzenia częściowego nie wysyła drugiego żądania', async () => {
     loaded()
     s.finalize.mockRejectedValueOnce({ code: 'PARTIAL_LOADING_CONFIRMATION_REQUIRED', detail: {
