@@ -68,6 +68,12 @@ function ekran(dostawy: Record<string, DostawaPrzyprawy[]> | undefined) {
 }
 
 describe('ważenie z dostawą', () => {
+  it('dostawa bez numeru DF opisana datą przyjęcia, bez „z dostawy dostawa”', () => {
+    ekran({ 'ing-sol': [{ ...D('a', '', 4, true), receivedDate: '2026-06-19' }] })
+    expect(screen.getByText(/z dostawy bez numeru, przyjętej 19\.06\.2026/)).toBeInTheDocument()
+    expect(screen.queryByText(/z dostawy dostawa/)).not.toBeInTheDocument()
+  })
+
   it('domyślnie bierze najstarszą — waga zapisuje bez dotykania ekranu', () => {
     const { onWeigh, odczyt } = ekran({ 'ing-sol': [D('a', 'DF/3/11', 4, true), D('b', 'DF/1/12', 9)] })
     expect(screen.queryByText('Z której dostawy bierzesz?')).not.toBeInTheDocument()

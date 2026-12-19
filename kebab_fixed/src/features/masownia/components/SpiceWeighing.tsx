@@ -20,7 +20,7 @@ import { useScale } from '@/features/deboning/useScale'
 import { spiceVerdict, type SpiceItem } from '../spiceCheck'
 import { tolerancjaPrzyprawy } from '../machines'
 import { NumPad, numpadValue } from './NumPad'
-import { WyborDostawy, rozpiszNaDostawy, nazwaDostawy, kgPl, type DostawaPrzyprawy } from './WyborDostawy'
+import { WyborDostawy, rozpiszNaDostawy, nazwaDostawy, kgPl, dataPl, type DostawaPrzyprawy } from './WyborDostawy'
 
 /** Dostawy, z których zważono pozycję (ważalnia) — idzie do paczki. */
 export interface DostawyPozycji {
@@ -340,7 +340,10 @@ function OpisDostawy({ lista, lotId, potrzeba, najstarsza, onZmien }: {
       <span className="text-[16px] font-bold">
         {druga
           ? `${kgPl(d.qtyAvailable).replace(/0+$/, '').replace(/,$/, '')} kg z ${nazwaDostawy(d)}, reszta z ${nazwaDostawy(druga)}`
-          : rozpis ? `z dostawy ${nazwaDostawy(d)}` : <span style={{ color: 'var(--red)' }}>Na stanie za mało tej przyprawy</span>}
+          : rozpis ? (d.dfNo || d.supplierBatchNo
+            ? `z dostawy ${nazwaDostawy(d)}`
+            : `z dostawy bez numeru, przyjętej ${dataPl(d.receivedDate)}`)
+          : <span style={{ color: 'var(--red)' }}>Na stanie za mało tej przyprawy</span>}
       </span>
       {najstarsza ? (
         <span className="text-[13px] font-extrabold px-2 py-0.5 rounded-md"
