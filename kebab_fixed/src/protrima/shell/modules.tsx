@@ -2,7 +2,7 @@ import {
   LayoutGrid, ShoppingCart, Building2, Truck, FileText, Wallet, CalendarRange, ClipboardList, BookOpen, Tags,
   Factory, Scissors, Layers, MonitorSmartphone, History, Warehouse, PackageOpen, Beef, Package, Boxes, Archive,
   ShieldCheck, ShieldAlert, GitBranch, ClipboardCheck, Thermometer, BarChart3, FileBarChart, Calculator, Settings, Users, type LucideIcon,
-  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake,
+  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake, CalendarDays,
 } from 'lucide-react'
 
 export interface ModuleDef { key: string; label: string; icon: LucideIcon; info?: string[]; /** Tylko konto administratora (stary MES: Użytkownicy, Audyt). */ admin?: boolean }
@@ -27,6 +27,7 @@ export const AREAS: AreaDef[] = [
     { key: 'plan-produkcji', label: 'Plan produkcji', icon: ClipboardList, info: ['Plan dnia z palet w chłodni — końcówki i najdłużej leżące najpierw', 'Kebab mix z palet każdego składnika, pozycje z końcówek (PM)', 'Etykiety sztuk i końcówek, karta dla kierownika, bilans strat'] },
     { key: 'karty-pk', label: 'Karty produkcji (HACCP)', icon: ClipboardCheck },
     { key: 'etykiety', label: 'Etykiety', icon: Tags, info: ['Szablony etykiet kebabów: A4 z PDF i Zebra z ZebraDesigner', 'Pola przeciągane myszą: waga, partia, daty, QR', 'Przypisanie do klienta, rodzaju i receptury'] },
+    { key: 'planowanie', label: 'Planowanie', icon: CalendarDays, info: ['Masowanie i produkcja na kilka dni z zamówień i dat wyjazdu', 'Kalendarz pracy działów, szkice planów, zagrożenia', 'Wykonanie planu za 7 i 30 dni'] },
     { key: 'plan-masowania', label: 'Plan masowania', icon: Layers, info: ['Kolejka dnia dla masowni z partiami mięsa (FEFO)', 'Potrzeby z zamówień i braki przypraw', 'Potwierdzanie wykonania, wydruk dla operatora'] },
     { key: 'receptury', label: 'Receptury', icon: BookOpen, info: ['Skład na 100 kg mięsa, udziały i stan przypraw', 'Kalkulator na dowolną ilość mięsa', 'Gdzie użyta, kopia, wycofanie'] },
     { key: 'katalog', label: 'Katalog wyrobów', icon: Tags, info: ['Rodzaj × receptura × gramatura × opakowanie', 'Szablony etykiet i drukarki Zebra'] },
@@ -68,7 +69,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie'])
+export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -100,7 +101,7 @@ export const areaOf = (key: string) => AREAS.find(a => a.modules.some(m => m.key
  */
 export const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
   { label: 'Sprzedaż', keys: ['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki', 'saldo-palet'] },
-  { label: 'Produkcja', keys: ['plan-produkcji', 'karty-pk', 'plan-masowania', 'rozbior', 'masowanie', 'realizacja', 'receptury', 'etykiety'] },
+  { label: 'Produkcja', keys: ['planowanie', 'plan-produkcji', 'karty-pk', 'plan-masowania', 'rozbior', 'masowanie', 'realizacja', 'receptury', 'etykiety'] },
   { label: 'Magazyn', keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety'] },
   { label: 'Jakość i analiza', keys: ['sledzenie', 'wycofanie', 'haccp', 'raporty'] },
 ]

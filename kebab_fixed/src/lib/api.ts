@@ -5536,3 +5536,53 @@ export const kartaDostawyApi = {
     get<string[]>(`/sledzenie/dostawy?typ=${encodeURIComponent(typ)}&klucz=${encodeURIComponent(klucz)}`),
   karta: (przyjecie: string) => get<any>(`/sledzenie/karta-dostawy?przyjecie=${encodeURIComponent(przyjecie)}`).then(r => kartyCamel(r) as KartaDostawy),
 }
+
+
+// ── Planowanie produkcji i masowania (19.12.2026) ────────────────────────
+export type Dzial = 'masownia' | 'produkcja' | 'magazyn' | 'wyjazdy'
+export interface PlanDzien {
+  data: string
+  pracuje: Record<Dzial, boolean>
+  wyjazdy: Array<{ orderId: string; orderNo: string; klient: string; kg: number; status: string }>
+  masowanieZaplanowaneKg: number
+  masowanieDoZaplanowaniaKg: number
+  masowanieSzkicKg: number
+  ponadCel: boolean
+  produkcjaZaplanowanaKg: number
+  produkcjaDoZaplanowaniaKg: number
+  limitProdukcjiKg: number | null
+  mieso: { twarde: boolean; rodzaje: Array<{ rodzaj: string; nazwa: string; potrzeba: number; dostepne: number; brak: number }> } | null
+}
+export interface PlanPrzydzial {
+  dzienMasowania: string; dzienProdukcji: string; orderId: string; orderNo: string; klient: string
+  recipeId: string; recipeName: string; grupa: number; wyjazd: string; kgMiesa: number; kgWyrobu: number; ponadCel: boolean
+}
+export interface PlanOstrzezenie { typ: string; tekst: string; kg?: number; order_no?: string; dzien?: string }
+export interface PlanWidok {
+  dzis: string; od: string; dni: PlanDzien[]; przydzialy: PlanPrzydzial[]; ostrzezenia: PlanOstrzezenie[]
+  ustawienia: { celKg: number; maxKg: number }
+}
+export interface PlanZagrozenie { typ: string; waga: number; tekst: string; mixingOrderId?: string; orderId?: string; planId?: string; dzien?: string }
+export interface PlanWskazniki {
+  dzis: Record<'masowanie' | 'produkcja', { planKg: number; wykonaneKg: number; tempo: 'zdąży' | 'zagrożone' | null }>
+  okres7: Record<'masowanie' | 'produkcja', number | null>
+  okres30: Record<'masowanie' | 'produkcja', number | null>
+  dni: Array<{ data: string; masowanie: number | null; produkcja: number | null }>
+  zagrozenia: PlanZagrozenie[]
+}
+export interface KalendarzDzien { data: string; pracuje: Record<Dzial, boolean>; zmienione: Record<Dzial, boolean>; produkcjaKg: number | null }
+
+export const planowanieApi = {
+  widok:      (od: string, dni = 5) => get<PlanWidok>(`/planowanie?od=${od}&dni=${dni}`),
+  wskazniki:  () => get<PlanWskazniki>('/planowanie/wskazniki'),
+  kalendarz:  (miesiac: string) => get<{ miesiac: string; dni: KalendarzDzien[] }>(`/planowanie/kalendarz?miesiac=${miesiac}`),
+  zapiszDzien: (dto: { dzien: string; dzial: Dzial | '_limit'; pracuje?: boolean | null; produkcjaKg?: number | null }) =>
+    put<{ miesiac: string; dni: KalendarzDzien[] }>('/planowanie/kalendarz', dto),
+  ustawienia: (celKg: number, maxKg: number) => put<{ celKg: number; maxKg: number }>('/planowanie/ustawienia', { celKg, maxKg }),
+  szkic:      (dzien: string) => post<{ mixingOrderIds: string[]; productionPlanId: string | null; dzienMasowania: string; dzienProdukcji: string }>('/planowanie/szkic', { dzien }),
+  szkiceMasowania: (date: string) => get<any[]>(`/mixing-orders/szkice?date=${date}`),
+  zatwierdzSzkic: (id: string, meatLots: Array<{ meatLotId: string; kgPlanned: number }>) => post<any>(`/mixing-orders/${id}/zatwierdz`, { meatLots }),
+  usunSzkic:  (id: string) => del<{ ok: boolean }>(`/mixing-orders/${id}/szkic`),
+  priorytet:  (planId: string, lineId: string, priorytet: boolean) => patch<{ ok: boolean }>(`/production-plans/${planId}/lines/${lineId}/priorytet`, { priorytet }),
+  przeniesReszte: (planId: string, dzien?: string) => post<{ planId: string | null; dzien: string; linie: number }>(`/production-plans/${planId}/przenies-reszte`, { dzien: dzien ?? null }),
+}

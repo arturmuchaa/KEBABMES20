@@ -25,6 +25,7 @@ import { PlanProdukcjiModule } from './modules/plan-produkcji/PlanProdukcjiModul
 import { EtykietyModule } from './modules/etykiety/EtykietyModule'
 import { DokumentyModule } from './modules/dokumenty/DokumentyModule'
 import { SaldoPaletModule } from './modules/saldo-palet/SaldoPaletModule'
+import { PlanowanieModule } from './modules/planowanie/PlanowanieModule'
 import { OrderEditor } from './modules/orders/edytor/OrderEditor'
 import { ZamowienieDrukDialog } from './modules/orders/druk/ZamowienieDruk'
 import { KartkiPaletDialog } from './modules/orders/druk/KartkiPalet'
@@ -482,6 +483,7 @@ function Shell() {
     if (t.key === 'plan-produkcji') return <PlanProdukcjiModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'etykiety') return <EtykietyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'dokumenty') return <DokumentyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'planowanie') return <PlanowanieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'saldo-palet') return <SaldoPaletModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'karty-pk') return <KartyPkModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'sledzenie') return <SledzenieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
