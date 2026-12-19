@@ -842,6 +842,22 @@ describe('ProductionHmiPage — pasek dnia i foliowanie', () => {
     expect(screen.getByText(/Foliowanie/)).toBeTruthy()
   })
 
+  it('kafel „Tuleje” otwiera okno: przygotować, wydane, zostało i postęp pozycji', async () => {
+    stan.plany[0].lines[0].qtyDone = 10
+    ekran()
+    await screen.findByText('WROCŁAW')
+    fireEvent.click(screen.getByTestId('kafel-tuleje'))
+    const okno = await screen.findByTestId('okno-tuleje')
+    const plan = stan.plany[0].lines.reduce((a: number, l: any) => a + l.qty, 0)
+    const wyd = stan.plany[0].lines.reduce((a: number, l: any) => a + l.qtyDone, 0)
+    expect(within(okno).getByTestId('tuleje-plan').textContent).toBe(String(plan))
+    expect(within(okno).getByTestId('tuleje-wydane').textContent).toBe(String(wyd))
+    expect(within(okno).getByTestId('tuleje-zostalo').textContent).toBe(String(plan - wyd))
+    expect(within(okno).getByTestId(`postep-pozycji-${stan.plany[0].lines[0].id}`)).toBeTruthy()
+    fireEvent.click(within(okno).getByRole('button', { name: 'Zamknij' }))
+    expect(screen.queryByTestId('okno-tuleje')).toBeNull()
+  })
+
   it('kafel foliowania otwiera okno i zapisuje podział po równo', async () => {
     stan.plany[0].lines[0].qtyDone = 20          // 700 kg zrobione
     ekran()

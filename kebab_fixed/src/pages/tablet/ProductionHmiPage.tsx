@@ -64,6 +64,7 @@ import { utworzHarmonogramOdswiezania, type Harmonogram } from '@/features/produ
 import { useSkanGlobalny } from '@/features/scan/useSkanGlobalny'
 import { usePoleSkanu } from '@/features/scan/usePoleSkanu'
 import { ForecastPanel } from '@/features/production-hmi/components/ForecastPanel'
+import { TulejeDnia } from '@/features/production-hmi/components/TulejeDnia'
 import { wrappedTotal } from '@/features/production-hmi/wrapping'
 import { crewLabels, productionCrew, wrappingCrew } from '@/features/production-hmi/crew'
 import { useNaZywo } from '@/hooks/useNaZywo'
@@ -187,6 +188,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   const [przerwy, setPrzerwy] = useState<BreakState>(BRAK_PRZERW)
   const [statystykiOtwarte, setStatystykiOtwarte] = useState(false)
   const [prognozaOtwarta, setPrognozaOtwarta] = useState(false)
+  const [tulejeOtwarte, setTulejeOtwarte] = useState(false)
   const [foliowanieOtwarte, setFoliowanieOtwarte] = useState(false)
   const [podsumowanie, setPodsumowanie] = useState(false)
   const [zajety, setZajety] = useState(false)
@@ -1020,7 +1022,8 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
           { label: 'Wydane kg',  val: `${totals.kgDone} kg` },
           { label: 'Postęp',     val: `${totals.pct}%`, color: 'var(--accent)' },
           { label: 'Tempo',      val: `${stats.total.kgPerHour} kg/h` },
-          { label: 'Tuleje',     val: `${totals.sztDone} / ${totals.sztPlan}` },
+          { label: 'Tuleje',     val: `${totals.sztDone} / ${totals.sztPlan}`, testId: 'kafel-tuleje',
+            onTap: () => otworzOkno(() => setTulejeOtwarte(true)) },
           { label: 'Foliowanie', val: `${zafoliowane} kg`, testId: 'kafel-foliowanie',
             onTap: () => otworzOkno(() => setFoliowanieOtwarte(true)) },
           // Sam licznik — skan idzie z głównego ekranu (pasek skanera), bez
@@ -1057,6 +1060,10 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
       {wPrzerwie && (
         <BreakOverlay startedAt={trwajacaOd} now={teraz}
           onEnd={zakonczPrzerwe} />
+      )}
+
+      {tulejeOtwarte && (
+        <TulejeDnia lines={linie} scans={skany} onClose={() => setTulejeOtwarte(false)} />
       )}
 
       {foliowanieOtwarte && (
