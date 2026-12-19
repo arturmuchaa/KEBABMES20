@@ -51,8 +51,9 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
   onConfirm: (take: MeatTake[]) => void
   onBack: () => void
 }) {
-  // FIFO na oko (właściciel 19.12.2026): dozwolone (partie biura) na górze,
-  // potem najkrótszy termin, numery palet po ludzku (/2 przed /19).
+  // FEFO (właściciel 19.12.2026): dozwolone (partie biura) na górze, potem
+  // NAJKRÓTSZY TERMIN PRZYDATNOŚCI — nie data przyjęcia; numery palet po
+  // ludzku (/2 przed /19). Bez pytania o powód: to podpowiedź kolejnością.
   const kafelki = useMemo(
     () => gateMeatTiles(buildMeatTiles({ ...meat, orderId }), orderLots)
       .slice()
@@ -165,7 +166,7 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
                       <span className="text-[12px] font-extrabold px-1.5 py-0.5 rounded"
                         style={on ? { background: 'rgba(255,255,255,.2)', color: '#fff' }
                           : { background: 'var(--successSoft)', color: 'var(--success)' }}>
-                        najstarsza
+                        najkrótszy termin
                       </span>
                     ) : null}
                   </span>
