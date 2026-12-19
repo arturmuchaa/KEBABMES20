@@ -462,12 +462,16 @@ export function MasowanieHmiPage() {
 
       <header className="shrink-0 h-[76px] flex items-center gap-5 px-6"
         style={{ background: 'var(--barBg)', borderBottom: '1px solid var(--line)' }}>
-        <div {...serviceHoldProps} style={{ touchAction: 'manipulation' }}>
-          <div className="text-xl font-extrabold uppercase leading-none tracking-tight">Masowanie</div>
-          <div className="hmi-v10-mono text-[10px] font-bold uppercase tracking-[0.14em] mt-1.5"
-            style={{ color: 'var(--mut)' }}>
-            {stanowisko === 'oba' ? 'Masownia' : STANOWISKA_OPIS[stanowisko]}
-          </div>
+        {/* Nazwa stanowiska duża i w kolorze toru — dwa komputery na hali nie
+            mogą się pomylić. Przytrzymanie dalej otwiera menu serwisowe. */}
+        <div {...serviceHoldProps} style={{ touchAction: 'manipulation' }} className="flex items-center gap-3">
+          <div className="text-[22px] font-extrabold uppercase leading-none tracking-tight">Masowanie</div>
+          {stanowisko !== 'oba' ? (
+            <div className="text-[20px] font-extrabold uppercase tracking-tight px-3.5 py-2 rounded-[10px]"
+              style={{ background: stanowisko === 'wazalnia' ? KOLOR_PRZYPRAW : KOLOR_MIESZANIA, color: '#fff' }}>
+              {STANOWISKA_OPIS[stanowisko]}
+            </div>
+          ) : null}
         </div>
         <Chip label="Plan dnia" value={`${Math.round(zrobioneKg)} / ${Math.round(planKg)} kg`} />
         <Chip label="Zlecenia" value={String(kolejka.length)} />
@@ -720,7 +724,7 @@ function oczekiwaneKg(charge: Charge, receptury: any[]): number {
 function Chip({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="flex flex-col justify-center pl-5 shrink-0" style={{ borderLeft: '1px solid var(--lineSoft)' }}>
-      <span className="text-[9px] font-bold uppercase tracking-[0.14em] leading-none mb-1.5"
+      <span className="text-[12px] font-bold uppercase tracking-[0.14em] leading-none mb-1.5"
         style={{ color: 'var(--mut)' }}>{label}</span>
       <b className="hmi-v10-mono text-sm font-bold leading-tight"
         style={accent ? { color: 'var(--accent)' } : undefined}>{value}</b>
@@ -736,7 +740,7 @@ function Card({ title, right, className, children }: {
       style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
       <div className="shrink-0 h-11 flex items-center gap-2.5 px-4"
         style={{ background: 'var(--bg)', borderBottom: '1px solid var(--line)' }}>
-        <h2 className="m-0 text-[11px] font-extrabold uppercase tracking-[0.1em]" style={{ color: 'var(--mut)' }}>
+        <h2 className="m-0 text-[13px] font-extrabold uppercase tracking-[0.1em]" style={{ color: 'var(--mut)' }}>
           {title}
         </h2>
         {right ? (
@@ -785,13 +789,13 @@ function OrderScreen({ orders, onPick, onBack }: {
                 <span className="flex items-center gap-2">
                   <span className="text-[19px] font-extrabold leading-none truncate">{o.recipeName}</span>
                   {o.rodzaj ? (
-                    <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                    <span className="shrink-0 text-[13px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded"
                       style={{ background: 'var(--accentSoft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>
                       {o.rodzaj}
                     </span>
                   ) : null}
                 </span>
-                <span className="hmi-v10-mono text-[11px] font-semibold" style={{ color: 'var(--mut)' }}>
+                <span className="hmi-v10-mono text-[13px] font-semibold" style={{ color: 'var(--mut)' }}>
                   {o.orderNo}
                 </span>
                 <span className="mt-auto hmi-v10-mono text-[26px] font-bold leading-none">
@@ -938,7 +942,7 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, podpow
       {masownice && doOdbioru.length ? (
         <div className="flex flex-col items-center gap-1.5 px-9 py-5 rounded-2xl min-w-[440px]"
           style={{ background: 'var(--successSoft)', border: '1.5px solid var(--successLine)' }}>
-          <span className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--success)' }}>
+          <span className="text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--success)' }}>
             Najpierw odbierz
           </span>
           <span className="text-[23px] font-extrabold" style={{ color: 'var(--success)' }}>
@@ -961,7 +965,7 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, podpow
       {masownice && zaladowane.length ? (
         <div className="flex flex-col items-center gap-1.5 px-9 py-5 rounded-2xl min-w-[440px]"
           style={{ background: 'var(--ambSoft)', border: '1.5px solid var(--amb)' }}>
-          <span className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--amb)' }}>
+          <span className="text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--amb)' }}>
             Czeka na start
           </span>
           <span className="text-[23px] font-extrabold" style={{ color: 'var(--amb)' }}>

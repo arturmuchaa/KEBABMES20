@@ -74,10 +74,10 @@ export function MachineRail({ charges, now, pickedMachine, wyjscieKg, onPick }: 
             }}>
             <div className="flex items-baseline gap-3">
               <span className="text-[15px] font-extrabold uppercase tracking-wide">Masownica {m.id}</span>
-              <span className="hmi-v10-mono text-[11px] font-semibold" style={{ color: 'var(--mut)' }}>
+              <span className="hmi-v10-mono text-[13px] font-semibold" style={{ color: 'var(--mut)' }}>
                 wsad {m.cap} kg
               </span>
-              <span className="ml-auto text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md"
+              <span className="ml-auto text-[13px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md"
                 style={{ background: st.bg, color: st.fg, border: `1px solid ${st.line}` }}>
                 {st.label}
               </span>
@@ -91,13 +91,13 @@ export function MachineRail({ charges, now, pickedMachine, wyjscieKg, onPick }: 
                 const p = batchNoFromLots((charge.meat ?? []).map(m => m.lot_no))
                 const numer = charge.batch_no || p.no
                 if (numer) return (
-                  <span className="hmi-v10-mono text-[11px] font-bold ml-2 px-1.5 py-0.5 rounded"
+                  <span className="hmi-v10-mono text-[13px] font-bold ml-2 px-1.5 py-0.5 rounded"
                     style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
                     partia {numer}
                   </span>
                 )
                 if (p.mixed) return (
-                  <span className="hmi-v10-mono text-[11px] font-bold ml-2 px-1.5 py-0.5 rounded"
+                  <span className="hmi-v10-mono text-[13px] font-bold ml-2 px-1.5 py-0.5 rounded"
                     style={{ background: 'var(--ambSoft)', color: 'var(--amb)', border: '1px solid var(--ambLine)' }}>
                     partia mieszana · {p.lots.join(' + ')}
                   </span>
@@ -116,7 +116,7 @@ export function MachineRail({ charges, now, pickedMachine, wyjscieKg, onPick }: 
                 <span className="text-[22px] font-extrabold leading-none" style={{ color: 'var(--amb)' }}>
                   Załadowana
                 </span>
-                <span className="text-[10px] font-bold uppercase tracking-widest pb-1" style={{ color: 'var(--mut)' }}>
+                <span className="text-[13px] font-bold uppercase tracking-widest pb-1" style={{ color: 'var(--mut)' }}>
                   czeka na start
                 </span>
               </div>
@@ -124,7 +124,7 @@ export function MachineRail({ charges, now, pickedMachine, wyjscieKg, onPick }: 
               <div className="flex items-end gap-3 mt-auto">
                 <Beben />
                 <span className="hmi-v10-mono text-[30px] font-bold leading-none">{mmss(left)}</span>
-                <span className="text-[10px] font-bold uppercase tracking-widest pb-1" style={{ color: 'var(--mut)' }}>
+                <span className="text-[13px] font-bold uppercase tracking-widest pb-1" style={{ color: 'var(--mut)' }}>
                   {minuty !== 50 ? `do końca (cykl ${Math.round(minuty)} min)` : 'do końca masowania'}
                 </span>
                 <div className="flex-1 h-2.5 rounded-lg overflow-hidden mb-1.5" style={{ background: 'var(--lineSoft)' }}>
@@ -134,7 +134,7 @@ export function MachineRail({ charges, now, pickedMachine, wyjscieKg, onPick }: 
             ) : stan === 'ready' ? (
               <div className="flex items-end gap-3 mt-auto">
                 <span className="text-[24px] font-extrabold leading-none" style={{ color: 'var(--success)' }}>Odbierz</span>
-                <span className="text-[10px] font-bold uppercase tracking-widest pb-1" style={{ color: 'var(--mut)' }}>
+                <span className="text-[13px] font-bold uppercase tracking-widest pb-1" style={{ color: 'var(--mut)' }}>
                   zważ paleciakiem i wpisz
                 </span>
               </div>

@@ -86,17 +86,17 @@ export function DayQueue({ orders, kgInMachine, kgPrepared, selectedId }: {
               <span className="flex items-center gap-2 min-w-0">
                 <span className="text-base font-extrabold leading-none truncate">{o.recipeName}</span>
                 {o.rodzaj ? (
-                  <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                  <span className="shrink-0 text-[13px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded"
                     style={{ background: 'var(--accentSoft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>
                     {o.rodzaj}
                   </span>
                 ) : null}
               </span>
-              <span className="hmi-v10-mono text-[11px] font-semibold leading-none" style={{ color: 'var(--mut)' }}>
+              <span className="hmi-v10-mono text-[13px] font-semibold leading-none" style={{ color: 'var(--mut)' }}>
                 {podpis}
               </span>
               {partie.length ? (
-                <span className="text-[10px] font-bold uppercase tracking-wider leading-none"
+                <span className="text-[13px] font-bold uppercase tracking-wider leading-none"
                   style={{ color: 'var(--accent)' }}>
                   partie od biura: {partie.join(', ')}
                 </span>
@@ -118,7 +118,7 @@ export function DayQueue({ orders, kgInMachine, kgPrepared, selectedId }: {
               <b className="block hmi-v10-mono text-base font-bold leading-tight">
                 {Math.round(o.kgDone)} / {Math.round(o.meatKg)}
               </b>
-              <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mt-1.5"
+              <span className="inline-block text-[13px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md mt-1.5"
                 style={{ background: stan.bg, color: stan.fg, border: `1px solid ${stan.line}` }}>
                 {stan.text}
               </span>

@@ -80,7 +80,7 @@ export function DayBar({ planKg, doneKg, inMachineKg, preparedKg, meatKg, now, m
             style={k.color ? { color: k.color } : undefined}>
             {k.value}
           </span>
-          <span className="text-[10px] font-extrabold uppercase tracking-wider leading-tight"
+          <span className="text-[13px] font-extrabold uppercase tracking-wider leading-tight"
             style={{ color: k.onClick ? 'var(--accent)' : 'var(--mut)' }}>
             {k.label}
           </span>

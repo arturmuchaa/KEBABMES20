@@ -36,7 +36,7 @@ export function LoadPicker({ orders, zajeteMaszyny, machineId, orderId, onMachin
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-4">
-        <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] mb-2.5" style={{ color: 'var(--mut)' }}>
+        <div className="text-[13px] font-extrabold uppercase tracking-[0.14em] mb-2.5" style={{ color: 'var(--mut)' }}>
           Masownica
         </div>
         <div className="grid grid-cols-3 gap-3">
@@ -66,7 +66,7 @@ export function LoadPicker({ orders, zajeteMaszyny, machineId, orderId, onMachin
           })}
         </div>
 
-        <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] mt-5 mb-2.5" style={{ color: 'var(--mut)' }}>
+        <div className="text-[13px] font-extrabold uppercase tracking-[0.14em] mt-5 mb-2.5" style={{ color: 'var(--mut)' }}>
           Zlecenie
         </div>
         <div className="grid grid-cols-3 gap-3">
@@ -85,7 +85,7 @@ export function LoadPicker({ orders, zajeteMaszyny, machineId, orderId, onMachin
                   {o.orderNo} · {o.zostalo > 0 ? `zostało ${Math.round(o.zostalo)} kg` : 'przyprawy odważone'}
                 </span>
                 {(o.meatLots ?? []).length ? (
-                  <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                  <span className="text-[13px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
                     partie od biura: {(o.meatLots ?? []).map(l => l.meatLotNo).join(', ')}
                   </span>
                 ) : null}

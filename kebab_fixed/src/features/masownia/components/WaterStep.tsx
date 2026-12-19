@@ -65,7 +65,7 @@ export function WaterStep({ targetL, onDone, onBack, dalej = 'Zatwierdź i uruch
 
       <div className="flex-1 min-h-0 flex items-center justify-center gap-8 p-6">
         <div className="text-center">
-          <div className="text-[10px] font-extrabold uppercase tracking-[0.16em]" style={{ color: 'var(--mut)' }}>
+          <div className="text-[13px] font-extrabold uppercase tracking-[0.16em]" style={{ color: 'var(--mut)' }}>
             Zadaj dawkę
           </div>
           <div className="hmi-v10-mono text-[88px] font-bold leading-none tracking-tighter my-2">
@@ -93,7 +93,7 @@ export function WaterStep({ targetL, onDone, onBack, dalej = 'Zatwierdź i uruch
             </div>
           ) : (
             <div className="rounded-xl p-4 px-5 mt-6 text-right" style={{ border: '2px solid var(--line)', background: 'var(--bg)' }}>
-              <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-left"
+              <div className="text-[13px] font-extrabold uppercase tracking-[0.14em] text-left"
                 style={{ color: 'var(--mut)' }}>
                 Ile nalano
               </div>

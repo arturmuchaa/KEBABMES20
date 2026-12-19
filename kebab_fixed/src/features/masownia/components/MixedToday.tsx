@@ -78,14 +78,14 @@ export function MixedToday({ charges, busyId, onPrint, onClose }: {
                       <b className="block hmi-v10-mono text-[22px] font-bold leading-none">
                         {c.batch_no || '—'}
                       </b>
-                      <span className="block hmi-v10-mono text-[11px] font-semibold mt-1"
+                      <span className="block hmi-v10-mono text-[13px] font-semibold mt-1"
                         style={{ color: 'var(--mut)' }}>
                         paleta nr {(c as any).out_pallet_no ?? '—'}
                       </span>
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="block text-[16px] font-extrabold truncate">{c.recipe_name || '—'}</span>
-                      <span className="block hmi-v10-mono text-[11px] font-semibold" style={{ color: 'var(--mut)' }}>
+                      <span className="block hmi-v10-mono text-[13px] font-semibold" style={{ color: 'var(--mut)' }}>
                         {(c.meat ?? []).map((x: any) => x.pallet_no || `partia ${x.lot_no}`).join(' · ') || '—'}
                       </span>
                     </span>
@@ -93,7 +93,7 @@ export function MixedToday({ charges, busyId, onPrint, onClose }: {
                       <b className="block hmi-v10-mono text-[19px] font-bold leading-none">
                         {kg((c as any).kg_output)} kg
                       </b>
-                      <span className="block hmi-v10-mono text-[11px] font-semibold mt-1" style={{ color: 'var(--mut)' }}>
+                      <span className="block hmi-v10-mono text-[13px] font-semibold mt-1" style={{ color: 'var(--mut)' }}>
                         z {kg(c.kg_meat)} kg mięsa
                       </span>
                     </span>

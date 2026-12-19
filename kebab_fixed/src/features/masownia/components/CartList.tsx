@@ -40,13 +40,13 @@ export function CartList({ carts, selectedId }: {
             <span className="block text-base font-extrabold truncate">
               {c.recipe_name || c.order_no || 'Przyprawy'}
             </span>
-            <span className="block hmi-v10-mono text-[11px] font-semibold mt-1" style={{ color: 'var(--mut)' }}>
+            <span className="block hmi-v10-mono text-[13px] font-semibold mt-1" style={{ color: 'var(--mut)' }}>
               nr {c.cart_no} · {workiOpis(Number(c.bags || 1))}
             </span>
           </span>
           <span className="text-right shrink-0">
             <b className="block hmi-v10-mono text-xl font-bold leading-none">{Math.round(Number(c.kg_target || 0))} kg</b>
-            <span className="block hmi-v10-mono text-[10px] font-semibold mt-1" style={{ color: 'var(--mut)' }}>
+            <span className="block hmi-v10-mono text-[13px] font-semibold mt-1" style={{ color: 'var(--mut)' }}>
               wsadu
             </span>
           </span>

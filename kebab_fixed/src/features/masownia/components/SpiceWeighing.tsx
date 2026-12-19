@@ -193,14 +193,14 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
                   ) : null}
                 </span>
                 {w?.manual ? (
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 rounded"
+                  <span className="text-[12px] font-extrabold uppercase tracking-wider px-1.5 rounded"
                     style={{ color: 'var(--amb)', border: '1px solid var(--ambLine)' }}>ręcznie</span>
                 ) : null}
                 <span className="hmi-v10-mono text-[17px] font-bold shrink-0"
                   style={{ color: w ? 'var(--success)' : teraz ? 'var(--accent)' : undefined }}>
                   {qty(i.qty)}
                 </span>
-                <span className="text-[11px] font-bold w-5 shrink-0" style={{ color: 'var(--mut)' }}>{i.unit}</span>
+                <span className="text-[13px] font-bold w-5 shrink-0" style={{ color: 'var(--mut)' }}>{i.unit}</span>
                 <span className="w-5 shrink-0 text-center text-base font-extrabold" style={{ color: 'var(--success)' }}>
                   {w ? '✓' : ''}
                 </span>
@@ -278,7 +278,7 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
               onAnuluj={() => setZmienia(false)} />
           ) : (
             <>
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.16em]" style={{ color: 'var(--mut)' }}>
+              <span className="text-[13px] font-extrabold uppercase tracking-[0.16em]" style={{ color: 'var(--mut)' }}>
                 Odważ teraz
               </span>
               <span className="text-[28px] font-extrabold leading-tight">{biezacy.name}</span>
@@ -335,7 +335,7 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
               ) : (
                 <div className="flex items-center gap-6 mt-2">
                   <div className="text-right">
-                    <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-left"
+                    <div className="text-[13px] font-extrabold uppercase tracking-[0.14em] text-left"
                       style={{ color: 'var(--mut)' }}>
                       Waga nie odpowiada — wpisz odczyt
                     </div>

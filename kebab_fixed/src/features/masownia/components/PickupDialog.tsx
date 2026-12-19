@@ -38,7 +38,7 @@ export function PickupDialog({ charge, expectedKg, onConfirm, onClose, busy }: {
 
         <div className="p-5 px-6 flex gap-6 items-center">
           <div className="flex-1">
-            <div className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
+            <div className="text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
               Zważ paleciakiem i wpisz
             </div>
             <div className="rounded-xl p-4 px-5 mt-2 text-right"

@@ -192,7 +192,7 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
                     </span>
                   ) : null}
                   {k.mixed ? (
-                    <span className="inline-block text-[10px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded"
+                    <span className="inline-block text-[13px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded"
                       style={on
                         ? { background: 'rgba(255,255,255,.16)', color: '#fff', border: '1px solid rgba(255,255,255,.34)' }
                         : { background: 'var(--ambSoft)', color: 'var(--amb)', border: '1px solid var(--ambLine)' }}>
@@ -227,7 +227,7 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
         {wsad.length ? (
           <span className="flex items-center gap-4 pl-4" style={{ borderLeft: '1px solid var(--line)' }}>
             <span className="flex flex-col leading-none gap-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
+              <span className="text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
                 Partia na wyjściu
               </span>
               {partia.mixed ? (
@@ -244,7 +244,7 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
               )}
             </span>
             <span className="flex flex-col leading-none gap-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
+              <span className="text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
                 Wyjdzie z receptury
               </span>
               <span className="hmi-v10-mono text-[22px] font-bold leading-none" style={{ color: 'var(--accent)' }}>
@@ -283,7 +283,7 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
             </div>
             <div className="p-5 px-6 flex gap-6 items-center">
               <div className="flex-1">
-                <div className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
+                <div className="text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--mut)' }}>
                   Odczyt z paleciaka
                 </div>
                 <div className="rounded-xl p-4 px-5 mt-2 text-right" style={{ border: '2px solid var(--line)', background: 'var(--bg)' }}>

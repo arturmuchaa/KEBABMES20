@@ -93,7 +93,7 @@ export function PackPicker({ carts, machineId, maxKg, recipeName, onPick, onWeig
                       <span className="block text-[17px] font-extrabold truncate">
                         {c.recipe_name || c.order_no || 'Przyprawy'}
                       </span>
-                      <span className="block hmi-v10-mono text-[11px] font-semibold" style={{ color: 'var(--mut)' }}>
+                      <span className="block hmi-v10-mono text-[13px] font-semibold" style={{ color: 'var(--mut)' }}>
                         nr {c.cart_no} · {workiOpis(Number(c.bags || 1))}
                       </span>
                     </span>
