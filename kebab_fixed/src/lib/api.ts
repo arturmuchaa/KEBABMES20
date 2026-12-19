@@ -1279,8 +1279,22 @@ export const masowniaApi = {
     orderId: string; kgTarget: number; bags: number
     /** Komplet odważonych składników — panel zakłada pojemnik DOPIERO po
      *  zatwierdzeniu całego ważenia. */
-    ingredients?: { seq: number; name: string; unit: string; qty: number; weighed: number; manual: boolean }[]
+    ingredients?: {
+      seq: number; name: string; unit: string; qty: number; weighed: number; manual: boolean
+      /** Ważalnia (19.12.2026): składnik magazynu i dostawy, z których go wzięto. */
+      ingredientId?: string; lots?: { lotId: string; kg: number }[]
+      suggestedLotId?: string; overrideReason?: string
+    }[]
+    /** Operator ważalni — ślad przy zmianie dostawy. */
+    weighedBy?: string
   }) => post<any>('/masownia/pojemniki', dto),
+  /** Dostawy przypraw do wyboru w ważalni, od najstarszej (pierwsza = podpowiedź). */
+  dostawyPrzypraw: (ingredientIds: string[]) =>
+    get<any>(`/masownia/dostawy-przypraw?ingredientIds=${encodeURIComponent(ingredientIds.join(','))}`)
+      .then(r => (r?.data ?? {}) as Record<string, {
+        lotId: string; dfNo: string | null; receivedDate: string | null; expiryDate: string | null
+        qtyAvailable: number; supplierBatchNo: string | null; podpowiedz: boolean
+      }[]>),
   weighIngredient: (cartId: string, dto: {
     seq: number; name: string; unit: string; qty: number; weighed: number; manual: boolean
   }) => patch<any>(`/masownia/pojemniki/${cartId}`, dto),

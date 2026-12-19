@@ -43,6 +43,9 @@ import { StartDialog } from '@/features/masownia/components/StartDialog'
 import { MixedToday } from '@/features/masownia/components/MixedToday'
 import { PrinterPanel } from '@/features/masownia/components/PrinterPanel'
 import { useServiceHold, ServiceMenuModal, serviceSections } from '@/features/deboning/ServiceMenu'
+import { useStanowisko } from '@/features/masownia/stanowisko'
+import type { DostawaPrzyprawy } from '@/features/masownia/components/WyborDostawy'
+import type { DostawyPozycji } from '@/features/masownia/components/SpiceWeighing'
 import { mixingLabelZpl } from '@/features/masownia/mixingLabelZpl'
 import { getDevices, sendZpl } from '@/lib/zebra'
 
@@ -84,7 +87,10 @@ export function MasowanieHmiPage() {
   const [drukujeId, setDrukujeId] = useState<string | null>(null)
   const [menuSerwisowe, setMenuSerwisowe] = useState(false)
   const { holdProps: serviceHoldProps } = useServiceHold(() => setMenuSerwisowe(true))
-  const [odwazone, setOdwazone] = useState<Record<number, { weighed: number; manual: boolean }>>({})
+  const [odwazone, setOdwazone] = useState<Record<number, { weighed: number; manual: boolean; dostawa?: DostawyPozycji }>>({})
+  const [stanowisko] = useStanowisko()
+  /** Tryb Ważalnia: dostawy przypraw bieżącego ważenia (undefined = jeszcze nie ma). */
+  const [dostawy, setDostawy] = useState<Record<string, DostawaPrzyprawy[]> | undefined>(undefined)
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -135,7 +141,7 @@ export function MasowanieHmiPage() {
   const zlecenie = (id: string | null | undefined) => zlecenia.find((o: any) => o.id === id)
   const skladniki = useCallback((recipeId: string) => {
     const r = receptury.find((x: any) => x.id === recipeId)
-    return (r?.ingredients ?? []) as { ingredientName: string; qtyPer100kg: number; unit: string }[]
+    return (r?.ingredients ?? []) as { ingredientId?: string; ingredientName: string; qtyPer100kg: number; unit: string }[]
   }, [receptury])
 
   const zostaloW = (id: string) => {
@@ -186,6 +192,22 @@ export function MasowanieHmiPage() {
     setTryb({ kind: 'prep', orderId, kg: kgWsadu })
   }
 
+  // Ważalnia: przy każdym ważeniu świeża lista dostaw (stany zmieniają się
+  // z każdą paczką). W trybie Oba ważenie idzie jak dotąd, bez dostaw.
+  const prepOrderId = tryb?.kind === 'prep' ? tryb.orderId : null
+  useEffect(() => {
+    setDostawy(undefined)
+    if (stanowisko !== 'wazalnia' || !prepOrderId) return
+    const ids = skladniki(zlecenie(prepOrderId)?.recipeId ?? '')
+      .filter(i => i.unit !== 'L').map(i => i.ingredientId ?? '').filter(Boolean)
+    let zywe = true
+    masowniaApi.dostawyPrzypraw(ids)
+      .then(d => { if (zywe) setDostawy(d) })
+      .catch((e: any) => { if (zywe) setKomunikat(e?.message ?? 'Nie udało się wczytać dostaw przypraw') })
+    return () => { zywe = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stanowisko, prepOrderId])
+
   /** Zatwierdzenie CAŁEGO ważenia: dopiero teraz paczka trafia do bazy. */
   const zamknijPaczke = async (worki: number) => {
     if (tryb?.kind !== 'prep') return
@@ -199,10 +221,16 @@ export function MasowanieHmiPage() {
     try {
       const paczka = await masowniaApi.createCart({
         orderId: tryb.orderId, kgTarget: tryb.kg, bags: worki,
-        ingredients: pozycje.map(i => ({
-          seq: i.seq, name: i.name, unit: i.unit, qty: i.qty,
-          weighed: odwazone[i.seq]?.weighed ?? 0, manual: odwazone[i.seq]?.manual ?? false,
-        })),
+        weighedBy: (user as any)?.fullName ?? user?.name ?? undefined,
+        ingredients: pozycje.map(i => {
+          const d = odwazone[i.seq]?.dostawa
+          return {
+            seq: i.seq, name: i.name, unit: i.unit, qty: i.qty,
+            weighed: odwazone[i.seq]?.weighed ?? 0, manual: odwazone[i.seq]?.manual ?? false,
+            ...(d ? { ingredientId: i.ingredientId, lots: d.lots, suggestedLotId: d.suggestedLotId,
+                      overrideReason: d.overrideReason } : {}),
+          }
+        }),
       })
       setTryb(null)
       setOdwazone({})
@@ -218,10 +246,10 @@ export function MasowanieHmiPage() {
     }
   }
 
-  const zapiszSkladnik = (item: SpiceItem, kgOdczyt: number, recznie: boolean) => {
+  const zapiszSkladnik = (item: SpiceItem, kgOdczyt: number, recznie: boolean, dostawa?: DostawyPozycji) => {
     // Odczyty żyją w panelu do czasu zatwierdzenia całości. Wyjście z ekranu
     // w połowie ważenia ma NIE zostawiać śladu — hala wyraźnie tego chciała.
-    setOdwazone(p => ({ ...p, [item.seq]: { weighed: kgOdczyt, manual: recznie } }))
+    setOdwazone(p => ({ ...p, [item.seq]: { weighed: kgOdczyt, manual: recznie, ...(dostawa ? { dostawa } : {}) } }))
   }
 
   // ── Tor 2: załadunek ────────────────────────────────────────────────────
@@ -471,6 +499,7 @@ export function MasowanieHmiPage() {
             <SpiceWeighing
               items={scaleIngredients(skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''), tryb.kg)}
               weighed={odwazone}
+              dostawy={stanowisko === 'wazalnia' ? (dostawy ?? {}) : undefined}
               onWeigh={zapiszSkladnik}
               onDone={zamknijPaczke}
               onBack={() => { setTryb(null); setOdwazone({}) }} />

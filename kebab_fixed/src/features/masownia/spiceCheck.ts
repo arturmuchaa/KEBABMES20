@@ -8,6 +8,7 @@
 import { tolerancjaPrzyprawy } from './machines'
 
 export interface RecipeIngredient {
+  ingredientId?: string
   ingredientName: string
   qtyPer100kg: number
   unit: string
@@ -15,6 +16,8 @@ export interface RecipeIngredient {
 
 export interface SpiceItem {
   seq: number
+  /** Składnik magazynu — po nim ważalnia szuka dostaw (19.12.2026). */
+  ingredientId?: string
   name: string
   unit: string
   qty: number
@@ -37,6 +40,7 @@ export function scaleIngredients(recipe: RecipeIngredient[], kgBatch: number): S
     .filter(i => i.unit !== 'L')
     .map((i, seq) => ({
       seq,
+      ...(i.ingredientId ? { ingredientId: i.ingredientId } : {}),
       name: i.ingredientName,
       unit: i.unit,
       qty: Math.round((i.qtyPer100kg * kgBatch) / 100 * 1000) / 1000,

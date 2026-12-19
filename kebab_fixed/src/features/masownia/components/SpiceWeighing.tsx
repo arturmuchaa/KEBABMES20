@@ -20,6 +20,14 @@ import { useScale } from '@/features/deboning/useScale'
 import { spiceVerdict, type SpiceItem } from '../spiceCheck'
 import { tolerancjaPrzyprawy } from '../machines'
 import { NumPad, numpadValue } from './NumPad'
+import { WyborDostawy, rozpiszNaDostawy, nazwaDostawy, kgPl, type DostawaPrzyprawy } from './WyborDostawy'
+
+/** Dostawy, z których zważono pozycję (ważalnia) — idzie do paczki. */
+export interface DostawyPozycji {
+  lots: { lotId: string; kg: number }[]
+  suggestedLotId: string | undefined
+  overrideReason: string | undefined
+}
 
 /** Ile odczyt musi ustać w oknie, zanim panel zapisze pozycję sam. */
 const DWELL_MS = 800
@@ -31,19 +39,23 @@ const PROG_PUSTEJ_WAGI = 0.02
 
 const qty = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 3 })
 
-export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, onBack }: {
+export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, onBack, dostawy }: {
   items: SpiceItem[]
   /** Co już odważone: seq → kg. Żyje w panelu do czasu zatwierdzenia całości. */
   weighed: Record<number, { weighed: number; manual: boolean }>
   /** Ważenie PRZY MASZYNIE (brak gotowego pojemnika) — przyprawy idą wprost
    *  do masownicy, więc nie ma numeru pojemnika ani „odstaw przy maszynie". */
   przyMaszynie?: boolean
-  onWeigh: (item: SpiceItem, kg: number, manual: boolean) => void
+  onWeigh: (item: SpiceItem, kg: number, manual: boolean, dostawa?: DostawyPozycji) => void
   /** Przy odkładaniu paczki dostaje LICZBĘ WORKÓW, w które operator ją zapakował. */
   onDone: (worki: number) => void
   onBack: () => void
+  /** Tryb Ważalnia: dostawy na składnik (`ingredientId`). Bez tej listy
+   *  (tryb Oba, przy maszynie) waży się jak dotąd, bez dostaw. */
+  dostawy?: Record<string, DostawaPrzyprawy[]>
 }) {
   const waga = useScale()
+  const [wybor, setWybor] = useState<Record<number, { lotId: string; powod?: string }>>({})
   const [reczne, setReczne] = useState('')
   const dwellRef = useRef<number | null>(null)
   // Bramka uzbrojona = wolno zapisać pozycję. Rozbraja ją każdy zapis, uzbraja
@@ -58,6 +70,23 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
   const komplet = biezacy === null
   const pusta = Math.abs(waga.gross) <= PROG_PUSTEJ_WAGI
   const werdykt = biezacy ? spiceVerdict(biezacy.qty, waga.gross) : 'low'
+  const klucz = biezacy?.ingredientId ?? ''
+  // Brak klucza w odpowiedzi = lista jeszcze się wczytuje; składnik bez
+  // `ingredientId` nie ma czego szukać w magazynie — traktujemy jak brak.
+  const wczytuje = !!(biezacy && dostawy && klucz && dostawy[klucz] === undefined)
+  const listaDostaw = biezacy && dostawy && !wczytuje ? (klucz ? dostawy[klucz] : []) : null
+  const wybrana = biezacy ? wybor[biezacy.seq] : undefined
+  const brakDostaw = listaDostaw !== null && listaDostaw.length === 0
+  const trzebaWybrac = listaDostaw !== null && !brakDostaw && !wybrana
+  /** Rozpis na dostawy dla odczytu; undefined = tryb bez dostaw, null = za mało na stanie. */
+  const dostawaDla = (kg: number): DostawyPozycji | undefined | null => {
+    if (listaDostaw === null || !biezacy) return undefined
+    if (!wybrana) return null
+    const lots = rozpiszNaDostawy(listaDostaw, wybrana.lotId, kg)
+    if (!lots) return null
+    return { lots, suggestedLotId: listaDostaw.find(d => d.podpowiedz)?.lotId, overrideReason: wybrana.powod }
+  }
+  const zablokowana = brakDostaw || trzebaWybrac || wczytuje
 
   useEffect(() => {
     if (waga.connected && pusta) setUzbrojona(true)
@@ -68,18 +97,20 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
     if (!biezacy || !waga.connected) { dwellRef.current = null; return }
     // Pusta waga nigdy nie jest odważoną przyprawą — nawet gdy pozycja jest tak
     // drobna, że zero mieści się w jej oknie tolerancji.
-    if (!uzbrojona || pusta) { dwellRef.current = null; return }
+    if (!uzbrojona || pusta || zablokowana) { dwellRef.current = null; return }
     if (werdykt !== 'ok' || !waga.stable) { dwellRef.current = null; return }
     if (dwellRef.current === null) dwellRef.current = Date.now()
     const t = setTimeout(() => {
       if (dwellRef.current !== null && Date.now() - dwellRef.current >= DWELL_MS) {
-        onWeigh(biezacy, waga.gross, false)
+        const d = dostawaDla(waga.gross)
+        if (d === null) { dwellRef.current = null; return }
+        onWeigh(biezacy, waga.gross, false, d)
         dwellRef.current = null
         setUzbrojona(false)
       }
     }, DWELL_MS)
     return () => clearTimeout(t)
-  }, [biezacy, werdykt, waga.stable, waga.gross, waga.connected, uzbrojona, pusta, onWeigh])
+  }, [biezacy, werdykt, waga.stable, waga.gross, waga.connected, uzbrojona, pusta, onWeigh, zablokowana, wybrana, listaDostaw])
 
   // Werdykt pokazywany operatorowi: rozbrojona bramka nie ma prawa świecić na
   // zielono, bo na wadze leży poprzednia przyprawa, a nie bieżąca.
@@ -87,8 +118,10 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
 
   const zapiszRecznie = () => {
     const kg = numpadValue(reczne)
-    if (!biezacy || Number.isNaN(kg) || kg <= 0) return
-    onWeigh(biezacy, kg, true)
+    if (!biezacy || Number.isNaN(kg) || kg <= 0 || zablokowana) return
+    const d = dostawaDla(kg)
+    if (d === null) return
+    onWeigh(biezacy, kg, true, d)
     setReczne('')
   }
 
@@ -190,6 +223,15 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
                 </>
               )}
             </>
+          ) : wczytuje ? (
+            <span className="text-[20px] font-extrabold" style={{ color: 'var(--mut)' }}>Wczytuję dostawy…</span>
+          ) : brakDostaw ? (
+            <span className="text-[24px] font-extrabold" style={{ color: 'var(--red)' }}>
+              Brak przyprawy {biezacy.name} na stanie — przyjmij dostawę w biurze
+            </span>
+          ) : trzebaWybrac ? (
+            <WyborDostawy dostawy={listaDostaw!} potrzeba={biezacy.qty}
+              onWybierz={w => setWybor(p => ({ ...p, [biezacy.seq]: w }))} />
           ) : (
             <>
               <span className="text-[10px] font-extrabold uppercase tracking-[0.16em]" style={{ color: 'var(--mut)' }}>
@@ -199,6 +241,8 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
               <span className="hmi-v10-mono text-[15px] font-bold" style={{ color: 'var(--mut)' }}>
                 potrzeba {qty(biezacy.qty)} {biezacy.unit} (±{Math.round(tolerancjaPrzyprawy(biezacy.qty) * 1000)} g)
               </span>
+              {wybrana && listaDostaw ? <OpisDostawy lista={listaDostaw} lotId={wybrana.lotId} potrzeba={biezacy.qty}
+                onZmien={() => setWybor(p => { const n = { ...p }; delete n[biezacy.seq]; return n })} /> : null}
 
               {waga.connected ? (
                 <>
@@ -259,5 +303,23 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
         </div>
       </div>
     </>
+  )
+}
+
+/** Z której dostawy (i ewentualnie z której jeszcze) pójdzie ta przyprawa. */
+function OpisDostawy({ lista, lotId, potrzeba, onZmien }: {
+  lista: DostawaPrzyprawy[]; lotId: string; potrzeba: number; onZmien: () => void
+}) {
+  const d = lista.find(x => x.lotId === lotId)
+  if (!d) return null
+  const rozpis = rozpiszNaDostawy(lista, lotId, potrzeba)
+  const druga = rozpis && rozpis.length > 1 ? lista.find(x => x.lotId === rozpis[1].lotId) : undefined
+  return (
+    <span className="text-[15px] font-bold flex items-center gap-3">
+      {druga
+        ? `${kgPl(d.qtyAvailable).replace(/0+$/, '').replace(/,$/, '')} kg z ${nazwaDostawy(d)}, reszta z ${nazwaDostawy(druga)}`
+        : rozpis ? `z dostawy ${nazwaDostawy(d)}` : <span style={{ color: 'var(--red)' }}>Na stanie za mało tej przyprawy</span>}
+      <button type="button" onClick={onZmien} className="text-sm font-extrabold" style={{ color: 'var(--accent)' }}>zmień</button>
+    </span>
   )
 }
