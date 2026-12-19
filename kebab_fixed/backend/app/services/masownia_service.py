@@ -22,6 +22,7 @@ from app.models.mixing import FinishMixingLotAlloc, FinishMixingSessionDto
 from app.services import mixing_service, seasoned_pallets_service
 from app.utils.batch_numbers import combined_batch_no
 from app.utils.ids import cuid, next_seq, now_iso
+from app.utils.stock import create_stock_movement
 
 logger = get_logger(__name__)
 
@@ -177,6 +178,7 @@ def _cart_out(row: Dict[str, Any]) -> Dict[str, Any]:
     ing = out.get("ingredients")
     out["ingredients"] = json.loads(ing) if isinstance(ing, str) else (ing or [])
     out["kg_target"] = float(out.get("kg_target") or 0)
+    out["lots_recorded"] = bool(out.get("lots_recorded"))
     return out
 
 
@@ -263,25 +265,151 @@ def create_cart(dto: SpiceCartCreate) -> Dict[str, Any]:
         recipe = cx_query_one(
             conn, "SELECT recipe_id FROM mixing_orders WHERE id=%s", (dto.order_id,)
         )
-        skladniki = [{
-            "seq": i.seq, "name": i.name, "unit": i.unit,
-            "qty": i.qty, "weighed": i.weighed, "manual": i.manual,
-        } for i in sorted(dto.ingredients, key=lambda x: x.seq)]
+        lista = sorted(dto.ingredients, key=lambda x: x.seq)
+        z_dostawami = _sprawdz_dostawy(lista)
+        skladniki = [_skladnik_json(i) for i in lista]
+        cart_id = cuid()
         row = cx_execute_returning(
             conn,
             """
             INSERT INTO mixing_spice_carts
-                (id, cart_no, order_id, recipe_id, kg_target, bags, status, ingredients)
-            VALUES (%s,%s,%s,%s,%s,%s,'prepared',%s) RETURNING *
+                (id, cart_no, order_id, recipe_id, kg_target, bags, status, ingredients,
+                 lots_recorded, weighed_by)
+            VALUES (%s,%s,%s,%s,%s,%s,'prepared',%s,%s,%s) RETURNING *
             """,
-            (cuid(), numer, dto.order_id,
+            (cart_id, numer, dto.order_id,
              (recipe or {}).get("recipe_id") or "", dto.kg_target, dto.bags,
-             json.dumps(skladniki, ensure_ascii=False)),
+             json.dumps(skladniki, ensure_ascii=False), z_dostawami, dto.weighed_by),
         )
+        if z_dostawami:
+            _zdejmij_dostawy_cx(conn, cart_id, lista)
     logger.info("masownia.cart.created", extra={
         "cart_no": numer, "order": dto.order_id, "kg": dto.kg_target, "bags": dto.bags,
     })
     return _cart_out(row)
+
+
+def today_local() -> str:
+    """Dzisiejsza data (ISO) — ta sama co reszta masowni (`mixing_service._today_iso`)."""
+    return mixing_service._today_iso()
+
+
+POWOD_INNEJ_DOSTAWY = "Podaj powód wzięcia innej dostawy niż podpowiedziana"
+
+
+def _skladnik_json(i: SpiceWeighDto) -> Dict[str, Any]:
+    out: Dict[str, Any] = {
+        "seq": i.seq, "name": i.name, "unit": i.unit,
+        "qty": i.qty, "weighed": i.weighed, "manual": i.manual,
+    }
+    if i.lots or i.ingredient_id:
+        out.update({
+            "ingredientId": i.ingredient_id,
+            "lots": [{"lotId": l.lot_id, "kg": round(float(l.kg), 3)} for l in i.lots],
+            "suggestedLotId": i.suggested_lot_id,
+            "overrideReason": (i.override_reason or "").strip() or None,
+        })
+    return out
+
+
+def _sprawdz_dostawy(lista: List[SpiceWeighDto]) -> bool:
+    """Czy paczka niesie dostawy — i czy są kompletne i spójne.
+
+    Albo żadna przyprawa nie ma dostaw (stary panel), albo każda ważona ma.
+    Połowiczny zapis to najgorszy przypadek: część zeszłaby ze stanu dwa razy.
+    """
+    wazone = [i for i in lista if float(i.weighed or 0) > 0 or float(i.qty or 0) > 0]
+    if not any(i.lots for i in wazone):
+        return False
+    for i in wazone:
+        if not i.lots or not i.ingredient_id:
+            raise HTTPException(400, f"Każda przyprawa musi mieć dostawę — brak przy „{i.name}”")
+        suma = round(sum(float(l.kg) for l in i.lots), 3)
+        if abs(suma - round(float(i.weighed or 0), 3)) > 0.001:
+            raise HTTPException(
+                400, f"{i.name}: z dostaw {suma:.3f} kg, a zważono {float(i.weighed or 0):.3f} kg")
+        wybrane = {l.lot_id for l in i.lots}
+        if i.suggested_lot_id and i.suggested_lot_id not in wybrane \
+                and not (i.override_reason or "").strip():
+            raise HTTPException(400, f"{i.name}: {POWOD_INNEJ_DOSTAWY}")
+    return True
+
+
+def _zdejmij_dostawy_cx(conn, cart_id: str, lista: List[SpiceWeighDto]) -> None:
+    """Zdejmij zważone kilogramy z wybranych dostaw (ruch `spice_pack`)."""
+    dzis = today_local()
+    for i in lista:
+        for l in i.lots:
+            lot = cx_query_one(
+                conn,
+                "SELECT s.id, s.qty_available, s.expiry_date, "
+                "COALESCE(ir.reception_no, s.invoice_no, s.batch_no, '') AS df "
+                "FROM ingredient_stock s LEFT JOIN ingredient_receptions ir ON ir.id = s.reception_id "
+                "WHERE s.id=%s AND s.ingredient_id=%s FOR UPDATE OF s",
+                (l.lot_id, i.ingredient_id),
+            )
+            if not lot:
+                raise HTTPException(400, f"{i.name}: nie ma takiej dostawy tej przyprawy")
+            exp = lot.get("expiry_date")
+            if exp is not None and str(exp)[:10] < dzis:
+                raise HTTPException(400, f"{i.name}: dostawa {lot['df']} jest przeterminowana")
+            jest = float(lot.get("qty_available") or 0)
+            if jest + 0.0005 < float(l.kg):
+                raise HTTPException(
+                    409, f"Dostawa {lot['df']} ma już tylko {max(jest, 0):.3f} kg „{i.name}”")
+            cx_execute(conn, "UPDATE ingredient_stock SET qty_available = qty_available - %s WHERE id=%s",
+                       (round(float(l.kg), 3), l.lot_id))
+            create_stock_movement(conn, product_type="ingredient", batch_id=l.lot_id,
+                                  qty=round(float(l.kg), 3), movement_type="OUT",
+                                  source_type="spice_pack", source_id=cart_id)
+
+
+def _oddaj_dostawy_cx(conn, cart_id: str) -> None:
+    ruchy = cx_query_all(
+        conn,
+        "SELECT batch_id, SUM(qty) AS qty FROM stock_movements WHERE source_type='spice_pack' "
+        "AND product_type='ingredient' AND source_id=%s GROUP BY batch_id",
+        (cart_id,),
+    )
+    for r in ruchy:
+        x = -float(r.get("qty") or 0)
+        if x > 0:
+            cx_execute(conn, "UPDATE ingredient_stock SET qty_available = qty_available + %s WHERE id=%s",
+                       (x, r["batch_id"]))
+    cx_execute(conn, "DELETE FROM stock_movements WHERE source_type='spice_pack' AND source_id=%s",
+               (cart_id,))
+
+
+def list_spice_lots(ingredient_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+    """Dostawy przypraw do wyboru w ważalni: dostępne, nieprzeterminowane, od najstarszej."""
+    ids = [i for i in ingredient_ids if i]
+    out: Dict[str, List[Dict[str, Any]]] = {i: [] for i in ids}
+    if not ids:
+        return out
+    rows = query_all(
+        """
+        SELECT s.id, s.ingredient_id, s.qty_available, s.expiry_date, s.batch_no,
+               COALESCE(s.received_date, s.created_at::date) AS d,
+               COALESCE(ir.reception_no, s.invoice_no, '') AS df
+          FROM ingredient_stock s
+          LEFT JOIN ingredient_receptions ir ON ir.id = s.reception_id
+         WHERE s.ingredient_id = ANY(%s) AND s.qty_available > 0.0005
+           AND (s.expiry_date IS NULL OR s.expiry_date >= %s)
+         ORDER BY COALESCE(s.received_date, s.created_at::date), s.created_at, s.id
+        """,
+        (ids, today_local()),
+    )
+    for r in rows:
+        lista = out.setdefault(r["ingredient_id"], [])
+        lista.append({
+            "lotId": r["id"], "dfNo": r["df"] or None,
+            "receivedDate": str(r["d"])[:10] if r.get("d") else None,
+            "expiryDate": str(r["expiry_date"])[:10] if r.get("expiry_date") else None,
+            "qtyAvailable": round(float(r["qty_available"] or 0), 3),
+            "supplierBatchNo": r.get("batch_no") or None,
+            "podpowiedz": not lista,
+        })
+    return out
 
 
 def weigh_ingredient(cart_id: str, dto: SpiceWeighDto) -> Dict[str, Any]:
@@ -313,7 +441,10 @@ def weigh_ingredient(cart_id: str, dto: SpiceWeighDto) -> Dict[str, Any]:
 
 
 def cancel_cart(cart_id: str) -> Dict[str, Any]:
-    """Anuluj pojemnik — zwalnia numer i oddaje kilogramy zleceniu."""
+    """Anuluj pojemnik — zwalnia numer i oddaje kilogramy zleceniu.
+
+    Paczka z ważalni oddaje też przyprawy na te same dostawy, z których zeszły.
+    """
     with transaction() as conn:
         row = cx_execute_returning(
             conn,
@@ -321,6 +452,8 @@ def cancel_cart(cart_id: str) -> Dict[str, Any]:
             "RETURNING *",
             (cart_id,),
         )
+        if row:
+            _oddaj_dostawy_cx(conn, cart_id)
     if not row:
         raise HTTPException(404, "Nie ma takiego pojemnika albo już go wsypano")
     return _cart_out(row)

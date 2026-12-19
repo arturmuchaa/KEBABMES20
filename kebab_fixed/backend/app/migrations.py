@@ -1783,6 +1783,10 @@ _DDL: list[str] = [
     # wpisuje operator na koniec ważenia — z niej wie, ile sztuk zabrać do
     # maszyny, żeby nie wsypać połowy przypraw.
     "ALTER TABLE mixing_spice_carts ADD COLUMN IF NOT EXISTS bags INTEGER",
+    # Ważalnia (19.12.2026): paczka z zapisanymi dostawami przypraw zdjęła je
+    # ze stanu przy zamknięciu — odbiór wsadu nie może zdjąć ich drugi raz.
+    "ALTER TABLE mixing_spice_carts ADD COLUMN IF NOT EXISTS lots_recorded BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE mixing_spice_carts ADD COLUMN IF NOT EXISTS weighed_by TEXT",
     # Numer paczki leci CIĄGLE OD 1 (bez miesiąca i roku), więc stary limit
     # 1–6 z czasów sześciu fizycznych pojemników musi odpaść razem z unikalnym
     # indeksem po numerze „stojących" — numery już się nie powtarzają.

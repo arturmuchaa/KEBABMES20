@@ -18,6 +18,15 @@ class SpiceCartCreate(BaseModel):
     #: zatwierdzeniu całego ważenia, więc przysyła je naraz; pusta lista to
     #: stara ścieżka (załóż, potem ważenie po jednym).
     ingredients: List["SpiceWeighDto"] = Field(default_factory=list)
+    #: Kto ważył (zalogowany operator ważalni) — ślad przy zmianie dostawy.
+    weighed_by: Optional[str] = Field(None, alias="weighedBy")
+
+
+class SpiceLotDto(BaseModel):
+    """Z której dostawy (lot `ingredient_stock`) i ile kg tej przyprawy."""
+    model_config = ConfigDict(populate_by_name=True)
+    lot_id: str = Field(..., alias="lotId", min_length=1)
+    kg: float = Field(..., gt=0)
 
 
 class SpiceWeighDto(BaseModel):
@@ -29,6 +38,12 @@ class SpiceWeighDto(BaseModel):
     weighed: float = 0
     #: Ślad „ręcznie" — waga była odłączona, operator ważył gdzie indziej.
     manual: bool = False
+    #: Ważalnia (19.12.2026): składnik magazynu i dostawy, z których go wzięto.
+    ingredient_id: str = Field("", alias="ingredientId")
+    lots: List[SpiceLotDto] = Field(default_factory=list)
+    #: Dostawa podpowiedziana przez program (najstarsza) i powód, gdy wzięto inną.
+    suggested_lot_id: Optional[str] = Field(None, alias="suggestedLotId")
+    override_reason: Optional[str] = Field(None, alias="overrideReason")
 
 
 class ChargeMeatDto(BaseModel):

@@ -27,6 +27,12 @@ def list_carts():
     return {"data": svc.list_carts()}
 
 
+@router.get("/dostawy-przypraw")
+def list_spice_lots(ingredientIds: str = ""):
+    """Dostawy przypraw do wyboru w ważalni (najstarsza = podpowiedź)."""
+    return {"data": svc.list_spice_lots([x.strip() for x in ingredientIds.split(",") if x.strip()])}
+
+
 @router.post("/pojemniki")
 def create_cart(dto: SpiceCartCreate):
     """Załóż pojemnik na wskazany wsad — rezerwuje kilogramy zlecenia."""
