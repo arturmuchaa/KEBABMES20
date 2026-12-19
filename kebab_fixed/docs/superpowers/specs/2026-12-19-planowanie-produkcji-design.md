@@ -77,6 +77,16 @@ planów, a biuro je poprawiało i zatwierdzało.
    (np. grudzień — dużo wolnego, sobota ISSA DISTRIB). Wszystkie wyliczenia terminów
    i przydział dni biorą dni z tego kalendarza, więc planowanie widzi cały miesiąc.
 
+11. **Wskaźniki wykonania i zagrożenia** (19.12: „czy plany idą zgodnie z planem, zagrożenia,
+   współczynnik wykonania planu”): na górze ekranu Planowanie
+   - dziś: masowanie wykonane / zaplanowane kg mięsa, produkcja wyprodukowane (skan) /
+     zaplanowane kg, z % i oceną tempa (czy przy obecnym tempie dzień się zamknie);
+   - współczynnik wykonania planu za 7 i 30 dni (osobno masowanie i produkcja:
+     zrobione ÷ zaplanowane w zatwierdzonych planach danego dnia) + mały wykres dni;
+   - lista zagrożeń, od najpilniejszych: zamówienie z wyjazdem jutro/dziś bez kompletu
+     wyrobu, masowanie dnia opóźnione, dzień ponad cel/maks., brak mięsa, niedokończona
+     produkcja do przeniesienia, „tylko skrótem”, zaległe szkice niezatwierdzone.
+
 ## Poza zakresem
 
 - Automatyczne przeliczanie tygodnia przy każdej zmianie (optymalizator) — odrzucone.
