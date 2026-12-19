@@ -1,6 +1,6 @@
 # Ważalnia i masownia — dwa stanowiska zamiast jednego HMI
 
-Data: 19.12.2026 · Zatwierdzone przez właściciela w rozmowie (droga A, tolerancja 1%).
+Data: 19.12.2026 · Zatwierdzone przez właściciela w rozmowie (droga A, tolerancja 1% w granicach 10–50 g).
 
 ## Po co
 
@@ -60,7 +60,9 @@ a karta PK zgaduje dostawy podpowiedzią FIFO (`karta_pk/dostawy.py`).
 ### Ważalnia
 - Kolejka z planu masowania (plan dnia), wybór zlecenia i wielkości wsadu (200 / 600 kg / reszta) — jak dziś.
 - Wszystko przechodzi przez wagę, jak dziś. Bez odczytu wagi w tolerancji pozycja się nie zamyka.
-- **Tolerancja: 1% ilości przyprawy, nie mniej niż 10 g** (`max(0,01 × ilość, 0,010 kg)`), zamiast stałych 0,05 kg.
+- **Tolerancja: 1% ilości przyprawy, nie mniej niż 10 g i nie więcej niż 50 g**
+  (`min(max(0,01 × ilość, 0,010 kg), 0,050 kg)`), zamiast stałych 0,05 kg — duże przyprawy nigdy luźniej niż dziś
+  (właściciel 19.12: 0,5 kg → ±10 g, 3 kg → ±30 g, 9 kg → ±50 g).
 - **Dostawa przy każdej przyprawie:** program podpowiada najstarszą dostępną dostawę (DF), lista pokazuje każdą
   z datą przyjęcia, stanem i terminem przydatności; najstarsza na górze, oznaczona „podpowiedź”.
   Pracownik może wybrać inną jednym dotknięciem i wtedy podaje powód:
