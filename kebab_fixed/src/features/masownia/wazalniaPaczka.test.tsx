@@ -42,7 +42,7 @@ afterEach(() => { cleanup(); localStorage.clear() })
 async function dojdzDoWazenia() {
   const v = render(<MasowanieHmiPage />)
   await waitFor(() => expect(screen.getByRole('button', { name: /Przygotuj przyprawy/i })).toBeInTheDocument())
-  fireEvent.click(screen.getByRole('button', { name: /Przygotuj przyprawy/i }))
+  fireEvent.click(screen.getByRole('button', { name: /Inne zlecenie lub wielkość/i }))
   await waitFor(() => expect(screen.getByText(/Na które zlecenie/i)).toBeInTheDocument())
   fireEvent.click(screen.getByRole('button', { name: /MAS\/19\/12\/26/ }))
   await waitFor(() => expect(screen.getByRole('button', { name: /^200 kg/ })).toBeInTheDocument())

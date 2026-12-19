@@ -348,7 +348,7 @@ describe('nic nie powstaje bez zważenia', () => {
 
     render(<MasowanieHmiPage />)
     await waitFor(() => expect(screen.getByText(/Przygotuj przyprawy/i)).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /Przygotuj przyprawy/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Inne zlecenie lub wielkość/i }))
     await waitFor(() => expect(screen.getByText(/Na które zlecenie/i)).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /MAS\/17\/09\/26/ }))
     await waitFor(() => expect(screen.getByText(/Typowe wsady|Przyprawy ważysz/i)).toBeInTheDocument())
@@ -404,7 +404,7 @@ describe('wielkość wsadu przy przygotowaniu przypraw', () => {
   const przygotujPrzyprawy = async () => {
     render(<MasowanieHmiPage />)
     await waitFor(() => expect(screen.getByText(/Przygotuj przyprawy/i)).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /Przygotuj przyprawy/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Inne zlecenie lub wielkość/i }))
     // Zlecenie wskazuje się w środku toru, nie na ekranie głównym.
     await waitFor(() => expect(screen.getByText(/Na które zlecenie/i)).toBeInTheDocument())
     fireEvent.click(screen.getAllByRole('button', { name: /MAS\// })[0])
@@ -483,10 +483,20 @@ describe('jedno wejście w proces', () => {
     expect(screen.queryByText(/Wielkość wsadu|Odważ teraz/i)).toBeNull()
   })
 
-  it('kafelek przypraw pyta o zlecenie, zamiast brać pierwsze z brzegu', async () => {
+  // Właściciel 19.12.2026: start jednym dotknięciem — kafel mówi WPROST, co
+  // i na ile kg zważy (następne w kolejce), a inne zlecenie jest obok.
+  it('kafel przypraw mówi, co zważy, i jednym dotknięciem otwiera ważenie', async () => {
     render(<MasowanieHmiPage />)
-    await waitFor(() => expect(screen.getByText(/Przygotuj przyprawy/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/KIRMIZI — 600 kg wsadu/)).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /Przygotuj przyprawy/i }))
+    await waitFor(() => expect(screen.getByText(/Przyprawy do worków/i)).toBeInTheDocument())
+    expect(screen.getAllByText('36').length).toBeGreaterThan(0)   // 6 kg/100 kg × 600 kg
+  })
+
+  it('„Inne zlecenie lub wielkość” prowadzi do wyboru zlecenia', async () => {
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Inne zlecenie lub wielkość/i })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /Inne zlecenie lub wielkość/i }))
     await waitFor(() => expect(screen.getByRole('button', { name: /MAS\/18\/09\/26 /i })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /MAS\/18\/09\/26 /i }))
     await waitFor(() => expect(screen.getByRole('button', { name: /^600 kg/ })).toBeInTheDocument())

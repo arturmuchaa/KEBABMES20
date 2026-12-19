@@ -163,6 +163,9 @@ export function MasowanieHmiPage() {
   const zaladowane = wsady.filter(c => machineState(c, now) === 'loaded')
   const wolneMaszyny = MACHINES.filter(m => !wsady.some(c => c.machine_id === m.id))
   const nastepne = kolejka.find(o => zostaloW(o.id) > 0)
+  // Start jednym dotknięciem (właściciel 19.12.2026): następne zlecenie
+  // i największy nominał, który mieści się w reszcie; gdy żaden — reszta.
+  const wsadNastepnego = nastepne ? podpowiedzWsadu(zostaloW(nastepne.id)) : null
 
   // Średni cykl receptur, które ZOSTAŁY do zrobienia — ważony kilogramami.
   // Dzień na samych „yaprakach" kończy się realnie wcześniej niż dzień na
@@ -478,9 +481,14 @@ export function MasowanieHmiPage() {
           {tryb === null ? (
             <RestScreen doOdbioru={doOdbioru} wolneMaszyny={wolneMaszyny}
               pojemnikiGotowe={pojemniki.length} nastepne={nastepne?.recipeName ?? ''}
+              podpowiedzPrzypraw={nastepne && wsadNastepnego
+                ? `${nastepne.recipeName} — ${kgTxt(wsadNastepnego)} kg wsadu` : ''}
               zaladowane={zaladowane.map(c => c.machine_id)}
               onStartAll={puscWszystkie}
-              onPrzyprawy={() => setTryb({ kind: 'prep-order' })}
+              onPrzyprawy={() => (nastepne && wsadNastepnego
+                ? wybierzWielkosc(nastepne.id, wsadNastepnego)
+                : setTryb({ kind: 'prep-order' }))}
+              onInneZlecenie={() => setTryb({ kind: 'prep-order' })}
               onZaladunek={() => setTryb({
                 kind: 'load-pick',
                 machineId: wolneMaszyny.length === 1 ? wolneMaszyny[0].id : null,
@@ -871,12 +879,26 @@ function SizeScreen({ recepturaNazwa, zostalo, busy, onPick, onBack }: {
   )
 }
 
+const kgTxt = (n: number) => `${Math.round(n * 10) / 10}`.replace('.', ',')
+
+/** Wielkość wsadu do podpowiedzi: największy nominał masownicy mieszczący się
+ *  w reszcie zlecenia; gdy żaden — sama reszta, jeśli wejdzie do maszyny. */
+export function podpowiedzWsadu(zostalo: number): number | null {
+  const nominal = [...new Set(MACHINES.map(m => m.cap))].sort((a, b) => b - a).find(x => x <= zostalo + 1e-9)
+  if (nominal) return nominal
+  const reszta = Math.round(zostalo * 10) / 10
+  return reszta > 0 && maszynyDla(reszta).length ? reszta : null
+}
+
 /** Spoczynek — co teraz zrobić. Dwa tory pracy i wołanie o odbiór. */
-function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zaladowane, onPrzyprawy, onZaladunek, onOdbierz, onStartAll, stanowisko = 'oba' }: {
+function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, podpowiedzPrzypraw = '', zaladowane, onPrzyprawy, onInneZlecenie, onZaladunek, onOdbierz, onStartAll, stanowisko = 'oba' }: {
   doOdbioru: Charge[]
   wolneMaszyny: { id: number; cap: number }[]
   pojemnikiGotowe: number
   nastepne: string
+  /** „KIRMIZI — 600 kg wsadu”: co zważy dotknięcie kafla. */
+  podpowiedzPrzypraw?: string
+  onInneZlecenie?: () => void
   /** Numery masownic, które stoją załadowane i czekają na wspólny start. */
   zaladowane: number[]
   onPrzyprawy: () => void
@@ -933,13 +955,24 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zalado
       ) : null}
 
       <div className={`grid ${przyprawy && masownice ? 'grid-cols-2' : 'grid-cols-1'} gap-5 w-full shrink-0`} style={{ height: '62%' }}>
-        {przyprawy ? <ActionTile
-          title="Przygotuj przyprawy"
-          lead="Odważ przyprawy na następny wsad do ponumerowanego pojemnika. Masownice mogą przy tym spokojnie chodzić — to robota na te 50 minut."
-          foot={nastepne ? `Następne w kolejce: ${nastepne}` : 'Cały plan dnia jest rozpisany'}
-          color={KOLOR_PRZYPRAW}
-          disabled={!nastepne}
-          onClick={onPrzyprawy} /> : null}
+        {przyprawy ? (
+          <div className="flex flex-col gap-3 h-full min-h-0">
+            <ActionTile
+              title="Przygotuj przyprawy"
+              lead={podpowiedzPrzypraw || 'Odważ przyprawy na następny wsad do ponumerowanego pojemnika.'}
+              foot={nastepne ? 'Dotknij i waż — następne w kolejce' : 'Cały plan dnia jest rozpisany'}
+              color={KOLOR_PRZYPRAW}
+              disabled={!nastepne}
+              onClick={onPrzyprawy} />
+            {nastepne && onInneZlecenie ? (
+              <button type="button" onClick={onInneZlecenie}
+                className="shrink-0 h-[64px] rounded-xl text-[19px] font-extrabold"
+                style={{ background: 'var(--panel)', border: `2px solid ${KOLOR_PRZYPRAW}`, color: KOLOR_PRZYPRAW }}>
+                Inne zlecenie lub wielkość
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {masownice ? <ActionTile
           title="Załaduj masownicę"
           lead={wolneMaszyny.length
