@@ -1705,3 +1705,9 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .akcje-rzeczy-h { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .02em; margin-bottom: 8px; }
 .akcje-rzeczy-b { display: flex; flex-wrap: wrap; gap: 6px; }
 .akcje-rzeczy-danger { margin-left: auto; display: flex; gap: 6px; padding-left: 12px; }
+/* „Działania ▾”: w panelu z boku sama ikona (dymek mówi resztę). */
+.workarea.side .dzialania-btn .dz-lbl { display: none; }
+/* Nagłówek zamówienia: przy „Działania ▾” plakietki zawijają się pod numer zamiast nachodzić na liczby. */
+.dock-id { flex: 1 1 auto; }
+.dock-id .l1 { flex-wrap: wrap; row-gap: 2px; }
+.dock-figs { flex: 0 0 auto; }

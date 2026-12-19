@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Menu, type Cmd, type MenuItem } from '../../shell/context'
 import type { Akcja } from '../../ui/Akcje'
 
@@ -66,7 +66,7 @@ export function PrzyciskDzialan({ cmds }: { cmds: Cmd[] }) {
   const [kotwica, setKotwica] = useState<Element | null>(null)
   return <>
     <button type="button" className="btn dzialania-btn" aria-haspopup="menu" aria-expanded={!!kotwica} aria-label="Działania zamówienia" data-tip="Wszystkie działania zamówienia"
-      onClick={e => setKotwica(kotwica ? null : e.currentTarget)}><MoreHorizontal size={16} /><span className="hide-m">Działania</span></button>
+      onClick={e => setKotwica(kotwica ? null : e.currentTarget)}><MoreHorizontal size={16} /><span className="dz-lbl">Działania</span><ChevronDown size={14} className="dz-lbl" /></button>
     {kotwica && <Menu anchor={kotwica} items={menuDzialan(cmds, z)} onClose={() => setKotwica(null)} align="right" />}
   </>
 }
