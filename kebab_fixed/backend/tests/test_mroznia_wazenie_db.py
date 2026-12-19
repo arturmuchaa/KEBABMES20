@@ -113,7 +113,7 @@ def test_nieznany_kod(db):
 def test_palety_z_biura(db):
     assert [p["id"] for p in get_pallet_types()] == ["jednorazowa", "euro", "plastikowa"]
     save_pallet_types([{"id": "euro", "name": "EURO", "tareMinKg": 34, "tareMaxKg": 36, "marginPct": 2}])
-    assert get_pallet_types() == [{"id": "euro", "name": "EURO", "tareMinKg": 34.0, "tareMaxKg": 36.0, "marginPct": 2.0}]
+    assert get_pallet_types() == [{"id": "euro", "name": "EURO", "tareMinKg": 34.0, "tareMaxKg": 36.0, "marginPct": 2.0, "returnable": False, "assetType": ""}]
 
 
 @pytest.mark.parametrize('kind', ['stock', 'order'])
