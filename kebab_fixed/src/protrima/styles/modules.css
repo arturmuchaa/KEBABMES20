@@ -1692,3 +1692,16 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .vat-potw dt { color: #555; }
 .vat-potw dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .vat-potw .code { font-family: var(--font-code); word-break: break-all; }
+
+/* ── Jeden układ akcji (ui/Akcje.tsx, projekt 2026-12-19) ── */
+.akcje-pasek { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+.zazn-pasek { position: relative; display: flex; align-items: center; gap: 6px; padding: 7px 10px; margin: 8px 0;
+  background: var(--accent-tint-2); border-color: var(--accent); flex-wrap: nowrap; white-space: nowrap; overflow: hidden; min-width: 0; }
+.zazn-pasek .zazn-ile { margin-right: 4px; white-space: nowrap; }
+.zazn-pasek .zazn-grow { flex: 1; }
+.zazn-pomiar { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; }
+.zazn-pomiar > div { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; white-space: nowrap; }
+.akcje-rzeczy { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.akcje-rzeczy-h { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .02em; margin-bottom: 8px; }
+.akcje-rzeczy-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.akcje-rzeczy-danger { margin-left: auto; display: flex; gap: 6px; padding-left: 12px; }
