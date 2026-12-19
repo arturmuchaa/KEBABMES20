@@ -214,3 +214,31 @@ def ksieguj_palety_kursu_cx(conn, loading_id: str, plate: str, operator: str,
             for oid, _ in zam:
                 wynik[oid]["palety"] = {"doc_id": doc["id"], "number": numer}
     return wynik
+
+
+def _druk_dto(r: Dict[str, Any]) -> Dict[str, Any]:
+    lines = r["lines"] if isinstance(r["lines"], list) else json.loads(r["lines"] or "[]")
+    bal = r["balance_after"] if isinstance(r["balance_after"], dict) else json.loads(r["balance_after"] or "{}")
+    return {"id": r["id"], "number": r["number"], "date": str(r["doc_date"])[:10], "status": r["status"],
+            "kind": r["kind"], "lines": [{"asset_type": l["asset_type"], "in_qty": int(l["in_qty"]),
+                                          "out_qty": int(l["out_qty"])} for l in lines],
+            "balance_after": {a: int(bal.get(a) or 0) for a in ASSET_TYPES}}
+
+
+_DRUKI_SQL = """SELECT DISTINCT d.id, d.number, d.doc_date, d.status, d.kind, d.lines, d.balance_after, d.created_at
+                  FROM container_docs d
+                  JOIN loading_orders lo ON d.source_key = lo.loading_id || ':' || d.partner_id
+                  JOIN client_orders o ON o.id = lo.order_id
+                  JOIN container_partner_links pl ON pl.partner_id = d.partner_id
+                       AND pl.ref_type = 'client' AND pl.ref_id = o.client_id
+                 WHERE d.kind = 'palety_kursu' AND d.status <> 'anulowany' AND lo.order_id = %s"""
+
+
+def druki_palet(order_id: str, loading_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Druki palet zamówienia (jego klienta, z jego kursów); z `loading_id` — tylko tego kursu."""
+    from app.db import query_all
+    if loading_id:
+        rows = query_all(_DRUKI_SQL + " AND lo.loading_id = %s ORDER BY d.created_at", (order_id, loading_id))
+    else:
+        rows = query_all(_DRUKI_SQL + " ORDER BY d.created_at", (order_id,))
+    return [_druk_dto(r) for r in rows]

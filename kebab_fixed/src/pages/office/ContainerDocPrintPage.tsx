@@ -121,6 +121,12 @@ function printedLines(doc: ContainerDoc) {
 
 function Copy({ doc, mark }: { doc: ContainerDoc; mark: string }) {
   const pending = doc.status === 'oczekuje'
+  // Druk palet z kursu: kierowca wiezie wydane i saldo łączne od razu —
+  // saldo po wydaniu jest znane, pusta zostaje tylko kolumna zwrotu.
+  const zKursu = doc.kind === 'palety_kursu'
+  const samePalety = zKursu || (doc.lines.some(l => l.inQty || l.outQty)
+    && doc.lines.filter(l => l.inQty || l.outQty).every(l => l.assetType.startsWith('pallet_')))
+  const nosniki = samePalety ? 'PALETY' : 'POJEMNIKI'
   const debt = debtLine(doc)
   const rows = printedLines(doc)
   const s = doc.seller || ({} as ContainerDoc['seller'])
@@ -149,14 +155,14 @@ function Copy({ doc, mark }: { doc: ContainerDoc; mark: string }) {
               <div style={S.partyLine}>{s.phone ? `tel.: ${s.phone}` : ''}</div>
             </td>
             <td style={{ ...S.cell, verticalAlign: 'middle' }} colSpan={2}>
-              <span style={{ fontSize: 12, fontWeight: 700 }}>WZ na POJEMNIKI NR: </span>
+              <span style={{ fontSize: 12, fontWeight: 700 }}>{`WZ na ${nosniki} NR: `}</span>
               <span style={{ fontSize: 14, fontWeight: 800 }}>{doc.number}</span>
               {doc.status === 'anulowany' && (
                 <div style={{ fontSize: 11, fontWeight: 800, color: '#b00' }}>ANULOWANY</div>
               )}
               {pending && (
                 <div style={{ fontSize: 8.5 }}>
-                  Prosimy wpisać liczbę zwróconych nośników w kolumnie „Zwrot".
+                  {`Prosimy wpisać liczbę zwróconych ${samePalety ? 'palet' : 'nośników'} w kolumnie „Zwrot".`}
                 </div>
               )}
             </td>
@@ -182,7 +188,7 @@ function Copy({ doc, mark }: { doc: ContainerDoc; mark: string }) {
               <div style={S.lbl}>Środek transportu:</div>
               <div style={S.val}>{doc.vehicle || ''}</div>
             </td>
-            <td style={S.head}>Dostawa / odbiór [szt.]</td>
+            <td style={S.head}>{zKursu ? 'Wydanie [szt.]' : 'Dostawa / odbiór [szt.]'}</td>
             <td style={S.head}>Zwrot [szt.]</td>
             <td style={S.head}>Saldo</td>
           </tr>
@@ -198,7 +204,7 @@ function Copy({ doc, mark }: { doc: ContainerDoc; mark: string }) {
                   polami — wpisuje je długopisem przy odbiorze. Saldo też
                   zostaje puste, bo jeszcze go nie znamy. */}
               <td style={S.num}>{pending ? '' : (l.outQty || '')}</td>
-              <td style={S.num}>{pending ? '' : l.balance}</td>
+              <td style={S.num}>{pending && !zKursu ? '' : l.balance}</td>
             </tr>
           ))}
           <tr style={{ height: ROW_H.sign }}>

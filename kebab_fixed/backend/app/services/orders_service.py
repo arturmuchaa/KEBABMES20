@@ -801,6 +801,11 @@ def delete_order(order_id: str) -> Dict[str, bool]:
     return {"ok": True, "movedPallets": moved}
 
 
+def _druki_palet(order_id: str) -> List[Dict[str, Any]]:
+    from app.services.palety_kursu_service import druki_palet
+    return druki_palet(order_id)
+
+
 def order_documents(order_id: str) -> Dict[str, Any]:
     """Wszystkie nieanulowane dokumenty zamówienia: WM/WZ, HDI i CMR.
 
@@ -833,6 +838,8 @@ def order_documents(order_id: str) -> Dict[str, Any]:
         "cmr": query_all(
             "SELECT id, number, scope, status, issue_date AS date FROM cmr_documents WHERE order_id=%s "
             "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at, number", (order_id,)),
+        # Druk „WZ na PALETY” z kursów tego zamówienia (saldo palet zwrotnych).
+        "palety": _druki_palet(order_id),
     }
 
 

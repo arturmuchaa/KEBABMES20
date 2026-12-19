@@ -79,7 +79,7 @@ def podglad_druku(rodzaj: str, doc_id: str):
     z której `render_url_to_pdf` robi PDF, więc podgląd = wydruk."""
     import re
     from app.auth.render_token import make_render_token
-    if rodzaj not in ("wz", "cmr", "hdi") or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", doc_id or ""):
+    if rodzaj not in ("wz", "cmr", "hdi", "pojemniki") or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", doc_id or ""):
         raise HTTPException(400, "Nieprawidłowy dokument")
     return {"sciezka": f"/office/{rodzaj}/{doc_id}/druk?pdf=1&render_token={make_render_token(ttl=120)}"}
 

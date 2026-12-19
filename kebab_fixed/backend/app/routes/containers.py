@@ -1,5 +1,10 @@
 """Saldo pojemników — API biura (RBAC: domyślne 'office')."""
-from fastapi import APIRouter, Query
+from urllib.parse import quote
+
+from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi.responses import Response
+
+from app.config import settings
 
 from app.models.containers import (
     ContainerDocCreate,
@@ -91,6 +96,29 @@ def create_doc(dto: ContainerDocCreate):
 @router.get("/docs/{doc_id}")
 def get_doc(doc_id: str):
     return docs.get_doc(doc_id)
+
+
+@router.get("/docs/{doc_id}/pdf")
+def doc_pdf(doc_id: str):
+    """PDF druku pojemników/palet — ta sama strona co wydruk z biura."""
+    from app.services.pdf_render import render_url_to_pdf
+    from app.utils.doc_pdf import doc_pdf_filename
+    doc = docs.get_doc(doc_id)  # 404, gdy nie istnieje
+    try:
+        data = render_url_to_pdf(f"{settings.self_base_url}/office/pojemniki/{doc_id}/druk?pdf=1")
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc))
+    prefix = "PALETY" if doc.get("kind") == "palety_kursu" else "POJEMNIKI"
+    filename = doc_pdf_filename(prefix, (doc.get("partner") or {}).get("name") or "", doc["number"])
+    return Response(content=data, media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
+@router.post("/docs/{doc_id}/wydane")
+def popraw_wydane(doc_id: str, body: dict = Body(...)):
+    """Biuro poprawia liczbę wydanych palet na druku z kursu (do wpisania zwrotu)."""
+    from app.services.palety_kursu_service import popraw_wydane as svc
+    return svc(doc_id, (body or {}).get("liczby") or {})
 
 
 @router.patch("/docs/{doc_id}/cancel")

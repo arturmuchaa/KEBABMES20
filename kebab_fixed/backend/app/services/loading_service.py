@@ -838,6 +838,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "cmr": query_all(
                 "SELECT id, number, scope FROM cmr_documents WHERE order_id=%s "
                 "AND (loading_id=%s OR (loading_id IS NULL AND %s)) ORDER BY created_at", (oid, loading_id, legacy_scope)),
+            "palety": palety_kursu_service.druki_palet(oid, loading_id),
         })
     return {**kurs, "pozycje": pozycje}
 
