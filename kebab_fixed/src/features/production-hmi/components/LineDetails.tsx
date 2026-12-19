@@ -73,7 +73,7 @@ export function LineDetails({ line, lp, scan, onClose, onChangePackaging, onMove
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
           {[
             { k: 'Zrobione', v: `${line.qtyDone} / ${line.qty} szt.`, sub: kgTxt(line.qtyDone * line.kgPerUnit) },
-            { k: 'Zeskanowane', v: `${s.scanned} / ${line.qty} szt.`,
+            { k: 'Wyprodukowane', v: `${s.scanned} / ${line.qty} szt.`,
               sub: s.total === 0 ? 'brak wydrukowanych etykiet' : `etykiet: ${s.total}` },
             { k: 'Stan', v: stan.text, color: stan.fg },
           ].map(c => (

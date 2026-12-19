@@ -134,7 +134,7 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
   )
 }
 
-/** Pasek drogi kebaba: zeskanowane (zielony) → w robocie (niebieski) → do wydania (tło). */
+/** Pasek drogi kebaba: wyprodukowane (zielony, zeskanowane) → w toku (niebieski, wydane tuleje) → do wydania (tło). */
 function PasekPozycji({ plan, skan, robota, h }: { plan: number; skan: number; robota: number; h: number }) {
   const m = Math.max(plan, skan + robota, 1)
   return (
@@ -212,8 +212,8 @@ function PlanRow({ line: l, lp, density, szeroki = false, selected, scans, onPic
           <PasekPozycji plan={l.qty} skan={zeskanowane} robota={wRobocie} h={density === 'L' ? 14 : 10} />
           {density === 'L' && (
             <span className="flex justify-between text-[12px] font-bold" style={{ color: 'var(--mut)' }}>
-              <span style={{ color: zeskanowane ? 'var(--success)' : undefined }}>zeskanowane {zeskanowane}</span>
-              {wRobocie > 0 && <span style={{ color: 'var(--accent)' }}>w robocie {wRobocie}</span>}
+              <span style={{ color: zeskanowane ? 'var(--success)' : undefined }}>wyprodukowane {zeskanowane}</span>
+              {wRobocie > 0 && <span style={{ color: 'var(--accent)' }}>w toku {wRobocie}</span>}
             </span>
           )}
         </span>

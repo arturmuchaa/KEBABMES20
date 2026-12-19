@@ -1028,7 +1028,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
             onTap: () => otworzOkno(() => setFoliowanieOtwarte(true)) },
           // Sam licznik — skan idzie z głównego ekranu (pasek skanera), bez
           // wyboru pozycji. Suma z potwierdzonych liczników pozycji.
-          { label: 'Zeskanowane', val: `${zeskanowaneRazem} / ${totals.sztPlan}`, testId: 'kafel-skanowanie' },
+          { label: 'Wyprodukowane', val: `${zeskanowaneRazem} / ${totals.sztPlan}`, testId: 'kafel-skanowanie' },
           // Godzina, nie procent: kierownik podejmuje po niej decyzje (drugi
           // kurs auta, nadgodziny). Kreska, gdy prognoza byłaby zgadywaniem.
           { label: 'Koniec ok.', testId: 'kafel-prognoza',
