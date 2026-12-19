@@ -50,3 +50,12 @@ def zapisz_dzien(dto: DzienKalendarza):
 @router.put("/ustawienia")
 def zapisz_ustawienia(dto: Ustawienia):
     return svc.zapisz_ustawienia(dto.celKg, dto.maxKg)
+
+
+class Szkic(BaseModel):
+    dzien: date
+
+
+@router.post("/szkic")
+def utworz_szkic(dto: Szkic):
+    return svc.utworz_szkic(dto.dzien)

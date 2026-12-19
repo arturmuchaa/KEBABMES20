@@ -1,5 +1,8 @@
 """Mixing orders endpoints."""
+from typing import List
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 
 from app.models.mixing import FinishMixingSessionDto, MixingOrderCreate
 from app.services import mixing_plan_service as plan_svc
@@ -12,6 +15,26 @@ router = APIRouter(prefix="/api/mixing-orders", tags=["mixing-orders"])
 @router.get("")
 def list_mixing_orders(status: str = Query("")):
     return svc.list_mixing_orders(status or None)
+
+
+class ZatwierdzSzkic(BaseModel):
+    meatLots: List[dict] = []
+
+
+@router.get("/szkice")
+def list_szkice(date: str = Query(...)):
+    """Szkice z planowania (status draft) — niewidoczne dla hali."""
+    return svc.list_szkice(date)
+
+
+@router.post("/{order_id}/zatwierdz")
+def zatwierdz_szkic(order_id: str, dto: ZatwierdzSzkic):
+    return svc.zatwierdz_szkic(order_id, dto.meatLots)
+
+
+@router.delete("/{order_id}/szkic")
+def usun_szkic(order_id: str):
+    return svc.usun_szkic(order_id)
 
 
 # IMPORTANT: /day-plan przed /{order_id}

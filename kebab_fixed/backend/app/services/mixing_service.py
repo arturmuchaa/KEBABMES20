@@ -1423,7 +1423,7 @@ def get_day_plan(plan_date: Optional[str] = None) -> Dict[str, Any]:
     pd = plan_date or _today_iso()
     rows = query_all(
         "SELECT * FROM mixing_orders "
-        "WHERE plan_date = %s AND status <> 'cancelled' "
+        "WHERE plan_date = %s AND status NOT IN ('cancelled', 'draft') "
         "ORDER BY CASE WHEN COALESCE(day_seq,0) > 0 THEN day_seq "
         "ELSE 999999 END, created_at",
         (pd,),
@@ -1476,7 +1476,7 @@ def save_day_plan(
         existing_rows = cx_query_all(
             conn,
             "SELECT id, status FROM mixing_orders "
-            "WHERE plan_date = %s AND status <> 'cancelled' "
+            "WHERE plan_date = %s AND status NOT IN ('cancelled', 'draft') "
             "FOR UPDATE",
             (pd,),
         )
@@ -1560,3 +1560,37 @@ def save_day_plan(
 
     logger.info("mixing.day_plan.saved", extra={"items_count": len(items), "plan_date": pd})
     return get_day_plan(pd)
+
+
+def zatwierdz_szkic(order_id: str, meat_lots: List[Dict[str, Any]]) -> Dict:
+    """Szkic z planowania → zlecenie `planned` z rezerwacją partii mięsa
+    (jak przy zwykłym tworzeniu zlecenia). Dopiero wtedy widzi go hala."""
+    if not meat_lots:
+        raise HTTPException(400, "Wybierz partie mięsa, z których będzie masowanie.")
+    with transaction() as conn:
+        row = cx_query_one(conn, "SELECT * FROM mixing_orders WHERE id=%s FOR UPDATE", (order_id,))
+        if not row:
+            raise HTTPException(404, "Zlecenie nie znalezione")
+        if row["status"] != "draft":
+            raise HTTPException(409, "To zlecenie nie jest szkicem.")
+        _reserve_order_lots_cx(conn, order_id, meat_lots)
+        cx_execute(conn, "UPDATE mixing_orders SET status='planned' WHERE id=%s", (order_id,))
+        order = cx_query_one(conn, "SELECT * FROM mixing_orders WHERE id=%s", (order_id,))
+    return order
+
+
+def list_szkice(plan_date: str) -> List[Dict]:
+    """Szkice z planowania na dzień — tylko dla biura (hala ich nie widzi)."""
+    rows = query_all(
+        "SELECT * FROM mixing_orders WHERE status='draft' AND plan_date=%s ORDER BY recipe_name",
+        (plan_date,),
+    )
+    return [build_mixing_order(o) for o in rows]
+
+
+def usun_szkic(order_id: str) -> Dict[str, bool]:
+    with transaction() as conn:
+        n = cx_execute_rowcount(conn, "DELETE FROM mixing_orders WHERE id=%s AND status='draft'", (order_id,))
+    if not n:
+        raise HTTPException(404, "Szkic nie znaleziony")
+    return {"ok": True}

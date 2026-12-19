@@ -370,3 +370,84 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
         'przydzialy': [_przydzial_json(p) for p in prz if od <= p.dzien_masowania <= do or od <= p.dzien_produkcji <= do],
         'ostrzezenia': ostrz, 'ustawienia': u,
     }
+
+
+# ── szkice ────────────────────────────────────────────────────────────────
+
+ZNACZNIK = '[planowanie]'
+
+
+def czy_pilne(wyjazd: date, dzien_produkcji: date) -> bool:
+    """Wyjazd następnego dnia po produkcji (albo wcześniej) → PILNE."""
+    return wyjazd <= dzien_produkcji + timedelta(days=1)
+
+
+def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
+    """Szkic zleceń masowania na `dzien_masowania` i szkic planu produkcji na
+    następny dzień produkcji — z przydziałów planowania. Poprzedni szkic z
+    planowania na te dni jest zastępowany."""
+    import math
+
+    from app.db import transaction, cx_execute, cx_query_one
+    from app.models.production import PlanLineCreate, ProductionPlanCreate
+    from app.services import production_plans_service as pps
+    from app.services.recipes_service import calc_kg_output
+    from app.utils.ids import cuid, next_dated_no, now_iso
+
+    kal, prz, _o, _z, _u = oblicz()
+    dzienne = [p for p in prz if p.dzien_masowania == dzien_masowania]
+    if not dzienne:
+        raise HTTPException(409, f'Na {dzien_masowania:%d.%m} planowanie nie ma nic do zamasowania.')
+    dzien_prod = dzienne[0].dzien_produkcji
+
+    # Zastąp poprzedni szkic z planowania.
+    execute("DELETE FROM mixing_orders WHERE status='draft' AND plan_date=%s", (dzien_masowania,))
+    for r in query_all("SELECT id FROM production_plans WHERE status='draft' AND plan_date=%s AND notes LIKE %s",
+                       (dzien_prod, ZNACZNIK + '%')):
+        pps.delete_plan(r['id'])
+
+    per_rec: Dict[str, Dict[str, Any]] = {}
+    for p in dzienne:
+        w = per_rec.setdefault(p.potrzeba.recipe_id, {'kg': 0.0, 'nazwa': p.potrzeba.recipe_name,
+                                                     'pt': (p.potrzeba.linie[0].get('product_type_id') if p.potrzeba.linie else None)})
+        w['kg'] += p.kg_miesa
+    ids: List[str] = []
+    with transaction() as conn:
+        for rid, w in sorted(per_rec.items(), key=lambda x: x[1]['nazwa']):
+            oid = cuid()
+            pt = cx_query_one(conn, "SELECT name FROM product_types WHERE id=%s", (w['pt'],)) if w['pt'] else None
+            cx_execute(conn, """
+                INSERT INTO mixing_orders (id, order_no, recipe_id, recipe_name, product_type_id, product_type_name,
+                    meat_kg, planned_output_kg, kg_done, status, notes, created_at, plan_date)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,'draft',%s,%s,%s)""",
+                (oid, next_dated_no(conn, 'MAS'), rid, w['nazwa'], w['pt'] if pt else None, (pt or {}).get('name'),
+                 round(w['kg'], 1), calc_kg_output(rid, round(w['kg'], 1)), ZNACZNIK, now_iso(), dzien_masowania))
+            ids.append(oid)
+
+    wiersze = []
+    for p in dzienne:
+        udzial = p.kg_wyrobu / p.potrzeba.kg_wyrobu if p.potrzeba.kg_wyrobu else 0
+        for l in p.potrzeba.linie:
+            qty = math.ceil(l['qty'] * udzial - 1e-6)
+            if qty <= 0:
+                continue
+            wiersze.append((czy_pilne(p.potrzeba.wyjazd, dzien_prod), p.potrzeba.grupa, -qty * l['kg_per_unit'], p, l, qty))
+    wiersze.sort(key=lambda x: (not x[0], x[1], x[2]))
+    dto = ProductionPlanCreate(planDate=dzien_prod.isoformat(),
+                               notes=f'{ZNACZNIK} szkic z planowania — masowanie {dzien_masowania:%d.%m}',
+                               lines=[PlanLineCreate(
+                                   qty=qty, kgPerUnit=l['kg_per_unit'], recipeId=p.potrzeba.recipe_id,
+                                   recipeName=p.potrzeba.recipe_name, productTypeId=l.get('product_type_id') or '',
+                                   productTypeName=l.get('product_type_name') or '', packagingId=l.get('packaging_id') or '',
+                                   packagingName=l.get('packaging_name') or '', clientOrderId=p.potrzeba.order_id,
+                                   clientOrderNo=p.potrzeba.order_no, clientOrderLineId=l.get('line_id') or '',
+                                   clientName=p.potrzeba.klient)
+                                   for (_pil, _g, _kg, p, l, qty) in wiersze])
+    plan = pps.create_plan(dto)
+    plan_id = plan.get('id') if isinstance(plan, dict) else None
+    pilne_linie = [l.get('line_id') for (pil, _g, _kg, _p, l, _q) in wiersze if pil]
+    if plan_id and pilne_linie:
+        execute("UPDATE production_plan_lines SET priorytet = true WHERE plan_id=%s AND client_order_line_id = ANY(%s)",
+                (plan_id, pilne_linie))
+    return {'mixingOrderIds': ids, 'productionPlanId': plan_id,
+            'dzienMasowania': dzien_masowania.isoformat(), 'dzienProdukcji': dzien_prod.isoformat()}

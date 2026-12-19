@@ -87,6 +87,21 @@ planów, a biuro je poprawiało i zatwierdzało.
      wyrobu, masowanie dnia opóźnione, dzień ponad cel/maks., brak mięsa, niedokończona
      produkcja do przeniesienia, „tylko skrótem”, zaległe szkice niezatwierdzone.
 
+12. **Zmiany zamówień** (19.12: „klient dopisuje 20 × 40 kg”): planowanie liczy się zawsze od
+   nowa z aktualnych zamówień, więc dopisek od razu pojawia się jako potrzeba w najbliższym
+   możliwym dniu. Dodatkowo zagrożenia: „szkic nieaktualny” (kg szkicu dnia ≠ obecny
+   przydział tego dnia → utwórz ponownie) i „zmiana zamówienia” (zamówienie ma niezaplanowaną
+   resztę, a jego dzień masowania ma już zatwierdzone zlecenia → „Z/1: +800 kg niezaplanowane,
+   zamasować najpóźniej …”).
+13. **Na bieżąco z masownią** (19.12: „patrzeć, co masowanie zrobiło; czy da się zmienić,
+   np. zamasowane na białe, a potrzebujemy kirmizi”): stan zleceń masowania czytany na żywo
+   (rozpoczęte / zrobione kg). Gdy receptura ma zaplanowane masowanie ponad potrzebę, a inna
+   ma brak, i zlecenie NIE jest jeszcze rozpoczęte (kg_done = 0, brak wsadu w masownicy) →
+   podpowiedź „Zmień MAS/… z BEYAZ na KIRMIZI (jeszcze nie rozpoczęte)”. Jeśli już
+   zamasowane → nie da się zmienić: nadwyżka zostaje wolnym półproduktem (liczy się jako
+   pokrycie dla innych zamówień tej receptury), a brak drugiej receptury planowany normalnie;
+   zagrożenie „nadwyżka półproduktu BEYAZ ~600 kg bez zamówienia”.
+
 ## Poza zakresem
 
 - Automatyczne przeliczanie tygodnia przy każdej zmianie (optymalizator) — odrzucone.
