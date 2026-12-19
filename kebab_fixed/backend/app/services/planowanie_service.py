@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 from app.db import execute, query_all, query_one
 from app.services import material_requirements_service as mrs
+from app.services.planowanie.mieso import bilans_miesa
 from app.services.planowanie.kalendarz import DZIALY, Kalendarz, domyslna_grupa, domyslnie_pracuje
 from app.services.planowanie.przydzial import Potrzeba, Przydzial, przydziel
 from app.services.planowanie.terminy import termin
@@ -247,6 +248,53 @@ def _plany_produkcji(od: date, do: date) -> Dict[date, float]:
     return dict(out)
 
 
+def _mieso_wg_dni(prz: List[Przydzial], dzis: date, dni_mas: List[date]) -> Tuple[Dict[date, dict], List[dict]]:
+    """Bilans mięsa per rodzaj dla dni masowania: zlecenia już zaplanowane + przydziały."""
+    from app.services.settings_service import get_deboning_yield_pct
+    uzysk = get_deboning_yield_pct()
+    nazwy = mrs.material_names()
+    cache: Dict[str, tuple] = {}
+
+    def rozbij(rid: str, ptid: Optional[str], kg_wyrobu: float) -> List[dict]:
+        if rid not in cache:
+            prim, fb = mrs.components_for(ptid or '', rid)
+            cache[rid] = (mrs.recipe_ingredients(rid), prim, fb)
+        ing, prim, fb = cache[rid]
+        if not ing:
+            return []
+        return mrs.requirements_for_line(kg_wyrobu, ing, prim, fb, uzysk, nazwy)
+
+    potrz: Dict[date, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in query_all(
+        """SELECT recipe_id, product_type_id, plan_date, planned_output_kg, meat_kg, COALESCE(kg_done,0) AS kg_done
+           FROM mixing_orders WHERE status IN ('planned','confirmed','in_progress') AND plan_date >= %s""", (dzis,)):
+        meat = float(r['meat_kg'] or 0)
+        if meat <= 0 or not r['recipe_id']:
+            continue
+        reszta = max(0.0, 1.0 - float(r['kg_done']) / meat)
+        for row in rozbij(r['recipe_id'], r['product_type_id'], float(r['planned_output_kg'] or 0) * reszta):
+            potrz[_d(r['plan_date'])][row['meat_type_id']] += row['kg_meat']
+    for p in prz:
+        pt = (p.potrzeba.linie[0].get('product_type_id') if p.potrzeba.linie else None)
+        for row in rozbij(p.potrzeba.recipe_id, pt, p.kg_wyrobu):
+            potrz[p.dzien_masowania][row['meat_type_id']] += row['kg_meat']
+
+    stan_all = mrs._stock_by_type()
+    surowce = {raw: mt for mt, raw in mrs.MEAT_RAW_SOURCE.items()}
+    stan = {k: v for k, v in stan_all.items() if k not in surowce}
+    cwiartka = {surowce[k]: v for k, v in stan_all.items() if k in surowce}
+    bil = bilans_miesa(dni_mas, potrz, stan, cwiartka, uzysk)
+    ostrz = []
+    for d, b in bil.items():
+        for rodzaj, v in b['rodzaje'].items():
+            v['nazwa'] = nazwy.get(rodzaj, rodzaj)
+            if b['twarde'] and v['brak'] > 0:
+                ostrz.append({'typ': 'brak_miesa', 'order_no': '', 'klient': '', 'recipe_name': '',
+                              'wyjazd': None, 'kg': v['brak'], 'dzien': d.isoformat(),
+                              'tekst': f"{d:%d.%m}: brakuje ok. {v['brak']:,} kg — {v['nazwa']}".replace(',', ' ')})
+    return bil, ostrz
+
+
 def _przydzial_json(p: Przydzial) -> dict:
     return {
         'dzienMasowania': p.dzien_masowania.isoformat(), 'dzienProdukcji': p.dzien_produkcji.isoformat(),
@@ -286,6 +334,11 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
                            'klient': o.get('client_name') or '', 'kg': round(float(o.get('total_kg') or 0), 1),
                            'status': o.get('status') or ''})
 
+    dni_mas = [dzis + timedelta(days=i) for i in range(0, (do - dzis).days + 1)
+               if kal.pracuje(dzis + timedelta(days=i), 'masownia')]
+    mieso, ostrz_miesa = _mieso_wg_dni(prz, dzis, dni_mas)
+    ostrz = ostrz + ostrz_miesa
+
     mas_plan: Dict[date, float] = defaultdict(float)
     prod_plan: Dict[date, float] = defaultdict(float)
     ponad: Dict[date, bool] = defaultdict(bool)
@@ -308,6 +361,8 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
             'produkcjaZaplanowanaKg': round(plany.get(d, 0.0), 1),
             'produkcjaDoZaplanowaniaKg': round(prod_plan.get(d, 0.0), 1),
             'limitProdukcjiKg': kal.limit_produkcji(d),
+            'mieso': ({'twarde': mieso[d]['twarde'], 'rodzaje': [
+                {'rodzaj': k, **v} for k, v in mieso[d]['rodzaje'].items()]} if d in mieso else None),
         })
         d += timedelta(days=1)
     return {

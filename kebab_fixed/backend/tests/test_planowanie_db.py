@@ -10,7 +10,9 @@ DZIS = date(2026, 12, 14)   # poniedziałek
 
 
 @pytest.fixture
-def dzis(monkeypatch):
+def dzis(monkeypatch, db):
+    execute("DELETE FROM app_settings WHERE key='planowanie'")
+    execute("DELETE FROM kalendarz_dzialow")
     monkeypatch.setattr(svc, '_dzis', lambda: DZIS)
     return DZIS
 
@@ -74,3 +76,16 @@ def test_pracujaca_sobota_i_ustawienia(db, dzis):
 def test_zle_ustawienia(db):
     with pytest.raises(Exception):
         svc.zapisz_ustawienia(9000, 8000)
+
+
+def test_bilans_miesa_brak_pierwszego_dnia(db, dzis):
+    seed()       # 1000 kg mięsa z/s na śr 16.12, w chłodni nic
+    execute("INSERT INTO recipes(id, name) VALUES ('rpusta','BEZ SKLADU')")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l2','o1',10,10,'rpusta')")
+    w = svc.widok(DZIS, 5)
+    sr = _dzien(w, '2026-12-16')['mieso']
+    assert sr['rodzaje'][0]['potrzeba'] == 1000 and sr['rodzaje'][0]['brak'] == 1000
+    typy = [o['typ'] for o in w['ostrzezenia']]
+    assert 'brak_receptury' in typy
+    # pierwszy dzień masowania w oknie to pon 14.12 (bez potrzeb) → śr nie jest „twarda”
+    assert sr['twarde'] is False and 'brak_miesa' not in typy
