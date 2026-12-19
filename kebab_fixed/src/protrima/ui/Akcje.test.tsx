@@ -25,6 +25,15 @@ describe('PasekAkcji', () => {
     const { container } = r(<PasekAkcji akcje={[A('1'), A('2'), A('g', { glowna: true })]} />)
     expect(przyciski(container)).toEqual(['Akcja 1', 'Akcja 2', 'Akcja g'])
   })
+  it('wMenu zawsze w Więcej', () => {
+    const { container } = r(<PasekAkcji akcje={[A('1'), A('m', { wMenu: true }), A('g', { glowna: true })]} />)
+    expect(przyciski(container)).toEqual(['Akcja 1', 'Więcej', 'Akcja g'])
+  })
+  it('przygaszona główna: ostatnia, bez primary', () => {
+    r(<PasekAkcji akcje={[A('g', { glowna: true, przygaszona: true }), A('1')]} />)
+    expect(screen.getByRole('button', { name: 'Akcja g' }).className).not.toContain('primary')
+    expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Akcja 1', 'Akcja g'])
+  })
   it('ukryte pominięte', () => {
     const { container } = r(<PasekAkcji akcje={[A('1'), A('x', { ukryta: true })]} />)
     expect(przyciski(container)).toEqual(['Akcja 1'])

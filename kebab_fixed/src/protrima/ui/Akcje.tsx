@@ -21,6 +21,10 @@ export type Akcja = {
   glowna?: boolean
   danger?: boolean
   ukryta?: boolean
+  /** Zawsze w „Więcej ▾” (rzadka akcja), nawet gdy na pasku jest miejsce. */
+  wMenu?: boolean
+  /** Główna stoi na swoim miejscu (ostatnia), ale bez niebieskiego — gdy jeszcze nie jest następnym krokiem. */
+  przygaszona?: boolean
 }
 
 export type Poziom = 'pelny' | 'krotki' | 'menu'
@@ -31,7 +35,7 @@ const doMenu = (a: Akcja[]): MenuItem[] => a.map(x => ({ label: x.label, icon: x
 function Przycisk({ a, cls = 'btn sm', krotko }: { a: Akcja; cls?: string; krotko?: boolean }) {
   const label = krotko && a.krotko ? a.krotko : a.label
   return (
-    <button type="button" className={`${cls}${a.glowna ? ' primary' : ''}${a.danger ? ' danger' : ''}`} disabled={a.disabled} onClick={a.run}
+    <button type="button" className={`${cls}${a.glowna && !a.przygaszona ? ' primary' : ''}${a.danger ? ' danger' : ''}`} disabled={a.disabled} onClick={a.run}
       data-tip={a.tip ?? (label !== a.label ? a.label : undefined)}>{a.icon}{label}</button>
   )
 }
@@ -49,9 +53,10 @@ function Wiecej({ akcje }: { akcje: Akcja[] }) {
 export function PasekAkcji({ akcje }: { akcje: Akcja[] }) {
   const v = widoczne(akcje)
   const glowna = v.find(a => a.glowna)
-  const zwykle = v.filter(a => a !== glowna)
-  const naPasku = zwykle.length + (glowna ? 1 : 0) <= 3 ? zwykle : zwykle.slice(0, 2)
-  const reszta = zwykle.slice(naPasku.length)
+  const zwykle = v.filter(a => a !== glowna && !a.wMenu)
+  const wMenu = v.filter(a => a !== glowna && a.wMenu)
+  const naPasku = zwykle.length + (glowna ? 1 : 0) <= 3 && !wMenu.length ? zwykle : zwykle.slice(0, 2)
+  const reszta = [...zwykle.slice(naPasku.length), ...wMenu]
   if (!v.length) return null
   return (
     <div className="tools akcje-pasek">

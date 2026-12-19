@@ -7,6 +7,8 @@ import { PalletFlow, PalletStatusLabel, FlagIcon } from '../../../ui/Glyphs'
 import { Pusto } from '../../../ui/Pusto'
 import { ile, odm } from '../../../data/tekst'
 import { WazeniePalety } from './WazeniePalety'
+import { PasekAkcji, PasekZaznaczenia, AkcjeRzeczy, type Akcja } from '../../../ui/Akcje'
+import { useDzialaniaZakladki } from '../dzialania'
 import { nasluchujWydrukow } from '@/lib/druk/rejestr'
 import { orderPalletsApi, type OrderPallet } from '@/lib/api'
 import { WyjazdZBiuraDialog } from '../biuro/WyjazdZBiura'
@@ -79,6 +81,42 @@ function PaletyZamowienia({ order }: { order: Order }) {
   // i w panelu z boku pasek spychał palety o ekran niżej). Widać pozycje w toku i rozpis ponad zamówienie.
   const pelne = order.lines.filter(l => (onPal[l.id] ?? 0) === l.qty)
   const naPasku = wszystkiePoz ? order.lines : order.lines.filter(l => (onPal[l.id] ?? 0) !== l.qty)
+
+  // Jeden układ akcji (projekt 2026-12-19): pasek zakładki · pasek zaznaczenia · akcje palety.
+  const doRuchu = order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')
+  const bezZazn = 'Zaznacz palety ptaszkiem'
+  const pasek: Akcja[] = [
+    { id: 'druk', label: 'Drukuj wszystkie kartki', icon: <Printer size={15} />, ukryta: !maPalety, run: () => app.printPallets(order.id) },
+    { id: 'zaladuj', label: 'Załaduj na auto z biura…', icon: <Truck size={15} />, disabled: busy, glowna: true, przygaszona: m.unassignedQty > 0,
+      ukryta: closed || !order.pallets.some(p => p.status !== 'shipped' && palletQty(p) > 0),
+      tip: 'Załaduj kartony na auto i zakończ kurs z biura — gdy na HMI nikt nie potwierdził załadunku', run: () => setDlg({ t: 'wyjazd' }) },
+    { id: 'nowa', label: 'Nowa paleta', icon: <Plus size={15} />, wMenu: true, ukryta: closed || !maPalety, disabled: busy || m.unassignedQty === 0, run: () => setDlg({ t: 'new' }) },
+    { id: 'auto', label: 'Rozpisz automatycznie', icon: <Wand2 size={15} />, wMenu: true, ukryta: closed || !maPalety, disabled: busy || m.unassignedQty === 0, run: () => setDlg({ t: 'auto' }) },
+    { id: 'podziel', label: 'Podziel na dostawy…', icon: <Split size={15} />, wMenu: true, ukryta: closed || !order.lines.length, disabled: busy,
+      tip: 'Część zamówienia na inny dzień: zaznaczone palety i nierozpisane sztuki do nowego zamówienia z datą wyjazdu', run: () => setDlg({ t: 'podziel' }) },
+    { id: 'na-magazyn', label: 'Odłóż na magazyn…', icon: <Warehouse size={15} />, wMenu: true, ukryta: closed || !maPalety, disabled: busy || !doRuchu.length,
+      tip: doRuchu.length ? 'Palety czekają na magazynie z tym samym kartonem i miejscem w mroźni — dołączą do następnego zamówienia klienta' : bezZazn, run: () => setDlg({ t: 'naMagazyn' }) },
+  ]
+  const zaznaczenie: Akcja[] = [
+    { id: 'druk-zazn', label: `Drukuj kartki (${marked.length})`, krotko: 'Drukuj', icon: <Printer size={15} />, disabled: !marked.length, tip: marked.length ? undefined : bezZazn,
+      run: () => app.printPallets(order.id, marked) },
+    { id: 'przenies-palety', label: 'Przenieś…', icon: <ArrowRightLeft size={15} />, ukryta: closed, disabled: busy || !doRuchu.length,
+      tip: doRuchu.length ? 'Całe palety — także zważone — do innego zamówienia klienta albo do nowego. Kartki działają dalej.' : 'Palety na aucie albo wysłane nie przechodzą do innego zamówienia',
+      run: () => setDlg({ t: 'przeniesPalety' }) },
+    { ...pasek[4], wMenu: false, krotko: 'Podziel' },
+    { ...pasek[5], wMenu: false, krotko: 'Na magazyn' },
+  ]
+  const akcjePalety = (p: Pallet): Akcja[] => closed ? [] : [
+    { id: 'przenies-sztuki', label: 'Przenieś sztuki…', icon: <ArrowRightLeft size={14} />, disabled: busy,
+      ukryta: !((p.status === 'created' || p.status === 'packed' || p.status === 'cold') && palletQty(p) > 0),
+      tip: 'Daj sztuki z tego kartonu innemu zamówieniu — także innego klienta', run: () => setDlg({ t: 'przenies', p }) },
+    { id: 'mroznia', label: 'Wyjedź z mroźni…', icon: <LogOut size={14} />, disabled: busy, ukryta: p.status !== 'cold',
+      tip: 'Karton wraca z mroźni do pakowania — do poprawek, jak „Wyjedź z mroźni” na HMI', run: () => setDlg({ t: 'mroznia', p }) },
+    { id: 'edit', label: 'Zmień zawartość', icon: <Pencil size={14} />, disabled: busy, ukryta: p.status !== 'created', run: () => setDlg({ t: 'edit', p }) },
+    { id: 'del', label: 'Usuń paletę', icon: <Trash2 size={14} />, danger: true, disabled: busy, ukryta: p.status !== 'created', run: () => setDlg({ t: 'del', p }) },
+  ]
+  useDzialaniaZakladki('Palety', [...pasek, ...zaznaczenie.map(a => a.disabled && !marked.length ? { ...a, tip: bezZazn } : a)])
+
   return (
     <div className="dock-pad">
       {!closed && <PropozycjeMagazynu order={order} />}
@@ -91,30 +129,9 @@ function PaletyZamowienia({ order }: { order: Order }) {
             <h3>Palety zamówienia</h3>
             {(maPalety || !closed) && <span className="sub">{m.palletsTotal ? `${m.palletsReady} z ${m.palletsTotal} gotowych · ${m.palletsLoaded} załadowanych` : 'nierozpisane'}</span>}
             {bezKartki > 0 && <span className="warn-ink strong" data-tip="Tych kartek nikt jeszcze nie wydrukował — mroźnia nie zeskanuje palety bez kartki">{ile(bezKartki, 'paleta', 'palety', 'palet')} bez kartki</span>}
-            {(maPalety || !closed) && <div className="tools">
-              {!closed && order.pallets.some(p => p.status !== 'shipped' && palletQty(p) > 0) && (
-                <button className="btn sm" disabled={busy} onClick={() => setDlg({ t: 'wyjazd' })} data-tip="Załaduj kartony na auto i zakończ kurs z biura — gdy na HMI nikt nie potwierdził załadunku">
-                  <Truck size={15} />Załaduj na auto z biura</button>)}
-              {!closed && (() => {
-                const doPrzeniesienia = order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')
-                return <button className="btn sm" disabled={busy || !doPrzeniesienia.length}
-                  data-tip={doPrzeniesienia.length ? 'Całe palety — także zważone — do innego zamówienia klienta albo do nowego. Kartki działają dalej.' : 'Zaznacz palety ptaszkiem, żeby przenieść je do innego zamówienia (np. część na inny dzień)'}
-                  onClick={() => setDlg({ t: 'przeniesPalety' })}><ArrowRightLeft size={15} />{doPrzeniesienia.length ? `Przenieś palety (${doPrzeniesienia.length})…` : 'Przenieś palety…'}</button>
-              })()}
-              {!closed && order.lines.length > 0 && <button className="btn sm" disabled={busy}
-                data-tip="Część zamówienia na inny dzień: zaznaczone palety i nierozpisane sztuki do nowego zamówienia z datą wyjazdu"
-                onClick={() => setDlg({ t: 'podziel' })}><Split size={15} />Podziel na dostawy…</button>}
-              {!closed && maPalety && (() => {
-                const doOdlozenia = order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')
-                return <button className="btn sm" disabled={busy || !doOdlozenia.length}
-                  data-tip={doOdlozenia.length ? 'Palety czekają na magazynie z tym samym kartonem i miejscem w mroźni — dołączą do następnego zamówienia klienta' : 'Zaznacz palety ptaszkiem, żeby odłożyć je na magazyn'}
-                  onClick={() => setDlg({ t: 'naMagazyn' })}><Warehouse size={15} />{doOdlozenia.length ? `Odłóż na magazyn (${doOdlozenia.length})…` : 'Odłóż na magazyn…'}</button>
-              })()}
-              {maPalety && <button className="btn sm" onClick={() => app.printPallets(order.id, marked.length ? marked : undefined)}>
-                <Printer size={15} />{marked.length ? `Drukuj kartki (${marked.length})` : 'Drukuj wszystkie kartki'}
-              </button>}
-            </div>}
+            {(maPalety || !closed) && <PasekAkcji akcje={pasek} />}
           </div>
+          <PasekZaznaczenia ile={marked.length} rzeczownik={['paletę', 'palety', 'palet']} akcje={zaznaczenie} onOdznacz={() => setMarked([])} />
           {order.lines.length > 0 && maPalety && (
             <div className="box astrip" aria-label="Rozpisanie pozycji na palety">
               {/* Akcja w nagłówku paska, nie na jego końcu — w panelu z boku koniec paska bywa ekran niżej. */}
@@ -191,19 +208,9 @@ function PaletyZamowienia({ order }: { order: Order }) {
                   <dt>Załadowano</dt><dd className="num">{sel.loadedAt ?? '—'}</dd>
                   <dt>Rejestracja</dt><dd>{sel.by ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><ScanLine size={14} />{sel.by}</span> : '—'}</dd>
                 </dl>
+                <AkcjeRzeczy tytul={`Działania na palecie ${sel.no}`} akcje={akcjePalety(sel)} />
                 <WazeniePalety p={sel} />
-                {!closed && (sel.status === 'created'
-                  ? <div className="row-wrap">
-                      <button className="btn sm" disabled={busy} onClick={() => setDlg({ t: 'edit', p: sel })}><Pencil size={14} />Zmień zawartość</button>
-                      <button className="btn sm danger" disabled={busy} onClick={() => setDlg({ t: 'del', p: sel })}><Trash2 size={14} />Usuń paletę</button>
-                    </div>
-                  : <div className="note"><Lock size={15} /><div>Paleta jest w obiegu ({PALLET_STATUS[sel.status].toLowerCase()}) — zawartość zmienisz po cofnięciu na halę.{sel.status === 'cold' || sel.status === 'packed' ? ' Sztuki możesz przenieść do innego zamówienia. Cały karton przeniesiesz z tym samym numerem i miejscem w mroźni; przy części sztuk karton wyjedzie z mroźni.' : ''}</div></div>)}
-                {!closed && sel.status === 'cold' && (
-                  <button className="btn sm" disabled={busy} onClick={() => setDlg({ t: 'mroznia', p: sel })}
-                    data-tip="Karton wraca z mroźni do pakowania — do poprawek, jak „Wyjedź z mroźni” na HMI"><LogOut size={14} />Wyjedź z mroźni (poprawki)…</button>)}
-                {!closed && (sel.status === 'created' || sel.status === 'packed' || sel.status === 'cold') && palletQty(sel) > 0 && (
-                  <button className="btn sm" disabled={busy} onClick={() => setDlg({ t: 'przenies', p: sel })}
-                    data-tip="Daj sztuki z tego kartonu innemu zamówieniu — także innego klienta"><ArrowRightLeft size={14} />Przenieś sztuki do innego zamówienia…</button>)}
+                {!closed && sel.status !== 'created' && <div className="note"><Lock size={15} /><div>Paleta jest w obiegu ({PALLET_STATUS[sel.status].toLowerCase()}) — zawartość zmienisz po cofnięciu na halę.{sel.status === 'cold' || sel.status === 'packed' ? ' Sztuki możesz przenieść do innego zamówienia. Cały karton przeniesiesz z tym samym numerem i miejscem w mroźni; przy części sztuk karton wyjedzie z mroźni.' : ''}</div></div>}
               </div>
             </div>
           )}

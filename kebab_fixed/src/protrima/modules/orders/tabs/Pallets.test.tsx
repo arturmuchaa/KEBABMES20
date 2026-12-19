@@ -235,14 +235,53 @@ describe('zakładka Palety — odświeżenie po wydruku', () => {
     expect(refresh).toHaveBeenCalledTimes(1)
   })
 
-  it('zaznaczone palety → „Przenieś palety (n)…” otwiera okno przeniesienia całych palet', () => {
+  it('zaznaczone palety → pasek zaznaczenia → „Przenieś…” otwiera okno przeniesienia całych palet', () => {
     mount()
-    const btn = screen.getByRole('button', { name: /^Przenieś palety…$/ }) as HTMLButtonElement
-    expect(btn.disabled).toBe(true)
+    expect(screen.queryByRole('toolbar', { name: 'Akcje na zaznaczonych' })).toBeNull()
     fireEvent.click(screen.getByLabelText(/Zaznacz paletę 1 /))
     fireEvent.click(screen.getByLabelText(/Zaznacz paletę 3 /))
-    fireEvent.click(screen.getByRole('button', { name: 'Przenieś palety (2)…' }))
+    const pasek = screen.getByRole('toolbar', { name: 'Akcje na zaznaczonych' })
+    expect(within(pasek).getByText('Zaznaczono 2 palety')).toBeTruthy()
+    expect(within(pasek).getAllByRole('button').map(b => b.textContent)).toEqual(['Drukuj kartki (2)', 'Przenieś…', 'Podziel na dostawy…', 'Odłóż na magazyn…', ''])
+    fireEvent.click(within(pasek).getByRole('button', { name: 'Przenieś…' }))
     expect(screen.getByRole('dialog', { name: /Przenieś palety do innego zamówienia/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Przenieś 2 palety' })).toBeTruthy()
+  })
+
+  it('✕ na pasku zaznaczenia odznacza wszystko', () => {
+    mount()
+    fireEvent.click(screen.getByLabelText(/Zaznacz paletę 1 /))
+    fireEvent.click(screen.getByRole('button', { name: 'Odznacz wszystko' }))
+    expect(screen.queryByRole('toolbar', { name: 'Akcje na zaznaczonych' })).toBeNull()
+  })
+
+  it('pasek zakładki: Drukuj wszystkie kartki, Więcej, Załaduj na auto z biura na końcu; niebieski dopiero gdy wszystko rozpisane', () => {
+    const { container } = mount()
+    const pasek = container.querySelector('.sect-h .akcje-pasek') as HTMLElement
+    expect(within(pasek).getAllByRole('button').map(b => b.textContent)).toEqual(['Drukuj wszystkie kartki', 'Więcej', 'Załaduj na auto z biura…'])
+    expect(within(pasek).getByRole('button', { name: /Załaduj na auto/ }).className).not.toContain('primary')
+    cleanup()
+    const pelne = { ...RAW, lines: [{ ...RAW.lines[0], qty: 15 }] }
+    const o = mapujZamowienie(mapClientOrder(pelne), { clients: [], pallets: { o1: FRESH as never }, wz: [], planByLine: {} })
+    const r2 = render(<AppCtx.Provider value={app}><PalletsTab order={o} /></AppCtx.Provider>)
+    const p2 = r2.container.querySelector('.sect-h .akcje-pasek') as HTMLElement
+    expect(within(p2).getByRole('button', { name: /Załaduj na auto/ }).className).toContain('primary')
+  })
+
+  it('akcje palety pod danymi: Usuń paletę osobno, czerwona, na końcu', () => {
+    mount()
+    fireEvent.click(screen.getByLabelText(/Paleta 3, karton 000650/))
+    const grupa = screen.getByRole('group', { name: 'Działania na palecie 3' })
+    const b = within(grupa).getAllByRole('button')
+    expect(b.map(x => x.textContent)).toEqual(['Przenieś sztuki…', 'Zmień zawartość', 'Usuń paletę'])
+    expect(b[2].className).toContain('danger')
+    expect(b[2].closest('.akcje-rzeczy-danger')).toBeTruthy()
+  })
+
+  it('zamówienie anulowane: brak paska akcji i Więcej', () => {
+    const o = mapujZamowienie(mapClientOrder({ ...RAW, status: 'cancelled' }), { clients: [], pallets: { o1: FRESH as never }, wz: [], planByLine: {} })
+    const { container } = render(<AppCtx.Provider value={app}><PalletsTab order={o} /></AppCtx.Provider>)
+    const pasek = container.querySelector('.sect-h .akcje-pasek') as HTMLElement
+    expect(within(pasek).getAllByRole('button').map(b => b.textContent)).toEqual(['Drukuj wszystkie kartki'])
   })
 })
