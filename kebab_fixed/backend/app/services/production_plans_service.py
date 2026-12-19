@@ -762,7 +762,7 @@ def get_plan(plan_id: str) -> Dict:
         raise HTTPException(404, "Plan nie znaleziony")
     plan["lines"] = query_all(
         "SELECT * FROM production_plan_lines WHERE plan_id = %s "
-        "ORDER BY position, id",
+        "ORDER BY priorytet DESC, position, id",
         (plan_id,),
     )
     _attach_pallets(plan["lines"])
@@ -783,7 +783,7 @@ def list_plans() -> List[Dict]:
     for p in plans:
         p["lines"] = query_all(
             "SELECT * FROM production_plan_lines WHERE plan_id = %s "
-            "ORDER BY position, id", (p["id"],)
+            "ORDER BY priorytet DESC, position, id", (p["id"],)
         )
     _attach_pallets([ln for p in plans for ln in p["lines"]])
     from app.services import seasoned_pallets_service as palety

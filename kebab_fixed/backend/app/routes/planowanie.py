@@ -59,3 +59,8 @@ class Szkic(BaseModel):
 @router.post("/szkic")
 def utworz_szkic(dto: Szkic):
     return svc.utworz_szkic(dto.dzien)
+
+
+@router.get("/wskazniki")
+def wskazniki():
+    return svc.wskazniki()

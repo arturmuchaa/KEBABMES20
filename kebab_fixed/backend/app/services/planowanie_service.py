@@ -170,8 +170,11 @@ def _szkice_masowania(od: date, do: date) -> Dict[date, float]:
     return dict(out)
 
 
-def potrzeby(dzis: date, kal: Kalendarz) -> Tuple[List[Potrzeba], List[dict], Dict[date, float]]:
-    """Potrzeby (po pokryciu) + ostrzeżenia + kg mięsa już zajęte per dzień."""
+def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] = None
+             ) -> Tuple[List[Potrzeba], List[dict], Dict[date, float]]:
+    """Potrzeby (po pokryciu) + ostrzeżenia + kg mięsa już zajęte per dzień.
+
+    `pozostale` (opcjonalnie) dostaje pokrycie bez zamówienia per receptura (kg wyrobu)."""
     from app.services.orders_service import list_orders
 
     wyrob_mas, zajete = _masowanie_otwarte(dzis)
@@ -233,6 +236,8 @@ def potrzeby(dzis: date, kal: Kalendarz) -> Tuple[List[Potrzeba], List[dict], Di
             termin=termin(w['wyjazd'], kal, dzis),
             linie=[{**l, 'qty': l['qty'] * skala} for l in w['linie']],
         ))
+    if pozostale is not None:
+        pozostale.update({rid: kg for rid, kg in pula.items() if kg > 0.5})
     return wynik, ostrz, zajete
 
 
@@ -451,3 +456,260 @@ def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
                 (plan_id, pilne_linie))
     return {'mixingOrderIds': ids, 'productionPlanId': plan_id,
             'dzienMasowania': dzien_masowania.isoformat(), 'dzienProdukcji': dzien_prod.isoformat()}
+
+
+# ── PILNE i przeniesienie reszty ──────────────────────────────────────────
+
+def _skaluj(alloc: Any, f: float) -> Any:
+    """Kopia alokacji partii z kg pomnożonymi przez f (kubełki z `parts` też)."""
+    if isinstance(alloc, dict):
+        return {k: (round(float(v) * f, 3) if k == 'kg' and isinstance(v, (int, float)) and not isinstance(v, bool)
+                    else _skaluj(v, f)) for k, v in alloc.items()}
+    if isinstance(alloc, list):
+        return [_skaluj(v, f) for v in alloc]
+    return alloc
+
+
+def _alok(v: Any) -> dict:
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            return {}
+    return v if isinstance(v, dict) else {}
+
+
+def ustaw_priorytet(plan_id: str, line_id: str, priorytet: bool) -> Dict[str, Any]:
+    from app.db import execute_returning
+    row = execute_returning(
+        "UPDATE production_plan_lines SET priorytet=%s WHERE id=%s AND plan_id=%s RETURNING id",
+        (bool(priorytet), line_id, plan_id))
+    if not row:
+        raise HTTPException(404, 'Pozycja planu nie znaleziona')
+    return {'ok': True, 'priorytet': bool(priorytet)}
+
+
+def nastepny_dzien_produkcji(po: date) -> date:
+    kal = wczytaj_kalendarz(po, po + timedelta(days=30))
+    d = po + timedelta(days=1)
+    for _ in range(30):
+        if kal.pracuje(d, 'produkcja'):
+            return d
+        d += timedelta(days=1)
+    return po + timedelta(days=1)
+
+
+def przenies_reszte(plan_id: str, dzien: Optional[date] = None) -> Dict[str, Any]:
+    """Niezrobione sztuki (qty − qty_done) → plan następnego dnia produkcji.
+
+    Ta sama receptura, partie i palety; `przeniesiono_z` = dzień źródłowy;
+    PILNE, gdy wyjazd zamówienia jest najpóźniej dzień po dniu docelowym.
+    Pozycja bez żadnej zrobionej sztuki przechodzi w całości (bez kopii)."""
+    from app.db import cx_execute, cx_query_all, cx_query_one, transaction
+    from app.utils.ids import cuid, next_dated_no, now_iso
+
+    with transaction() as conn:
+        plan = cx_query_one(conn, "SELECT * FROM production_plans WHERE id=%s FOR UPDATE", (plan_id,))
+        if not plan:
+            raise HTTPException(404, 'Plan nie znaleziony')
+        zrodlo_dzien = _d(plan['plan_date'])
+        cel_dzien = dzien or nastepny_dzien_produkcji(zrodlo_dzien)
+        linie = cx_query_all(conn,
+            """SELECT l.*, o.delivery_date FROM production_plan_lines l
+               LEFT JOIN client_orders o ON o.id = l.client_order_id
+               WHERE l.plan_id=%s AND l.qty > COALESCE(l.qty_done,0) ORDER BY l.position, l.id FOR UPDATE OF l""",
+            (plan_id,))
+        if not linie:
+            return {'planId': None, 'dzien': cel_dzien.isoformat(), 'linie': 0}
+        cel = cx_query_one(conn,
+            """SELECT * FROM production_plans WHERE plan_date=%s AND status IN ('active','draft') AND id<>%s
+               ORDER BY (status='active') DESC, created_at LIMIT 1""", (cel_dzien, plan_id))
+        if not cel:
+            cel = cx_query_one(conn,
+                """INSERT INTO production_plans (id, plan_no, plan_date, total_kg, total_units, status, notes, created_at)
+                   VALUES (%s,%s,%s,0,0,'draft',%s,%s) RETURNING *""",
+                (cuid(), next_dated_no(conn, 'PROD', cel_dzien.isoformat()), cel_dzien,
+                 f'Reszta z {zrodlo_dzien:%d.%m}', now_iso()))
+        poz = int((cx_query_one(conn, "SELECT COALESCE(MAX(position),0) AS m FROM production_plan_lines WHERE plan_id=%s",
+                                (cel['id'],)) or {}).get('m') or 0)
+        for l in linie:
+            poz += 1
+            reszta = int(l['qty']) - int(l['qty_done'] or 0)
+            wyj = _d(l.get('delivery_date'))
+            pilne = bool(l.get('priorytet')) or (wyj is not None and czy_pilne(wyj, cel_dzien))
+            if not int(l['qty_done'] or 0):
+                cx_execute(conn, """UPDATE production_plan_lines SET plan_id=%s, position=%s, priorytet=%s,
+                                    przeniesiono_z=COALESCE(przeniesiono_z, %s) WHERE id=%s""",
+                           (cel['id'], poz, pilne, zrodlo_dzien, l['id']))
+                continue
+            alloc = _alok(l.get('batch_allocation'))
+            f_nowa = reszta / float(l['qty'])
+            nid = cuid()
+            cx_execute(conn, """
+                INSERT INTO production_plan_lines (id, plan_id, qty, kg_per_unit, total_kg, product_type_id, product_type_name,
+                    recipe_id, recipe_name, packaging_id, packaging_name, seasoned_batch_id, seasoned_batch_no,
+                    seasoned_batch_nos, batch_allocation, client_order_id, client_order_no, client_name, kg_assigned,
+                    status, client_order_line_id, qty_done, worker_entries, position, priorytet, przeniesiono_z)
+                SELECT %s, %s, %s, kg_per_unit, %s * kg_per_unit, product_type_id, product_type_name,
+                    recipe_id, recipe_name, packaging_id, packaging_name, seasoned_batch_id, seasoned_batch_no,
+                    seasoned_batch_nos, %s::jsonb, client_order_id, client_order_no, client_name, %s * kg_per_unit,
+                    'PLANNED', client_order_line_id, 0, '[]'::jsonb, %s, %s, %s
+                FROM production_plan_lines WHERE id=%s""",
+                (nid, cel['id'], reszta, reszta, json.dumps(_skaluj(alloc, f_nowa)), reszta, poz, pilne,
+                 zrodlo_dzien, l['id']))
+            cx_execute(conn, "INSERT INTO plan_line_pallets (plan_line_id, pallet_id, position) "
+                             "SELECT %s, pallet_id, position FROM plan_line_pallets WHERE plan_line_id=%s", (nid, l['id']))
+            zrobione = int(l['qty_done'])
+            cx_execute(conn, """UPDATE production_plan_lines SET qty=%s, total_kg=%s * kg_per_unit,
+                                kg_assigned=%s * kg_per_unit, batch_allocation=%s::jsonb WHERE id=%s""",
+                       (zrobione, zrobione, zrobione, json.dumps(_skaluj(alloc, 1 - f_nowa)), l['id']))
+        for pid in (plan_id, cel['id']):
+            cx_execute(conn, """UPDATE production_plans p SET
+                  total_kg = COALESCE((SELECT SUM(qty*kg_per_unit) FROM production_plan_lines WHERE plan_id=p.id),0),
+                  total_units = COALESCE((SELECT SUM(qty) FROM production_plan_lines WHERE plan_id=p.id),0)
+                WHERE id=%s""", (pid,))
+    return {'planId': cel['id'], 'dzien': cel_dzien.isoformat(), 'linie': len(linie)}
+
+
+# ── wskaźniki i zagrożenia ────────────────────────────────────────────────
+
+DZIEN_START_H, DZIEN_MINUT = 6, 600      # zmiana 6:00–16:00 (ocena tempa)
+
+
+def _teraz_lokalnie() -> datetime:
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo('Europe/Warsaw'))
+
+
+def _wykonanie_dni(od: date, do: date) -> Dict[date, Dict[str, Dict[str, float]]]:
+    out: Dict[date, Dict[str, Dict[str, float]]] = defaultdict(
+        lambda: {'masowanie': {'plan_kg': 0.0, 'wykonane_kg': 0.0}, 'produkcja': {'plan_kg': 0.0, 'wykonane_kg': 0.0}})
+    for r in query_all(
+        """SELECT plan_date, COALESCE(SUM(meat_kg),0) AS plan, COALESCE(SUM(LEAST(COALESCE(kg_done,0), meat_kg)),0) AS wyk
+           FROM mixing_orders WHERE status IN ('planned','confirmed','in_progress','done')
+             AND plan_date BETWEEN %s AND %s GROUP BY plan_date""", (od, do)):
+        out[_d(r['plan_date'])]['masowanie'] = {'plan_kg': float(r['plan']), 'wykonane_kg': float(r['wyk'])}
+    for r in query_all(
+        """SELECT pp.plan_date,
+                  COALESCE(SUM(pl.qty * pl.kg_per_unit),0) AS plan,
+                  COALESCE(SUM(LEAST((SELECT count(*) FROM finished_units fu
+                                      WHERE fu.plan_line_id = pl.id AND fu.produced_at IS NOT NULL), pl.qty)
+                               * pl.kg_per_unit),0) AS wyk
+           FROM production_plans pp JOIN production_plan_lines pl ON pl.plan_id = pp.id
+           WHERE pp.status IN ('active','done') AND pp.plan_date BETWEEN %s AND %s GROUP BY pp.plan_date""", (od, do)):
+        out[_d(r['plan_date'])]['produkcja'] = {'plan_kg': float(r['plan']), 'wykonane_kg': float(r['wyk'])}
+    return out
+
+
+def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
+    from app.services.planowanie.wskazniki import ocena_tempa, podpowiedzi_zamiany, wspolczynnik
+
+    dzis = _dzis()
+    teraz = teraz or _teraz_lokalnie()
+    minuty = max(0.0, (teraz.hour - DZIEN_START_H) * 60 + teraz.minute) if teraz.date() == dzis else DZIEN_MINUT
+    wyk = _wykonanie_dni(dzis - timedelta(days=30), dzis)
+
+    def okres(n: int, dzial: str):
+        dni = [wyk[d][dzial] for d in list(wyk) if dzis - timedelta(days=n) <= d < dzis]
+        return wspolczynnik(dni)
+
+    dz = wyk[dzis]
+    dzis_json = {z: {'planKg': round(dz[z]['plan_kg']), 'wykonaneKg': round(dz[z]['wykonane_kg']),
+                     'tempo': ocena_tempa(dz[z]['plan_kg'], dz[z]['wykonane_kg'], minuty, DZIEN_MINUT)}
+                 for z in ('masowanie', 'produkcja')}
+    dni_wykres = []
+    for i in range(14, 0, -1):
+        d = dzis - timedelta(days=i)
+        if d not in wyk:
+            continue
+        w = wyk[d]
+        dni_wykres.append({'data': d.isoformat(), **{
+            z: (round(min(w[z]['wykonane_kg'], w[z]['plan_kg']) / w[z]['plan_kg'], 4) if w[z]['plan_kg'] > 0 else None)
+            for z in ('masowanie', 'produkcja')}})
+
+    zag: List[dict] = []
+
+    def dodaj(typ: str, waga: int, tekst: str, **kw):
+        zag.append({'typ': typ, 'waga': waga, 'tekst': tekst, **kw})
+
+    # 1. wyjazd dziś/jutro bez kompletu
+    from app.services.orders_service import list_orders
+    for o in list_orders(None):
+        d = _d(o.get('delivery_date'))
+        if d is None or (o.get('status') or '') in ('done', 'cancelled') or d > dzis + timedelta(days=1) or d < dzis:
+            continue
+        brak = float((o.get('fulfillment') or {}).get('remaining_kg') or 0)
+        if brak > 0.5:
+            dodaj('wyjazd_bez_kompletu', 3, f"{o.get('order_no')} {o.get('client_name') or ''}: wyjazd "
+                  f"{'dziś' if d == dzis else 'jutro'}, brakuje {round(brak):,} kg wyrobu".replace(',', ' '),
+                  orderId=o['id'])
+    # 2. tempo dnia
+    for z, nazwa in (('masowanie', 'Masowanie'), ('produkcja', 'Produkcja')):
+        if dzis_json[z]['tempo'] == 'zagrożone':
+            dodaj(f'tempo_{z}', 2, f"{nazwa} dziś za wolno: {dzis_json[z]['wykonaneKg']:,} z {dzis_json[z]['planKg']:,} kg"
+                  .replace(',', ' '))
+    # 3. plan na najbliższe dni: ostrzeżenia, ponad cel, nieaktualne szkice, zmiany zamówień
+    kal, prz, ostrz, zajete, u = oblicz(dzis)
+    for o in ostrz:
+        waga = 3 if o['typ'] in ('nie_zdazy', 'brak_miesa') else 2
+        dodaj(o['typ'], waga, o['tekst'])
+    per_dzien: Dict[date, float] = defaultdict(float)
+    per_dzien_rec: Dict[Tuple[date, str], float] = defaultdict(float)
+    for p in prz:
+        per_dzien[p.dzien_masowania] += p.kg_miesa
+        per_dzien_rec[(p.dzien_masowania, p.potrzeba.recipe_id)] += p.kg_miesa
+    for d, kg in sorted(per_dzien.items()):
+        if kg + zajete.get(d, 0) > u['celKg'] + 0.5:
+            dodaj('ponad_cel', 2, f"{d:%d.%m}: masowanie {round(kg + zajete.get(d, 0)):,} kg — ponad cel {round(u['celKg']):,} kg"
+                  .replace(',', ' '), dzien=d.isoformat())
+    for r in query_all("""SELECT plan_date, recipe_id, recipe_name, SUM(meat_kg) AS kg FROM mixing_orders
+                          WHERE status='draft' GROUP BY plan_date, recipe_id, recipe_name"""):
+        d = _d(r['plan_date'])
+        if d < dzis:
+            dodaj('szkic_zalegly', 1, f"Niezatwierdzony szkic masowania z {d:%d.%m} ({r['recipe_name']}) — usuń albo przenieś",
+                  dzien=d.isoformat())
+        elif abs(float(r['kg']) - per_dzien_rec.get((d, r['recipe_id']), 0.0)) > max(5.0, 0.01 * float(r['kg'])):
+            dodaj('szkic_nieaktualny', 2, f"Szkic masowania {d:%d.%m} ({r['recipe_name']}) jest nieaktualny — "
+                  f"zamówienia się zmieniły, utwórz szkic ponownie", dzien=d.isoformat())
+    zaplanowane = {r['client_order_id'] for r in query_all(
+        """SELECT DISTINCT pl.client_order_id FROM production_plan_lines pl JOIN production_plans pp ON pp.id = pl.plan_id
+           WHERE pp.status = 'active' AND pl.client_order_id IS NOT NULL AND pl.client_order_id <> ''""")}
+    per_zam: Dict[str, Dict[str, Any]] = {}
+    for p in prz:
+        if p.potrzeba.order_id in zaplanowane:
+            z = per_zam.setdefault(p.potrzeba.order_id, {'no': p.potrzeba.order_no, 'kg': 0.0, 'dzien': p.dzien_masowania})
+            z['kg'] += p.kg_wyrobu
+            z['dzien'] = min(z['dzien'], p.dzien_masowania)
+    for oid, z in per_zam.items():
+        dodaj('zmiana_zamowienia', 2, f"{z['no']}: +{round(z['kg']):,} kg niezaplanowane (zmiana zamówienia) — "
+              f"zamasować najpóźniej {z['dzien']:%d.%m}".replace(',', ' '), orderId=oid)
+    # 4. niedokończona produkcja z minionych dni
+    for r in query_all("""SELECT pp.id, pp.plan_no, pp.plan_date, SUM(pl.qty - pl.qty_done) AS szt
+                          FROM production_plans pp JOIN production_plan_lines pl ON pl.plan_id = pp.id
+                          WHERE pp.status = 'active' AND pp.plan_date < %s AND pl.qty > pl.qty_done
+                          GROUP BY pp.id, pp.plan_no, pp.plan_date""", (dzis,)):
+        dodaj('reszta_produkcji', 2, f"{r['plan_no']} ({_d(r['plan_date']):%d.%m}): {int(r['szt'])} szt. niezrobione — "
+              f"przenieś na kolejny dzień", planId=r['id'])
+    # 5. masownia na bieżąco: zamiana receptur / nadwyżka półproduktu
+    pozostale: Dict[str, float] = {}
+    potrzeby(dzis, kal, pozostale)
+    from app.services import material_requirements_service as _mrs
+    nadwyzka = {rid: _mrs.kg_meat_from_output(kg, _mrs.recipe_ingredients(rid)) for rid, kg in pozostale.items()}
+    brak: Dict[str, float] = defaultdict(float)
+    for p in prz:
+        if p.dzien_masowania <= dzis + timedelta(days=3):
+            brak[p.potrzeba.recipe_id] += p.kg_miesa
+    zlecenia = [{**r, 'rozpoczete': bool(r['rozpoczete'])} for r in query_all(
+        """SELECT o.id, o.order_no, o.recipe_id, o.recipe_name, o.meat_kg, COALESCE(o.kg_done,0) AS kg_done, o.plan_date,
+                  EXISTS (SELECT 1 FROM mixing_charges c WHERE c.order_id = o.id AND c.status <> 'cancelled') AS rozpoczete
+           FROM mixing_orders o WHERE o.status IN ('planned','confirmed') AND o.plan_date >= %s""", (dzis,))]
+    nazwy = {rid: n for rid, (n, _g) in _grupy_receptur().items()}
+    for x in podpowiedzi_zamiany(zlecenia, nadwyzka, dict(brak), nazwy):
+        zag.append(x)
+    zag.sort(key=lambda z: -z['waga'])
+    return {
+        'dzis': dzis_json,
+        'okres7': {z: okres(7, z) for z in ('masowanie', 'produkcja')},
+        'okres30': {z: okres(30, z) for z in ('masowanie', 'produkcja')},
+        'dni': dni_wykres, 'zagrozenia': zag,
+    }

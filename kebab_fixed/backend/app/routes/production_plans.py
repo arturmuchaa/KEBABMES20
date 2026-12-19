@@ -1,5 +1,5 @@
 """Production plans endpoints."""
-from typing import List, Any, Dict
+from typing import List, Any, Dict, Optional
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
@@ -165,3 +165,24 @@ def set_pallet_gate(plan_id: str, body: PalletGateBody):
 def settle_balance(plan_id: str):
     """Powtórz bilans partii planu, gdy przy potwierdzeniu się nie udał."""
     return {"data": svc.settle_balance(plan_id)}
+
+
+class PriorytetDto(BaseModel):
+    priorytet: bool
+
+
+class PrzeniesDto(BaseModel):
+    dzien: Optional[str] = None
+
+
+@router.patch("/{plan_id}/lines/{line_id}/priorytet")
+def ustaw_priorytet(plan_id: str, line_id: str, dto: PriorytetDto):
+    from app.services import planowanie_service
+    return planowanie_service.ustaw_priorytet(plan_id, line_id, dto.priorytet)
+
+
+@router.post("/{plan_id}/przenies-reszte")
+def przenies_reszte(plan_id: str, dto: PrzeniesDto):
+    from datetime import date as _date
+    from app.services import planowanie_service
+    return planowanie_service.przenies_reszte(plan_id, _date.fromisoformat(dto.dzien) if dto.dzien else None)
