@@ -1,0 +1,40 @@
+/* Śledzenie partii — tylko tokeny PROTRIMA. */
+.sl-modul { display: flex; flex-direction: column; min-height: 0; }
+.sl-szukaj { display: flex; gap: var(--sp-2); padding: var(--pad); padding-bottom: 0; align-items: center; }
+.sl-pole { flex: 1; max-width: 820px; }
+.sl-pole .field { width: 100%; font-size: var(--fs-md); }
+.sl-tresc { overflow: auto; min-height: 0; flex: 1; padding: var(--pad); }
+.sl-wybor { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
+.sl-trafienie { text-align: left; padding: 10px 14px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink-1); font: inherit; cursor: pointer; box-shadow: var(--e1); }
+.sl-trafienie:hover, .sl-trafienie:focus-visible { border-color: var(--accent); background: var(--accent-tint); outline: none; }
+.sl-wynik { display: flex; flex-direction: column; gap: var(--sp-4); }
+.sl-naglowek { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--sp-3); }
+.sl-rodzaj { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.sl-naglowek h2 { margin: 2px 0; font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
+.sl-czas { font-size: var(--fs-sm); white-space: nowrap; }
+.sl-bilans { background: var(--surface); border-radius: var(--r-md); box-shadow: var(--e1); padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.sl-bilans-liczby { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.sl-bilans-liczby > div { display: flex; flex-direction: column; }
+.sl-bilans-liczby .k { font-size: var(--fs-xs); color: var(--ink-3); }
+.sl-bilans-liczby .v { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sl-bilans-liczby small { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sl-op { font-size: var(--fs-lg); color: var(--ink-3); }
+.sl-bilans-hdi { margin-left: auto; padding-left: var(--sp-4); border-left: 1px solid var(--line); }
+.sl-uwagi { display: flex; flex-direction: column; gap: 4px; }
+.sl-uwaga { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); padding: 4px 8px; border-radius: var(--r-xs); }
+.sl-uwaga.ok { background: var(--ok-tint); color: var(--ok-ink); }
+.sl-uwaga.warn { background: var(--warn-tint); color: var(--warn-ink); }
+.sl-uwaga.info { background: var(--info-tint); color: var(--ink-2); }
+.sl-uwaga.crit { background: var(--crit-tint); color: var(--crit-ink); }
+.sl-kolumny { display: grid; grid-template-columns: 1fr minmax(220px, .7fr) 1fr; gap: var(--gap); align-items: start; }
+.sl-kol { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.sl-kol h3, .sl-wynik section > h3 { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); margin: 0; }
+.sl-karta { background: var(--surface); border-radius: var(--r-sm); box-shadow: var(--e1); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); min-width: 0; }
+.sl-karta.brak { background: var(--crit-tint); }
+.sl-k1 { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.sl-dostawy, .sl-dokumenty { margin: 2px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+.sl-pominiete { text-decoration: line-through; color: var(--ink-3); }
+.sl-pominiete .sub { text-decoration: none; display: inline-block; }
+.sl-tbl td { vertical-align: top; }
+.sl-bez { margin-left: 6px; }
+@media (max-width: 1000px) { .sl-kolumny { grid-template-columns: 1fr; } }

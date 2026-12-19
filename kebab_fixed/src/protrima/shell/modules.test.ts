@@ -31,3 +31,30 @@ describe('Kontrahenci (27.11.2026)', () => {
     expect(wszystkie.find(m => m.key === 'kontrahenci')?.info).toBeUndefined()
   })
 })
+
+describe('Karty produkcji HACCP (29.11.2026)', () => {
+  it('moduł jest w PROTRIMA, w sekcji Produkcja zaraz po Planie produkcji', async () => {
+    const { W_PROTRIMA, ALL_MODULES: wszystkie, NAV_SECTIONS: nav } = await import('./modules')
+    expect(W_PROTRIMA.has('karty-pk')).toBe(true)
+    expect(wszystkie.find(m => m.key === 'karty-pk')?.label).toBe('Karty produkcji (HACCP)')
+    const prod = nav.find(s => s.label === 'Produkcja')!.keys
+    expect(prod.indexOf('karty-pk')).toBe(prod.indexOf('plan-produkcji') + 1)
+  })
+})
+
+describe('Śledzenie partii (29.11.2026)', () => {
+  it('moduł jest w PROTRIMA, nie zaślepką', async () => {
+    const { W_PROTRIMA, ALL_MODULES: wszystkie } = await import('./modules')
+    expect(W_PROTRIMA.has('sledzenie')).toBe(true)
+    expect(wszystkie.find(m => m.key === 'sledzenie')?.info).toBeUndefined()
+  })
+})
+
+describe('Wycofanie z rynku (29.11.2026)', () => {
+  it('moduł w sekcji Jakość zaraz po Śledzeniu partii', async () => {
+    const { W_PROTRIMA, NAV_SECTIONS: nav } = await import('./modules')
+    expect(W_PROTRIMA.has('wycofanie')).toBe(true)
+    const j = nav.find(s => s.label === 'Jakość i analiza')!.keys
+    expect(j.indexOf('wycofanie')).toBe(j.indexOf('sledzenie') + 1)
+  })
+})

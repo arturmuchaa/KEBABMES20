@@ -24,6 +24,9 @@ if TEST_DATABASE_URL:
 # Tabele czyszczone przed każdym testem integracyjnym (CASCADE łapie zależne).
 _TRUNCATE = [
     "vat_ue_checks",
+    "production_card_allocations", "production_card_items", "production_card_revisions",
+    "production_card_opening", "production_cards",
+    "recall_events", "recall_recipients", "recall_cases",
     "seasoned_pallets", "plan_line_pallets", "plan_batch_balance", "label_designs", "label_design_revisions",
     # Append-only history has no FK to mutable production rows on purpose.
     # Reset it explicitly, ONLY in the guarded isolated test database.

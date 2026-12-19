@@ -1,0 +1,26 @@
+/* Wycofanie z rynku — tylko tokeny PROTRIMA (korzysta też z klas kp-* i sl-*). */
+.wy-modul { display: flex; flex-direction: column; min-height: 0; }
+.wy-uklad { display: grid; grid-template-columns: minmax(240px, 290px) 1fr; gap: var(--gap); min-height: 0; flex: 1; padding: var(--pad); }
+.wy-lista { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.wy-wiersz { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid transparent; background: var(--surface); border-radius: var(--r-sm);
+  padding: var(--sp-2) var(--sp-3); box-shadow: var(--e1); cursor: pointer; color: var(--ink-1); font: inherit; }
+.wy-wiersz:hover { background: var(--row-hover); }
+.wy-wiersz.on { border-color: var(--accent); background: var(--accent-tint); }
+.wy-w1 { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.wy-w2 { display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); min-width: 0; }
+.wy-w2 .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wy-prawa { overflow: auto; min-height: 0; }
+.wy-stan { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.wy-tbl td { vertical-align: top; }
+.wy-tbl td .btn { margin: 2px 4px 2px 0; }
+.wy-tbl td:nth-child(4), .wy-tbl td:nth-child(5) { white-space: nowrap; }
+.wy-po-terminie td { background: var(--crit-tint); }
+.wy-ponow { font-size: var(--fs-xs); font-weight: 600; }
+.wy-tbl .field.wy-ilosc { width: 58px; min-width: 0; padding-left: 6px; padding-right: 6px; }
+.wy-tabela { overflow-x: auto; }
+.wy-ilosc.blad { border-color: var(--crit); }
+.wy-sluzby { margin: var(--sp-2) 0 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--ink-2); }
+.wy-chrono { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
+.wy-komunikat { width: 100%; font-family: var(--font-ui); line-height: 1.5; }
+@media (max-width: 1000px) { .wy-uklad { grid-template-columns: 1fr; } }
+.wy-komunikat-btn { margin-left: -8px !important; margin-top: 2px !important; }

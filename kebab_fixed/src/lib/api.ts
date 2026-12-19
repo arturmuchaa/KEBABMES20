@@ -5304,3 +5304,221 @@ export interface WynikPrzeniesieniaPalet {
   ok: boolean; targetOrderId: string; targetOrderNo: string; created: boolean; units: number
   pallets: Array<{ palletId: string; fromPalletNo: number; palletNo: number; cartonNo: number | null }>
 }
+
+// ─── Karty realizacji produkcji PK (oPRP 2.5.1) ────────────────────────────
+// Backend odpowiada snake_case; klucze mapujemy rekurencyjnie. Klucze map
+// (`meatSplit`: numer partii → wsad → kg) nie mają podkreśleń, więc zostają.
+function kartyCamel(obj: any): any {
+  if (obj === null || obj === undefined) return obj
+  if (Array.isArray(obj)) return obj.map(kartyCamel)
+  if (typeof obj !== 'object') return obj
+  return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c) => c.toUpperCase()), kartyCamel(v)]))
+}
+export type LotKind = 'ingredient_stock' | 'reception_packaging' | 'reczna'
+export interface RozpisKarty {
+  lotKind: LotKind; lotRef: string | null; dfNo: string; qty: number
+  supplierBatchNo?: string | null; expiryDate?: string | null; chosenBy: string
+}
+export interface WierszKarty {
+  itemId: string | null; kind: 'przyprawa' | 'opakowanie'; itemRef: string; name: string; unit: string
+  qty: number; source: 'receptura' | 'sztuki' | 'reczne'; bezDostawy: boolean; rozpis: RozpisKarty[]
+  tryb?: 'fifo' | 'reczny' | 'zapisany' | 'nie-dotyczy'; brak?: number
+}
+export interface WyrobKarty {
+  batchNo: string; productTypeName: string | null; kgPerUnit: number; clientName: string | null
+  szt: number; kg: number; tps: string; wsady: string[]
+}
+export interface MiesoKarty {
+  grupa: string; wsad: string; kgGrupy: number; kg: number; znaleziona: boolean
+  materialName: string | null; receptionNo: string | null; receivedDate: string | null
+  supplierName: string | null; documentNo: string | null
+  supplierBatches: { no: string; slaughterDate: string | null; kg: number }[]
+}
+export interface PolaKarty {
+  freezeTempC: number | null; freezeHours: number | null; organoleptic: string | null
+  organolepticNote: string | null; lossKg: number | null; notes: string; doneBy: string | null
+}
+export interface KartaPk {
+  cardId: string; cardNo: string; date: string; recipe: { id: string; name: string }
+  status: 'szkic' | 'zatwierdzona'; revision: number; confirmedAt: string | null; confirmedBy: string | null
+  confirmNote: string | null; kgWyrobu: number; kgMiesa: number; udzialMiesa: number
+  wyroby: WyrobKarty[]; mieso: MiesoKarty[]; skladniki: WierszKarty[]; opakowania: WierszKarty[]
+  ostrzezenia: string[]; blokuja: string[]; zmianyOdZatwierdzenia: boolean; pola: PolaKarty
+}
+export interface KartaNaLiscie {
+  cardId: string | null; cardNo: string | null; recipeId: string; recipeName: string
+  szt: number; kg: number; status: 'nowa' | 'szkic' | 'zatwierdzona'; confirmedAt: string | null; confirmedBy: string | null
+}
+export interface DzienKart { date: string; cards: KartaNaLiscie[] }
+export interface DostawaDoWyboru {
+  lotKind: LotKind; lotRef: string; dfNo: string; supplierBatchNo: string | null; expiryDate: string | null
+  zostalo: number; receivedDate: string | null; supplierName: string | null
+}
+export interface BilansDostawy {
+  lotKind: LotKind; lotRef: string; kind: 'przyprawa' | 'opakowanie'; itemRef: string; dfNo: string
+  name: string; unit: string; receivedDate: string | null; przyjeto: number; otwarcie: number | null
+  rozpisano: number; zostalo: number; przekroczenie: boolean
+  karty: { cardId: string; cardNo: string; date: string; qty: number }[]
+}
+export interface DostawaOtwarcia {
+  lotKind: 'ingredient_stock' | 'reception_packaging'; lotRef: string; kind: 'przyprawa' | 'opakowanie'
+  dfNo: string; name: string; unit: string; przyjeto: number; podpowiedz: number | null; remaining: number | null
+}
+export interface StanOtwarcia { start: string | null; dostawy: DostawaOtwarcia[] }
+export interface SzkicKartyDto {
+  pola: Partial<PolaKarty>; meatSplit: Record<string, Record<string, number>>
+  wiersze: Omit<WierszKarty, 'itemId' | 'bezDostawy' | 'tryb' | 'brak'>[]
+}
+/** Odmowa zatwierdzenia: blokady (brak numeru dostawy) albo ostrzeżenia do wyjaśnienia. */
+export interface OdmowaZatwierdzenia { blokady: string[]; ostrzezenia: string[]; wymagaUwag?: boolean }
+
+const pkPath = (s: string) => encodeURIComponent(s)
+export const productionCardsApi = {
+  days: (od?: string, doDnia?: string) => {
+    const q = new URLSearchParams(); if (od) q.set('from', od); if (doDnia) q.set('to', doDnia)
+    return get<any>(`/production-cards/days${q.toString() ? `?${q}` : ''}`).then(r => kartyCamel(r) as DzienKart[])
+  },
+  card: (date: string, recipeId: string) => get<any>(`/production-cards/${pkPath(date)}/${pkPath(recipeId)}`).then(r => kartyCamel(r) as KartaPk),
+  saveDraft: (cardId: string, dto: SzkicKartyDto) => {
+    // meatSplit ma klucze-partie: nie wolno ich przepuścić przez toSnake (zmieniłby wielkość liter).
+    const { meatSplit, ...reszta } = dto
+    return put<any>(`/production-cards/${pkPath(cardId)}`, { ...toSnake(reszta), meat_split: meatSplit }).then(r => kartyCamel(r) as KartaPk)
+  },
+  confirm: (cardId: string, uwagi?: string) =>
+    post<any>(`/production-cards/${pkPath(cardId)}/confirm`, uwagi ? { uwagi } : {}).then(r => kartyCamel(r) as KartaPk),
+  reopen: (cardId: string, reason: string) =>
+    post<any>(`/production-cards/${pkPath(cardId)}/reopen`, { reason }).then(r => kartyCamel(r) as KartaPk),
+  lots: (kind: 'przyprawa' | 'opakowanie', itemRef: string, date: string, cardId?: string | null) => {
+    const q = new URLSearchParams({ kind, item_ref: itemRef, date }); if (cardId) q.set('card_id', cardId)
+    return get<any>(`/production-cards/lots?${q}`).then(r => kartyCamel(r) as DostawaDoWyboru[])
+  },
+  lotBalance: (kind?: 'przyprawa' | 'opakowanie') =>
+    get<any>(`/production-cards/lot-balance${kind ? `?kind=${kind}` : ''}`).then(r => kartyCamel(r) as BilansDostawy[]),
+  opening: () => get<any>('/production-cards/opening').then(r => kartyCamel(r) as StanOtwarcia),
+  saveOpening: (dto: { start: string; dostawy: { lotKind: string; lotRef: string; remaining: number }[] }) =>
+    put<any>('/production-cards/opening', toSnake(dto)).then(r => kartyCamel(r) as StanOtwarcia),
+}
+/** Szczegóły odmowy z `HTTPException(409, {...})` (pole `detail` w treści błędu). */
+export const odmowaZatwierdzenia = (e: unknown): OdmowaZatwierdzenia | null => {
+  const d = (e as { detail?: any; body?: any } | null)?.detail ?? (e as any)?.body?.detail
+  if (!d || typeof d !== 'object') return null
+  const k = kartyCamel(d)
+  return { blokady: k.blokady ?? [], ostrzezenia: k.ostrzezenia ?? [], wymagaUwag: k.wymagaUwag }
+}
+
+// ─── Śledzenie partii (wstecz / do przodu) ─────────────────────────────────
+export type TypStartu = 'partia_wyrobu' | 'wsad' | 'przyjecie' | 'partia_dostawcy' | 'dostawa_df' | 'karta_pk' | 'hdi' | 'wydanie'
+export interface SledzenieTrafienie { typ: TypStartu; klucz: string; opis: string }
+export interface SledzenieSurowiec {
+  wsad: string; znaleziona: boolean; material: string | null; receptionNo: string | null; receivedDate: string | null
+  supplier: string | null; documentNo: string | null; supplierBatches: { no: string; slaughterDate: string | null; kg: number }[]
+  rozbior: { dni: { date: string; kg: number }[]; kgMiesa: number }
+}
+export interface SledzenieKarta {
+  cardId: string | null; cardNo: string | null; date: string; recipe: string; recipeId: string
+  status: 'zatwierdzona' | 'szkic' | 'brak'; dostawy: { name: string; unit: string; dfNo: string; qty: number }[]
+}
+export interface SledzenieHdi { number: string; client: string; clientId: string | null; dateIso: string | null; szt: number; kg: number; wariant: boolean; powod: string | null }
+export interface SledzeniePartia {
+  batchNo: string; recipe: string | null; producedDate: string | null; szt: number; kg: number; wMrozniSzt: number; wyslanoSzt: number
+  hdi: SledzenieHdi[]; wydania: { number: string; date: string | null; szt: number }[]
+}
+export interface SledzenieKlient {
+  clientId: string | null; name: string; address: string | null; phone: string | null; email: string | null; contact: string | null
+  szt: number; kg: number; dokumenty: string[]; bezHdi: boolean
+}
+export interface SledzenieBilans {
+  wyprodukowanoSzt: number; wyprodukowanoKg: number; wyslanoSzt: number; wMrozniSzt: number; naHdiSzt: number; naHdiKg: number
+  roznicaSzt: number; hdiMinusWyslaneSzt: number; wydanoBezHdiSzt: number
+}
+export interface SledzenieWynik {
+  start: SledzenieTrafienie; czasMs: number
+  wstecz: { surowiec: SledzenieSurowiec[]; karty: SledzenieKarta[] }
+  doPrzodu: { partie: SledzeniePartia[]; klienci: SledzenieKlient[]; bilans: SledzenieBilans }
+}
+export const sledzenieApi = {
+  szukaj: (q: string) => get<any>(`/sledzenie/szukaj?q=${encodeURIComponent(q)}`).then(r => kartyCamel(r) as SledzenieTrafienie[]),
+  wynik: (typ: TypStartu, klucz: string) =>
+    get<any>(`/sledzenie/wynik?typ=${encodeURIComponent(typ)}&klucz=${encodeURIComponent(klucz)}`).then(r => kartyCamel(r) as SledzenieWynik),
+}
+
+// ─── Wycofanie z rynku (oPRP 2.7) ──────────────────────────────────────────
+export interface OdbiorcaWycofania {
+  id: string; clientId: string | null; name: string; address: string | null; phone: string | null; email: string | null; contact: string | null
+  shippedSzt: number; shippedKg: number; documents: string[]; bezHdi: boolean
+  notifiedAt: string | null; notifiedHow: string | null; confirmedAt: string | null; confirmedBy: string | null
+  reportedSzt: number | null; returnedSzt: number; utilizedSzt: number; unrecoverableSzt: number; notes: string
+  poTerminie: boolean; komunikat?: string
+}
+export interface BilansWycofania {
+  wyprodukowano: number; wyslano: number; wZakladzieStan: number; uOdbiorcowZwrocono: number; uOdbiorcowZutylizowano: number
+  nieodzyskiwalne: number; wZakladzieZablokowano: number; wZakladzieZutylizowano: number; nierozliczone: number
+}
+export interface SprawaWycofania {
+  id: string; number: string; kind: 'wycofanie' | 'test'; status: 'otwarta' | 'zakonczona'; startTyp: string; startKlucz: string
+  productName: string | null; packaging: string | null; tps: string | null; reasonKind: string | null; reasonText: string
+  initiator: string | null; scope: string | null; responsible: string | null; phone24h: string | null
+  plwNotifiedAt: string | null; plwNotes: string; plantBlockedSzt: number; plantUtilizedSzt: number
+  causeAnalysis: string; preventiveActions: string; assessment: string; closeNote: string | null
+  startedAt: string; closedAt: string | null; createdBy: string | null
+  snapshot: { doPrzodu: { partie: { batchNo: string }[] } } & Record<string, any>
+  odbiorcy: OdbiorcaWycofania[]; bilans: BilansWycofania; zdarzenia: { at: string; by: string | null; text: string }[]
+  czasMin: number; wTerminie: boolean
+}
+export interface SprawaNaLiscie {
+  id: string; number: string; kind: 'wycofanie' | 'test'; status: 'otwarta' | 'zakonczona'; startKlucz: string
+  productName: string | null; startedAt: string; closedAt: string | null; odbiorcow: number
+}
+const wyMap = (r: any) => {
+  const s = kartyCamel(r)
+  // `phone_24h` → `phone24h` (camel z cyfrą)
+  if (r && 'phone_24h' in r) s.phone24h = r.phone_24h
+  return s
+}
+const wyDto = (dto: Record<string, unknown>) => {
+  const { phone24h, ...reszta } = dto as any
+  return { ...toSnake(reszta), ...(phone24h !== undefined ? { phone_24h: phone24h } : {}) }
+}
+export const wycofanieApi = {
+  lista: () => get<any>('/wycofanie').then(r => kartyCamel(r) as SprawaNaLiscie[]),
+  sprawa: (id: string) => get<any>(`/wycofanie/${encodeURIComponent(id)}`).then(r => wyMap(r) as SprawaWycofania),
+  zaloz: (typ: string, klucz: string, kind: 'wycofanie' | 'test') => post<any>('/wycofanie', { typ, klucz, kind }).then(r => wyMap(r) as SprawaWycofania),
+  zmien: (id: string, dto: Partial<SprawaWycofania>) => put<any>(`/wycofanie/${encodeURIComponent(id)}`, wyDto(dto)).then(r => wyMap(r) as SprawaWycofania),
+  zmienOdbiorce: (id: string, rid: string, dto: Partial<OdbiorcaWycofania>) =>
+    put<any>(`/wycofanie/${encodeURIComponent(id)}/odbiorcy/${encodeURIComponent(rid)}`, toSnake(dto)).then(r => wyMap(r) as SprawaWycofania),
+  dopisz: (id: string, dto: { name: string; phone?: string; email?: string; address?: string; contact?: string; shippedSzt?: number }) =>
+    post<any>(`/wycofanie/${encodeURIComponent(id)}/odbiorcy`, toSnake(dto)).then(r => wyMap(r) as SprawaWycofania),
+  zakoncz: (id: string, uwagi?: string) => post<any>(`/wycofanie/${encodeURIComponent(id)}/zakoncz`, uwagi ? { uwagi } : {}).then(r => wyMap(r) as SprawaWycofania),
+}
+
+// ─── Karta identyfikowalności dostawy (pełny przepływ) ─────────────────────
+export interface KdKontrola { tempKomory: number | null; tempMiesa: number | null; wygladZgodny: boolean; masaZgodna: boolean; przyjeto: boolean }
+export interface KdDostawa {
+  nr: string; data: string | null; dokument: string | null; hdi: string | null; kgDok: number | null; dostawca: string | null
+  wni: string | null; adres: string | null; surowiec: string | null; kontrola: KdKontrola | null
+}
+export interface KdMasowanie {
+  zrodlo: 'wsad' | 'sesja'; zlecenie: string; receptura: string | null; recipeId: string | null; data: string | null
+  start: string | null; koniec: string | null; kgZPartii: number; kgMiesa: number; wodaL: number | null; partiaM: string | null; kgM: number
+  paletyM: { nr: number; kg: number }[]
+  przyprawy: { nazwa: string; ilosc: number; jednostka: string; odwazono: boolean; dostawaDf: string | null }[]
+}
+export interface KdPartia {
+  nr: string; material: string | null; kg: number
+  dostawcy: { nr: string; uboj: string | null; tps: string | null; kg: number }[]
+  rozbior: { dni: { data: string; cwiartka: number; mieso: number }[]; zwazono: number; mieso: number; grzbiety: number; kosci: number; ubytek: number; roznicaPrzyjecie: number }
+  paletyMiesa: { nr: string; kg: number; data: string | null; wsad: string | null }[]
+  uboczne: { rodzaj: string; kg: number; dokument: string; data: string | null; odbiorca: string | null }[]
+  masowanie: KdMasowanie[]
+  produkcja: { data: string | null; receptura: string | null; wyrob: string | null; partia: string; szt: number; kg: number; zMasowania: string | null; wspolnieZ: string[]; tps: string | null }[]
+  odbiorcy: { odbiorca: string; partia: string; dokument: string; data: string | null; szt: number; kg: number; bezHdi: boolean }[]
+  wMrozniSzt: number; wyprodukowanoSzt: number
+  bilans: { mieso: number; doMasowania: number; bezMasowania: number; wspolne: number; nierozliczone: number }
+  bilansM: { partiaM: string | null; kgM: number; wWyrobach: number; pozostalo: number }[]
+}
+export interface KartaDostawy { dostawa: KdDostawa; partie: KdPartia[]; sumy: { przyjeto: number; mieso: number; wyprodukowanoSzt: number; wMrozniSzt: number; wyslanoSzt: number } }
+export const kartaDostawyApi = {
+  dostawy: (typ: TypStartu, klucz: string) =>
+    get<string[]>(`/sledzenie/dostawy?typ=${encodeURIComponent(typ)}&klucz=${encodeURIComponent(klucz)}`),
+  karta: (przyjecie: string) => get<any>(`/sledzenie/karta-dostawy?przyjecie=${encodeURIComponent(przyjecie)}`).then(r => kartyCamel(r) as KartaDostawy),
+}
