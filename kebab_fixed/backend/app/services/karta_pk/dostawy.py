@@ -176,6 +176,73 @@ def _potrzeba(karta_row: Dict[str, Any], kind: str, item_ref: str, cache: Dict) 
     return sum(float(w["qty"]) for w in wiersze if w["kind"] == kind and w["item_ref"] == item_ref)
 
 
+def rozpis_z_wazenia(recipe_id: str, wsady: List[str]) -> Optional[Dict[str, List[Dict[str, Any]]]]:
+    """Dostawy przypraw zapisane w ważalni dla wsadów tej karty (19.12.2026).
+
+    Bierze paczki z dostawami (`lots_recorded`) wsypane do niecofniętych wsadów
+    zleceń tej receptury, których mięso pochodzi z partii karty. Zwraca
+    `item_ref → rozpis` (suma po paczkach, kolejność: najstarsza dostawa),
+    albo None, gdy choć jeden wsad karty nie ma takiej paczki — wtedy karta
+    zostaje przy dotychczasowej podpowiedzi, żeby nie mieszać faktów z FIFO.
+    """
+    wsady = [w for w in dict.fromkeys(wsady) if w]
+    if not wsady:
+        return None
+    rows = query_all(
+        """
+        SELECT c.id, c.ingredients, cp.lot_no
+          FROM mixing_spice_carts c
+          JOIN mixing_charges ch ON ch.cart_id = c.id AND ch.status <> 'cancelled'
+          JOIN mixing_orders o ON o.id = ch.order_id AND o.recipe_id = %s
+          JOIN mixing_charge_pallets cp ON cp.charge_id = ch.id AND cp.lot_no = ANY(%s)
+         WHERE c.lots_recorded AND c.status <> 'cancelled'
+        """,
+        (recipe_id, wsady),
+    )
+    if {r["lot_no"] for r in rows} != set(wsady):
+        return None
+    suma: Dict[str, Dict[str, float]] = {}
+    for c in {r["id"]: r for r in rows}.values():
+        ing = c["ingredients"]
+        for x in (json.loads(ing) if isinstance(ing, str) else ing or []):
+            for l in x.get("lots") or []:
+                d = suma.setdefault(x.get("ingredientId") or "", {})
+                d[l["lotId"]] = d.get(l["lotId"], 0.0) + float(l["kg"] or 0)
+    loty = {r["id"]: r for r in query_all(
+        """
+        SELECT s.id, s.batch_no, s.expiry_date, COALESCE(s.received_date, s.created_at::date) AS d,
+               COALESCE(ir.reception_no, s.invoice_no, '') AS df
+          FROM ingredient_stock s LEFT JOIN ingredient_receptions ir ON ir.id = s.reception_id
+         WHERE s.id = ANY(%s)
+        """,
+        ([l for d in suma.values() for l in d],),
+    )} if suma else {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for ref, d in suma.items():
+        kol = sorted(d.items(), key=lambda kv: (str((loty.get(kv[0]) or {}).get("d") or ""), kv[0]))
+        out[ref] = [{
+            "lot_kind": "ingredient_stock", "lot_ref": lot,
+            "df_no": (loty.get(lot) or {}).get("df") or None,
+            "supplier_batch_no": (loty.get(lot) or {}).get("batch_no"),
+            "expiry_date": str((loty.get(lot) or {}).get("expiry_date"))[:10] if (loty.get(lot) or {}).get("expiry_date") else None,
+            "qty": round(kg, 3), "chosen_by": "wazalnia",
+        } for lot, kg in kol]
+    return out
+
+
+def _przeskaluj(rozpis: List[Dict[str, Any]], qty: float) -> List[Dict[str, Any]]:
+    """Paczki ważą na wsad, karta liczy na wyroby dnia — rozkład proporcjonalny do ilości karty."""
+    razem = sum(r["qty"] for r in rozpis)
+    if razem <= 0:
+        return []
+    out = [{**r, "qty": round(r["qty"] * qty / razem, 3)} for r in rozpis]
+    reszta = round(qty - sum(r["qty"] for r in out), 3)
+    if reszta:
+        i = max(range(len(out)), key=lambda k: out[k]["qty"])
+        out[i]["qty"] = round(out[i]["qty"] + reszta, 3)
+    return out
+
+
 def podpowiedz_rozpis(karta: Dict[str, Any]) -> Dict[str, Any]:
     """Uzupełnij wiersze karty (szkic) podpowiedzią FIFO dostaw."""
     start = data_startu()
@@ -184,6 +251,7 @@ def podpowiedz_rozpis(karta: Dict[str, Any]) -> Dict[str, Any]:
     wczesniejsze = [] if reczny else _wczesniejsze(dzien, karta["recipe"]["id"], karta.get("card_no"), start)
     cache: Dict = {}
     blokuja: List[str] = []
+    z_wazenia = rozpis_z_wazenia(karta["recipe"]["id"], [m.get("wsad") for m in karta.get("mieso") or []])
     for w in karta["skladniki"] + karta["opakowania"]:
         w.setdefault("brak", 0.0)
         if w.get("bez_dostawy"):
@@ -191,6 +259,9 @@ def podpowiedz_rozpis(karta: Dict[str, Any]) -> Dict[str, Any]:
             continue
         if w.get("rozpis"):
             w.setdefault("tryb", "zapisany")
+            continue
+        if z_wazenia and w["kind"] == "przyprawa" and z_wazenia.get(w["item_ref"]):
+            w["rozpis"], w["tryb"] = _przeskaluj(z_wazenia[w["item_ref"]], float(w["qty"])), "wazalnia"
             continue
         if reczny:
             w["tryb"], w["rozpis"] = "reczny", []
