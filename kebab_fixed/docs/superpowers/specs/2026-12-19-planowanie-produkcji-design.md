@@ -25,7 +25,7 @@ planów, a biuro je poprawiało i zatwierdzało.
   - produkcja: pon–sob;
   - wyjazdy: codziennie;
   - pakowanie na magazynie: pon–sob → wyjazd w niedzielę musi być spakowany w sobotę,
-    więc jego produkcja najpóźniej w piątek (do potwierdzenia przez właściciela).
+    więc jego produkcja najpóźniej w piątek (potwierdzone 19.12).
 
 - **Niedokończona produkcja** (19.12): masownia może wymasować 8000 kg, a produkcja przy
   mniejszej obsadzie nie zrobi wszystkiego. Niezrobione przechodzi na kolejny dzień produkcji
@@ -61,11 +61,18 @@ planów, a biuro je poprawiało i zatwierdzało.
    mniejszej obsadzie — kalendarz pokazuje wtedy, co nie zostanie zrobione i co przejdzie
    dalej. Bez wpisu limitu produkcji nie ma.
 
+9. **Mięso** (19.12: „system musi sprawdzać, czy będzie miał na tyle mięsa; mięso schodzi
+   z ćwiartki na bieżąco”): dla każdego dnia masowania bilans narastająco per rodzaj mięsa
+   (udo, filet, …, wg składu receptury, także mix 70/30 itp.):
+   mięso z rozbioru w chłodni (FEFO, bez zarezerwowanego) + ćwiartka na magazynie × uzysk
+   rozbioru (średni z ostatnich rozbiorów danego surowca) − potrzeby masowania z planu.
+   Brak → ostrzeżenie przy dniu („brakuje ~1 200 kg fileta na wtorek”). To ostrzeżenie,
+   nie blokada — szkic dalej powstaje.
+
 ## Poza zakresem
 
 - Automatyczne przeliczanie tygodnia przy każdej zmianie (optymalizator) — odrzucone.
-- Planowanie skrótu, planowanie rozbioru/zakupu mięsa (najwyżej ostrzeżenie o braku mięsa
-  w chłodni — do decyzji, nie w pierwszej wersji).
+- Planowanie skrótu, planowanie rozbioru i zakupu ćwiartki (system tylko ostrzega o braku mięsa).
 - Zmiany na tabletach hali poza kolejnością linii.
 
 ## Czego nie wolno zepsuć
