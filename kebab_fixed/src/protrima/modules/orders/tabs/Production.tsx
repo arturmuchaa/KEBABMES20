@@ -1,3 +1,5 @@
+import { CalendarRange } from 'lucide-react'
+import { PasekAkcji } from '../../../ui/Akcje'
 import React from 'react'
 import { useApp } from '../../../shell/context'
 import { computeMetrics, kg, num, lineUnposted, mixingByRecipe, type Order } from '../../../data/model'
@@ -19,7 +21,7 @@ export function ProductionTab({ order }: { order: Order }) {
       {order.materialIssue && <div className="note warn"><FlagIcon level="warn" size={15} /><div><b>Brak surowca.</b> {order.materialIssue}</div></div>}
 
       <div className="sect-h"><h3>Realizacja pozycji</h3><span className="sub">zgłoszono {kg(m.producedKg)} z {kg(m.orderedKg)}</span>
-        <div className="tools"><button className="btn sm" onClick={() => app.openModule('plan-produkcji')}>Otwórz plan produkcji</button></div>
+        <PasekAkcji akcje={[{ id: 'plan', label: 'Otwórz plan produkcji', icon: <CalendarRange size={15} />, run: () => app.openModule('plan-produkcji') }]} />
       </div>
       <div className="box">
         <table className="tbl">

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react'
-import { Eye, Printer, ClipboardList, Truck, FileText, Split, Boxes, PackageMinus, Hash, ListPlus } from 'lucide-react'
+import { Download, Eye, Printer, ClipboardList, Truck, FileText, Split, Boxes, PackageMinus, Hash, ListPlus } from 'lucide-react'
 import { useApp, Dialog } from '../../../shell/context'
 import { computeMetrics, kg, type Order } from '../../../data/model'
 import { ile } from '../../../data/tekst'
@@ -7,7 +7,9 @@ import { FlagIcon } from '../../../ui/Glyphs'
 import { clientOrdersApi, downloadDocPdf, wzApi, type OrderDocuments } from '@/lib/api'
 import { papieryPozycji, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
 import { SaldoNaWz } from '../../wysylki/SaldoNaWz'
-import { DrukujZaznaczone, PapierChip, ZapiszZaznaczone, useZaznaczonePapiery } from '../../wysylki/Papiery'
+import { PapierChip, useZaznaczonePapiery } from '../../wysylki/Papiery'
+import { PasekAkcji, PasekZaznaczenia, type Akcja } from '../../../ui/Akcje'
+import { useDzialaniaZakladki } from '../dzialania'
 import { DopiszPozycjeDialog } from '../wz/DopiszPozycjeDialog'
 import { useNaZywo } from '@/hooks/useNaZywo'
 
@@ -49,6 +51,14 @@ export function DocumentsTab({ order }: { order: Order }) {
   const z = useZaznaczonePapiery(papiery, `${order.no} — dokumenty`)
   const [saldoWz, setSaldoWz] = useState(true)
   const [zapisSalda, setZapisSalda] = useState(false)
+  const nZ = z.zaznaczone.length
+  const zaznaczoneAkcje: Akcja[] = [
+    { id: 'zapisz-zazn', label: z.busy === 'zapis' ? 'Zapisuję…' : `Zapisz zaznaczone PDF (${nZ})`, krotko: `PDF (${nZ})`, icon: <Download size={15} />,
+      disabled: !nZ || !!z.busy || zapisSalda, tip: 'Każdy dokument w osobnym pliku PDF, od razu do folderu Pobrane', run: () => void z.zapisz() },
+    { id: 'drukuj-zazn', label: z.busy === 'zaznaczone' ? 'Przygotowuję…' : `Drukuj zaznaczone (${nZ})`, krotko: `Drukuj (${nZ})`, icon: <Printer size={15} />, glowna: true,
+      disabled: !nZ || !!z.busy || zapisSalda, tip: 'Okno druku ze wszystkimi zaznaczonymi — drukujesz raz', run: () => void z.drukuj() },
+  ]
+  useDzialaniaZakladki('Dokumenty', zaznaczoneAkcje.map(a => nZ ? a : { ...a, label: a.label.replace(/ \(0\)$/, ''), tip: 'Zaznacz ptaszkiem dokumenty na liście' }))
   useEffect(() => { setSaldoWz(dok?.saldo_na_wz ?? true) }, [dok])
   const pdf = async (docId: string, nr?: string) => {
     try { await downloadDocPdf(wzApi.pdfUrl(docId), `${(nr ?? 'WZ').replace(/\//g, '-')}.pdf`) }
@@ -89,11 +99,10 @@ export function DocumentsTab({ order }: { order: Order }) {
         <div className="sect-h"><h3>Wszystkie dokumenty zamówienia</h3><span className="sub">zaznacz ptaszkiem — drukujesz raz albo zapisujesz każdy w osobnym pliku</span>
           <span style={{ marginLeft: 'auto' }} className="row-wrap">
             {ptaszekSalda(dok) && <SaldoNaWz clientId={dok.client_id!} klient={dok.client_name || order.client.name} wlaczone={saldoWz} onZmiana={setSaldoWz} onZapisuje={setZapisSalda} zablokowany={!!z.busy} />}
-            {papiery.length > 0 && <button className="btn sm ghost" disabled={!!z.busy} onClick={() => z.ustaw(papiery.map(p => p.key), z.zaznaczone.length !== papiery.length)}>
-              {z.zaznaczone.length === papiery.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie'}</button>}
-            <ZapiszZaznaczone z={z} zablokowany={zapisSalda} />
-            <DrukujZaznaczone z={z} zablokowany={zapisSalda} />
+            <PasekAkcji akcje={[{ id: 'wszystkie', label: z.zaznaczone.length === papiery.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie', ukryta: !papiery.length, disabled: !!z.busy,
+              run: () => z.ustaw(papiery.map(p => p.key), z.zaznaczone.length !== papiery.length) }]} />
           </span></div>
+        <PasekZaznaczenia ile={z.zaznaczone.length} rzeczownik={['dokument', 'dokumenty', 'dokumentów']} onOdznacz={() => z.ustaw(papiery.map(p => p.key), false)} akcje={zaznaczoneAkcje} />
         <div className="box">
           <table className="tbl">
             <thead><tr><th>Dokument</th><th className="hide-s" style={{ width: 130 }}>Data</th><th style={{ width: 170 }} /></tr></thead>

@@ -121,6 +121,20 @@ describe('zakładka Dokumenty', () => {
     expect(otworzBlob.mock.calls[0][1]).toBe('T_Z_1_—_dokumenty.pdf')
   })
 
+  it('lista dokumentów: pasek zaznaczenia dopiero po zaznaczeniu, Drukuj ostatni i niebieski', async () => {
+    dokumenty.mockResolvedValue({ order_id: 'o1', order_no: 'T/Z/1', client_id: 'c1', client_name: 'T', rozliczenia_otwarte: false,
+      wz: [{ id: 'w2', number: 'WZ/7/11/26', doc_series: 'WZ', date: '2026-11-12' }], hdi: [], cmr: [] })
+    mount('done')
+    await screen.findByText('WZ/7/11/26')
+    expect(screen.queryByRole('toolbar', { name: 'Akcje na zaznaczonych' })).toBeNull()
+    fireEvent.click(screen.getByLabelText(/Zaznacz do wydruku: .*WZ\/7\/11\/26/))
+    const pasek = screen.getByRole('toolbar', { name: 'Akcje na zaznaczonych' })
+    expect(within(pasek).getByText('Zaznaczono 1 dokument')).toBeTruthy()
+    const b = within(pasek).getAllByRole('button').filter(x => x.textContent)
+    expect(b.map(x => x.textContent)).toEqual(['Zapisz zaznaczone PDF (1)', 'Drukuj zaznaczone (1)'])
+    expect(b[1].className).toContain('primary')
+  })
+
   it('gdy serwer nie odda listy — zostaje dotychczasowa lista WZ/WM', async () => {
     mount()
     expect(await screen.findByText('Wystawione WZ / WM')).toBeTruthy()

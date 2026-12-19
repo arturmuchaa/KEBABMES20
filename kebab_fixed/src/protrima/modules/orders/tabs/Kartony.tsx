@@ -1,3 +1,4 @@
+import { PasekAkcji } from '../../../ui/Akcje'
 import React, { useRef, useState } from 'react'
 import { PackageCheck, Unlink, RefreshCw, Ban } from 'lucide-react'
 import { useApp, Dialog } from '../../../shell/context'
@@ -65,7 +66,7 @@ export function KartonyZMagazynu({ order }: { order: Order }) {
     <>
       <div className="sect-h"><h3>Kartony z magazynu</h3>
         <span className="sub">spakowane kartony przypisywane ręcznie do zamówienia</span>
-        <div className="tools"><button className="btn sm ghost" onClick={() => void refetch()} disabled={!!busy}><RefreshCw size={14} />Odśwież</button></div>
+        <PasekAkcji akcje={[{ id: 'odswiez', label: 'Odśwież', icon: <RefreshCw size={14} />, disabled: !!busy, run: () => void refetch() }]} />
       </div>
       {loading && !data && <SzkieletBloku linie={3} opis="Szukam kartonów z magazynu…" />}
       {error && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>Nie udało się pobrać listy kartonów: {error}. Lista jest ukryta, dopóki nie uda się jej pobrać.</div></div>}

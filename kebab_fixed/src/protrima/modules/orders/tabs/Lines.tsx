@@ -1,4 +1,5 @@
-import { Pencil, Plus } from 'lucide-react'
+import { Pencil } from 'lucide-react'
+import { PasekAkcji } from '../../../ui/Akcje'
 import { useApp } from '../../../shell/context'
 import { kg, num, type Order } from '../../../data/model'
 
@@ -18,10 +19,8 @@ export function LinesTab({ order }: { order: Order }) {
       <div className="sect-h">
         <h3>Pozycje zamówienia</h3>
         <span className="sub">{order.lines.length} poz. · {num(totalQty)} szt. · {kg(totalKg)}</span>
-        <div className="tools">
-          <button className="btn" disabled={!editable} onClick={() => app.editOrder(order.id)} data-tip={editable ? undefined : 'Edytować można szkic albo potwierdzone'}><Plus size={15} />Dodaj pozycję</button>
-          <button className="btn primary" disabled={!editable} onClick={() => app.editOrder(order.id)}><Pencil size={15} />Edytuj zamówienie<span className="kbd">F2</span></button>
-        </div>
+        <PasekAkcji akcje={[{ id: 'edit', label: 'Edytuj zamówienie', icon: <Pencil size={15} />, glowna: true, disabled: !editable,
+          tip: editable ? 'Pozycje dodajesz i zmieniasz w edytorze zamówienia (F2)' : 'Edytować można szkic albo potwierdzone', run: () => app.editOrder(order.id) }]} />
       </div>
       <div className="box">
         <table className="tbl">

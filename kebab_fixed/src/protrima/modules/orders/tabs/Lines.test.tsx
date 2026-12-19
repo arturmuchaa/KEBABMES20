@@ -22,4 +22,10 @@ describe('zakładka Pozycje', () => {
     expect(podpisy).toHaveLength(1)
     expect(document.querySelectorAll('.so.uwaga')).toHaveLength(1)
   })
+  it('jeden przycisk „Edytuj zamówienie” (F2) — bez „Dodaj pozycję”, które otwierało to samo okno', () => {
+    render(<AppCtx.Provider value={{} as AppApi}><LinesTab order={order()} /></AppCtx.Provider>)
+    expect(screen.queryByRole('button', { name: /Dodaj pozycję/ })).toBeNull()
+    const b = screen.getByRole('button', { name: /Edytuj zamówienie/ })
+    expect(b.className).toContain('primary')
+  })
 })
