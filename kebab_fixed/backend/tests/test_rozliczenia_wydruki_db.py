@@ -97,3 +97,14 @@ def test_historia_wplaty_kolejnosc_i_opis(rojpak):
         ("Wpłata przelewem", -7280.00)]
     assert h["fv"]["saldo_poczatek"] == 0.0
     assert fv[-1]["saldo"] == h["fv"]["saldo_koniec"]
+
+
+def test_wydruki_maja_pelna_nazwe_firmy_a_panel_nazwe_wyswietlana(rojpak):
+    """Zgłoszenie 13.11.2026: na papierze dla klienta oficjalna nazwa firmy (clients.name)."""
+    from app.db import execute
+    execute("UPDATE clients SET name=%s, display_name=%s WHERE id=%s",
+            ("Rojpak Handels GmbH", "ROJPAK", rojpak["cid"]))
+
+    assert zestawienie(rojpak["cid"], DZIS)["klient"]["nazwa"] == "Rojpak Handels GmbH"
+    assert historia_okresu(rojpak["cid"], date(2026, 10, 1), DZIS)["klient"]["nazwa"] == "Rojpak Handels GmbH"
+    assert karta(rojpak["cid"], DZIS)["klient"]["nazwa"] == "ROJPAK"

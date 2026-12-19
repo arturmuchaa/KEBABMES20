@@ -1580,7 +1580,9 @@ def _jezyk_klienta(klient: dict) -> str:
 
 
 def _klient_wydruku(klient: dict) -> dict:
-    return {"nazwa": _nazwa(klient), "nip": klient["nip"] or "",
+    # Papier idzie do klienta: oficjalna nazwa firmy z kartoteki, nie nazwa
+    # wyświetlana w panelu (zgłoszenie 13.11.2026).
+    return {"nazwa": klient.get("name") or _nazwa(klient), "nip": klient["nip"] or "",
             "adres": _adres_klienta(klient["id"]), "jezyk": _jezyk_klienta(klient)}
 
 
