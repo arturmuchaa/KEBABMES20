@@ -448,7 +448,7 @@ describe('LineCounter', () => {
     render(<LineCounter {...p} />)
     const b = screen.getByTestId('zapisz') as HTMLButtonElement
     expect(b.disabled).toBe(true)
-    expect(b.textContent).toBe('Ile sztuk? +1 · +2 · +5')
+    expect(b.textContent).toBe('Ile sztuk? Dotknij + albo +2 / +5')
   })
 
   it('udany zapis zeruje licznik', () => {

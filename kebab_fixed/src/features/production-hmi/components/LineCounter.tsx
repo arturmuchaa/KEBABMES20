@@ -87,7 +87,6 @@ export interface LineCounterProps {
   feedback?: SaveFeedback | null
 }
 
-const PRZYROSTY = [1, 2, 5] as const
 
 export function LineCounter({
   line, lp, workers, selectedWorkerId, onSelectWorker, onSave, canSave, busy = false, syncing = false,
@@ -118,11 +117,11 @@ export function LineCounter({
   const dodanie = blokada ?? (!workers.length ? 'Brak pracowników na liście'
     : zostalo === 0 ? 'Pozycja ma komplet sztuk'
     : !wybrany ? 'Wybierz osobę ↑'
-    : ile === 0 ? 'Ile sztuk? +1 · +2 · +5'
+    : ile === 0 ? 'Ile sztuk? Dotknij + albo +2 / +5'
     : ile > zostalo ? `Zostało tylko ${zostalo} szt. — zmniejsz`
     : null)
   const odjecie = blokada ?? (!wybrany ? 'Wybierz osobę ↑'
-    : moje > 0 && removablePieces(line, { [line.id]: skan }) > 0 && ile === 0 ? 'Ile odjąć? +1 · +2 · +5'
+    : moje > 0 && removablePieces(line, { [line.id]: skan }) > 0 && ile === 0 ? 'Ile odjąć? Dotknij +'
     : doOdjecia <= 0 ? 'Nie ma czego odjąć' : null)
 
   // Zmiana osoby kasuje też korektę: tryb odejmowania zostawiony po
@@ -246,33 +245,42 @@ export function LineCounter({
         </div>
       )}
 
-      {/* Ilość: +1 / +2 / +5 SUMUJĄ się (5 + 5 = 10). −1 i „Zeruj” poprawiają. */}
+      {/* Ilość: szybkie +2 / +5 z lewej, klasyczne − liczba + w środku.
+          Wszystko SUMUJE się od zera (5 + 5 = 10). „Zeruj” czyści. */}
       <div className="phmi-panel__ile flex items-stretch gap-1.5 flex-shrink-0">
-        {PRZYROSTY.map(n => {
+        {([5, 2] as const).map(n => {
           const off = ile + n > limit
           return (
             <button key={n} type="button" data-testid={`dodaj-${n}`} disabled={off}
-              onClick={() => setIle(x => Math.min(x + n, limit))} aria-label={n === 1 ? 'więcej' : `plus ${n}`}
-              className="phmi-touch phmi-btn hmi-v10-mono text-[26px] font-extrabold"
-              style={{ width: 74, borderRadius: 10, background: 'var(--accent)', color: '#fff', border: 0,
-                       opacity: off ? .35 : 1 }}>
+              onClick={() => setIle(x => Math.min(x + n, limit))} aria-label={`plus ${n}`}
+              className="phmi-touch phmi-btn hmi-v10-mono text-[24px] font-extrabold"
+              style={{ width: 70, borderRadius: 10, background: 'var(--accentSoft)', color: 'var(--accent)',
+                       border: '1.5px solid var(--accentLine)', opacity: off ? .35 : 1 }}>
               +{n}
             </button>
           )
         })}
-        <div className="flex-1 flex flex-col items-center justify-center" style={{ minWidth: 70 }}>
+        <span className="flex-1" />
+        <button type="button" aria-label="mniej" disabled={ile <= 0} onClick={() => setIle(n => Math.max(0, n - 1))}
+          className="phmi-touch phmi-btn text-[34px] font-extrabold leading-none"
+          style={{ width: 70, borderRadius: 10, background: 'var(--bg)', border: '1.5px solid var(--line)', opacity: ile <= 0 ? .35 : 1 }}>
+          −
+        </button>
+        <div className="flex flex-col items-center justify-center" style={{ minWidth: 84 }}>
           <b data-testid="licznik" className="hmi-v10-mono text-[38px] font-extrabold leading-none"
             style={{ color: ile ? 'var(--ink)' : 'var(--mut)' }}>{ile}</b>
           <span className="hmi-v10-mono text-[12px] font-bold" style={{ color: 'var(--mut)' }}>szt. = {kgSuma(ile, line.kgPerUnit)} kg</span>
         </div>
-        <button type="button" aria-label="mniej" disabled={ile <= 0} onClick={() => setIle(n => Math.max(0, n - 1))}
-          className="phmi-touch phmi-btn hmi-v10-mono text-[22px] font-extrabold leading-none"
-          style={{ width: 60, borderRadius: 10, background: 'var(--bg)', border: '1.5px solid var(--line)', opacity: ile <= 0 ? .35 : 1 }}>
-          −1
+        <button type="button" data-testid="dodaj-1" aria-label="więcej" disabled={ile + 1 > limit}
+          onClick={() => setIle(x => Math.min(x + 1, limit))}
+          className="phmi-touch phmi-btn text-[34px] font-extrabold leading-none"
+          style={{ width: 70, borderRadius: 10, background: 'var(--accent)', color: '#fff', border: 0,
+                   opacity: ile + 1 > limit ? .35 : 1 }}>
+          +
         </button>
         <button type="button" data-testid="zeruj" disabled={ile <= 0} onClick={() => setIle(0)}
           className="phmi-touch phmi-btn text-[15px] font-bold"
-          style={{ width: 66, borderRadius: 10, background: 'var(--bg)', border: '1.5px solid var(--line)', opacity: ile <= 0 ? .35 : 1 }}>
+          style={{ width: 64, borderRadius: 10, background: 'var(--bg)', border: '1.5px solid var(--line)', opacity: ile <= 0 ? .35 : 1 }}>
           Zeruj
         </button>
       </div>
@@ -390,7 +398,7 @@ export function LineCounterEmpty({ hasLines }: { hasLines: boolean }) {
           <ol className="text-[15px] font-semibold mt-3 text-left" style={{ color: 'var(--mut)', lineHeight: 1.7 }}>
             <li>1. pozycja z listy</li>
             <li>2. osoba, która zrobiła sztuki</li>
-            <li>3. ilość (+1 · +2 · +5) i „Zapisz”</li>
+            <li>3. ilość (+ albo +2 / +5) i „Zapisz”</li>
           </ol>
           <div className="text-[13px] font-semibold mt-4" style={{ color: 'var(--mut)' }}>
             Przytrzymaj pozycję — partie, tuleja i rozliczenie.
