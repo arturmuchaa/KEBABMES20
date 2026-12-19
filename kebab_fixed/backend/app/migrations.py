@@ -2261,6 +2261,22 @@ _DDL: list[str] = [
     )""",
     "CREATE INDEX IF NOT EXISTS idx_vat_ue_checks_klient ON vat_ue_checks(client_id, checked_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_vat_ue_checks_kurs ON vat_ue_checks(loading_id)",
+    # Palety zwrotne (spec 2026-12-19): rodzaj palety zapamiętany przy ważeniu —
+    # zmiana ustawień później nie przepisuje historii salda.
+    "ALTER TABLE cold_storage_weighings ADD COLUMN IF NOT EXISTS pallet_returnable BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE cold_storage_weighings ADD COLUMN IF NOT EXISTS pallet_asset_type TEXT NOT NULL DEFAULT ''",
+    # Wstecz: ważne ważenia na EURO liczą się od razu (palety już w mroźni).
+    "UPDATE cold_storage_weighings SET pallet_returnable=true, pallet_asset_type='pallet_euro' "
+    "WHERE pallet_type_id='euro' AND invalid_at IS NULL AND NOT pallet_returnable AND pallet_asset_type=''",
+    # Ustawienia zapisane przed zmianą: EURO zwrotna — tylko gdy pola jeszcze nie ma
+    # (świadome odznaczenie przez biuro zostaje).
+    """UPDATE app_settings SET value = jsonb_set(value, '{pallets}', (
+         SELECT jsonb_agg(CASE WHEN p->>'id'='euro' AND NOT (p ? 'returnable')
+                               THEN p || '{"returnable": true, "assetType": "pallet_euro"}'::jsonb ELSE p END)
+         FROM jsonb_array_elements(value->'pallets') p)), updated_at = now()
+       WHERE key='magazyn_pallet_tares' AND jsonb_typeof(value->'pallets')='array'
+         AND EXISTS (SELECT 1 FROM jsonb_array_elements(value->'pallets') p
+                     WHERE p->>'id'='euro' AND NOT (p ? 'returnable'))""",
 ]
 
 

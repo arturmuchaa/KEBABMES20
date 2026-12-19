@@ -22,7 +22,8 @@ MAX_MARGIN_PCT = 20.0
 
 DEFAULT_PALLET_TYPES: List[Dict[str, Any]] = [
     {"id": "jednorazowa", "name": "Jednorazowa", "tareMinKg": 20, "tareMaxKg": 30, "marginPct": 1},
-    {"id": "euro", "name": "EURO", "tareMinKg": 33.25, "tareMaxKg": 36.75, "marginPct": 1},
+    {"id": "euro", "name": "EURO", "tareMinKg": 33.25, "tareMaxKg": 36.75, "marginPct": 1,
+     "returnable": True, "assetType": "pallet_euro"},
     {"id": "plastikowa", "name": "Plastikowa jednorazowa", "tareMinKg": 21.6, "tareMaxKg": 26.4, "marginPct": 1},
 ]
 
@@ -42,6 +43,10 @@ def _num(v: Any, pole: str, nazwa: str) -> float:
 def _slug(name: str) -> str:
     s = re.sub(r"[^0-9a-z]+", "-", name.lower()).strip("-")
     return s or "paleta"
+
+
+#: Rodzaje w saldzie palet zwrotnych (podzbiór ASSET_TYPES księgi nośników).
+PALLET_ASSET_TYPES = ("pallet_euro", "pallet_plastic", "pallet_wood", "pallet_other")
 
 
 def normalize_pallet_types(values: Any) -> List[Dict[str, Any]]:
@@ -67,8 +72,15 @@ def normalize_pallet_types(values: Any) -> List[Dict[str, Any]]:
         if pid in widziane or name.lower() in widziane:
             raise ValueError(f"Paleta „{name}” jest na liście dwa razy")
         widziane.update({pid, name.lower()})
+        # Zwrotna = klient jest nam winny paletę (saldo palet, spec 2026-12-19).
+        zwrotna = bool(v.get("returnable"))
+        asset = str(v.get("assetType") or "").strip() if zwrotna else ""
+        if zwrotna and not asset:
+            asset = "pallet_other"
+        if asset and asset not in PALLET_ASSET_TYPES:
+            raise ValueError(f"{name}: nieznany rodzaj palety w saldzie ({asset})")
         out.append({"id": pid, "name": name, "tareMinKg": _r(tmin), "tareMaxKg": _r(tmax),
-                    "marginPct": _r(margin)})
+                    "marginPct": _r(margin), "returnable": zwrotna, "assetType": asset})
     return out
 
 

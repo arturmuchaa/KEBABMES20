@@ -326,12 +326,12 @@ def zwaz_i_wstaw(code: str, pallet_type_id: str, gross_kg: float, mode: str,
         """INSERT INTO cold_storage_weighings
              (id, container_kind, container_id, carton_no, client_name, order_no, lines, batches,
               pallet_type_id, pallet_type_name, tare_min_kg, tare_max_kg, margin_pct,
-              gross_kg, net_kg, diff_kg, ok, weigh_mode, operator)
-           VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+              gross_kg, net_kg, diff_kg, ok, weigh_mode, operator, pallet_returnable, pallet_asset_type)
+           VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (wid, info["kind"], info["id"], info["cartonNo"], info["clientName"], info["orderNo"],
          json.dumps(info["lines"]), json.dumps(info["batches"]), paleta["id"], paleta["name"], paleta["tareMinKg"],
          paleta["tareMaxKg"], paleta["marginPct"], w["grossKg"], w["netKg"], w["diffKg"],
-         w["ok"], tryb, operator or ""),
+         w["ok"], tryb, operator or "", bool(paleta.get("returnable")), paleta.get("assetType") or ""),
     )
     logger.info("magazyn.mroznia.wazenie", extra={
         "container_id": info["id"], "carton_no": info["cartonNo"], "order_no": info.get("orderNo"),
