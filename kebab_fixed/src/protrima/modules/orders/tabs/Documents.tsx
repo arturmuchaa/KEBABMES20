@@ -9,6 +9,7 @@ import { papieryPozycji, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
 import { SaldoNaWz } from '../../wysylki/SaldoNaWz'
 import { DrukujZaznaczone, PapierChip, ZapiszZaznaczone, useZaznaczonePapiery } from '../../wysylki/Papiery'
 import { DopiszPozycjeDialog } from '../wz/DopiszPozycjeDialog'
+import { useNaZywo } from '@/hooks/useNaZywo'
 
 /**
  * Dokumenty zamówienia — dwie grupy, żeby skutek było widać przed kliknięciem:
@@ -38,6 +39,8 @@ export function DocumentsTab({ order }: { order: Order }) {
     Promise.resolve().then(() => clientOrdersApi.documents(order.id)).then(d => { if (zywe) setDok(d) }).catch(() => { if (zywe) setDok(null) })
     return () => { zywe = false }
   }, [order.id, order.docs.length, order.status, odswiez])
+  // Na żywo: HDI/CMR powstają po zamknięciu załadunku, bez zmiany liczby WZ (19.12.2026).
+  useNaZywo(['zamowienia'], () => setOdswiez(n => n + 1), { aktywny: true })
   const papiery = useMemo(() => {
     if (!dok) return []
     const saldo = saldoPozycji(dok, dzisIso())

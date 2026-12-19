@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react'
 import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
 const dok = vi.hoisted(() => ({ wz: vi.fn(), cmr: vi.fn(), hdi: vi.fn() }))
 const blob = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), dokumentyApi: dok, podgladDrukuApi: { adres: blob } }))
+const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
+vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { DokumentyModule } from './DokumentyModule'
 
 const DZIS = new Date().toISOString().slice(0, 10)
@@ -31,6 +33,26 @@ beforeEach(() => {
 })
 
 describe('moduł Dokumenty', () => {
+  it('nowe dokumenty po zakończonym załadunku pojawiają się na żywo, bez restartu (19.12.2026)', async () => {
+    mount()
+    await waitFor(() => expect(numery()).toContain('WZ/2/11/26'))
+    dok.wz.mockResolvedValue([{ ...WZ[0], id: 'w9', number: 'WZ/9/12/26' }, ...WZ])
+    act(() => kanal.l.emit('zamowienia'))
+    await waitFor(() => expect(numery()).toContain('WZ/9/12/26'))
+  })
+
+  it('sygnał na żywo nie przeładowuje otwartego podglądu', async () => {
+    mount()
+    await waitFor(() => expect(numery()).toContain('WZ/2/11/26'))
+    fireEvent.click(within(lista()).getByText('WZ/2/11/26'))
+    await waitFor(() => expect(blob).toHaveBeenCalledTimes(1))
+    const przed = dok.wz.mock.calls.length
+    act(() => kanal.l.emit('zamowienia'))
+    await waitFor(() => expect(dok.wz.mock.calls.length).toBe(przed + 1))
+    await new Promise(r => setTimeout(r, 450))  // podgląd ładuje się po 250 ms zwłoki
+    expect(blob).toHaveBeenCalledTimes(1)
+  })
+
   it('trzy zakładki z licznikami; WZ na start, najnowsze numery na górze', async () => {
     mount()
     await waitFor(() => expect(numery()).toEqual(['WZ/2/11/26', 'WZ/1/11/26', 'WM/1/11/26']))

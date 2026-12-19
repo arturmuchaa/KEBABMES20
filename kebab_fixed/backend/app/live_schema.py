@@ -24,6 +24,9 @@ TEMATY: dict[str, tuple[str, ...]] = {
     "zamowienia": (
         "client_orders", "client_order_lines", "clients", "wz_documents", "dispatches",
         "loadings", "loading_orders", "cmr_documents",
+        # HDI powstaje po zamknięciu załadunku (osobna transakcja) — własny sygnał,
+        # inaczej panel Dokumenty nie widział go do restartu (19.12.2026).
+        "hdi_documents",
     ),
     "wyrob": (
         "finished_goods", "finished_units", "stock_cartons", "stock_carton_lines",

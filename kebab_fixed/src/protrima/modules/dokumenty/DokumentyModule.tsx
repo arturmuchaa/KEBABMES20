@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNaZywo } from '@/hooks/useNaZywo'
 import {
   FileText, Search, X, RefreshCw, ArrowUp, ArrowDown, FileDown, Download, Printer, ListPlus, Ban, Coins, Pencil, ShoppingCart, AlertTriangle,
   PanelBottom, PanelRight, Maximize2, Minimize2,
@@ -57,13 +58,17 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
   const dock = useDock(workRef, 'dokumenty')
   const dzis = dzisIso()
 
-  const wczytaj = useCallback(() => {
-    setBlad(null); setWersja(v => v + 1)
+  /** Sama lista — sygnał na żywo nie przeładowuje otwartego podglądu. */
+  const pobierz = useCallback(() => {
     Promise.all([dokumentyApi.wz(), dokumentyApi.cmr(), dokumentyApi.hdi()])
-      .then(([w, c, h]) => setDane({ wz: (w ?? []).map(zWz), cmr: (c ?? []).map(zCmr), hdi: (h ?? []).map(zHdi) }))
+      .then(([w, c, h]) => { setBlad(null); setDane({ wz: (w ?? []).map(zWz), cmr: (c ?? []).map(zCmr), hdi: (h ?? []).map(zHdi) }) })
       .catch(e => setBlad(e instanceof Error ? e.message : 'Nie udało się pobrać dokumentów'))
   }, [])
+  /** „Odśwież” — lista i podgląd od nowa. */
+  const wczytaj = useCallback(() => { setBlad(null); setWersja(v => v + 1); pobierz() }, [pobierz])
   useEffect(() => { wczytaj() }, [wczytaj])
+  // Na żywo: WZ/CMR po zamknięciu załadunku i HDI wystawione chwilę później (zgłoszenie 19.12.2026).
+  useNaZywo(['zamowienia'], pobierz, { aktywny: active })
   useEffect(() => {
     const on = (e: Event) => { const z = (e as CustomEvent<Rodzaj>).detail; if (z === 'wz' || z === 'cmr' || z === 'hdi') setZakladka(z) }
     window.addEventListener(ZDARZENIE_ZAKLADKI, on)

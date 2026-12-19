@@ -34,6 +34,9 @@ def _odbierz(c, timeout=1.0):
     ("order_pallets", {"zaladunek", "wyrob"}), ("stock_cartons", {"zaladunek", "wyrob"}),
     ("client_orders", {"zaladunek", "zamowienia"}), ("client_order_lines", {"zamowienia"}),
     ("wz_documents", {"zamowienia"}), ("dispatches", {"zamowienia"}), ("clients", {"zamowienia"}),
+    # HDI powstaje po zamknięciu załadunku, w osobnej transakcji — bez własnego
+    # sygnału panel Dokumenty nie widział go do restartu (zgłoszenie 19.12.2026).
+    ("hdi_documents", {"zamowienia"}), ("cmr_documents", {"zamowienia"}),
     ("finished_goods", {"wyrob"}), ("cold_storage_positions", {"wyrob"}),
     ("production_plans", {"plan"}), ("production_plan_lines", {"plan"}), ("mixing_sessions", {"plan"}),
     ("seasoned_meat", {"plan"}), ("production_sessions", {"plan"}),

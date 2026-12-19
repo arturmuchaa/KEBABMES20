@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, within, waitFor, act } from '@testing-library/react'
 import React from 'react'
 import { AppCtx, type AppApi } from '../../../shell/context'
 import { mapClientOrder } from '@/lib/api'
@@ -9,6 +9,8 @@ const dokumenty = vi.hoisted(() => vi.fn())
 const otworzBlob = vi.hoisted(() => vi.fn((_b: Blob, _n: string) => Promise.resolve()))
 vi.mock('@/lib/api', async (orig) => { const o = await orig() as Record<string, unknown>; return { ...o, clientOrdersApi: { ...(o.clientOrdersApi as object), documents: dokumenty }, openDocumentBlob: otworzBlob,
   fetchBlob: async () => { const { PDFDocument } = await import('pdf-lib'); const d = await PDFDocument.create(); d.addPage([200, 200]); const b = await d.save(); return { arrayBuffer: async () => b.slice().buffer } } } })
+const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
+vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { DocumentsTab } from './Documents'
 
 /** Zamówienie w kształcie API (syntetyczne): jedna pozycja 20 × 40 kg, połowa w magazynie. */
@@ -21,6 +23,16 @@ afterEach(cleanup)
 beforeEach(() => { Object.values(app).forEach(f => f.mockReset()); dokumenty.mockReset(); dokumenty.mockRejectedValue(new Error('brak')); otworzBlob.mockClear() })
 
 describe('zakładka Dokumenty', () => {
+  it('HDI wystawione po załadunku pojawia się na żywo (19.12.2026)', async () => {
+    const d = (hdi: unknown[]) => ({ order_id: 'o1', order_no: 'T/Z/1', client_id: null, client_name: 'T', rozliczenia_otwarte: false, wz: [{ id: 'w1', number: 'WZ/1/12/26', doc_series: 'WZ' }], hdi, cmr: [] })
+    dokumenty.mockResolvedValue(d([]))
+    mount()
+    await screen.findByText('WZ/1/12/26')
+    dokumenty.mockResolvedValue(d([{ id: 'h1', number: 'HDI/7/12/26', scope: 'calosc' }]))
+    act(() => kanal.l.emit('zamowienia'))
+    expect(await screen.findByText('HDI/7/12/26')).toBeTruthy()
+  })
+
   it('ptaszek „z saldem” tylko gdy rozliczenia otwarte i jest WZ', async () => {
     const dok = (otwarte: boolean) => ({ order_id: 'o1', order_no: 'T/Z/1', client_id: 'c1', client_name: 'T', rozliczenia_otwarte: otwarte, saldo_na_wz: false,
       wz: [{ id: 'w1', number: 'WZ/1/12/26', doc_series: 'WZ' }], hdi: [], cmr: [] })
