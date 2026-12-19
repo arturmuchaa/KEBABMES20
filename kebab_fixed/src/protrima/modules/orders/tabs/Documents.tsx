@@ -109,7 +109,7 @@ export function DocumentsTab({ order }: { order: Order }) {
         <PasekZaznaczenia ile={z.zaznaczone.length} rzeczownik={['dokument', 'dokumenty', 'dokumentów']} onOdznacz={() => z.ustaw(papiery.map(p => p.key), false)} akcje={zaznaczoneAkcje} />
         <div className="box">
           <table className="tbl">
-            <thead><tr><th>Dokument</th><th className="hide-s" style={{ width: 130 }}>Data</th><th style={{ width: 170 }} /></tr></thead>
+            <thead><tr><th>Dokument</th><th className="hide-s" style={{ width: 130 }}>Data</th><th style={{ width: dok?.palety?.some(d => d.status === 'oczekuje') ? 270 : 170 }} /></tr></thead>
             <tbody>
               {papiery.length === 0 && <tr><td colSpan={3} className="docs-empty">Z tego zamówienia nie wystawiono jeszcze żadnego dokumentu.</td></tr>}
               {papiery.map((p, i) => (
@@ -118,7 +118,7 @@ export function DocumentsTab({ order }: { order: Order }) {
                   <td className="tnum hide-s muted">{p.key.startsWith('saldo-') ? 'na dziś' : dataPl(p.data)}</td>
                   <td className="num">{p.key.startsWith('wz-') && <button className="btn sm ghost" onClick={() => setDopisz(p.key.slice(3))}
                     data-tip="Towar spoza zamówienia: z ręki (np. jogurt) albo z magazynu surowca (np. łój)" aria-label={`Dopisz pozycję do ${p.numer}`}><ListPlus size={15} />Dopisz pozycję…</button>}
-                    {drukPalet(p.key)?.status === 'oczekuje' && <span className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+                    {drukPalet(p.key)?.status === 'oczekuje' && <span style={{ display: 'inline-flex', gap: 6, justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
                       <button className="btn sm ghost" onClick={() => setPaletyOkno({ druk: drukPalet(p.key)!, tryb: 'wydane' })}
                         data-tip="Inna liczba palet pojechała niż z ważenia" aria-label={`Popraw wydane na ${p.numer}`}>Popraw wydane…</button>
                       <button className="btn sm ghost" onClick={() => setPaletyOkno({ druk: drukPalet(p.key)!, tryb: 'zwrot' })}

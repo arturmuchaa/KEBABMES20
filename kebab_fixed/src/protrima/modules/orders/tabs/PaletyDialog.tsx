@@ -49,16 +49,17 @@ export function PaletyDialog({ druk, tryb, onClose, onZapis }: {
       <p className="muted">{tryb === 'wydane'
         ? 'Ile palet faktycznie wyjechało do klienta. Saldo przeliczy się o różnicę.'
         : 'Ile pustych palet klient oddał. Druk się zamknie, reszta zostaje na saldzie klienta.'}</p>
-      <div className="form-grid">
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, auto) 120px', gap: '10px 16px', alignItems: 'center', marginTop: 12 }}>
         {druk.lines.map(l => {
           const a = l.asset_type as AssetType
           const id = `palety-${druk.id}-${a}`
           return (
-            <label key={a} htmlFor={id} className="field">
-              <span>{ASSET_SHORT[a] ?? a}</span>
-              <input id={id} className="inp tnum" inputMode="numeric" value={liczby[a] ?? ''} autoFocus={a === druk.lines[0].asset_type}
+            <React.Fragment key={a}>
+              <label htmlFor={id} className="strong">{ASSET_SHORT[a] ?? a}</label>
+              <input id={id} className={`field num tnum${zle && liczby[a]?.trim() && !/^\d+$/.test(liczby[a].trim()) ? ' invalid' : ''}`} inputMode="numeric"
+                placeholder={tryb === 'zwrot' ? 'ile zwrócił' : ''} value={liczby[a] ?? ''} autoFocus={a === druk.lines[0].asset_type}
                 onChange={e => setLiczby(v => ({ ...v, [a]: e.target.value }))} />
-            </label>
+            </React.Fragment>
           )
         })}
       </div>
