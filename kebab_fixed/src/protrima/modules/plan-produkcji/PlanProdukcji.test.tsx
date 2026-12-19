@@ -10,12 +10,13 @@ const rec = vi.hoisted(() => ({ list: vi.fn() }))
 const pt = vi.hoisted(() => ({ list: vi.fn() }))
 const pkg = vi.hoisted(() => ({ list: vi.fn() }))
 const orders = vi.hoisted(() => ({ list: vi.fn(), productionProgress: vi.fn() }))
+const plw = vi.hoisted(() => ({ priorytet: vi.fn(), przeniesReszte: vi.fn() }))
 const units = vi.hoisted(() => ({ generateFromPlanLine: vi.fn(), forPlan: vi.fn(), markLabelsPrinted: vi.fn() }))
 const druk = vi.hoisted(() => ({ drukujEtykiety: vi.fn(), opisBledu: vi.fn(async (e: unknown) => (e instanceof Error ? e.message : String(e))) }))
 vi.mock('../../drukarka/drukarka', () => ({ ...druk, ROLKA_ETYKIET: '100x150' }))
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig() as object), productionPlansApi: plans, seasonedPalletsApi: pallets, recipesApi: rec, productTypesApi: pt,
-  packagingApi: pkg, clientOrdersApi: orders, finishedUnitsApi: units,
+  packagingApi: pkg, clientOrdersApi: orders, finishedUnitsApi: units, planowanieApi: plw,
 }))
 import { PlanProdukcjiModule } from './PlanProdukcjiModule'
 
@@ -155,6 +156,24 @@ describe('Plan produkcji — ekran', () => {
     expect(plans.updateStatus).toHaveBeenCalledWith('pl1', 'active')
     expect(units.generateFromPlanLine.mock.calls.map(c => c[0])).toEqual(['l1', 'l2'])
     expect(await screen.findByRole('dialog', { name: /Etykiety sztuk/ })).toBeTruthy()
+  })
+
+  it('PILNE: znacznik, „z dnia”, przełączanie i przeniesienie reszty', async () => {
+    plans.list.mockResolvedValue([planDnia('active', { lines: [
+      { id: 'l1', position: 1, qty: 14, qtyDone: 4, kgPerUnit: 40, recipeId: 'kir', productTypeId: 'udo', batchAllocation: {}, pallets: [P[1]], priorytet: true, przeniesionoZ: '2026-12-18' },
+      { id: 'l2', position: 2, qty: 15, qtyDone: 15, kgPerUnit: 40, recipeId: 'kir', productTypeId: 'udo', batchAllocation: {}, pallets: [P[2]], priorytet: false },
+    ] })])
+    units.forPlan.mockResolvedValue([])
+    plw.priorytet.mockResolvedValue({ ok: true }); plw.przeniesReszte.mockResolvedValue({ planId: 'pl2', dzien: '2026-12-21', linie: 1 })
+    mount()
+    const pilne = await screen.findByTestId('pilne-l1')
+    expect(pilne.textContent).toBe('PILNE')
+    expect(screen.getByText(/z 18\.12\.2026/)).toBeTruthy()
+    fireEvent.click(pilne)
+    await waitFor(() => expect(plw.priorytet).toHaveBeenCalledWith('pl1', 'l1', false))
+    expect(cmd('reszta').label).toBe('Przenieś resztę (10 szt.)')
+    await React.act(async () => { await cmd('reszta').run() })
+    expect(plw.przeniesReszte).toHaveBeenCalledWith('pl1')
   })
 
   it('drukuj niewydrukowane oznacza wydruk dopiero po sukcesie', async () => {

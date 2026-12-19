@@ -10,7 +10,7 @@ import { SzkieletWierszy } from '../../ui/Szkielet'
 import { Wybor, type WyborItem } from '../../ui/Wybor'
 import { useApi } from '@/hooks/useApi'
 import { useNaZywo } from '@/hooks/useNaZywo'
-import { ingredientsApi, meatStockApi, mixingOrdersApi, recipesApi, type MixingDemandRow, type StaleMixingOrder } from '@/lib/api'
+import { ingredientsApi, meatStockApi, mixingOrdersApi, planowanieApi, recipesApi, type MixingDemandRow, type StaleMixingOrder } from '@/lib/api'
 import type { IngredientStock, Recipe } from '@/features/ingredients/types'
 import { autoFefoDistribute } from '@/features/products/lib/autoFefo'
 import { liveFreeByLot, reservedByLot, withDayPool } from '@/features/products/lib/planLiveBalance'
@@ -64,6 +64,15 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
   const [zakladka, setZakladka] = useState<Zakladka>('potrzeby')
   const [okno, setOkno] = useState<Okno>(null)
   const [menu, setMenu] = useState<{ el: Element; w: Wiersz } | null>(null)
+  // Szkic z modułu Planowanie (status draft — hala go nie widzi). Przeniesiony do planu
+  // staje się zwykłymi pozycjami; po zapisie planu szkic znika z serwera.
+  const [szkice, setSzkice] = useState<Array<{ id: string; recipeId: string; recipeName: string; meatKg: number }>>([])
+  const zeSzkicu = useRef<string[]>([])
+  const wczytajSzkice = useCallback((d: string) => {
+    planowanieApi.szkiceMasowania(d)
+      .then(r => { if (dzienRef.current === d) setSzkice((r ?? []).map((x: Record<string, unknown>) => ({ id: String(x.id), recipeId: String(x.recipeId ?? ''), recipeName: String(x.recipeName ?? ''), meatKg: Number(x.meatKg) || 0 }))) })
+      .catch(() => setSzkice([]))
+  }, [])
 
   const zmieniony = odcisk(wiersze) !== zapisany
   const zmienionyRef = useRef(false); zmienionyRef.current = zmieniony
@@ -90,8 +99,9 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
   }, [])
   useEffect(() => {
     setWczytano(null); setSel(null); setPokazBledy(false); setBladZapisu(null)
-    void wczytaj(dzien)
-  }, [dzien, wczytaj])
+    zeSzkicu.current = []
+    void wczytaj(dzien); wczytajSzkice(dzien)
+  }, [dzien, wczytaj, wczytajSzkice])
 
   const odswiez = useCallback(() => {
     void odswiezPotrzeby(); void odswiezZalegle(); void odswiezStany()
@@ -146,6 +156,19 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
     app.toast({ kind: 'ok', title: `${p.recipeName}: ${fmt(p.proponowaneMiesoKg)} kg mięsa w planie`, detail: `pokrywa brak ${fmt(p.brakKg)} kg półproduktu — zapisz plan, żeby trafił na masownię` })
     requestAnimationFrame(() => fokus(`pm-kg-${klucz}`))
   }
+  const przeniesSzkic = () => {
+    const nowe = szkice.filter(z => !zeSzkicu.current.includes(z.id))
+    if (!nowe.length) return
+    setWiersze(s => zOgonem([...s.filter(wypelniony), ...nowe.map(z => ({ klucz: nowyKlucz(), recipeId: z.recipeId, kg: String(z.meatKg), uwagi: '', status: 'new' as const, lots: [] }))]))
+    zeSzkicu.current = [...zeSzkicu.current, ...nowe.map(z => z.id)]
+    fefo()
+    app.toast({ kind: 'ok', title: `Szkic przeniesiony do planu: ${nowe.length} poz.`, detail: 'Partie mięsa dobrane FEFO — sprawdź i zapisz plan, żeby trafił na masownię.' })
+  }
+  const odrzucSzkic = async () => {
+    await Promise.all(szkice.map(z => planowanieApi.usunSzkic(z.id).catch(() => null)))
+    zeSzkicu.current = []; wczytajSzkice(dzien)
+    app.toast({ kind: 'ok', title: 'Szkic odrzucony' })
+  }
   // FEFO: partie z/s po wierszach w kolejności; pozycje w masownicy trzymają swoje.
   const fefo = useCallback((tylko?: string) => {
     setWiersze(s => {
@@ -170,13 +193,18 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
     setZapisuje(true); setBladZapisu(null)
     try {
       await mixingOrdersApi.saveDayPlan(doZapisu(wiersze), dzien)
+      if (zeSzkicu.current.length) {
+        await Promise.all(zeSzkicu.current.map(id => planowanieApi.usunSzkic(id).catch(() => null)))
+        zeSzkicu.current = []
+        wczytajSzkice(dzien)
+      }
       await wczytaj(dzien)
       setPokazBledy(false)
       app.toast({ kind: 'ok', title: `Plan masowania na ${nazwaDnia(dzien, dzis)} zapisany`, detail: `${b.pozycji} poz. · ${fmt(b.miesoKg)} kg mięsa → ${fmt(b.polproduktKg)} kg półproduktu${b.bezPartiiKg > 0.5 ? ` · ${fmt(b.bezPartiiKg)} kg bez partii` : ''}` })
       void odswiezPotrzeby()
       return true
     } catch (e) { setBladZapisu(e instanceof Error ? e.message : 'Nie udało się zapisać planu'); return false } finally { setZapisuje(false) }
-  }, [zapisuje, tylkoPodglad, brak, zmieniony, wiersze, dzien, dzis, wczytaj, app, b, odswiezPotrzeby])
+  }, [zapisuje, tylkoPodglad, brak, zmieniony, wiersze, dzien, dzis, wczytaj, wczytajSzkice, app, b, odswiezPotrzeby])
 
   const zmienDzien = (cel: string) => { if (cel === dzien) return; if (zmieniony) setOkno({ rodzaj: 'dzien', cel }); else setDzien(cel) }
   const poOperacji = (tytul: string, detail?: string) => {
@@ -256,6 +284,16 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
 
       <div className="pm-uklad">
         <div className="pm-lewa">
+          {!tylkoPodglad && szkice.length > 0 && (
+            <div className="note" role="status" data-testid="szkic-planowania">
+              <FlagIcon level="info" size={15} />
+              <div><b>Szkic z Planowania:</b> {szkice.map(z => `${z.recipeName} ${fmt(z.meatKg)} kg`).join(' · ')}
+                {zeSzkicu.current.length > 0 ? <span className="muted"> — w planie, zapisz, żeby trafił na masownię</span>
+                  : <> <button className="btn sm primary" onClick={przeniesSzkic} data-testid="szkic-przenies">Przenieś do planu</button>
+                    <button className="btn sm ghost" onClick={() => void odrzucSzkic()}>Odrzuć</button></>}
+              </div>
+            </div>
+          )}
           {!tylkoPodglad && zalegle.length > 0 && <Zalegle lista={zalegle} zmieniony={zmieniony}
             onPrzenies={z => setOkno({ rodzaj: 'przenies', w: zPlanu([z as unknown as PozycjaSerwera])[0], zDnia: z.planDate })}
             onAnuluj={z => setOkno({ rodzaj: 'anuluj', w: zPlanu([z as unknown as PozycjaSerwera])[0], zDnia: z.planDate })}

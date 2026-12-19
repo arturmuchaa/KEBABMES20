@@ -4069,6 +4069,10 @@ function mapPlanLine(raw: any) {
     progressUpdatedAt: raw.progress_updated_at ?? raw.progressUpdatedAt ?? null,
     /** Palety pozycji (plan z PROTRIMA), w kolejności użycia. */
     pallets:           Array.isArray(raw.pallets) ? raw.pallets as SeasonedPallet[] : [],
+    /** PILNE — wyjazd dzień po produkcji; na górze planu i HMI (19.12.2026). */
+    priorytet:         Boolean(raw.priorytet ?? false),
+    /** Dzień, z którego pozycja przeszła jako niezrobiona reszta. */
+    przeniesionoZ:     (raw.przeniesiono_z ?? raw.przeniesionoZ ?? null) as string | null,
   }
 }
 

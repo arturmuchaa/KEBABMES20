@@ -9,7 +9,8 @@ const mix = vi.hoisted(() => ({ dayPlan: vi.fn(), saveDayPlan: vi.fn(), demand: 
 const rec = vi.hoisted(() => ({ list: vi.fn() }))
 const ing = vi.hoisted(() => ({ stock: vi.fn() }))
 const meat = vi.hoisted(() => ({ list: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), mixingOrdersApi: mix, recipesApi: rec, ingredientsApi: ing, meatStockApi: meat }))
+const plw = vi.hoisted(() => ({ szkiceMasowania: vi.fn(), usunSzkic: vi.fn() }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), mixingOrdersApi: mix, recipesApi: rec, ingredientsApi: ing, meatStockApi: meat, planowanieApi: plw }))
 const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
 vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { PlanMasowaniaModule } from './PlanMasowaniaModule'
@@ -113,6 +114,7 @@ describe('Plan masowania — ekran', () => {
     ;[...Object.values(mix), rec.list, ing.stock, meat.list, cmds].forEach(f => f.mockReset())
     kanal.l?.reset()
     ;(app.toast as ReturnType<typeof vi.fn>).mockClear()
+    plw.szkiceMasowania.mockReset().mockResolvedValue([]); plw.usunSzkic.mockReset().mockResolvedValue({ ok: true })
     mix.dayPlan.mockResolvedValue({ items: PLAN, rev: 'a', planDate: DZIS })
     mix.saveDayPlan.mockResolvedValue({ items: PLAN, rev: 'b', planDate: DZIS })
     mix.demand.mockResolvedValue({ planDate: DZIS, items: [{ recipeId: 'r2', recipeName: 'BEYAZ', orderedKg: 1000, seasonedFreeKg: 0, productionPlanKg: 0, plannedMixingKg: 0, plannedMixingThisDayKg: 0,
@@ -239,5 +241,33 @@ describe('Plan masowania — ekran', () => {
     const tbl = screen.getByLabelText('Pozycje planu masowania')
     expect(await within(tbl).findByRole('button', { name: /Anuluj…/ })).toBeTruthy()
     expect(within(tbl).queryByDisplayValue('600')).toBeNull()
+  })
+})
+
+
+describe('Plan masowania — szkic z Planowania', () => {
+  const app2 = { toast: vi.fn(), setPanel: vi.fn(), panel: 'bok' } as unknown as AppApi
+  const cmds2 = vi.fn()
+  afterEach(cleanup)
+  it('przenosi szkic do planu, a po zapisie usuwa go z serwera', async () => {
+    ;[...Object.values(mix), rec.list, ing.stock, meat.list].forEach(f => f.mockReset())
+    rec.list.mockResolvedValue([KIRMIZI, BEYAZ]); ing.stock.mockResolvedValue([])
+    meat.list.mockResolvedValue({ data: [{ id: 'ms1', lotNo: '712', kgAvailable: 1000, expiryDate: '2026-11-15', materialTypeId: 'mat-mieso-zs', status: 'AVAILABLE' }] })
+    mix.dayPlan.mockResolvedValue({ items: [], rev: 'a', planDate: DZIS })
+    mix.saveDayPlan.mockResolvedValue({ items: [], rev: 'b', planDate: DZIS })
+    mix.demand.mockResolvedValue({ planDate: DZIS, items: [] }); mix.stale.mockResolvedValue([])
+    plw.szkiceMasowania.mockReset().mockResolvedValue([{ id: 'd1', recipeId: 'r2', recipeName: 'BEYAZ', meatKg: 400 }])
+    plw.usunSzkic.mockReset().mockResolvedValue({ ok: true })
+    render(<AppCtx.Provider value={app2}><PlanMasowaniaModule active setCtx={vi.fn()} setCmds={cmds2} /></AppCtx.Provider>)
+    const baner = await screen.findByTestId('szkic-planowania')
+    expect(baner.textContent).toContain('BEYAZ 400 kg')
+    fireEvent.click(within(baner).getByTestId('szkic-przenies'))
+    await waitFor(() => expect(cmds2.mock.lastCall![0].find((c: { id: string }) => c.id === 'save').disabled).toBe(false))
+    cmds2.mock.lastCall![0].find((c: { id: string }) => c.id === 'save').run()
+    await waitFor(() => expect(mix.saveDayPlan).toHaveBeenCalled())
+    const wyslane = mix.saveDayPlan.mock.calls[0][0]
+    expect(wyslane[0]).toMatchObject({ recipeId: 'r2', meatKg: 400 })
+    expect(wyslane[0].meatLots).toEqual([{ meatLotId: 'ms1', kgPlanned: 400 }])
+    await waitFor(() => expect(plw.usunSzkic).toHaveBeenCalledWith('d1'))
   })
 })

@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Calculator, ChevronLeft, ChevronRight, ClipboardList, FileText, TrendingDown, ListChecks, PanelBottom, PanelRight, Plus, RefreshCw, Save, Search, Send, ShoppingCart, Boxes, Tags, Wand2, X } from 'lucide-react'
+import { Calculator, ChevronLeft, ChevronRight, ClipboardList, FileText, TrendingDown, ListChecks, PanelBottom, PanelRight, Plus, RefreshCw, Save, Search, Send, ShoppingCart, Boxes, Tags, Wand2, X, CalendarClock } from 'lucide-react'
 import { useApp, CommandBar, type Cmd } from '../../shell/context'
 import { useDock } from '../../shell/useDock'
 import { FlagIcon } from '../../ui/Glyphs'
 import { Pusto } from '../../ui/Pusto'
 import { Wybor, type WyborItem } from '../../ui/Wybor'
 import { useApi } from '@/hooks/useApi'
-import { clientOrdersApi, finishedUnitsApi, packagingApi, productionPlansApi, productTypesApi, recipesApi, seasonedPalletsApi, type PlanSummary } from '@/lib/api'
+import { clientOrdersApi, finishedUnitsApi, packagingApi, planowanieApi, productionPlansApi, productTypesApi, recipesApi, seasonedPalletsApi, type PlanSummary } from '@/lib/api'
 import { lineComponents } from '@/features/production-plan/planComponents'
 import { pullableLines, type OrderLite, type ProgressByLine } from '@/features/production-plan/pullFromOrders'
 import { dataPl, dzisIso, nazwaDnia, przesunDzien } from '../plan-masowania/model'
@@ -27,7 +27,7 @@ let licznik = 0
 const nowyKlucz = () => `n${Date.now().toString(36)}${(licznik++).toString(36)}`
 
 interface PlanSerwera {
-  id: string; planNo: string; planDate: string; status: string; summary: PlanSummary | null
+  id: string; planNo: string; planDate: string; status: string; summary: PlanSummary | null; notes?: string | null
   lines: Array<Record<string, any> & { pallets: Paleta[] }>
 }
 
@@ -139,6 +139,21 @@ export function PlanProdukcjiModule({ active, setCtx, setCmds }: { active: boole
   useEffect(() => { setWczytano(false); setSel(null); setPokazBledy(false); setBladZapisu(null); void wczytaj(dzien) }, [dzien, wczytaj])
 
   const plan = plany.find(p => p.id === planId) ?? null
+  const liniePlanu = useMemo(() => new Map((plan?.lines ?? []).map(l => [String(l.id), l])), [plan])
+  const reszta = useMemo(() => (plan?.status === 'active' ? (plan.lines ?? []).filter(l => Number(l.qty) > Number(l.qtyDone)).reduce((a, l) => a + Number(l.qty) - Number(l.qtyDone), 0) : 0), [plan])
+  const ustawPilne = async (lineId: string, wartosc: boolean) => {
+    if (!plan) return
+    try { await planowanieApi.priorytet(plan.id, lineId, wartosc); await wczytaj(dzien, plan.id) }
+    catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się zmienić priorytetu', detail: e instanceof Error ? e.message : '' }) }
+  }
+  const przeniesReszte = async () => {
+    if (!plan) return
+    try {
+      const r = await planowanieApi.przeniesReszte(plan.id)
+      app.toast({ kind: 'ok', title: r.linie ? `Reszta przeniesiona na ${dataPl(r.dzien)}` : 'Nie ma niezrobionej reszty', detail: r.linie ? `${r.linie} poz. — pilne idą na górę planu` : undefined })
+      await wczytaj(dzien, plan.id)
+    } catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się przenieść reszty', detail: e instanceof Error ? e.message : '' }) }
+  }
   const tylkoPodglad = !!plan && plan.status !== 'draft' && plan.status !== 'active'
   const mapaPalet = useMemo(() => new Map(palety.map(p => [p.id, p])), [palety])
   const katalog = useMemo(() => ({ productTypes: rodzaje, recipes: receptury }), [rodzaje, receptury])
@@ -276,6 +291,8 @@ export function PlanProdukcjiModule({ active, setCtx, setCmds }: { active: boole
       tip: !plan || plan.status === 'draft' ? 'etykiety drukuje się po wysłaniu planu do produkcji' : undefined, run: () => setOkno({ rodzaj: 'etykiety' }) },
     { id: 'print', group: 3, label: 'Karta dla kierownika', icon: <FileText size={17} />, kbd: 'Ctrl+P', disabled: !plan || zmieniony,
       tip: !plan ? 'najpierw zapisz plan' : zmieniony ? 'najpierw zapisz zmiany — drukuje się zapisany plan' : 'Pozycje z paletami w kolejności i miejscem na wagę końcówek', run: () => setOkno({ rodzaj: 'karta' }) },
+    { id: 'reszta', group: 3, label: reszta ? `Przenieś resztę (${reszta} szt.)` : 'Przenieś resztę', icon: <CalendarClock size={17} />, disabled: !reszta || zmieniony,
+      tip: !reszta ? 'wszystko z tego planu zrobione albo plan nie jest w produkcji' : 'Niezrobione sztuki na następny dzień produkcji — te same partie i palety', run: () => void przeniesReszte() },
     { id: 'straty', group: 4, label: 'Straty mięsa', icon: <TrendingDown size={17} />, tip: 'Straty z bilansu palet za zakres dat — dni i receptury', run: () => setOkno({ rodzaj: 'straty' }) },
     { id: 'reload', group: 4, label: 'Odśwież', icon: <RefreshCw size={17} />, opt: true, run: () => void wczytaj(dzien, planId) },
   ], [tylkoPodglad, zmieniony, zapisuje, pierwszyBlad, bledy, zapisz, dodajPusta, pozycje, wczytaj, dzien, planId, plan, wysyla, wyslij]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -319,6 +336,10 @@ export function PlanProdukcjiModule({ active, setCtx, setCmds }: { active: boole
 
       <div className={`workarea pp-work${dock.side ? ' side' : ''}`} ref={workRef}>
         <div className="list-pane pm-lewa" style={dock.listStyle(true, false)}>
+          {plan && String(plan.notes ?? '').startsWith('[planowanie]') && plan.status === 'draft' && (
+            <div className="note" role="status" data-testid="szkic-z-planowania"><FlagIcon level="info" size={15} />
+              <div><b>Szkic z Planowania.</b> Pozycje i kolejność zaproponował system (pilne, białe, kirmizi, reszta). Dobierz palety, popraw i wyślij do produkcji — hala zobaczy plan dopiero wtedy.</div></div>
+          )}
           {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Nie udało się pobrać planu:</b> {blad}</div></div>}
           {bladZapisu && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Plan nie został zapisany:</b> {bladZapisu}</div></div>}
           <div className="tbl-wrap pm-tbl-wrap">
@@ -348,7 +369,11 @@ export function PlanProdukcjiModule({ active, setCtx, setCmds }: { active: boole
                     <tr className={`row${sel === p.klucz ? ' sel' : ''}${e.length ? ' blad' : ''}`} aria-selected={sel === p.klucz} onClick={() => setSel(p.klucz)} onFocusCapture={() => setSel(p.klucz)}>
                       <td className="tnum"><b>{i + 1}</b></td>
                       <td className="pp-klient" data-tip={p.zamowienieNo ? `zamówienie ${p.zamowienieNo}` : undefined}>
+                        {p.id && liniePlanu.get(p.id)?.priorytet
+                          ? <button className="pp-pilne" data-testid={`pilne-${p.id}`} data-tip="Wyjazd dzień po produkcji — na górze planu i HMI. Kliknij, żeby zdjąć." onClick={ev => { ev.stopPropagation(); void ustawPilne(p.id!, false) }}>PILNE</button>
+                          : p.id && plan && plan.status !== 'done' ? <button className="pp-pilne off" data-testid={`pilne-${p.id}`} aria-label="Oznacz jako pilne" onClick={ev => { ev.stopPropagation(); void ustawPilne(p.id!, true) }}>pilne?</button> : null}
                         {p.klient ? <><b>{p.klient}</b>{p.zamowienieNo && <span className="sub code"> {p.zamowienieNo}</span>}</> : <span className="muted">—</span>}
+                        {p.id && liniePlanu.get(p.id)?.przeniesionoZ && <span className="sub pp-zdnia"> z {dataPl(String(liniePlanu.get(p.id)!.przeniesionoZ))}</span>}
                       </td>
                       <td>{stale ? <b className="pp-txt">{nazwaRec(p.recipeId) || '—'}</b>
                         : <Wybor id={`pp-rec-${p.klucz}`} label={`Receptura, pozycja ${i + 1}`} items={recItems} value={p.recipeId} onChange={v => ustaw(p.klucz, { recipeId: v, palety: p.zKoncowek ? p.palety : [] })} placeholder="Receptura…" />}</td>
