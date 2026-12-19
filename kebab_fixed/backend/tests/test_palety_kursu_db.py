@@ -86,3 +86,14 @@ def test_zero_bez_dokumentu(db):
     pid = _partner()
     assert _wystaw(pid, {}) is None
     assert query_one("SELECT count(*) AS n FROM container_docs")["n"] == 0
+
+
+def test_numeracja_pal_osobna_od_poj(db):
+    from app.services.container_docs_service import create_doc
+    pid = _partner()
+    poj = create_doc(partner_id=pid, doc_date="2026-12-19", lines=[{"assetType": "e2", "inQty": 5, "outQty": 0}])
+    a = get_doc(_wystaw(pid, {"pallet_euro": 3}, kurs="k1")["id"])
+    b = get_doc(_wystaw(pid, {"pallet_euro": 2}, kurs="k2")["id"])
+    poj2 = create_doc(partner_id=pid, doc_date="2026-12-19", lines=[{"assetType": "e2", "inQty": 1, "outQty": 0}])
+    assert (poj["number"], poj2["number"]) == ("POJ/1/12/26", "POJ/2/12/26")
+    assert (a["number"], b["number"]) == ("PAL/1/12/26", "PAL/2/12/26")

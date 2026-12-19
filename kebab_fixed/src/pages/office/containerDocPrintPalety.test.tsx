@@ -41,8 +41,24 @@ describe('druk palet z kursu', () => {
     expect(screen.queryByText(/WZ na POJEMNIKI/)).toBeNull()
     expect(screen.getAllByText('Wydanie [szt.]').length).toBe(2)
     expect(screen.getAllByText('15').length).toBe(2)
-    expect(screen.getAllByText('-27').length).toBe(2)
-    expect(screen.getAllByText(/Zalega Testowa GmbH: 27 × /).length).toBe(2)
+    // Saldo bez minusa, słowem: ile palet jest u odbiorcy, z legendą.
+    expect(screen.queryByText('-27')).toBeNull()
+    expect(screen.getAllByText('27').length).toBe(2)
+    expect(screen.getAllByText('u odbiorcy').length).toBe(2)
+    expect(screen.getAllByText(/Saldo łączne = wszystkie palety odbiorcy niezwrócone do dziś/).length).toBe(2)
+    expect(screen.getAllByText(/Łącznie u odbiorcy: 27 × europalety/).length).toBe(2)
+    // Klient polski (bez prefiksu kraju w NIP) — tylko po polsku.
+    expect(document.querySelector('[data-drugi-jezyk]')).toBeNull()
+  })
+
+  it('klient z NIP DE: polski + niemiecki, pełna nazwa odbiorcy z kartoteki', async () => {
+    stan.doc = { ...stan.doc, partner: { id: 'p', name: 'Testowa Handel GmbH', nip: 'DE999999999', address: 'Teststr. 1, 10115 Berlin', jezyk: '' } }
+    pokaz()
+    expect((await screen.findAllByText('Testowa Handel GmbH')).length).toBe(2)
+    expect(screen.getAllByText(/Lieferschein Paletten/).length).toBe(2)
+    expect(screen.getAllByText(/beim Kunden/).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('Insgesamt beim Kunden: 27 × europaletten').length).toBe(2)
+    expect(document.querySelectorAll('[data-drugi-jezyk="de"]').length).toBeGreaterThan(10)
   })
 
   it('zwykły druk pojemników bez zmian: saldo puste, póki zwrot nie wpisany', async () => {

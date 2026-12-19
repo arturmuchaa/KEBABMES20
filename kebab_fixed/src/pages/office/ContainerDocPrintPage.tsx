@@ -19,6 +19,7 @@ import { containersApi, type ContainerDoc } from '@/lib/api'
 import { ASSET_SHORT, ASSET_TYPES } from '@/lib/containers'
 import { drukuj } from '@/lib/print'
 import { PrintToolbar } from '@/components/print/PrintToolbar'
+import { Dw, TEKSTY, jezykKlienta, pl, obcy, DRUGI_JEZYK, type Klucz } from '@/features/rozliczenia/jezykDruku'
 
 function fmtD(iso: string): string {
   if (!iso) return ''
@@ -127,7 +128,21 @@ function Copy({ doc, mark }: { doc: ContainerDoc; mark: string }) {
   const samePalety = zKursu || (doc.lines.some(l => l.inQty || l.outQty)
     && doc.lines.filter(l => l.inQty || l.outQty).every(l => l.assetType.startsWith('pallet_')))
   const nosniki = samePalety ? 'PALETY' : 'POJEMNIKI'
-  const debt = debtLine(doc)
+  // Druk palet jedzie do klienta: polski + język klienta (kartoteka albo prefiks NIP),
+  // jak zestawienie należności. Zwykły druk pojemników zostaje po polsku.
+  const j = zKursu ? jezykKlienta(doc.partner?.jezyk, doc.partner?.nip) : 'pl'
+  const t = (k: Klucz, zwykly: string, pod = false) => (zKursu ? <Dw k={k} j={j} pod={pod} /> : zwykly)
+  const nazwaRodzaju = (a: string, zwykla: string) => {
+    const k = `p_${a}` as Klucz
+    return zKursu && k in TEKSTY ? <Dw k={k} j={j} pod /> : zwykla
+  }
+  const debt = zKursu ? '' : debtLine(doc)
+  // „27 × europalety” — nazwy rodzajów w języku danej linii (polska i obca osobno).
+  const dlugi = zKursu ? doc.lines.filter(l => (doc.balanceAfter?.[l.assetType] ?? 0) < 0) : []
+  const lista = (nazwa: (k: Klucz) => string) => dlugi
+    .map(l => `${-(doc.balanceAfter[l.assetType] ?? 0)} × ${nazwa(`p_${l.assetType}` as Klucz).toLowerCase()}`).join(', ')
+  const uOdbiorcy = lista(k => pl(k))
+  const uOdbiorcyObcy = j === 'pl' ? '' : lista(k => obcy(k, j))
   const rows = printedLines(doc)
   const s = doc.seller || ({} as ContainerDoc['seller'])
   const sellerAddr = [s.address, [s.postal_code, s.city].filter(Boolean).join(' ')]
@@ -148,79 +163,95 @@ function Copy({ doc, mark }: { doc: ContainerDoc; mark: string }) {
         <tbody>
           <tr style={{ height: ROW_H.head1 }}>
             <td style={S.cell} rowSpan={2}>
-              <div style={S.lbl}>Dostawca:</div>
+              <div style={S.lbl}>{t('p_dostawca', 'Dostawca')}:</div>
               <div style={S.partyName}>{s.name || ''}</div>
               <div style={S.partyLine}>{sellerAddr}</div>
               <div style={S.partyLine}>{s.nip ? `NIP ${s.nip}` : ''}</div>
               <div style={S.partyLine}>{s.phone ? `tel.: ${s.phone}` : ''}</div>
             </td>
             <td style={{ ...S.cell, verticalAlign: 'middle' }} colSpan={2}>
-              <span style={{ fontSize: 12, fontWeight: 700 }}>{`WZ na ${nosniki} NR: `}</span>
+              <span style={{ fontSize: 12, fontWeight: 700 }}>{zKursu ? <>{`${pl('p_tytul')} `}{obcy('p_tytul', j) && <span data-drugi-jezyk={j} style={{ ...DRUGI_JEZYK, display: 'block' }}>{obcy('p_tytul', j)}</span>}</> : `WZ na ${nosniki} NR: `}</span>
               <span style={{ fontSize: 14, fontWeight: 800 }}>{doc.number}</span>
               {doc.status === 'anulowany' && (
                 <div style={{ fontSize: 11, fontWeight: 800, color: '#b00' }}>ANULOWANY</div>
               )}
               {pending && (
                 <div style={{ fontSize: 8.5 }}>
-                  {`Prosimy wpisać liczbę zwróconych ${samePalety ? 'palet' : 'nośników'} w kolumnie „Zwrot".`}
+                  {zKursu ? <Dw k="p_wpisz_zwrot" j={j} pod /> : `Prosimy wpisać liczbę zwróconych ${samePalety ? 'palet' : 'nośników'} w kolumnie „Zwrot".`}
                 </div>
               )}
             </td>
             <td style={S.cell} rowSpan={2}>
-              <div style={S.lbl}>Odbiorca:</div>
+              <div style={S.lbl}>{t('odbiorca', 'Odbiorca')}:</div>
               <div style={S.partyName}>{doc.partner?.name || ''}</div>
               <div style={S.partyLine}>{doc.partner?.address || ''}</div>
-              <div style={S.partyLine}>{doc.partner?.nip ? `NIP ${doc.partner.nip}` : ''}</div>
+              <div style={S.partyLine}>{doc.partner?.nip ? <>{zKursu ? <Dw k="nip" j={j} /> : 'NIP'} {doc.partner.nip}</> : ''}</div>
             </td>
           </tr>
           <tr style={{ height: ROW_H.head2 }}>
             <td style={S.cell}>
-              <div style={S.lbl}>Data dostawy / odbioru:</div>
+              <div style={S.lbl}>{t('p_data', 'Data dostawy / odbioru')}:</div>
               <div style={S.val}>{fmtD(doc.docDate)}</div>
             </td>
             <td style={S.cell}>
-              <div style={S.lbl}>Kierowca:</div>
+              <div style={S.lbl}>{t('p_kierowca', 'Kierowca')}:</div>
               <div style={S.val}>{doc.driver || ''}</div>
             </td>
           </tr>
           <tr style={{ height: ROW_H.cols }}>
             <td style={S.cell}>
-              <div style={S.lbl}>Środek transportu:</div>
+              <div style={S.lbl}>{t('p_auto', 'Środek transportu')}:</div>
               <div style={S.val}>{doc.vehicle || ''}</div>
             </td>
-            <td style={S.head}>{zKursu ? 'Wydanie [szt.]' : 'Dostawa / odbiór [szt.]'}</td>
-            <td style={S.head}>Zwrot [szt.]</td>
-            <td style={S.head}>Saldo</td>
+            <td style={S.head}>{t('p_wydanie', 'Dostawa / odbiór [szt.]', true)}</td>
+            <td style={S.head}>{t('p_zwrot', 'Zwrot [szt.]', true)}</td>
+            <td style={S.head}>{t('p_saldo', 'Saldo', true)}</td>
           </tr>
           {rows.map(l => (
             <tr key={l.assetType} style={{
               // 30,5% wzoru dzielone równo między wiersze nośników.
               height: `${30.5 / rows.length}%` }}>
               <td style={S.rowLbl}>
-                {l.label}
+                {nazwaRodzaju(l.assetType, l.label)}
               </td>
               <td style={S.num}>{l.inQty || ''}</td>
               {/* Dokument czekający na zwrot jedzie do kontrahenta z PUSTYMI
                   polami — wpisuje je długopisem przy odbiorze. Saldo też
                   zostaje puste, bo jeszcze go nie znamy. */}
               <td style={S.num}>{pending ? '' : (l.outQty || '')}</td>
-              <td style={S.num}>{pending && !zKursu ? '' : l.balance}</td>
+              <td style={S.num}>{zKursu ? <SaldoPalet n={l.balance} j={j} /> : (pending ? '' : l.balance)}</td>
             </tr>
           ))}
           <tr style={{ height: ROW_H.sign }}>
-            <td style={S.cell}><div style={S.lbl}>Podpis dostawcy:</div></td>
+            <td style={S.cell}><div style={S.lbl}>{t('p_podpis_d', 'Podpis dostawcy')}:</div></td>
             <td style={S.cell} colSpan={2}>
-              <div style={S.lbl}>Uwagi:</div>
+              <div style={S.lbl}>{t('p_uwagi', 'Uwagi')}:</div>
               {doc.notes && <div style={{ fontSize: 9, marginTop: 2 }}>{doc.notes}</div>}
+              {uOdbiorcy && <div style={{ fontSize: 10.5, marginTop: 3, fontWeight: 700 }}>{pl('p_lacznie', uOdbiorcy)}
+                {uOdbiorcyObcy && <span data-drugi-jezyk={j} style={{ ...DRUGI_JEZYK, display: 'block' }}>{obcy('p_lacznie', j, uOdbiorcyObcy)}</span>}</div>}
+              {zKursu && <div style={{ fontSize: 8.5, marginTop: 4 }}><Dw k="p_legenda" j={j} pod /></div>}
               {debt && (
                 <div style={{ fontSize: 9.5, marginTop: 2, fontWeight: 700 }}>{debt}</div>
               )}
             </td>
-            <td style={S.cell}><div style={S.lbl}>Podpis odbiorcy:</div></td>
+            <td style={S.cell}><div style={S.lbl}>{t('p_podpis_o', 'Podpis odbiorcy')}:</div></td>
           </tr>
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** Saldo palet słowem: liczba bez znaku + u kogo palety są (minus w księdze = u odbiorcy). */
+function SaldoPalet({ n, j }: { n: number; j: ReturnType<typeof jezykKlienta> }) {
+  if (!n) return <>0</>
+  const k: Klucz = n < 0 ? 'p_u_odbiorcy' : 'p_u_dostawcy'
+  return (
+    <>
+      <div>{Math.abs(n)}</div>
+      <div style={{ fontSize: 9, fontWeight: 600 }}>{pl(k)}</div>
+      {obcy(k, j) && <div data-drugi-jezyk={j} style={{ ...DRUGI_JEZYK, fontSize: 8.5 }}>{obcy(k, j)}</div>}
+    </>
   )
 }
 

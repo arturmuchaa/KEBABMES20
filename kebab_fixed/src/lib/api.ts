@@ -3723,7 +3723,8 @@ export interface ContainerDoc {
   id: string; number: string; status: string
   /** 'palety_kursu' — druk palet zwrotnych z kursu; '' — zwykły druk pojemników. */
   kind?: string
-  partner: { id: string; name: string; nip: string; address: string }
+  /** Na druku palet z kursu: pełna nazwa z kartoteki klienta i język druku (pusty = z NIP). */
+  partner: { id: string; name: string; nip: string; address: string; jezyk?: string }
   partnerId: string
   linkedSourceType: string | null; linkedSourceId: string | null
   linkedSources: { sourceType: string; sourceId: string }[]

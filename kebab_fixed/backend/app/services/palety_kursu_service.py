@@ -73,9 +73,24 @@ def _linie(liczby: Dict[str, int], stare: Any = None) -> list:
             for a in assets]
 
 
+def _odbiorca_z_kartoteki(conn, partner_id: str, client_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Odbiorca na druku: OFICJALNA pełna nazwa, adres i NIP z kartoteki klienta
+    (nie nazwa skrócona partnera pojemnikowego) + język druku (właściciel 19.12)."""
+    if not client_id:
+        return None
+    c = cx_query_one(conn, "SELECT name, display_name, nip, address, postal_code, city, country, language "
+                           "FROM clients WHERE id=%s", (client_id,))
+    if not c:
+        return None
+    miasto = " ".join(x for x in [(c.get("postal_code") or "").strip(), (c.get("city") or "").strip()] if x)
+    adres = ", ".join(x for x in [(c.get("address") or "").strip(), miasto, (c.get("country") or "").strip()] if x)
+    return {"id": partner_id, "name": (c.get("name") or c.get("display_name") or "").strip(),
+            "nip": (c.get("nip") or "").strip(), "address": adres, "jezyk": (c.get("language") or "").strip()}
+
+
 def wystaw_palety_kursu(conn, *, loading_id: str, partner_id: str, liczby: Dict[str, int],
                         bez_wazenia: int = 0, vehicle: str = "", data: str = "",
-                        kto: str = "") -> Optional[Dict[str, Any]]:
+                        kto: str = "", client_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Utwórz albo popraw druk palet klienta dla kursu (w transakcji wołającego)."""
     czyste = _czyste_liczby(liczby)
     source_key = f"{loading_id}:{partner_id}"
@@ -85,8 +100,11 @@ def wystaw_palety_kursu(conn, *, loading_id: str, partner_id: str, liczby: Dict[
                        (KIND, source_key))
     if not row and not czyste:
         return None
+    odbiorca = _odbiorca_z_kartoteki(conn, partner_id, client_id)
     if row:
         did = row["id"]
+        if odbiorca:
+            cx_execute(conn, "UPDATE container_docs SET partner_snapshot=%s WHERE id=%s", (json.dumps(odbiorca), did))
         cx_execute(conn, "UPDATE container_docs SET lines=%s, notes=%s, vehicle=COALESCE(NULLIF(%s,''), vehicle) "
                          "WHERE id=%s",
                    (json.dumps(_linie(czyste, row["lines"])), _uwagi(bez_wazenia), vehicle or "", did))
@@ -98,17 +116,17 @@ def wystaw_palety_kursu(conn, *, loading_id: str, partner_id: str, liczby: Dict[
         from app.services.container_docs_service import _seller_block
         ym = f"{dzien[2:4]}{dzien[5:7]}"
         seq = int(cx_query_one(conn, "SELECT COALESCE(MAX(seq),0)+1 AS n FROM container_docs "
-                                     "WHERE year_month=%s", (ym,))["n"])
+                                     "WHERE year_month=%s AND kind=%s", (ym, KIND))["n"])
         did = cuid()
-        snapshot = {"id": partner_id, "name": partner["name"], "nip": partner["nip"] or "",
-                    "address": partner["address"] or ""}
+        snapshot = odbiorca or {"id": partner_id, "name": partner["name"], "nip": partner["nip"] or "",
+                                "address": partner["address"] or ""}
         cx_execute(
             conn,
             "INSERT INTO container_docs (id, number, seq, year_month, partner_id, partner_snapshot, "
             " seller, doc_date, driver, vehicle, lines, balance_after, status, notes, kind, source_key, "
             " linked_sources, created_by, created_at) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'',%s,%s,'{}','oczekuje',%s,%s,%s,'[]',%s,%s)",
-            (did, format_container_doc_number(seq, ym), seq, ym, partner_id, json.dumps(snapshot),
+            (did, format_container_doc_number(seq, ym, 'PAL'), seq, ym, partner_id, json.dumps(snapshot),
              json.dumps(_seller_block()), dzien, vehicle or "", json.dumps(_linie(czyste)),
              _uwagi(bez_wazenia), KIND, source_key, kto or None, now_iso()))
     _ksieguj_i_zamroz(conn, did, partner_id, source_key, czyste, dzien, kto)
@@ -211,7 +229,7 @@ def ksieguj_palety_kursu_cx(conn, loading_id: str, plate: str, operator: str,
                 uwaga([oid], BEZ_KONTRAHENTA)
             continue
         if pid:
-            g = grupy.setdefault(pid, {"oids": [], "ids": []})
+            g = grupy.setdefault(pid, {"oids": [], "ids": [], "client_id": client_id})
             g["oids"].append(oid)
             g["ids"].extend(ids)
 
@@ -222,7 +240,8 @@ def ksieguj_palety_kursu_cx(conn, loading_id: str, plate: str, operator: str,
         try:
             liczby, bez = policz_palety_zwrotne_cx(conn, g["ids"])
             doc = wystaw_palety_kursu_ref(conn, loading_id=loading_id, partner_id=pid, liczby=liczby,
-                                          bez_wazenia=bez, vehicle=plate, data=dzien, kto=operator)
+                                          bez_wazenia=bez, vehicle=plate, data=dzien, kto=operator,
+                                          client_id=g["client_id"])
             cx_execute(conn, "RELEASE SAVEPOINT palety_kursu")
         except Exception as exc:  # noqa: BLE001
             cx_execute(conn, "ROLLBACK TO SAVEPOINT palety_kursu")

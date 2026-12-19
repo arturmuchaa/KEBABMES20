@@ -149,3 +149,15 @@ def test_zamowienie_bez_client_id():
         out = ksieguj_palety_kursu_cx(conn, "k1", "KR 12345", "", [("o1", None, ["o1-p0"])])
     assert _docs() == [] and out["o1"]["palety"] is None
     assert "Palety zwrotne: zamówienie bez kontrahenta" in query_one("SELECT notes FROM client_orders WHERE id='o1'")["notes"]
+
+
+def test_druk_ma_pelna_nazwe_adres_nip_i_jezyk_klienta():
+    _baza()
+    execute("UPDATE clients SET nip='DE999999999', address='Teststr. 1', postal_code='10115', city='Berlin', language='' WHERE id='c1'")
+    _kurs(["euro"])
+    out = loading.finalize_loading("v1", ["o1"])
+    from app.services.container_docs_service import get_doc
+    p = get_doc(out["orders"][0]["palety"]["doc_id"])["partner"]
+    assert p["name"] == "YBM Gastro GmbH"
+    assert p["nip"] == "DE999999999" and "Berlin" in p["address"] and "Teststr. 1" in p["address"]
+    assert p["jezyk"] == ""

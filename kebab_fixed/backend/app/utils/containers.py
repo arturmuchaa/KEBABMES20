@@ -103,10 +103,11 @@ def normalize_name(name: Optional[str]) -> str:
     return re.sub(r"\s+", " ", (name or "").strip()).lower()
 
 
-def format_container_doc_number(seq: int, year_month: str) -> str:
+def format_container_doc_number(seq: int, year_month: str, prefix: str = "POJ") -> str:
     """Numer dokumentu pojemnikowego: POJ/NN/MM/RR (wzorzec numeracji WZ).
+    Druk palet z kursu ma własną serię PAL/NN/MM/RR (właściciel 19.12).
 
     year_month = 'RRMM' (np. '2607').
     """
     yy, mm = year_month[:2], year_month[2:]
-    return f"POJ/{seq}/{mm}/{yy}"
+    return f"{prefix}/{seq}/{mm}/{yy}"

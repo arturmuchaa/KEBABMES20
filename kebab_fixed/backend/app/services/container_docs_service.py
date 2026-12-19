@@ -161,7 +161,8 @@ def create_doc(
             raise HTTPException(404, "Kontrahent pojemnikowy nie istnieje")
 
         seq = int(cx_query_one(
-            conn, "SELECT COALESCE(MAX(seq),0)+1 AS n FROM container_docs WHERE year_month=%s",
+            conn, "SELECT COALESCE(MAX(seq),0)+1 AS n FROM container_docs WHERE year_month=%s "
+            "AND kind<>'palety_kursu'",
             (ym,))["n"])
         did = cuid()
         snapshot = {"id": pid, "name": partner["name"], "nip": partner["nip"] or "",
