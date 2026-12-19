@@ -27,6 +27,11 @@ planów, a biuro je poprawiało i zatwierdzało.
   - pakowanie na magazynie: pon–sob → wyjazd w niedzielę musi być spakowany w sobotę,
     więc jego produkcja najpóźniej w piątek (do potwierdzenia przez właściciela).
 
+- **Niedokończona produkcja** (19.12): masownia może wymasować 8000 kg, a produkcja przy
+  mniejszej obsadzie nie zrobi wszystkiego. Niezrobione przechodzi na kolejny dzień produkcji
+  (mięso czeka w chłodni). Jeśli wyjazd jest następnego dnia po dniu produkcji, pozycja
+  dostaje **priorytet PILNE** i idzie na górę planu produkcji.
+
 ## Cele
 
 1. Ekran „Planowanie” w PROTRIMA: kalendarz 3–5 dni — wyjazdy (kto, ile kg), produkcja (kg),
@@ -42,6 +47,19 @@ planów, a biuro je poprawiało i zatwierdzało.
    na hali.
 5. Receptura dostaje pole „grupa kolejności” (1 = białe, 2 = kirmizi, 3 = reszta; domyślnie
    wg nazwy: BEYAZ* → 1, KIRMIZI*/RED* → 2, inne → 3). Ta kolejność idzie na HMI produkcji.
+
+6. **Przeniesienie reszty**: przy zamykaniu dnia produkcji (lub rano, gdy biuro tworzy plan
+   na kolejny dzień) system proponuje przenieść niezrobione sztuki pozycji (`qty − qty_done`
+   wydanych tulei, z pominięciem zamkniętych ręcznie) do planu następnego dnia pracy
+   produkcji, z oznaczeniem „z <dnia>” i z tymi samymi partiami/paletami mięsa. Biuro może
+   to zmienić.
+7. **Priorytet PILNE**: pozycja, której wyjazd jest następnego dnia po dniu produkcji
+   (lub już dziś/zaległy), ma flagę PILNE — w planie i na HMI produkcji na samej górze
+   (w obrębie PILNYCH dalej białe → kirmizi → reszta), z wyraźnym oznaczeniem. Biuro może
+   flagę ręcznie włączyć/wyłączyć.
+8. Opcjonalnie dla dnia produkcji: „możliwości produkcji (kg)” wpisywane przez biuro przy
+   mniejszej obsadzie — kalendarz pokazuje wtedy, co nie zostanie zrobione i co przejdzie
+   dalej. Bez wpisu limitu produkcji nie ma.
 
 ## Poza zakresem
 
