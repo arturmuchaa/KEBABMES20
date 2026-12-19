@@ -177,3 +177,79 @@ def test_paczka_bez_dostaw_jak_dotad():
         {"seq": 1, "name": "Sól testowa", "unit": "kg", "qty": 1.0, "weighed": 1.0}]))
     assert p["lots_recorded"] is False
     assert _stan(a) == 10
+
+
+# ── Zadanie 3: odbiór nie zdejmuje przypraw z paczki drugi raz ─────────────
+from app.models.masownia import ChargeCreate, ChargeFinish, ChargeMeatDto  # noqa: E402
+from app.services import mixing_service  # noqa: E402
+
+
+def _receptura_z_sola(iid, rid="r1"):
+    execute("INSERT INTO recipes (id, name) VALUES (%s,'Receptura testowa') ON CONFLICT (id) DO NOTHING", (rid,))
+    execute("INSERT INTO recipe_ingredients (id, recipe_id, ingredient_id, ingredient_name, unit, qty_per_100kg) "
+            "VALUES (%s,%s,%s,'Sól testowa','kg',1.0)", (cuid(), rid, iid))
+
+
+def _partia(lot_no="511", kg=1000.0):
+    ms = cuid()
+    execute("INSERT INTO meat_stock (id, lot_no, material_name, kg_initial, kg_available, kg_reserved, "
+            "production_date, expiry_date) VALUES (%s,%s,'Mięso z/s',%s,%s,0,%s,%s)",
+            (ms, lot_no, kg, kg, DZIS, DZIS + timedelta(days=10)))
+    return ms
+
+
+def _wsad_z_paczka(iid, lot):
+    oid = _zlecenie()
+    p = svc.create_cart(_paczka(oid, iid, [{"lot": lot, "kg": 2.0}]))
+    ch = svc.load_charge(ChargeCreate(orderId=oid, machineId=1, cartId=p["id"], meat=[
+        ChargeMeatDto(lotNo="511", meatStockId=_partia(), kg=200)]))
+    return oid, p, ch
+
+
+def test_odbior_wsadu_z_paczka_nie_zdejmuje_przypraw_drugi_raz():
+    iid = _skladnik()
+    _receptura_z_sola(iid)
+    a = _dostawa(iid, 10, DZIS - timedelta(days=5))
+    oid, p, ch = _wsad_z_paczka(iid, a)
+    svc.start_charge(ch["id"])
+    svc.finish_charge(ch["id"], ChargeFinish(kgOutput=230))
+    assert _stan(a) == pytest.approx(8.0)
+    assert query_one("SELECT count(*) AS n FROM stock_movements WHERE source_type='mixing' "
+                     "AND product_type='ingredient' AND source_id=%s", (oid,))["n"] == 0
+
+
+def test_odbior_bez_paczki_zdejmuje_jak_dotad():
+    iid = _skladnik()
+    _receptura_z_sola(iid)
+    a = _dostawa(iid, 10, DZIS - timedelta(days=5))
+    oid = _zlecenie()
+    ch = svc.load_charge(ChargeCreate(orderId=oid, machineId=1, meat=[
+        ChargeMeatDto(lotNo="511", meatStockId=_partia(), kg=200)]))
+    svc.start_charge(ch["id"])
+    svc.finish_charge(ch["id"], ChargeFinish(kgOutput=230))
+    assert _stan(a) == pytest.approx(8.0)  # 1 kg / 100 kg × 200 kg z receptury, FIFO
+    assert query_one("SELECT count(*) AS n FROM stock_movements WHERE source_type='mixing' "
+                     "AND product_type='ingredient' AND source_id=%s", (oid,))["n"] == 1
+
+
+def test_anulowanie_wsadu_zwraca_paczke_na_polke():
+    iid = _skladnik()
+    a = _dostawa(iid, 10, DZIS - timedelta(days=5))
+    oid, p, ch = _wsad_z_paczka(iid, a)
+    svc.cancel_charge(ch["id"])
+    assert query_one("SELECT status, charge_id FROM mixing_spice_carts WHERE id=%s", (p["id"],)) == \
+        {"status": "prepared", "charge_id": None}
+    assert _stan(a) == pytest.approx(8.0)
+
+
+def test_cofniecie_potwierdzenia_nie_rusza_ruchow_paczki():
+    iid = _skladnik()
+    _receptura_z_sola(iid)
+    a = _dostawa(iid, 10, DZIS - timedelta(days=5))
+    oid, p, ch = _wsad_z_paczka(iid, a)
+    svc.start_charge(ch["id"])
+    svc.finish_charge(ch["id"], ChargeFinish(kgOutput=230))
+    mixing_service.undo_mixing_confirmation(oid)
+    assert _stan(a) == pytest.approx(8.0)
+    assert query_one("SELECT count(*) AS n FROM stock_movements WHERE source_type='spice_pack' "
+                     "AND source_id=%s", (p["id"],))["n"] == 1

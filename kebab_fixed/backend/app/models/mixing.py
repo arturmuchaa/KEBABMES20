@@ -31,3 +31,6 @@ class FinishMixingSessionDto(BaseModel):
     lot_allocations: List[FinishMixingLotAlloc] = Field(
         default_factory=list, alias="lotAllocations"
     )
+    #: Składniki, które zeszły ze stanu już przy paczce z ważalni (19.12.2026)
+    #: — odbiór wsadu nie odejmuje ich drugi raz z receptury.
+    skip_ingredient_ids: List[str] = Field(default_factory=list, alias="skipIngredientIds")

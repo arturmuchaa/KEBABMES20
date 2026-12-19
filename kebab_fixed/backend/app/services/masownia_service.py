@@ -761,6 +761,18 @@ def start_all_charges() -> Dict[str, Any]:
     return {"started": len(rows), "machines": sorted(r["machine_id"] for r in rows)}
 
 
+def _skladniki_z_paczki(cart_id: Any) -> List[str]:
+    """Składniki paczki z ważalni, które zeszły już ze stanu przy jej zamknięciu."""
+    if not cart_id:
+        return []
+    row = query_one("SELECT ingredients, lots_recorded FROM mixing_spice_carts WHERE id=%s", (cart_id,))
+    if not row or not row.get("lots_recorded"):
+        return []
+    ing = row.get("ingredients")
+    lista = json.loads(ing) if isinstance(ing, str) else list(ing or [])
+    return [x["ingredientId"] for x in lista if x.get("ingredientId") and x.get("lots")]
+
+
 def finish_charge(charge_id: str, dto: ChargeFinish) -> Dict[str, Any]:
     """Odbiór z masownicy: kg z paleciaka → księgowanie istniejącą ścieżką.
 
@@ -811,6 +823,7 @@ def finish_charge(charge_id: str, dto: ChargeFinish) -> Dict[str, Any]:
                     FinishMixingLotAlloc(meatLotId=s["meat_stock_id"] or "", kg=float(s["kg"] or 0))
                     for s in sklad
                 ],
+                skipIngredientIds=_skladniki_z_paczki(charge.get("cart_id")),
             ),
         )
     except Exception:

@@ -878,8 +878,9 @@ def finish_mixing_session(order_id: str, dto: FinishMixingSessionDto) -> Dict:
             """,
             (order.get("recipe_id"),),
         )
+        pominiete = set(dto.skip_ingredient_ids or [])
         for ing in recipe_ingredients:
-            if ing.get("is_unlimited"):
+            if ing.get("is_unlimited") or ing.get("ingredient_id") in pominiete:
                 continue
             qty_needed = round(
                 float(ing.get("qty_per_100kg") or 0) / 100.0 * kg_meat, 4
