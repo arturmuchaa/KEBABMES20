@@ -914,3 +914,46 @@ describe('lista zleceń przy załadunku', () => {
     expect(screen.queryByText(/zostało 0 kg/)).not.toBeInTheDocument()
   })
 })
+
+/** Skan paczki na ekranie startowym (właściciel 19.12.2026): jeden skan zamiast
+ *  wyboru masownicy, zlecenia i paczki — od razu woda. */
+describe('skan paczki na starcie masowni', () => {
+  beforeEach(() => {
+    stan.wsady = []
+    stan.zlecenia = [{ id: 'o1', orderNo: 'MAS/18/09/26', recipeId: 'r1', recipeName: 'KIRMIZI',
+                       meatKg: 2000, kgDone: 0, daySeq: 1, status: 'confirmed', meatLots: [] }]
+    stan.pojemniki = [
+      { id: 'c7', cart_no: 7, order_id: 'o1', order_no: 'MAS/18/09/26', recipe_name: 'KIRMIZI',
+        kg_target: 200, bags: 1, ingredients: [], status: 'prepared' },
+    ]
+  })
+  const skanujCzytnikiem = (kod: string) => {
+    for (const z of kod) fireEvent.keyDown(window, { key: z })
+    fireEvent.keyDown(window, { key: 'Enter' })
+  }
+
+  it('czytnik bez klikania w pole: PRZ7 → od razu woda na 200 kg z paczki nr 7', async () => {
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByText(/Załaduj masownicę/i)).toBeInTheDocument())
+    skanujCzytnikiem('PRZ7')
+    await waitFor(() => expect(screen.getAllByText(/Zadaj dawkę/i).length).toBeGreaterThan(0))
+    expect(screen.getByText('36')).toBeInTheDocument()
+    expect(screen.getByText(/z paczki nr 7/)).toBeInTheDocument()
+  })
+
+  it('paczka 200 kg idzie do masownicy 200 kg, nie do 600', async () => {
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByText(/Załaduj masownicę/i)).toBeInTheDocument())
+    skanujCzytnikiem('PRZ7')
+    await waitFor(() => expect(screen.getAllByText(/Zadaj dawkę/i).length).toBeGreaterThan(0))
+    expect(screen.getByText(/Masownica 1 — wsad 200 kg/)).toBeInTheDocument()
+  })
+
+  it('nieznany kod — komunikat, nic się nie otwiera', async () => {
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByText(/Załaduj masownicę/i)).toBeInTheDocument())
+    skanujCzytnikiem('PRZ99')
+    await waitFor(() => expect(screen.getByText(/Nie znam paczki PRZ99/)).toBeInTheDocument())
+    expect(screen.queryByText(/Zadaj dawkę/i)).not.toBeInTheDocument()
+  })
+})

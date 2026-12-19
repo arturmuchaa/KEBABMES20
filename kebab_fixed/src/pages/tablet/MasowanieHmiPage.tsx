@@ -35,6 +35,8 @@ import { DayBar } from '@/features/masownia/components/DayBar'
 import { SpiceWeighing } from '@/features/masownia/components/SpiceWeighing'
 import { LoadPicker } from '@/features/masownia/components/LoadPicker'
 import { PackPicker, workiOpis } from '@/features/masownia/components/PackPicker'
+import { czytajKodPaczki } from '@/features/masownia/kodPaczki'
+import { useSkanerGlobalny } from '@/features/masownia/useSkanerGlobalny'
 import { MeatPicker, type MeatTake } from '@/features/masownia/components/MeatPicker'
 import { plakietkaSurowca } from '@/features/masownia/meatTiles'
 import { WaterStep } from '@/features/masownia/components/WaterStep'
@@ -294,6 +296,23 @@ export function MasowanieHmiPage() {
     }
     setTryb({ kind: 'load-pick', machineId, cartId: null, orderId: null })
   }
+
+  /** Skan paczki na starcie masowni: zlecenie, wsad i wolna masownica z jednego
+   *  kodu — od razu woda. Najpierw maszyna o nominale paczki (200 → 1/2). */
+  const zaladujZeSkanu = (kod: string) => {
+    const nr = czytajKodPaczki(kod)
+    const cart = nr === null ? undefined : pojemniki.find(p => Number(p.cart_no) === nr)
+    if (!cart) { setKomunikat(`Nie znam paczki ${kod.trim()}`); return }
+    const kgP = Number(cart.kg_target || 0)
+    const m = wolneMaszyny.find(x => x.cap === kgP) ?? wolneMaszyny.find(x => fitsMachine(kgP, x.id))
+    if (!m) { setKomunikat(`Nie ma wolnej masownicy na paczkę nr ${cart.cart_no} (${Math.round(kgP)} kg).`); return }
+    setOdwazone({})
+    setTryb({ kind: 'load', orderId: cart.order_id, machineId: m.id, cartId: cart.id,
+      step: 'water', wsadKg: kgP, waterL: 0, spices: [] })
+  }
+
+  // Czytnik-klawiatura na ekranie startowym: kod łapany bez klikania w pole.
+  useSkanerGlobalny(tryb === null && stanowisko !== 'wazalnia', zaladujZeSkanu)
 
   const zaladujZPojemnika = (cart: SpiceCart) => {
     const maszyna = wolneMaszyny.find(m => fitsMachine(Number(cart.kg_target), m.id))
@@ -573,6 +592,7 @@ export function MasowanieHmiPage() {
             const paczka = tryb.cartId ? pojemniki.find(p => p.id === tryb.cartId) : undefined
             return (
               <WaterStep
+                naglowek={`Masownica ${tryb.machineId} — wsad ${kgTxt(tryb.wsadKg)} kg`}
                 targetL={waterOf(skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''), tryb.wsadKg)}
                 dalej={paczka ? 'Dalej — mięso' : 'Dalej — przyprawy'}
                 nastepnie={paczka
@@ -979,7 +999,7 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, podpow
         {masownice ? <ActionTile
           title="Załaduj masownicę"
           lead={wolneMaszyny.length
-            ? 'Wskaż masownicę i wsad, dołóż mięso i zadaj wodę. Po zatwierdzeniu maszyna rusza na 50 minut.'
+            ? 'Zeskanuj etykietę paczki przypraw — albo dotknij: masownica, paczka, woda, mięso.'
             : 'Wszystkie trzy masownice pracują. Wykorzystaj ten czas na przyprawy do następnych wsadów.'}
           foot={wolneMaszyny.length
             ? `Wolne masownice: ${wolneMaszyny.map(m => m.id).join(', ')}${

@@ -16,7 +16,9 @@ import { NumPad, numpadValue } from './NumPad'
 
 const L = (n: number) => `${Math.round(n * 10) / 10}`.replace('.', ',')
 
-export function WaterStep({ targetL, onDone, onBack, dalej = 'Zatwierdź i uruchom', nastepnie }: {
+export function WaterStep({ targetL, onDone, onBack, dalej = 'Zatwierdź i uruchom', nastepnie, naglowek }: {
+  /** Która masownica i jaki wsad — przy starcie ze skanu to jedyne potwierdzenie. */
+  naglowek?: string
   targetL: number
   onDone: (liters: number) => void
   onBack: () => void
@@ -58,6 +60,7 @@ export function WaterStep({ targetL, onDone, onBack, dalej = 'Zatwierdź i uruch
           ← Wróć
         </button>
         <span className="text-[22px] font-extrabold tracking-tight">Woda</span>
+        {naglowek ? <span className="ml-auto text-[18px] font-extrabold" style={{ color: 'var(--accent)' }}>{naglowek}</span> : null}
       </div>
 
       <div className="flex-1 min-h-0 flex items-center justify-center gap-8 p-6">
