@@ -51,10 +51,17 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
   onConfirm: (take: MeatTake[]) => void
   onBack: () => void
 }) {
+  // FIFO na oko (właściciel 19.12.2026): dozwolone (partie biura) na górze,
+  // potem najkrótszy termin, numery palet po ludzku (/2 przed /19).
   const kafelki = useMemo(
-    () => gateMeatTiles(buildMeatTiles({ ...meat, orderId }), orderLots),
+    () => gateMeatTiles(buildMeatTiles({ ...meat, orderId }), orderLots)
+      .slice()
+      .sort((a, b) => Number(b.allowed) - Number(a.allowed)
+        || (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999')
+        || a.palletNo.localeCompare(b.palletNo, 'pl', { numeric: true })),
     [meat, orderId, orderLots],
   )
+  const najstarszyTermin = kafelki.find(k => k.allowed)?.expiryDate
   const [wybrane, setWybrane] = useState<Record<string, MeatTake[]>>({})
   const [paleciak, setPaleciak] = useState<{ key: string; lotNo: string; meatStockId: string; max: number } | null>(null)
   const [wpis, setWpis] = useState('')
@@ -150,15 +157,24 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
                     opacity: k.allowed ? 1 : 0.42,
                     cursor: k.allowed ? 'pointer' : 'not-allowed',
                   }}>
-                  <span className="hmi-v10-mono text-sm font-bold tracking-tight">
-                    {k.kind === 'pallet' ? k.palletNo : `partia ${k.lots[0].lotNo}`}
+                  <span className="flex items-center gap-2">
+                    <span className="hmi-v10-mono text-[16px] font-bold tracking-tight">
+                      {k.kind === 'pallet' ? k.palletNo : `partia ${k.lots[0].lotNo}`}
+                    </span>
+                    {k.allowed && najstarszyTermin && k.expiryDate === najstarszyTermin ? (
+                      <span className="text-[12px] font-extrabold px-1.5 py-0.5 rounded"
+                        style={on ? { background: 'rgba(255,255,255,.2)', color: '#fff' }
+                          : { background: 'var(--successSoft)', color: 'var(--success)' }}>
+                        najstarsza
+                      </span>
+                    ) : null}
                   </span>
                   <span className="hmi-v10-mono text-2xl font-bold leading-none">
                     {kg(k.kgFree)}
                     <small className="text-xs font-semibold ml-1.5"
                       style={{ color: on ? 'rgba(255,255,255,.8)' : 'var(--mut)' }}>kg</small>
                   </span>
-                  <span className="text-[11px] font-bold leading-relaxed"
+                  <span className="text-[13px] font-bold leading-relaxed"
                     style={{ color: on ? 'rgba(255,255,255,.8)' : 'var(--mut)' }}>
                     {k.kind === 'pallet'
                       ? `partia ${k.lots.map(l => l.lotNo).join(' + ')} · do ${dPl(k.expiryDate)}`
@@ -184,7 +200,7 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
                   ) : null}
                 </button>
                 {k.reason ? (
-                  <span className="text-[11px] font-bold px-1" style={{ color: 'var(--mut)' }}>{k.reason}</span>
+                  <span className="text-[13px] font-bold px-1" style={{ color: 'var(--mut)' }}>{k.reason}</span>
                 ) : null}
               </div>
             )

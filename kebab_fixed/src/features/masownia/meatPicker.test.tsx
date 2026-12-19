@@ -239,3 +239,32 @@ describe('numer partii łączonej nadawany na wejściu', () => {
     expect(screen.queryByText('PP23')).toBeNull()
   })
 })
+
+describe('kolejność kafelków mięsa', () => {
+  const m = {
+    pallets: [
+      { id: 'a', palletNo: 'PAL/18/09/26/19', kgNet: 200, expiryDate: '2026-10-05', lots: [{ lotNo: '567', kg: 200 }] },
+      { id: 'b', palletNo: 'PAL/18/09/26/2', kgNet: 200, expiryDate: '2026-10-01', lots: [{ lotNo: '564', kg: 200 }] },
+      { id: 'c', palletNo: 'PAL/18/09/26/3', kgNet: 200, expiryDate: '2026-09-28', lots: [{ lotNo: '560', kg: 200 }] },
+    ],
+    lots: [
+      { meatStockId: 'm567', lotNo: '567', materialName: 'Mięso z/s', materialTypeId: 'mat-mieso-zs', kgFree: 200, expiryDate: '2026-10-05' },
+      { meatStockId: 'm564', lotNo: '564', materialName: 'Mięso z/s', materialTypeId: 'mat-mieso-zs', kgFree: 200, expiryDate: '2026-10-01' },
+      { meatStockId: 'm560', lotNo: '560', materialName: 'Mięso z/s', materialTypeId: 'mat-mieso-zs', kgFree: 200, expiryDate: '2026-09-28' },
+    ],
+    taken: {},
+  }
+  const nazwyPalet = () => screen.getAllByRole('button', { name: /PAL\// }).map(b => b.querySelector('.hmi-v10-mono')!.textContent)
+
+  it('najkrótszy termin pierwszy i oznaczony „najstarsza”', () => {
+    render(<MeatPicker meat={m} orderId="o1" orderLots={[]} targetKg={200} maxKg={250} onConfirm={vi.fn()} onBack={vi.fn()} />)
+    expect(nazwyPalet()).toEqual(['PAL/18/09/26/3', 'PAL/18/09/26/2', 'PAL/18/09/26/19'])
+    expect(screen.getByRole('button', { name: /PAL\/18\/09\/26\/3/ })).toHaveTextContent('najstarsza')
+    expect(screen.getByRole('button', { name: /PAL\/18\/09\/26\/2/ })).not.toHaveTextContent('najstarsza')
+  })
+
+  it('partie wskazane przez biuro idą na górę, zablokowane na koniec', () => {
+    render(<MeatPicker meat={m} orderId="o1" orderLots={[{ meatLotNo: '567' }]} targetKg={200} maxKg={250} onConfirm={vi.fn()} onBack={vi.fn()} />)
+    expect(nazwyPalet()[0]).toBe('PAL/18/09/26/19')
+  })
+})
