@@ -60,8 +60,12 @@ def test_polat_partial_is_allowed_warned_and_all_documents_follow_scans(db):
     for cmr in docs["cmr"]:
         assert cmr["payload"]["gross_kg"] == 2400
         assert sum(g["qty"] for g in cmr["payload"]["goods"]) == 120
-    assert query_one("SELECT qty FROM client_order_lines WHERE id='o1-l1'")["qty"] == 160
-    assert query_one("SELECT status FROM client_orders WHERE id='o1'")["status"] == "confirmed"
+    # Część D (19.12.2026): reszta 40 szt. przeszła do szkicu następnej dostawy;
+    # zamówienie zmalało do tego, co pojechało, i zamknęło się po dokumentach.
+    assert query_one("SELECT qty FROM client_order_lines WHERE id='o1-l1'")["qty"] == 120
+    assert query_one("SELECT status FROM client_orders WHERE id='o1'")["status"] == "done"
+    szkic = query_one("SELECT id FROM client_orders WHERE status='draft'")
+    assert query_one("SELECT qty FROM client_order_lines WHERE order_id=%s", (szkic["id"],))["qty"] == 40
     assert query_one("SELECT qty_available,qty_shipped FROM finished_goods WHERE id='f1'") == {"qty_available": 40, "qty_shipped": 120}
     assert query_one("SELECT sum(qty) AS kg FROM stock_movements WHERE movement_type='OUT'")["kg"] == -2400
     stored = query_one("SELECT response FROM loadings WHERE id=%s", (result["loading_id"],))["response"]
@@ -173,25 +177,25 @@ def test_later_shipment_has_separate_documents_and_finishes_remaining_order(db):
     first = finalize_loading("v1", ["o1"])["loading_id"]
     first_docs = issue(first)
     old_hdi = query_one("SELECT * FROM hdi_documents WHERE id=%s", (first_docs["hdi_calosc"]["id"],))
-    _paleta(pid="p2", nr=2)
-    execute("INSERT INTO order_pallet_items(id,pallet_id,order_line_id,qty) VALUES ('i2','p2','o1-l1',40)")
-    with pytest.raises(HTTPException, match="kolejny załadunek"):
-        hdi_service.generate_hdi("o1")
-    second = loading.finalize_loading("v1", ["o1"], plate="SECOND")
+    assert query_one("SELECT status FROM client_orders WHERE id='o1'")["status"] == "done"
+    # Część D: resztę wiezie szkic następnej dostawy — biuro go potwierdza.
+    szkic = query_one("SELECT id FROM client_orders WHERE status='draft'")["id"]
+    execute("UPDATE client_orders SET status='confirmed', delivery_date='2026-12-22' WHERE id=%s", (szkic,))
+    linia = query_one("SELECT id FROM client_order_lines WHERE order_id=%s", (szkic,))["id"]
+    _paleta(pid="p2", oid=szkic, nr=2)
+    execute("INSERT INTO order_pallet_items(id,pallet_id,order_line_id,qty) VALUES ('i2','p2',%s,40)", (linia,))
+    second = loading.finalize_loading("v1", [szkic], plate="SECOND")
     assert second["orders"][0]["coverage"]["complete"] is True
-    second_docs = issue(second["loading_id"], kg=800)
+    second_docs = loading.wystaw_z_kursu(second["loading_id"], [{"order_id": szkic, "cel_kg": 800, "hdi_fv": True}], {})["orders"][0]
     export_documents("polat-second", second_docs)
     assert second_docs["wm"]["id"] != first_docs["wm"]["id"]
     assert second_docs["wm"]["kg"] == 800
     assert second_docs["pokrycie"]["pelne"] is True
     assert second_docs["pokrycie"]["kg_braku"] == 0
-    assert first_docs["pokrycie"]["kg_braku"] == 800
     assert second_docs["hdi_calosc"]["totals"] == {"qty": 40, "kg": 800}
     assert query_one("SELECT * FROM hdi_documents WHERE id=%s", (first_docs["hdi_calosc"]["id"],)) == old_hdi
-    assert query_one("SELECT status FROM client_orders WHERE id='o1'")["status"] == "done"
+    assert query_one("SELECT status FROM client_orders WHERE id=%s", (szkic,))["status"] == "done"
     assert query_one("SELECT sum(qty) AS kg FROM stock_movements WHERE movement_type='OUT'")["kg"] == -3200
-    with pytest.raises(HTTPException, match="kilka kursów"):
-        documents.wystaw_wz_wewnetrzny("o1")
     for kurs, expected in [(first, first_docs), (second["loading_id"], second_docs)]:
         detail = loading.zaladunek(kurs)
         row = detail["pozycje"][0]

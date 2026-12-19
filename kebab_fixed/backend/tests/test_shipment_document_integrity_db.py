@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.db import execute, query_all, query_one
 from app.services import cmr_service, hdi_service, loading_service, split_documents_service, wz_service
-from tests.partial_loading_helpers import finalize_loading
+from tests.partial_loading_helpers import bez_reszty, finalize_loading
 from tests.test_finalize_loading_db import _zamowienie, _wyrob, _paleta, _sztuki
 from tests.test_partial_shipment_documents_db import seed, issue
 
@@ -106,6 +106,7 @@ def test_cmr_numbers_are_unique_between_simultaneous_different_orders(db, monkey
 def test_ambiguous_legacy_courses_never_reuse_other_courses_documents(db, contents_known):
     seed()
     first = finalize_loading("v1", ["o1"])["loading_id"]
+    bez_reszty()
     first_docs = issue(first)
     _paleta(pid="p2", nr=2)
     execute("INSERT INTO order_pallet_items(id,pallet_id,order_line_id,qty) VALUES ('i2','p2','o1-l1',40)")
@@ -149,6 +150,7 @@ def test_delivery_settlement_uses_selected_course_and_keeps_previous_course_debt
     execute("UPDATE clients SET settlement_enabled=true WHERE id='c1'")
     execute("INSERT INTO client_opening_balances(client_id,amount,currency,as_of_date) VALUES ('c1',0,'PLN','2026-01-01')")
     first = finalize_loading("v1", ["o1"])["loading_id"]
+    bez_reszty()
     first_docs = issue(first, kg=1600)
     wz_service.update_wz_prices(first_docs["wz"]["id"], [{"index": 0, "price": 2}])
     assert rozliczenie_dostawy("o1", {}, loading_id=first)["kg_razem"] == 2400

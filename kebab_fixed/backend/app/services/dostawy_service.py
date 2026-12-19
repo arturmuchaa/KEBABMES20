@@ -32,13 +32,17 @@ def _rozpisane(conn, order_id: str) -> Dict[str, int]:
 
 def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztuki: Dict[str, int], *,
                           delivery_date: Optional[str], status: str, notatka: str,
-                          dopuszczaj_dokumenty: bool = False) -> Dict[str, Any]:
+                          z_kursu: bool = False) -> Dict[str, Any]:
     """Nowe zamówienie tego klienta z paletami `pallet_ids` i sztukami `sztuki`
     (id pozycji źródła → ile sztuk NIEROZPISANYCH na palety przechodzi).
 
     Źródło maleje o to, co przeszło (pusta pozycja znika, chyba że trzyma ją
     plan produkcji). Nierozpoczęte plany produkcji przenoszonych sztuk idą za
-    nimi. Zwraca wiersz nowego zamówienia z `pallets` i `units`."""
+    nimi. Zwraca wiersz nowego zamówienia z `pallets` i `units`.
+
+    `z_kursu` — reszta zapisywana razem z kursem kiosku: dokumenty źródła nie
+    blokują (wystawi je biuro z kursu), a kontrole, które mogłyby zatrzymać
+    wyjazd auta, są pominięte — kiosk nie może znów „odmawiać” zakończenia."""
     from app.services import rozpis_palet_limit
     from app.services.biuro_zamowienia_service import _przelicz_sumy, przestempluj_wyrob_cx
     from app.services.stock_carton_link_service import check_order_reservations_cx
@@ -53,7 +57,7 @@ def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztu
     if ruch:
         nry = ", ".join(f"P{p['pallet_no']}" for p in ruch)
         raise HTTPException(409, f"Palety {nry} są na aucie albo wydane — najpierw cofnij ich skan")
-    if not dopuszczaj_dokumenty:
+    if not z_kursu:
         docs = _dokumenty(conn, src["id"])
         if docs:
             raise HTTPException(409, f"Zamówienie {src['order_no']} ma wystawione dokumenty "
@@ -85,10 +89,11 @@ def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztu
     wyjezdza = {lid: q for lid, q in wyjezdza.items() if q > 0}
     if not wyjezdza:
         raise HTTPException(400, "Zaznacz palety albo wpisz sztuki na następną dostawę")
-    if all(wyjezdza.get(lid, 0) >= int(l["qty"] or 0) for lid, l in linie_src.items()):
+    if not z_kursu and all(wyjezdza.get(lid, 0) >= int(l["qty"] or 0) for lid, l in linie_src.items()):
         raise HTTPException(409, "To całe zamówienie — zmień datę wyjazdu zamiast dzielić")
 
-    przed = (rozpis_palet_limit.nadmiar_cx(conn, src["id"]), check_order_reservations_cx(conn, src["id"]))
+    przed = (None, None) if z_kursu else (
+        rozpis_palet_limit.nadmiar_cx(conn, src["id"]), check_order_reservations_cx(conn, src["id"]))
     dst = _nowe_zamowienie_cx(conn, src, delivery_date, status=status, notes=notatka)
 
     # Jedna pozycja celu na specyfikację; usługa idzie za pozycją.
@@ -150,9 +155,61 @@ def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztu
 
     _przelicz_sumy(conn, src["id"])
     _przelicz_sumy(conn, dst["id"])
-    rozpis_palet_limit.pilnuj_cx(conn, src["id"], przed[0], "Nie można podzielić zamówienia")
-    check_order_reservations_cx(conn, src["id"], przed[1])
+    if not z_kursu:
+        rozpis_palet_limit.pilnuj_cx(conn, src["id"], przed[0], "Nie można podzielić zamówienia")
+        check_order_reservations_cx(conn, src["id"], przed[1])
     return {**dst, "pallets": przeniesione, "units": sum(wyjezdza.values())}
+
+
+POMINIETA = "WZ była wystawiona na całość, a pojechała część — popraw WZ i podziel zamówienie w biurze"
+
+
+def reszta_po_kursie_cx(conn, order_id: str, plate: str) -> Optional[Dict[str, str]]:
+    """Po potwierdzonym niepełnym kursie: reszta zamówienia → szkic następnej dostawy.
+
+    Reszta pozycji = to, czego nie ma ani w wydanym, ani na innym aucie w trakcie
+    załadunku. Spakowane palety, które nie pojechały, przechodzą tym samym
+    wierszem; niewyprodukowana reszta — jako sztuki. Niezaładowany karton
+    magazynowy wraca na magazyn. Zwraca `{orderId, orderNo}` albo None."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.services.dispatch_completeness import dispatch_contents_cx
+    from app.utils.paleta_z_towarem import sql_paleta_z_towarem
+
+    src = cx_query_one(conn, "SELECT * FROM client_orders WHERE id=%s FOR UPDATE", (order_id,))
+    cx_execute(conn, "UPDATE stock_cartons SET linked_order_id=NULL, linked_order_no=NULL "
+                     "WHERE linked_order_id=%s AND shipped_at IS NULL AND loaded_vehicle_id IS NULL", (order_id,))
+    _, pokrycie = dispatch_contents_cx(conn, order_id)
+    brak = {m["order_line_id"]: int(m["missing_qty"]) for m in pokrycie["missing"] if int(m["missing_qty"]) > 0}
+    if not src or not brak:
+        return None
+    palety = cx_query_all(conn,
+        f"""SELECT p.id FROM order_pallets p WHERE p.order_id=%s
+              AND COALESCE(p.status,'') NOT IN ('loaded','shipped') AND p.loaded_vehicle_id IS NULL
+              AND {sql_paleta_z_towarem('p')} ORDER BY p.pallet_no""", (order_id,))
+    ids = [p["id"] for p in palety]
+    na_paletach: Dict[str, int] = {}
+    for it in (cx_query_all(conn, "SELECT order_line_id, qty FROM order_pallet_items WHERE pallet_id = ANY(%s)", (ids,))
+               if ids else []):
+        na_paletach[it["order_line_id"]] = na_paletach.get(it["order_line_id"], 0) + int(it["qty"] or 0)
+    rozpisane = _rozpisane(conn, order_id)
+    linie = {r["id"]: r for r in cx_query_all(conn, "SELECT id, qty FROM client_order_lines WHERE order_id=%s", (order_id,))}
+    sztuki = {lid: min(q - na_paletach.get(lid, 0), int(linie[lid]["qty"] or 0) - rozpisane.get(lid, 0))
+              for lid, q in brak.items() if lid in linie}
+    sztuki = {lid: q for lid, q in sztuki.items() if q > 0}
+    if not ids and not sztuki:
+        return None
+    dzis = datetime.now(ZoneInfo("Europe/Warsaw")).strftime("%d.%m.%Y")
+    dst = podziel_na_dostawy_cx(conn, src, ids, sztuki, delivery_date=None, status="draft",
+                                notatka=f"Reszta z {src['order_no']} (kurs {plate or 'bez numeru'}, {dzis})",
+                                z_kursu=True)
+    dopisek = f"Reszta przeszła do {dst['order_no']}"
+    cx_execute(conn, "UPDATE client_orders SET notes = CASE WHEN COALESCE(notes,'')='' THEN %s "
+                     "ELSE notes || ' · ' || %s END WHERE id=%s", (dopisek, dopisek, order_id))
+    logger.info("zamowienie.reszta_po_kursie", extra={
+        "z_zamowienia": src["order_no"], "do_zamowienia": dst["order_no"],
+        "palety": len(dst["pallets"]), "sztuki": dst["units"]})
+    return {"orderId": dst["id"], "orderNo": dst["order_no"]}
 
 
 def podziel_zamowienie(order_id: str, pallet_ids: List[str], sztuki: Dict[str, int],

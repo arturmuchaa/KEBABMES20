@@ -27,6 +27,7 @@ from app.utils.product_key import klucz_wyrobu
 from app.logging_config import get_logger
 from app.services import vehicle_loading_service
 from app.services.dispatch_completeness import dispatch_contents_cx
+from app.services.dostawy_service import POMINIETA, reszta_po_kursie_cx
 from app.services.order_stock_service import picks_for_pallets, picks_z_dokumentu
 from app.services.settings_service import get_company
 from app.services.wz_service import (_insert_wz, _seller_block, build_goods_wz_lines, linie_wyrobu,
@@ -635,7 +636,23 @@ def finalize_loading(
             # choć dokument był już wystawiony, a towar zszedł ze stanu.
             vehicle_loading_service.release_orders(conn, vehicle_id, [order_id])
 
+            # Część D (19.12.2026): potwierdzony niepełny kurs — reszta idzie do
+            # szkicu następnej dostawy, w tej samej transakcji co wydanie towaru.
+            # Gdy dokument był wystawiony wcześniej na całość (albo zapisany
+            # podział WZ/faktura), automatu nie ma: drugi WZ na resztę zdjąłby
+            # ten sam towar drugi raz (właściciel: „a”).
+            reszta, reszta_pominieta = None, None
+            if partial and not coverage["complete"]:
+                podzial = cx_query_one(conn, "SELECT 1 AS x FROM client_order_lines "
+                                             "WHERE order_id=%s AND qty_invoice IS NOT NULL LIMIT 1", (order_id,))
+                if existing or podzial:
+                    reszta_pominieta = POMINIETA
+                else:
+                    reszta = reszta_po_kursie_cx(conn, order_id, effective_plate)
+
             results.append({
+                "reszta": reszta,
+                "resztaPominieta": reszta_pominieta,
                 "order_id": order_id,
                 "order_no": order.get("order_no"),
                 "client_name": order.get("client_name"),

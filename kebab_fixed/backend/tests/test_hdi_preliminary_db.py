@@ -9,7 +9,7 @@ from app.routes.hdi import generate
 from app.services import hdi_service as hdi, loading_service as loading
 from tests.test_partial_shipment_documents_db import seed, issue
 from tests.test_finalize_loading_db import _paleta, _wz_zamowienia, _wyrob, _sztuki
-from tests.partial_loading_helpers import finalize_loading
+from tests.partial_loading_helpers import bez_reszty, finalize_loading
 
 
 def before_loading(ordered=160, loaded=120):
@@ -134,6 +134,7 @@ def test_second_course_never_reuses_first_preliminary_number(db):
     draft = hdi.generate_hdi("o1", preliminary=True)
     scan()
     first = finalize_loading("v1", ["o1"])["loading_id"]
+    bez_reszty()
     issue(first)
     stored = hdi.get_hdi(draft["id"])
     with pytest.raises(HTTPException, match="Załadunek lub wydanie"):
