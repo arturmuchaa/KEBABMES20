@@ -38,6 +38,11 @@ describe('PasekAkcji', () => {
     const { container } = r(<PasekAkcji akcje={[A('1'), A('x', { ukryta: true })]} />)
     expect(przyciski(container)).toEqual(['Akcja 1'])
   })
+  it('wyszarzona pozycja w Więcej mówi dlaczego (dymek)', () => {
+    r(<PasekAkcji akcje={[A('1'), A('m', { wMenu: true, disabled: true, tip: 'Zaznacz palety ptaszkiem' })]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Więcej/ }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Akcja m' }).getAttribute('data-tip')).toBe('Zaznacz palety ptaszkiem')
+  })
   it('Esc zamyka menu Więcej', () => {
     r(<PasekAkcji akcje={[A('1'), A('2'), A('3'), A('4')]} />)
     fireEvent.click(screen.getByRole('button', { name: /Więcej/ }))
@@ -84,6 +89,17 @@ describe('PasekZaznaczenia', () => {
   it('pełny poziom domyślnie', () => {
     const { container } = r(<PasekZaznaczenia ile={2} rzeczownik={R} akcje={[A('1')]} onOdznacz={vi.fn()} />)
     expect(container.querySelector('[data-poziom="pelny"]')).toBeTruthy()
+  })
+  it('przemierza, gdy akcja przestaje być ukryta przy tej samej liczbie akcji', () => {
+    const obs: Array<() => void> = []
+    const RO = class { constructor(f: () => void) { obs.push(f) } observe() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', RO)
+    try {
+    const { rerender } = r(<PasekZaznaczenia ile={2} rzeczownik={R} akcje={[A('1'), A('2', { ukryta: true })]} onOdznacz={vi.fn()} />)
+    const przed = obs.length
+    rerender(<AppCtx.Provider value={app}><PasekZaznaczenia ile={2} rzeczownik={R} akcje={[A('1'), A('2')]} onOdznacz={vi.fn()} /></AppCtx.Provider>)
+    expect(obs.length).toBeGreaterThan(przed)
+    } finally { vi.unstubAllGlobals() }
   })
   it('✕ woła onOdznacz', () => {
     const on = vi.fn()

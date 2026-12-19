@@ -80,7 +80,7 @@ export function relRect(el: Element, app: HTMLElement | null, scale: number) {
 }
 
 // ─── Menu kontekstowe / rozwijane ─────────────────────────────────────────
-export interface MenuItem { label?: React.ReactNode; icon?: React.ReactNode; kbd?: string; danger?: boolean; onSelect?: () => void; header?: string; sep?: boolean; disabled?: boolean; checked?: boolean }
+export interface MenuItem { label?: React.ReactNode; icon?: React.ReactNode; kbd?: string; danger?: boolean; /** Dymek — np. powód wyszarzenia. */ tip?: string; onSelect?: () => void; header?: string; sep?: boolean; disabled?: boolean; checked?: boolean }
 
 export function Menu({ anchor, items, onClose, align = 'left', onLeft, onRight }: { anchor: Element; items: MenuItem[]; onClose: () => void; align?: 'left' | 'right'; onLeft?: () => void; onRight?: () => void }) {
   const { appRef, scale } = useApp()
@@ -117,7 +117,7 @@ export function Menu({ anchor, items, onClose, align = 'left', onLeft, onRight }
   return (
     <div ref={ref} className="menu" role="menu" style={{ left: pos?.left ?? -999, top: pos?.top ?? -999 }}>
       {items.map((it, i) => it.sep ? <hr key={i} /> : it.header ? <div key={i} className="mh">{it.header}</div> : (
-        <button key={i} role={it.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'} aria-checked={it.checked} disabled={it.disabled} className={it.danger ? 'danger' : ''} onClick={() => { onClose(); it.onSelect?.() }}>
+        <button key={i} role={it.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'} aria-checked={it.checked} disabled={it.disabled} className={it.danger ? 'danger' : ''} data-tip={it.tip} onClick={() => { onClose(); it.onSelect?.() }}>
           {it.checked !== undefined && <span className="ck">{it.checked ? <Check size={14} strokeWidth={2.4} /> : null}</span>}{it.icon}{it.label}{it.kbd && <span className="kbd">{it.kbd}</span>}
         </button>
       ))}

@@ -43,14 +43,14 @@ export function useZgloszoneDzialania(): Zgloszone | null {
   return useSyncExternalStore(m?.subskrybuj ?? (() => () => {}), m?.pobierz ?? (() => null))
 }
 
-const zCmd = (c: Cmd): MenuItem => ({ label: c.label, icon: c.icon, kbd: c.kbd, onSelect: c.run, disabled: c.disabled, danger: c.danger })
+const zCmd = (c: Cmd): MenuItem => ({ label: c.label, icon: c.icon, kbd: c.kbd, onSelect: c.run, disabled: c.disabled, danger: c.danger, tip: c.tip })
 
 /** Pozycje menu w stałej kolejności grup: Zamówienie · Ta zakładka · Drukuj · Dokumenty · Niebezpieczne. */
 export function menuDzialan(cmds: Cmd[], zakladka: Zgloszone | null): MenuItem[] {
   const zam = cmds.filter(c => (c.group === 2 || c.group === 8) && !c.menu && !c.danger).map(zCmd)
   const widziane = new Set<string>()
   const tab = (zakladka?.akcje ?? []).filter(a => !a.ukryta && !widziane.has(a.id) && widziane.add(a.id))
-    .map((a): MenuItem => ({ label: a.label, icon: a.icon, onSelect: a.run, disabled: a.disabled, danger: a.danger }))
+    .map((a): MenuItem => ({ label: a.label, icon: a.icon, onSelect: a.run, disabled: a.disabled, danger: a.danger, tip: a.tip }))
   const druk = cmds.find(c => c.id === 'print')?.menu ?? []
   const dok = cmds.find(c => c.id === 'docs')?.menu ?? []
   const grozne = cmds.filter(c => c.danger && !c.menu).map(zCmd)

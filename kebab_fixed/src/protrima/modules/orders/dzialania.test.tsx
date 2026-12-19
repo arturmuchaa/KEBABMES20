@@ -30,6 +30,11 @@ describe('menuDzialan', () => {
     expect(m.find(i => i.label === 'Usuń zamówienie…')!.danger).toBe(true)
     expect(m.find(i => i.label === 'Potwierdź')!.disabled).toBe(true)
   })
+  it('dymki (powód wyszarzenia) przechodzą do menu', () => {
+    const m = menuDzialan([{ id: 'edit', group: 2, label: 'Edytuj', disabled: true, tip: 'Edytować można szkic albo potwierdzone' }], { nazwa: 'Palety', akcje: [A('1', { disabled: true, tip: 'Zaznacz palety ptaszkiem' })] })
+    expect(m.find(i => i.label === 'Edytuj')!.tip).toBe('Edytować można szkic albo potwierdzone')
+    expect(m.find(i => i.label === 'Akcja 1')!.tip).toBe('Zaznacz palety ptaszkiem')
+  })
   it('bez zakładki brak grupy "Ta zakładka"', () => {
     expect(naglowki(menuDzialan(cmds, null))).not.toContain('Ta zakładka: Palety')
     expect(naglowki(menuDzialan(cmds, { nazwa: 'X', akcje: [] }))).toEqual(['Zamówienie', 'Drukuj', 'Dokumenty', 'Niebezpieczne'])

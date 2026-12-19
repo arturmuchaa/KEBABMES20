@@ -30,7 +30,7 @@ export type Akcja = {
 export type Poziom = 'pelny' | 'krotki' | 'menu'
 
 const widoczne = (a: Akcja[]) => a.filter(x => !x.ukryta)
-const doMenu = (a: Akcja[]): MenuItem[] => a.map(x => ({ label: x.label, icon: x.icon, onSelect: x.run, disabled: x.disabled, danger: x.danger }))
+const doMenu = (a: Akcja[]): MenuItem[] => a.map(x => ({ label: x.label, icon: x.icon, onSelect: x.run, disabled: x.disabled, danger: x.danger, tip: x.tip }))
 
 function Przycisk({ a, cls = 'btn sm', krotko }: { a: Akcja; cls?: string; krotko?: boolean }) {
   const label = krotko && a.krotko ? a.krotko : a.label
@@ -80,27 +80,32 @@ export function PasekZaznaczenia({ ile: n, rzeczownik, akcje, onOdznacz, poziom,
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const pomiar = useRef<HTMLDivElement>(null)
+  const dod = useRef<HTMLSpanElement>(null)
+  const v = widoczne(akcje)
+  // Przemierz, gdy zmienia się to, co widać (akcja odkryta na żywo, inna etykieta), nie tylko liczba akcji.
+  const podpis = `${n}|${v.map(a => `${a.id}:${a.label}:${a.krotko ?? ''}`).join('|')}`
   const [mierzony, setMierzony] = useState<Poziom>('pelny')
   const mierz = !poziom && typeof ResizeObserver !== 'undefined'
   useLayoutEffect(() => {
     const el = ref.current, m = pomiar.current
     if (!el || !m || typeof ResizeObserver === 'undefined') return
     const licz = () => {
-      const pelna = m.querySelector<HTMLElement>('.pm-pelna')?.scrollWidth || 0
-      const krotka = m.querySelector<HTMLElement>('.pm-krotka')?.scrollWidth || 0
+      const extra = dod.current?.offsetWidth ?? 0
+      const pelna = (m.querySelector<HTMLElement>('.pm-pelna')?.scrollWidth || 0) + extra
+      const krotka = (m.querySelector<HTMLElement>('.pm-krotka')?.scrollWidth || 0) + extra
       setMierzony(poziomPaska(el.clientWidth, pelna, krotka))
     }
     const ro = new ResizeObserver(licz)
     ro.observe(el); licz()
     return () => ro.disconnect()
-  }, [n, akcje.length])
+  }, [podpis, mierz])
   if (n <= 0) return null
-  const v = widoczne(akcje)
   const p = poziom ?? mierzony
   const naPasku = p === 'menu' ? v.slice(0, 2) : v
-  const wiersz = (kr: boolean, lista: Akcja[], wiecej: Akcja[]) => <>
+  // Kopie do pomiaru nie montują `dodatki` (mogą mieć stan i efekty) — ich szerokość dodaje się z prawdziwego elementu.
+  const wiersz = (kr: boolean, lista: Akcja[], wiecej: Akcja[], kopia = false) => <>
     <b className="zazn-ile">Zaznaczono {ile(n, ...rzeczownik)}</b>
-    {dodatki}
+    {!kopia && dodatki && <span ref={dod} className="zazn-dodatki">{dodatki}</span>}
     {lista.map(a => <Przycisk key={a.id} a={a} krotko={kr} />)}
     {wiecej.length > 0 && <Wiecej akcje={wiecej} />}
     <span className="zazn-grow" />
@@ -111,8 +116,8 @@ export function PasekZaznaczenia({ ile: n, rzeczownik, akcje, onOdznacz, poziom,
       {wiersz(p !== 'pelny', naPasku, p === 'menu' ? v.slice(2) : [])}
       {/* Niewidoczna kopia (visibility: hidden) do pomiaru szerokości pełnej i krótkiej wersji. */}
       {mierz && <div ref={pomiar} className="zazn-pomiar" aria-hidden="true">
-        <div className="pm-pelna">{wiersz(false, v, [])}</div>
-        <div className="pm-krotka">{wiersz(true, v, [])}</div>
+        <div className="pm-pelna">{wiersz(false, v, [], true)}</div>
+        <div className="pm-krotka">{wiersz(true, v, [], true)}</div>
       </div>}
     </div>
   )
