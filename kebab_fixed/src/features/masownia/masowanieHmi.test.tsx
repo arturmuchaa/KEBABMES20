@@ -203,6 +203,29 @@ describe('MasowanieHmiPage', () => {
   })
 })
 
+/** Woda wpisana z przepływomierza (waga i dozownik w testach są odłączone). */
+const wpiszWode = (litry: string) => {
+  for (const z of litry) fireEvent.click(screen.getByRole('button', { name: z }))
+}
+
+/**
+ * Realna kolejność przy masownicy (właściciel 19.12.2026): woda → przyprawy
+ * (wymieszać) → mięso. Paczka przypraw jest wskazywana PRZED wodą, bo to ona
+ * mówi, na ile kilogramów jest wsad — z tego wynika dawka wody i mięso.
+ */
+const doMiesaZPaczka = async (maszyna: string, zlecenie: RegExp, paczka: RegExp, litry: string) => {
+  fireEvent.click(screen.getByRole('button', { name: /Załaduj masownicę/i }))
+  fireEvent.click(screen.getByRole('button', { name: maszyna }))
+  fireEvent.click(screen.getByRole('button', { name: zlecenie }))
+  fireEvent.click(screen.getByRole('button', { name: /Dalej — przyprawy/ }))
+  await waitFor(() => expect(screen.getByText(/Przyprawy do tego wsadu/i)).toBeInTheDocument())
+  fireEvent.click(screen.getByRole('button', { name: paczka }))
+  await waitFor(() => expect(screen.getAllByText(/Zadaj dawkę/i).length).toBeGreaterThan(0))
+  wpiszWode(litry)
+  fireEvent.click(screen.getByRole('button', { name: /Dalej — mięso/ }))
+  await waitFor(() => expect(screen.getByText('Mięso do wsadu')).toBeInTheDocument())
+}
+
 describe('ścieżka załadunku — od maszyny do bramki partii', () => {
   it('operator wskazuje maszynę i zlecenie, a potem widzi tylko partie biura', async () => {
     stan.wsady = []
@@ -226,17 +249,11 @@ describe('ścieżka załadunku — od maszyny do bramki partii', () => {
       taken: {},
     }
 
+    stan.pojemniki = [{ id: 'c7', cart_no: 7, order_id: 'o1', order_no: 'MAS/17/09/26', recipe_name: 'KIRMIZI', kg_target: 200, bags: 1, ingredients: [], status: 'prepared' }]
+
     render(<MasowanieHmiPage />)
     await waitFor(() => expect(screen.getByText(/Załaduj masownicę/i)).toBeInTheDocument())
-
-    fireEvent.click(screen.getByRole('button', { name: /Załaduj masownicę/i }))
-    await waitFor(() => expect(screen.getByText('Wsad i masownica')).toBeInTheDocument())
-
-    fireEvent.click(screen.getByRole('button', { name: 'Masownica 1' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Wsad MAS/17/09/26' }))
-    fireEvent.click(screen.getByRole('button', { name: /Dalej — mięso/ }))
-
-    await waitFor(() => expect(screen.getByText('Mięso do wsadu')).toBeInTheDocument())
+    await doMiesaZPaczka('Masownica 1', /Wsad MAS\/17\/09\/26/, /nr 7/, '36')
     expect(screen.getByRole('button', { name: /PAL\/17\/09\/26\/1/ })).toBeEnabled()
     expect(screen.getByRole('button', { name: /PAL\/17\/09\/26\/2/ })).toBeDisabled()
     expect(screen.getByText(/Biuro wskazało partię: 511/)).toBeInTheDocument()
@@ -263,14 +280,11 @@ describe('ścieżka załadunku — od maszyny do bramki partii', () => {
       taken: {},
     }
 
+    stan.pojemniki = [{ id: 'c7', cart_no: 7, order_id: 'o1', order_no: 'MAS/17/09/26', recipe_name: 'KIRMIZI', kg_target: 200, bags: 1, ingredients: [], status: 'prepared' }]
+
     render(<MasowanieHmiPage />)
     await waitFor(() => expect(screen.getByText(/Załaduj masownicę/i)).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /Załaduj masownicę/i }))
-    fireEvent.click(screen.getByRole('button', { name: 'Masownica 1' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Wsad MAS/17/09/26' }))
-    fireEvent.click(screen.getByRole('button', { name: /Dalej — mięso/ }))
-
-    await waitFor(() => expect(screen.getByText('Mięso do wsadu')).toBeInTheDocument())
+    await doMiesaZPaczka('Masownica 1', /Wsad MAS\/17\/09\/26/, /nr 7/, '36')
     expect(screen.getByRole('button', { name: /PAL\/17\/09\/26\/1/ })).toBeEnabled()
     expect(screen.getByRole('button', { name: /PAL\/17\/09\/26\/2/ })).toBeEnabled()
   })
@@ -345,7 +359,7 @@ describe('nic nie powstaje bez zważenia', () => {
     expect(masowniaApi.createCart).not.toHaveBeenCalled()
   })
 
-  it('załadunek bez gotowych przypraw prowadzi przez wagę, nie prosto do wody', async () => {
+  it('bez gotowej paczki: najpierw woda, potem przyprawy przy maszynie, na końcu mięso', async () => {
     stan.wsady = []; stan.pojemniki = []
     stan.zlecenia = [{ id: 'o1', orderNo: 'MAS/17/09/26', recipeId: 'r1', recipeName: 'KIRMIZI',
                        meatKg: 200, kgDone: 0, daySeq: 1, status: 'confirmed', meatLots: [] }]
@@ -362,17 +376,19 @@ describe('nic nie powstaje bez zważenia', () => {
     fireEvent.click(screen.getByRole('button', { name: /Załaduj masownicę/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Masownica 1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Wsad MAS/17/09/26' }))
-    fireEvent.click(screen.getByRole('button', { name: /Dalej — mięso/ }))
-    await waitFor(() => expect(screen.getByText('Mięso do wsadu')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /PAL\/1/ }))
-    fireEvent.click(screen.getByRole('button', { name: /^Załaduj/ }))
-
-    // Paczkę przypraw wskazuje się PO mięsie; tu żadna nie czeka.
+    fireEvent.click(screen.getByRole('button', { name: /Dalej — przyprawy/ }))
     await waitFor(() => expect(screen.getByText(/Przyprawy do tego wsadu/i)).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /Odważ teraz przy maszynie/i }))
 
+    // Najpierw woda na 200 kg (18 L/100 kg), dopiero potem waga przypraw.
+    await waitFor(() => expect(screen.getAllByText(/Zadaj dawkę/i).length).toBeGreaterThan(0))
+    expect(screen.getByText('36')).toBeInTheDocument()
+    expect(screen.queryByText(/Przyprawy do masownicy/i)).not.toBeInTheDocument()
+    wpiszWode('36')
+    fireEvent.click(screen.getByRole('button', { name: /Dalej — przyprawy/ }))
+
     await waitFor(() => expect(screen.getByText(/Przyprawy do masownicy/i)).toBeInTheDocument())
-    expect(screen.queryByText(/Zadaj dawkę/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('Mięso do wsadu')).not.toBeInTheDocument()
   })
 })
 
@@ -530,11 +546,12 @@ describe('czas masowania i animacja', () => {
 })
 
 /**
- * Pełna ścieżka z gotowymi przyprawami (właściciel 18.09.2026): maszyna →
- * zlecenie → MIĘSO → dopiero teraz paczka worków → woda.
+ * Pełna ścieżka z gotowymi przyprawami (właściciel 19.12.2026 — jak na hali):
+ * maszyna → zlecenie → paczka (wielkość wsadu) → woda → mięso → Załaduj.
  */
 describe('załadunek z gotową paczką przypraw', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     stan.wsady = []
     stan.zlecenia = [{ id: 'o1', orderNo: 'MAS/18/09/26', recipeId: 'r1', recipeName: 'KIRMIZI',
                        meatKg: 2000, kgDone: 0, daySeq: 1, status: 'confirmed', meatLots: [] }]
@@ -543,34 +560,69 @@ describe('załadunek z gotową paczką przypraw', () => {
         kg_target: 200, bags: 1, ingredients: [], status: 'prepared' },
       { id: 'c2', cart_no: 8, order_id: 'o1', order_no: 'MAS/18/09/26', recipe_name: 'KIRMIZI',
         kg_target: 600, bags: 3, ingredients: [], status: 'prepared' },
+      { id: 'c3', cart_no: 9, order_id: 'o-inne', order_no: 'MAS/18/09/26/2', recipe_name: 'RED',
+        kg_target: 200, bags: 1, ingredients: [], status: 'prepared' },
     ]
     stan.mieso = {
-      pallets: [{ id: 'p1', palletNo: 'PAL/1', kgNet: 600, expiryDate: '2026-10-01',
-                  lots: [{ lotNo: '563', kg: 600 }] }],
-      lots: [{ meatStockId: 'ms-563', lotNo: '563', materialName: 'Mięso z/s',
-               materialTypeId: 'mat-mieso-zs', kgFree: 600, expiryDate: '2026-10-01' }],
+      pallets: [
+        { id: 'p1', palletNo: 'PAL/1', kgNet: 200, expiryDate: '2026-10-01', lots: [{ lotNo: '563', kg: 200 }] },
+        { id: 'p2', palletNo: 'PAL/2', kgNet: 230, expiryDate: '2026-10-01', lots: [{ lotNo: '564', kg: 230 }] },
+      ],
+      lots: [
+        { meatStockId: 'ms-563', lotNo: '563', materialName: 'Mięso z/s', materialTypeId: 'mat-mieso-zs', kgFree: 200, expiryDate: '2026-10-01' },
+        { meatStockId: 'ms-564', lotNo: '564', materialName: 'Mięso z/s', materialTypeId: 'mat-mieso-zs', kgFree: 230, expiryDate: '2026-10-01' },
+      ],
       taken: {},
     }
   })
 
-  it('przy 600 kg mięsa paczka na 200 kg jest zablokowana', async () => {
+  it('masownica 1 nie weźmie paczki na 600 kg ani paczki innego zlecenia', async () => {
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByText(/Załaduj masownicę/i)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /Załaduj masownicę/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Masownica 1' }))
+    fireEvent.click(screen.getByRole('button', { name: /Wsad MAS\/18\/09\/26$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Dalej — przyprawy/ }))
+
+    await waitFor(() => expect(screen.getByText(/Przyprawy do tego wsadu/i)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /nr 7/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /nr 8/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /nr 9/i })).toBeDisabled()
+    expect(screen.getByText(/masownica 1 bierze najwyżej 250 kg/i)).toBeInTheDocument()
+    expect(screen.getByText(/Ta paczka jest do zlecenia MAS\/18\/09\/26\/2/)).toBeInTheDocument()
+  })
+
+  it('paczka ustala wsad: woda na 200 kg, przypomnienie o wsypaniu, mięso dokładnie na 200 kg', async () => {
+    const { masowniaApi } = await import('@/lib/api')
     render(<MasowanieHmiPage />)
     await waitFor(() => expect(screen.getByText(/Załaduj masownicę/i)).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /Załaduj masownicę/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Masownica 3' }))
-    fireEvent.click(screen.getByRole('button', { name: /Wsad MAS\/18\/09\/26/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Wsad MAS\/18\/09\/26$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Dalej — przyprawy/ }))
+    await waitFor(() => expect(screen.getByText(/Przyprawy do tego wsadu/i)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /nr 7/i }))
+
+    await waitFor(() => expect(screen.getAllByText(/Zadaj dawkę/i).length).toBeGreaterThan(0))
+    expect(screen.getByText('36')).toBeInTheDocument()
+    expect(screen.getByText(/Potem wsyp przyprawy z paczki nr 7 \(1 worek\) i wymieszaj/)).toBeInTheDocument()
+    wpiszWode('36')
     fireEvent.click(screen.getByRole('button', { name: /Dalej — mięso/ }))
 
     await waitFor(() => expect(screen.getByText('Mięso do wsadu')).toBeInTheDocument())
+    // 230 kg nie pasuje do przypraw i wody na 200 kg.
+    fireEvent.click(screen.getByRole('button', { name: /PAL\/2/ }))
+    expect(screen.getByRole('button', { name: /^Załaduj/ })).toBeDisabled()
+    expect(screen.getByText(/Przyprawy i woda są na 200 kg/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /PAL\/2/ }))
     fireEvent.click(screen.getByRole('button', { name: /PAL\/1/ }))
     fireEvent.click(screen.getByRole('button', { name: /^Załaduj/ }))
 
-    await waitFor(() => expect(screen.getByText(/Przyprawy do tego wsadu/i)).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: /nr 8/i })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /nr 7/i })).toBeDisabled()
-
-    fireEvent.click(screen.getByRole('button', { name: /nr 8/i }))
-    await waitFor(() => expect(screen.getAllByText(/Zadaj dawkę/i).length).toBeGreaterThan(0))
+    await waitFor(() => expect(masowniaApi.load).toHaveBeenCalled())
+    expect((masowniaApi.load as any).mock.calls[0][0]).toMatchObject({
+      orderId: 'o1', machineId: 3, cartId: 'c1', waterL: 36,
+      meat: [{ palletId: 'p1', lotNo: '563', kg: 200 }],
+    })
   })
 })
 
@@ -613,17 +665,17 @@ describe('start masownicy', () => {
     fireEvent.click(screen.getByRole('button', { name: /Załaduj masownicę/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Masownica 1' }))
     fireEvent.click(screen.getByRole('button', { name: /Wsad MAS\/18\/09\/26/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Dalej — przyprawy/ }))
+    await waitFor(() => expect(screen.getByText(/Przyprawy do tego wsadu/i)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /Odważ teraz przy maszynie/i }))
+    // Receptura bez wody i bez przypraw — oba ekrany przepuszczają dalej.
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Dalej$/ })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /^Dalej$/ }))
+    await waitFor(() => expect(screen.getByText(/Przyprawy do masownicy/i)).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /Dalej — mięso/ }))
     await waitFor(() => expect(screen.getByText('Mięso do wsadu')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /PAL\/1/ }))
     fireEvent.click(screen.getByRole('button', { name: /^Załaduj/ }))
-    await waitFor(() => expect(screen.getByText(/Przyprawy do tego wsadu/i)).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /Odważ teraz przy maszynie/i }))
-    await waitFor(() => expect(screen.getByText(/Przyprawy do masownicy/i)).toBeInTheDocument())
-    // Receptura bez przypraw i bez wody — oba ekrany przepuszczają dalej.
-    fireEvent.click(screen.getByRole('button', { name: /Dalej — woda/ }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Dalej$/ })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /^Dalej$/ }))
   }
 
   it('po załadunku pyta, czy rozpocząć — nic nie rusza samo', async () => {
@@ -837,5 +889,18 @@ describe('dziś wymieszane — historia i dodruk', () => {
     stan.dzisiaj = []
     await otworz()
     expect(screen.getByText(/nic jeszcze nie zeszło/i)).toBeInTheDocument()
+  })
+})
+
+describe('lista zleceń przy załadunku', () => {
+  it('zlecenie z odważonymi już przyprawami mówi „przyprawy odważone”, nie „zostało 0 kg”', async () => {
+    const { LoadPicker } = await import('./components/LoadPicker')
+    render(<LoadPicker
+      orders={[{ id: 'o1', orderNo: 'MAS/1', recipeId: 'r1', recipeName: 'KIRMIZI', meatKg: 200, kgDone: 0,
+                 daySeq: 1, status: 'confirmed', meatLots: [], zostalo: 0 } as any]}
+      zajeteMaszyny={[]} machineId={1} orderId={null}
+      onMachine={() => {}} onOrder={() => {}} onBack={() => {}} onNext={() => {}} />)
+    expect(screen.getByText(/MAS\/1 · przyprawy odważone/)).toBeInTheDocument()
+    expect(screen.queryByText(/zostało 0 kg/)).not.toBeInTheDocument()
   })
 })

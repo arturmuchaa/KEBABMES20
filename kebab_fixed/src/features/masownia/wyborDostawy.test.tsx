@@ -68,23 +68,39 @@ function ekran(dostawy: Record<string, DostawaPrzyprawy[]> | undefined) {
 }
 
 describe('ważenie z dostawą', () => {
-  it('bez wybranej dostawy waga nie zapisuje przyprawy', () => {
-    const { onWeigh, odczyt } = ekran({ 'ing-sol': [D('a', 'DF/3/11', 4, true)] })
-    odczyt(1.2)
-    expect(onWeigh).not.toHaveBeenCalled()
-  })
-
-  it('zapisuje dostawę i podpowiedź razem z odczytem', () => {
-    const { onWeigh, odczyt } = ekran({ 'ing-sol': [D('a', 'DF/3/11', 4, true)] })
-    fireEvent.click(screen.getByRole('button', { name: /DF\/3\/11/ }))
+  it('domyślnie bierze najstarszą — waga zapisuje bez dotykania ekranu', () => {
+    const { onWeigh, odczyt } = ekran({ 'ing-sol': [D('a', 'DF/3/11', 4, true), D('b', 'DF/1/12', 9)] })
+    expect(screen.queryByText('Z której dostawy bierzesz?')).not.toBeInTheDocument()
+    expect(screen.getByText(/z dostawy DF\/3\/11/)).toBeInTheDocument()
+    expect(screen.getByText('najstarsza')).toBeInTheDocument()
     odczyt(1.2)
     expect(onWeigh).toHaveBeenCalledWith(SOL, 1.2, false,
       { lots: [{ lotId: 'a', kg: 1.2 }], suggestedLotId: 'a', overrideReason: undefined })
   })
 
+  it('„Zmień dostawę” otwiera listę; inna dostawa idzie z powodem', () => {
+    const { onWeigh, odczyt } = ekran({ 'ing-sol': [D('a', 'DF/3/11', 4, true), D('b', 'DF/1/12', 9)] })
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień dostawę' }))
+    expect(screen.getByText('Z której dostawy bierzesz?')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /DF\/1\/12/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Najstarsza zastawiona / niedostępna' }))
+    expect(screen.getByText(/z dostawy DF\/1\/12/)).toBeInTheDocument()
+    odczyt(1.2)
+    expect(onWeigh).toHaveBeenCalledWith(SOL, 1.2, false,
+      { lots: [{ lotId: 'b', kg: 1.2 }], suggestedLotId: 'a', overrideReason: 'Najstarsza zastawiona / niedostępna' })
+  })
+
+  it('lista otwarta przez pomyłkę — „Zostaw najstarszą” wraca bez zmiany', () => {
+    const { onWeigh, odczyt } = ekran({ 'ing-sol': [D('a', 'DF/3/11', 4, true), D('b', 'DF/1/12', 9)] })
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień dostawę' }))
+    odczyt(1.2)
+    expect(onWeigh).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Zostaw najstarszą/ }))
+    expect(screen.getByText(/z dostawy DF\/3\/11/)).toBeInTheDocument()
+  })
+
   it('gdy dostawa ma mniej niż potrzeba, resztę bierze z następnej i zapisuje dwie dostawy', () => {
     const { onWeigh, odczyt } = ekran({ 'ing-sol': [D('a', 'DF/3/11', 0.8, true), D('b', 'DF/1/12', 9)] })
-    fireEvent.click(screen.getByRole('button', { name: /DF\/3\/11/ }))
     expect(screen.getByText(/0,8 kg z DF\/3\/11, reszta z DF\/1\/12/)).toBeInTheDocument()
     odczyt(1.2)
     expect(onWeigh.mock.calls[0][3].lots).toEqual([{ lotId: 'a', kg: 0.8 }, { lotId: 'b', kg: 0.4 }])

@@ -28,7 +28,10 @@ export interface MeatTake {
 const kg = (n: number) => `${Math.round(n * 10) / 10}`.replace('.', ',')
 const dPl = (iso: string) => (iso || '').slice(8, 10) + '.' + (iso || '').slice(5, 7)
 
-export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, receptura, nastepnePp, onConfirm, onBack }: {
+/** Ile kilogramów mięsa wolno odejść od wsadu, na który są przyprawy i woda. */
+export const TOL_WSADU_KG = 1
+
+export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, receptura, nastepnePp, onConfirm, onBack }: {
   meat: MeatTilesInput
   /** Ładowane zlecenie — jego własna rezerwacja wraca do puli. */
   orderId: string
@@ -37,6 +40,9 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, receptur
   /** Ile NAJWIĘCEJ weźmie ta masownica. Ponad to nie miesza równo, a operator
    *  zauważa to dopiero po 50 minutach — dlatego blokujemy tu, nie później. */
   maxKg: number
+  /** Wsad, na który już poszły woda i przyprawy — mięsa musi wejść tyle samo
+   *  (±TOL_WSADU_KG). Bez tego (stary tor) mięso wyznacza wsad samo. */
+  wsadKg?: number
   /** Receptura wsadu — z niej liczymy, ile mięsa wyjdzie z masownicy. */
   receptura?: RecipeIngredient[]
   /** Kolejny wolny numer partii łączonej (PP). Wsad z dwóch partii dostaje go
@@ -58,7 +64,8 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, receptur
   const etykietaPlanu = officeChoiceLabel(orderLots)
   const ponadMaszyne = maxKg > 0 && razem > maxKg + 1e-9
   const nadmiar = Math.round((razem - maxKg) * 10) / 10
-  const wolnoZaladowac = wsad.length > 0 && !ponadMaszyne
+  const pozaWsadem = wsadKg !== undefined && wsad.length > 0 && Math.abs(razem - wsadKg) > TOL_WSADU_KG + 1e-9
+  const wolnoZaladowac = wsad.length > 0 && !ponadMaszyne && !pozaWsadem
   const partia = batchNoFromLots(wsad.map(t => t.lotNo))
   const wyjscie = kgNaWyjsciu(razem, receptura ?? [])
 
@@ -232,6 +239,10 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, receptur
         {ponadMaszyne ? (
           <span className="text-[15px] font-extrabold" style={{ color: 'var(--red)' }}>
             Masownica nie weźmie tyle — zdejmij {kg(nadmiar)} kg
+          </span>
+        ) : pozaWsadem ? (
+          <span className="text-[15px] font-extrabold" style={{ color: 'var(--red)' }}>
+            Przyprawy i woda są na {kg(wsadKg!)} kg — {razem > wsadKg! ? `zdejmij ${kg(razem - wsadKg!)}` : `dołóż ${kg(wsadKg! - razem)}`} kg
           </span>
         ) : null}
         <PoleSkanu opis="Skanuj paletę mięsa" onKod={zeSkanu} blad={bladSkanu} />

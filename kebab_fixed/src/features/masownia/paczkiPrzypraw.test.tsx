@@ -42,18 +42,18 @@ describe('lista paczek na ekranie głównym', () => {
   })
 })
 
-describe('wybór paczki po wskazaniu mięsa', () => {
-  it('paczka na inny wsad jest zablokowana z powodem', () => {
-    render(<PackPicker carts={paczki} kgMeat={600} recipeName="YAPRAK"
+describe('wybór paczki — pierwszy krok przy masownicy', () => {
+  it('paczka za duża na masownicę jest zablokowana z powodem', () => {
+    render(<PackPicker carts={paczki} machineId={1} maxKg={250} recipeName="KIRMIZI"
       onPick={vi.fn()} onWeighNow={vi.fn()} onBack={vi.fn()} />)
-    expect(screen.getByRole('button', { name: /nr 2/i })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /nr 1/i })).toBeDisabled()
-    expect(screen.getByText(/przyprawy na 200 kg/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /nr 1/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /nr 2/i })).toBeDisabled()
+    expect(screen.getByText(/paczka na 600 kg — masownica 1 bierze najwyżej 250 kg/i)).toBeInTheDocument()
   })
 
   it('oddaje wybraną paczkę', () => {
     const onPick = vi.fn()
-    render(<PackPicker carts={paczki} kgMeat={600} recipeName="YAPRAK"
+    render(<PackPicker carts={paczki} machineId={3} maxKg={700} recipeName="YAPRAK"
       onPick={onPick} onWeighNow={vi.fn()} onBack={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /nr 2/i }))
     expect(onPick).toHaveBeenCalledWith(paczki[1])
@@ -61,7 +61,7 @@ describe('wybór paczki po wskazaniu mięsa', () => {
 
   it('bez pasującej paczki zostaje ważenie przy maszynie', () => {
     const onWeighNow = vi.fn()
-    render(<PackPicker carts={paczki} kgMeat={507} recipeName="KIRMIZI"
+    render(<PackPicker carts={paczki} machineId={1} maxKg={250} orderId="o-inne" recipeName="KIRMIZI"
       onPick={vi.fn()} onWeighNow={onWeighNow} onBack={vi.fn()} />)
     expect(screen.getByRole('button', { name: /nr 1/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /nr 2/i })).toBeDisabled()
@@ -70,7 +70,7 @@ describe('wybór paczki po wskazaniu mięsa', () => {
   })
 
   it('mówi, ile worków zabrać do maszyny', () => {
-    render(<PackPicker carts={paczki} kgMeat={600} recipeName="YAPRAK"
+    render(<PackPicker carts={paczki} machineId={3} maxKg={700} recipeName="YAPRAK"
       onPick={vi.fn()} onWeighNow={vi.fn()} onBack={vi.fn()} />)
     expect(screen.getByRole('button', { name: /nr 2/i })).toHaveTextContent(/3 worki/i)
   })

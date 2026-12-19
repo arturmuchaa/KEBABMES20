@@ -47,7 +47,8 @@ async function dojdzDoWazenia() {
   fireEvent.click(screen.getByRole('button', { name: /MAS\/19\/12\/26/ }))
   await waitFor(() => expect(screen.getByRole('button', { name: /^200 kg/ })).toBeInTheDocument())
   fireEvent.click(screen.getByRole('button', { name: /^200 kg/ }))
-  await waitFor(() => expect(screen.getByText('Z której dostawy bierzesz?')).toBeInTheDocument())
+  // Najstarsza dostawa jest wybrana od razu — operator waży bez dotykania ekranu.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Zmień dostawę' })).toBeInTheDocument())
   return v
 }
 
@@ -55,6 +56,7 @@ describe('ważalnia — paczka z dostawami', () => {
   it('paczka wysyła dostawy, podpowiedź, składnik i operatora', async () => {
     const v = await dojdzDoWazenia()
     expect(api.dostawyPrzypraw).toHaveBeenCalledWith(['ing-sol'])
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień dostawę' }))
     fireEvent.click(screen.getByRole('button', { name: /DF\/1\/12/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Otwarty worek z innej dostawy' }))
     await act(async () => { waga.gross = 0; v.rerender(<MasowanieHmiPage />) })

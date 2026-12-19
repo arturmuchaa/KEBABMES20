@@ -55,7 +55,10 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
   dostawy?: Record<string, DostawaPrzyprawy[]>
 }) {
   const waga = useScale()
+  // Wybór INNEJ niż najstarsza dostawy (na pozycję). Brak wpisu = najstarsza:
+  // operator waży od razu, a „Zmień dostawę” otwiera listę tylko na żądanie.
   const [wybor, setWybor] = useState<Record<number, { lotId: string; powod?: string }>>({})
+  const [zmienia, setZmienia] = useState(false)
   const [reczne, setReczne] = useState('')
   const dwellRef = useRef<number | null>(null)
   // Bramka uzbrojona = wolno zapisać pozycję. Rozbraja ją każdy zapis, uzbraja
@@ -75,18 +78,24 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
   // `ingredientId` nie ma czego szukać w magazynie — traktujemy jak brak.
   const wczytuje = !!(biezacy && dostawy && klucz && dostawy[klucz] === undefined)
   const listaDostaw = biezacy && dostawy && !wczytuje ? (klucz ? dostawy[klucz] : []) : null
-  const wybrana = biezacy ? wybor[biezacy.seq] : undefined
+  const najstarsza = listaDostaw ? (listaDostaw.find(d => d.podpowiedz) ?? listaDostaw[0]) : undefined
+  const wybrana = biezacy
+    ? (wybor[biezacy.seq] ?? (najstarsza ? { lotId: najstarsza.lotId } : undefined))
+    : undefined
   const brakDostaw = listaDostaw !== null && listaDostaw.length === 0
-  const trzebaWybrac = listaDostaw !== null && !brakDostaw && !wybrana
+  const trzebaWybrac = listaDostaw !== null && !brakDostaw && zmienia
   /** Rozpis na dostawy dla odczytu; undefined = tryb bez dostaw, null = za mało na stanie. */
   const dostawaDla = (kg: number): DostawyPozycji | undefined | null => {
     if (listaDostaw === null || !biezacy) return undefined
     if (!wybrana) return null
     const lots = rozpiszNaDostawy(listaDostaw, wybrana.lotId, kg)
     if (!lots) return null
-    return { lots, suggestedLotId: listaDostaw.find(d => d.podpowiedz)?.lotId, overrideReason: wybrana.powod }
+    return { lots, suggestedLotId: najstarsza?.lotId, overrideReason: wybrana.powod }
   }
   const zablokowana = brakDostaw || trzebaWybrac || wczytuje
+
+  // Nowa pozycja zaczyna znów od najstarszej, z zamkniętą listą.
+  useEffect(() => { setZmienia(false) }, [biezacy?.seq])
 
   useEffect(() => {
     if (waga.connected && pusta) setUzbrojona(true)
@@ -191,12 +200,12 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
               {przyMaszynie ? (
                 <>
                   <span className="text-[15px]" style={{ color: 'var(--mut)' }}>
-                    Wsyp je do masownicy i przejdź do wody.
+                    Wsyp je do masownicy, wymieszaj z wodą i przejdź do mięsa.
                   </span>
                   <button type="button" onClick={() => onDone(1)}
                     className="h-[60px] px-7 rounded-[10px] text-lg font-extrabold mt-3"
                     style={{ background: 'var(--success)', color: '#fff' }}>
-                    Dalej — woda
+                    Dalej — mięso
                   </button>
                 </>
               ) : (
@@ -231,7 +240,16 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
             </span>
           ) : trzebaWybrac ? (
             <WyborDostawy dostawy={listaDostaw!} potrzeba={biezacy.qty}
-              onWybierz={w => setWybor(p => ({ ...p, [biezacy.seq]: w }))} />
+              onWybierz={w => {
+                setWybor(p => {
+                  const n = { ...p }
+                  if (w.lotId === najstarsza?.lotId) delete n[biezacy.seq]
+                  else n[biezacy.seq] = w
+                  return n
+                })
+                setZmienia(false)
+              }}
+              onAnuluj={() => setZmienia(false)} />
           ) : (
             <>
               <span className="text-[10px] font-extrabold uppercase tracking-[0.16em]" style={{ color: 'var(--mut)' }}>
@@ -242,7 +260,8 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
                 potrzeba {qty(biezacy.qty)} {biezacy.unit} (±{Math.round(tolerancjaPrzyprawy(biezacy.qty) * 1000)} g)
               </span>
               {wybrana && listaDostaw ? <OpisDostawy lista={listaDostaw} lotId={wybrana.lotId} potrzeba={biezacy.qty}
-                onZmien={() => setWybor(p => { const n = { ...p }; delete n[biezacy.seq]; return n })} /> : null}
+                najstarsza={wybrana.lotId === najstarsza?.lotId}
+                onZmien={() => setZmienia(true)} /> : null}
 
               {waga.connected ? (
                 <>
@@ -306,20 +325,35 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
   )
 }
 
-/** Z której dostawy (i ewentualnie z której jeszcze) pójdzie ta przyprawa. */
-function OpisDostawy({ lista, lotId, potrzeba, onZmien }: {
-  lista: DostawaPrzyprawy[]; lotId: string; potrzeba: number; onZmien: () => void
+/** Z której dostawy (i ewentualnie z której jeszcze) pójdzie ta przyprawa.
+ *  Stoi z boku jako informacja — zmiana jest na żądanie, nie co pozycję. */
+function OpisDostawy({ lista, lotId, potrzeba, najstarsza, onZmien }: {
+  lista: DostawaPrzyprawy[]; lotId: string; potrzeba: number; najstarsza: boolean; onZmien: () => void
 }) {
   const d = lista.find(x => x.lotId === lotId)
   if (!d) return null
   const rozpis = rozpiszNaDostawy(lista, lotId, potrzeba)
   const druga = rozpis && rozpis.length > 1 ? lista.find(x => x.lotId === rozpis[1].lotId) : undefined
   return (
-    <span className="text-[15px] font-bold flex items-center gap-3">
-      {druga
-        ? `${kgPl(d.qtyAvailable).replace(/0+$/, '').replace(/,$/, '')} kg z ${nazwaDostawy(d)}, reszta z ${nazwaDostawy(druga)}`
-        : rozpis ? `z dostawy ${nazwaDostawy(d)}` : <span style={{ color: 'var(--red)' }}>Na stanie za mało tej przyprawy</span>}
-      <button type="button" onClick={onZmien} className="text-sm font-extrabold" style={{ color: 'var(--accent)' }}>zmień</button>
+    <span className="flex items-center gap-3 mt-1 rounded-xl py-2 pl-4 pr-2"
+      style={{ background: 'var(--panel)', border: '1.5px solid var(--line)' }}>
+      <span className="text-[16px] font-bold">
+        {druga
+          ? `${kgPl(d.qtyAvailable).replace(/0+$/, '').replace(/,$/, '')} kg z ${nazwaDostawy(d)}, reszta z ${nazwaDostawy(druga)}`
+          : rozpis ? `z dostawy ${nazwaDostawy(d)}` : <span style={{ color: 'var(--red)' }}>Na stanie za mało tej przyprawy</span>}
+      </span>
+      {najstarsza ? (
+        <span className="text-[13px] font-extrabold px-2 py-0.5 rounded-md"
+          style={{ color: 'var(--success)', background: 'var(--successSoft)' }}>najstarsza</span>
+      ) : (
+        <span className="text-[13px] font-extrabold px-2 py-0.5 rounded-md"
+          style={{ color: 'var(--amb)', background: 'var(--ambSoft)' }}>zmieniona</span>
+      )}
+      <button type="button" onClick={onZmien}
+        className="h-[44px] px-4 rounded-[9px] text-[15px] font-extrabold"
+        style={{ background: 'var(--accentSoft)', color: 'var(--accent)' }}>
+        Zmień dostawę
+      </button>
     </span>
   )
 }

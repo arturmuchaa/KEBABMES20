@@ -82,7 +82,7 @@ export function LoadPicker({ orders, zajeteMaszyny, machineId, orderId, onMachin
                 }}>
                 <span className="text-lg font-extrabold truncate">{o.recipeName}</span>
                 <span className="hmi-v10-mono text-xs font-semibold" style={{ color: 'var(--mut)' }}>
-                  {o.orderNo} · zostało {Math.round(o.zostalo)} kg
+                  {o.orderNo} · {o.zostalo > 0 ? `zostało ${Math.round(o.zostalo)} kg` : 'przyprawy odważone'}
                 </span>
                 {(o.meatLots ?? []).length ? (
                   <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
@@ -113,7 +113,7 @@ export function LoadPicker({ orders, zajeteMaszyny, machineId, orderId, onMachin
             background: 'var(--accent)', color: '#fff',
             opacity: gotowe ? 1 : 0.35, cursor: gotowe ? 'pointer' : 'not-allowed',
           }}>
-          Dalej — mięso
+          Dalej — przyprawy
         </button>
       </div>
     </>

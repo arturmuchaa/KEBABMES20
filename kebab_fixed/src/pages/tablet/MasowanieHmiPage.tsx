@@ -34,7 +34,7 @@ import { ActionTile, KOLOR_PRZYPRAW, KOLOR_MIESZANIA } from '@/features/masownia
 import { DayBar } from '@/features/masownia/components/DayBar'
 import { SpiceWeighing } from '@/features/masownia/components/SpiceWeighing'
 import { LoadPicker } from '@/features/masownia/components/LoadPicker'
-import { PackPicker } from '@/features/masownia/components/PackPicker'
+import { PackPicker, workiOpis } from '@/features/masownia/components/PackPicker'
 import { MeatPicker, type MeatTake } from '@/features/masownia/components/MeatPicker'
 import { plakietkaSurowca } from '@/features/masownia/meatTiles'
 import { WaterStep } from '@/features/masownia/components/WaterStep'
@@ -63,8 +63,10 @@ type Tryb =
   | { kind: 'prep-size'; orderId: string }
   | { kind: 'prep-order' }
   | { kind: 'load-pick'; machineId: number | null; cartId: string | null; orderId: string | null }
+  // Kolejność jak na hali (właściciel 19.12.2026): paczka (mówi, na ile kg
+  // jest wsad) → woda → [przyprawy przy maszynie, gdy nie ma paczki] → mięso.
   | { kind: 'load'; orderId: string; machineId: number; cartId: string | null
-      step: 'meat' | 'paczka' | 'spices' | 'water'; take: MeatTake[]
+      step: 'paczka' | 'water' | 'spices' | 'meat'; wsadKg: number; waterL: number
       spices: { seq: number; name: string; unit: string; qty: number; weighed: number; manual: boolean }[] }
 
 export function MasowanieHmiPage() {
@@ -151,6 +153,11 @@ export function MasowanieHmiPage() {
     if (!o) return 0
     return Math.max(0, o.meatKg - o.kgDone - (kgInMachine[id] ?? 0) - (kgPrepared[id] ?? 0))
   }
+
+  /** Wsad bez gotowej paczki: tyle, ile zostało w zleceniu, ale nie ponad
+   *  nominał masownicy. Na tyle idą woda i przyprawy ważone przy maszynie. */
+  const planowanyWsad = (orderId: string, machineId: number) =>
+    Math.min(zostaloW(orderId), maszynaOId(machineId)?.cap ?? 0)
 
   const doOdbioru = wsady.filter(c => machineState(c, now) === 'ready')
   const zaladowane = wsady.filter(c => machineState(c, now) === 'loaded')
@@ -291,13 +298,13 @@ export function MasowanieHmiPage() {
     setTryb({ kind: 'load-pick', machineId: maszyna.id, cartId: cart.id, orderId: cart.order_id })
   }
 
-  const wyslijWsad = async (litry: number) => {
+  const wyslijWsad = async (take: MeatTake[]) => {
     if (tryb?.kind !== 'load') return
     setZapisuje(true)
     try {
       const wsad = await masowniaApi.load({
         orderId: tryb.orderId, machineId: tryb.machineId, cartId: tryb.cartId,
-        waterL: litry, meat: tryb.take, spices: tryb.spices,
+        waterL: tryb.waterL, meat: take, spices: tryb.spices,
       })
       setTryb(null)
       odswiez()
@@ -485,7 +492,11 @@ export function MasowanieHmiPage() {
 
           {tryb?.kind === 'load-pick' ? (
             <LoadPicker
-              orders={kolejka.filter(o => zostaloW(o.id) > 0).map(o => ({ ...o, zostalo: zostaloW(o.id) }))}
+              // Zlecenie z odważonymi paczkami zostaje do załadunku, choć „do
+              // odważenia" ma już 0 — w trybie ważalnia/masownia to norma.
+              orders={kolejka
+                .filter(o => zostaloW(o.id) > 0 || pojemniki.some(p => p.order_id === o.id))
+                .map(o => ({ ...o, zostalo: zostaloW(o.id) }))}
               zajeteMaszyny={wsady.map(c => c.machine_id)}
               machineId={tryb.machineId}
               orderId={tryb.orderId}
@@ -494,9 +505,13 @@ export function MasowanieHmiPage() {
               onBack={() => setTryb(null)}
               onNext={() => {
                 if (!tryb.machineId || !tryb.orderId) return
+                const paczka = tryb.cartId ? pojemniki.find(p => p.id === tryb.cartId) : undefined
                 setTryb({
                   kind: 'load', orderId: tryb.orderId, machineId: tryb.machineId,
-                  cartId: tryb.cartId, step: 'meat', take: [], spices: [],
+                  cartId: paczka ? paczka.id : null,
+                  step: paczka ? 'water' : 'paczka',
+                  wsadKg: paczka ? Number(paczka.kg_target || 0) : planowanyWsad(tryb.orderId, tryb.machineId),
+                  waterL: 0, spices: [],
                 })
               }} />
           ) : null}
@@ -527,47 +542,46 @@ export function MasowanieHmiPage() {
               onBack={() => { setTryb(null); setOdwazone({}) }} />
           ) : null}
 
-          {tryb?.kind === 'load' && tryb.step === 'meat' ? (
-            <MeatPicker
-              meat={mieso}
-              orderId={tryb.orderId}
-              orderLots={(zlecenie(tryb.orderId)?.meatLots ?? []) as { meatLotNo: string }[]}
-              targetKg={tryb.cartId
-                ? Number(pojemniki.find(p => p.id === tryb.cartId)?.kg_target ?? 0)
-                : Math.min(zostaloW(tryb.orderId), maszynaOId(tryb.machineId)?.cap ?? 0)}
-              maxKg={maszynaOId(tryb.machineId)?.max ?? 0}
-              receptura={skladniki(zlecenie(tryb.orderId)?.recipeId ?? '')}
-              nastepnePp={nastepnePp}
-              onBack={() => setTryb(null)}
-              onConfirm={take => setTryb({ ...tryb, step: 'paczka', take })} />
-          ) : null}
-
           {tryb?.kind === 'load' && tryb.step === 'paczka' ? (
             <PackPicker
               carts={pojemniki}
-              kgMeat={tryb.take.reduce((s, x) => s + x.kg, 0)}
+              machineId={tryb.machineId}
+              maxKg={maszynaOId(tryb.machineId)?.max ?? 0}
               recipeName={zlecenie(tryb.orderId)?.recipeName}
-              onBack={() => setTryb({ ...tryb, step: 'meat' })}
+              onBack={() => setTryb({ kind: 'load-pick', machineId: tryb.machineId, cartId: null, orderId: tryb.orderId })}
               orderId={tryb.orderId}
               bezWazenia={stanowisko === 'masownia'}
-              onPick={c => setTryb({ ...tryb, cartId: c.id, step: 'water' })}
-              onWeighNow={() => { setOdwazone({}); setTryb({ ...tryb, cartId: null, step: 'spices' }) }} />
+              onPick={c => setTryb({ ...tryb, cartId: c.id, wsadKg: Number(c.kg_target || 0), step: 'water' })}
+              onWeighNow={() => {
+                setOdwazone({})
+                setTryb({ ...tryb, cartId: null, wsadKg: planowanyWsad(tryb.orderId, tryb.machineId), step: 'water' })
+              }} />
           ) : null}
+
+          {tryb?.kind === 'load' && tryb.step === 'water' ? (() => {
+            const paczka = tryb.cartId ? pojemniki.find(p => p.id === tryb.cartId) : undefined
+            return (
+              <WaterStep
+                targetL={waterOf(skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''), tryb.wsadKg)}
+                dalej={paczka ? 'Dalej — mięso' : 'Dalej — przyprawy'}
+                nastepnie={paczka
+                  ? `Potem wsyp przyprawy z paczki nr ${paczka.cart_no} (${workiOpis(Number(paczka.bags || 1))}) i wymieszaj.`
+                  : 'Potem odważysz przyprawy przy maszynie.'}
+                onBack={() => setTryb({ ...tryb, step: 'paczka' })}
+                onDone={litry => setTryb({ ...tryb, waterL: litry, step: paczka ? 'meat' : 'spices' })} />
+            )
+          })() : null}
 
           {tryb?.kind === 'load' && tryb.step === 'spices' ? (
             <SpiceWeighing
-              items={scaleIngredients(
-                skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''),
-                tryb.take.reduce((s, t) => s + t.kg, 0))}
+              items={scaleIngredients(skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''), tryb.wsadKg)}
               weighed={odwazone}
               przyMaszynie
               onWeigh={zapiszSkladnik}
               onDone={() => {
-                const pozycje = scaleIngredients(
-                  skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''),
-                  tryb.take.reduce((s, t) => s + t.kg, 0))
+                const pozycje = scaleIngredients(skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''), tryb.wsadKg)
                 setTryb({
-                  ...tryb, step: 'water',
+                  ...tryb, step: 'meat',
                   spices: pozycje.map(i => ({
                     seq: i.seq, name: i.name, unit: i.unit, qty: i.qty,
                     weighed: odwazone[i.seq]?.weighed ?? 0,
@@ -575,17 +589,21 @@ export function MasowanieHmiPage() {
                   })),
                 })
               }}
-              onBack={() => setTryb({ ...tryb, step: 'meat' })} />
+              onBack={() => setTryb({ ...tryb, step: 'water' })} />
           ) : null}
 
-          {tryb?.kind === 'load' && tryb.step === 'water' ? (
-            <WaterStep
-              targetL={waterOf(
-                skladniki(zlecenie(tryb.orderId)?.recipeId ?? ''),
-                tryb.take.reduce((s, t) => s + t.kg, 0),
-              )}
-              onBack={() => setTryb({ ...tryb, step: 'meat' })}
-              onDone={wyslijWsad} />
+          {tryb?.kind === 'load' && tryb.step === 'meat' ? (
+            <MeatPicker
+              meat={mieso}
+              orderId={tryb.orderId}
+              orderLots={(zlecenie(tryb.orderId)?.meatLots ?? []) as { meatLotNo: string }[]}
+              targetKg={tryb.wsadKg}
+              wsadKg={tryb.wsadKg}
+              maxKg={maszynaOId(tryb.machineId)?.max ?? 0}
+              receptura={skladniki(zlecenie(tryb.orderId)?.recipeId ?? '')}
+              nastepnePp={nastepnePp}
+              onBack={() => setTryb({ ...tryb, step: tryb.cartId ? 'water' : 'spices' })}
+              onConfirm={take => void wyslijWsad(take)} />
           ) : null}
         </section>
       </main>

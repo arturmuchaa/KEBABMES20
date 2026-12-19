@@ -1,17 +1,16 @@
 import { useState } from 'react'
 /**
- * Wybór przygotowanej paczki przypraw — krok PO wskazaniu mięsa.
+ * Wybór przygotowanej paczki przypraw — PIERWSZY krok przy masownicy.
  *
- * Kolejność jest celowa (właściciel, 18.09.2026): najpierw wiadomo, ile mięsa
- * idzie do maszyny, a dopiero potem operator sięga po worki. Wybór paczki
- * przed mięsem kazał zgadywać, czy wsad w ogóle się zgra, a niezgodne
- * przyprawy wychodzą dopiero po 50 minutach — kiedy nie ma już czego ratować.
+ * Kolejność jak na hali (właściciel, 19.12.2026): woda → przyprawy →
+ * wymieszać → mięso. Paczkę wskazuje się przed wodą, bo to ona mówi, na ile
+ * kilogramów jest wsad: z tego panel liczy dawkę wody, a potem pilnuje, żeby
+ * mięsa weszło dokładnie tyle (przyprawy liczy się na konkretną wielkość —
+ * worek na 200 kg w 600 kg mięsa to wsad trzy razy niedoprawiony).
  *
- * Paczka pasuje do wsadu tylko wtedy, gdy zrobiono ją na TE kilogramy:
- * przyprawy liczy się na konkretną wielkość, więc worek na 200 kg wsypany
- * do 600 kg to wsad trzy razy niedoprawiony. Niepasujące kafelki zostają
- * widoczne, ale szare — z powodem, bo znikający kafelek każe operatorowi
- * szukać, czy aby nie zgubił swojej roboty.
+ * Paczka pasuje, gdy jest do TEGO zlecenia i zmieści się w tej masownicy.
+ * Niepasujące kafelki zostają widoczne, ale szare — z powodem, bo znikający
+ * kafelek każe operatorowi szukać, czy aby nie zgubił swojej roboty.
  */
 import type { SpiceCart } from '../useMasowniaData'
 
@@ -24,10 +23,11 @@ import { czytajKodPaczki } from '../kodPaczki'
 export const workiOpis = (n: number) =>
   `${n} ${n === 1 ? 'worek' : n < 5 ? 'worki' : 'worków'}`
 
-export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBack, orderId, bezWazenia }: {
+export function PackPicker({ carts, machineId, maxKg, recipeName, onPick, onWeighNow, onBack, orderId, bezWazenia }: {
   carts: SpiceCart[]
-  /** Ile mięsa operator właśnie wskazał — do tego muszą pasować przyprawy. */
-  kgMeat: number
+  /** Masownica, do której idzie wsad, i ile NAJWIĘCEJ weźmie. */
+  machineId: number
+  maxKg: number
   recipeName?: string
   onPick: (cart: SpiceCart) => void
   onWeighNow: () => void
@@ -37,14 +37,21 @@ export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBa
   /** Tryb Masownia: waga jest w ważalni, więc nie ma ważenia przy maszynie. */
   bezWazenia?: boolean
 }) {
-  const pasuje = (c: SpiceCart) => Math.abs(Number(c.kg_target || 0) - kgMeat) <= TOL_KG
+  /** Powód, dla którego paczka NIE wejdzie do tego wsadu; null = pasuje. */
+  const czemuNie = (c: SpiceCart): string | null => {
+    if (orderId && c.order_id !== orderId) return `Ta paczka jest do zlecenia ${c.order_no ?? '?'}`
+    const kg = Math.round(Number(c.kg_target || 0))
+    if (maxKg > 0 && kg > maxKg + TOL_KG) return `Paczka na ${kg} kg — masownica ${machineId} bierze najwyżej ${maxKg} kg`
+    return null
+  }
+  const pasuje = (c: SpiceCart) => czemuNie(c) === null
   const [bladSkanu, setBladSkanu] = useState<string | null>(null)
   const zeSkanu = (kod: string) => {
     const nr = czytajKodPaczki(kod)
     const c = nr === null ? undefined : carts.find(x => Number(x.cart_no) === nr)
     if (!c) return setBladSkanu('Nie znam takiej paczki')
-    if (orderId && c.order_id !== orderId) return setBladSkanu(`Ta paczka jest do zlecenia ${c.order_no ?? '?'}`)
-    if (!pasuje(c)) return setBladSkanu(`Paczka na ${Math.round(Number(c.kg_target || 0))} kg, a wsad ma ${Math.round(kgMeat)} kg`)
+    const powod = czemuNie(c)
+    if (powod) return setBladSkanu(powod)
     setBladSkanu(null)
     onPick(c)
   }
@@ -58,7 +65,7 @@ export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBa
         <span className="text-[22px] font-extrabold tracking-tight">Przyprawy do tego wsadu</span>
         <div className="flex-1" />
         <span className="text-[15px] font-bold" style={{ color: 'var(--mut)' }}>
-          wsad <b className="hmi-v10-mono text-xl" style={{ color: 'var(--ink)' }}>{Math.round(kgMeat)}</b> kg
+          masownica <b className="hmi-v10-mono text-xl" style={{ color: 'var(--ink)' }}>{machineId}</b>
           {recipeName ? ` · ${recipeName}` : ''}
         </span>
       </div>
@@ -97,8 +104,8 @@ export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBa
                   </span>
                 </button>
                 {!ok ? (
-                  <span className="text-[11px] font-bold px-1" style={{ color: 'var(--mut)' }}>
-                    Przyprawy na {Math.round(Number(c.kg_target || 0))} kg — ten wsad ma {Math.round(kgMeat)} kg
+                  <span className="text-[13px] font-bold px-1" style={{ color: 'var(--mut)' }}>
+                    {czemuNie(c)}
                   </span>
                 ) : null}
               </div>

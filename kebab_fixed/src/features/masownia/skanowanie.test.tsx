@@ -45,7 +45,7 @@ describe('paczka w masowni', () => {
   const ekran = (props: Partial<Parameters<typeof PackPicker>[0]> = {}) => {
     const onPick = vi.fn()
     render(<PackPicker carts={[C('c1', 7, 'o1', 200), C('c2', 8, 'o2', 200), C('c3', 9, 'o1', 600)]}
-      kgMeat={200} orderId="o1" onPick={onPick} onWeighNow={vi.fn()} onBack={vi.fn()} {...props} />)
+      machineId={1} maxKg={250} orderId="o1" onPick={onPick} onWeighNow={vi.fn()} onBack={vi.fn()} {...props} />)
     return onPick
   }
   it('skan właściwej paczki wybiera ją', () => {
@@ -55,12 +55,12 @@ describe('paczka w masowni', () => {
   it('skan paczki innego zlecenia odrzucony', () => {
     const onPick = ekran(); skanuj('PRZ8')
     expect(onPick).not.toHaveBeenCalled()
-    expect(screen.getByText('Ta paczka jest do zlecenia MAS/2')).toBeInTheDocument()
+    expect(screen.getAllByText('Ta paczka jest do zlecenia MAS/2').length).toBeGreaterThan(0)
   })
-  it('skan paczki innej wielkości odrzucony', () => {
+  it('skan paczki za dużej na tę masownicę odrzucony', () => {
     const onPick = ekran(); skanuj('PRZ9')
     expect(onPick).not.toHaveBeenCalled()
-    expect(screen.getByText('Paczka na 600 kg, a wsad ma 200 kg')).toBeInTheDocument()
+    expect(screen.getAllByText('Paczka na 600 kg — masownica 1 bierze najwyżej 250 kg').length).toBeGreaterThan(0)
   })
   it('nieznany kod', () => {
     ekran(); skanuj('PRZ99')

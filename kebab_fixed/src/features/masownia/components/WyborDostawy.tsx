@@ -48,10 +48,12 @@ export function rozpiszNaDostawy(lista: DostawaPrzyprawy[], lotId: string, kg: n
   return zostalo > 0.0005 ? null : out
 }
 
-export function WyborDostawy({ dostawy, potrzeba, onWybierz }: {
+export function WyborDostawy({ dostawy, potrzeba, onWybierz, onAnuluj }: {
   dostawy: DostawaPrzyprawy[]
   potrzeba: number
   onWybierz: (d: { lotId: string; powod?: string }) => void
+  /** Lista otwarta przez pomyłkę — wróć do najstarszej bez zmiany. */
+  onAnuluj?: () => void
 }) {
   const [inna, setInna] = useState<DostawaPrzyprawy | null>(null)
 
@@ -101,6 +103,13 @@ export function WyborDostawy({ dostawy, potrzeba, onWybierz }: {
           </button>
         ))}
       </div>
+      {onAnuluj ? (
+        <button type="button" onClick={onAnuluj}
+          className="h-[56px] px-6 rounded-xl text-base font-extrabold mt-1"
+          style={{ background: 'transparent', border: '2px solid var(--line)', color: 'var(--mut)' }}>
+          ← Zostaw najstarszą
+        </button>
+      ) : null}
     </div>
   )
 }

@@ -16,10 +16,14 @@ import { NumPad, numpadValue } from './NumPad'
 
 const L = (n: number) => `${Math.round(n * 10) / 10}`.replace('.', ',')
 
-export function WaterStep({ targetL, onDone, onBack }: {
+export function WaterStep({ targetL, onDone, onBack, dalej = 'Zatwierdź i uruchom', nastepnie }: {
   targetL: number
   onDone: (liters: number) => void
   onBack: () => void
+  /** Napis na przycisku — woda jest PIERWSZA, więc prowadzi dalej, nie startuje. */
+  dalej?: string
+  /** Co operator robi zaraz po wodzie (np. wsypuje paczkę przypraw). */
+  nastepnie?: string
 }) {
   const doser = useDoser()
   const [wpis, setWpis] = useState('')
@@ -37,7 +41,7 @@ export function WaterStep({ targetL, onDone, onBack }: {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-3 p-5 text-center">
         <span className="text-[23px] font-extrabold">Ta receptura nie bierze wody</span>
-        <span className="text-[15px]" style={{ color: 'var(--mut)' }}>Zostaje zamknąć pokrywę i uruchomić masownicę.</span>
+        <span className="text-[15px]" style={{ color: 'var(--mut)' }}>{nastepnie ?? 'Zostaje zamknąć pokrywę i uruchomić masownicę.'}</span>
         <button type="button" onClick={() => onDone(0)}
           className="h-[60px] px-7 rounded-[10px] text-lg font-extrabold mt-3"
           style={{ background: 'var(--accent)', color: '#fff' }}>
@@ -102,8 +106,8 @@ export function WaterStep({ targetL, onDone, onBack }: {
 
       <div className="shrink-0 flex items-center gap-4 p-3 px-4"
         style={{ borderTop: '1px solid var(--line)', background: 'var(--bg)' }}>
-        <span className="text-[15px] font-bold" style={{ color: 'var(--mut)' }}>
-          Po zatwierdzeniu masownica rusza na 50 minut.
+        <span className="text-[17px] font-extrabold" style={{ color: nastepnie ? 'var(--ink)' : 'var(--mut)' }}>
+          {nastepnie ?? 'Po zatwierdzeniu masownica rusza na 50 minut.'}
         </span>
         <button type="button" disabled={!wOknie} onClick={() => onDone(podane)}
           className="h-[60px] px-7 rounded-[10px] text-lg font-extrabold ml-auto"
@@ -111,7 +115,7 @@ export function WaterStep({ targetL, onDone, onBack }: {
             background: 'var(--accent)', color: '#fff',
             opacity: wOknie ? 1 : 0.35, cursor: wOknie ? 'pointer' : 'not-allowed',
           }}>
-          Zatwierdź i uruchom
+          {dalej}
         </button>
       </div>
     </>
