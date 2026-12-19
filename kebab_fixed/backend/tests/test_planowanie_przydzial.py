@@ -1,0 +1,60 @@
+from datetime import date
+
+from app.services.planowanie.kalendarz import Kalendarz
+from app.services.planowanie.przydzial import Potrzeba, przydziel
+from app.services.planowanie.terminy import termin
+
+K = Kalendarz()
+DZIS = date(2026, 12, 14)          # pon
+SR, WT, CZW = date(2026, 12, 16), date(2026, 12, 15), date(2026, 12, 17)
+
+
+def potrzeba(no, wyjazd, kg, dzis=DZIS):
+    return Potrzeba(order_id=no, order_no=no, klient='TEST KLIENT', recipe_id='r1', recipe_name='BEYAZ',
+                    grupa=1, wyjazd=wyjazd, kg_wyrobu=kg * 1.5, kg_miesa=kg, termin=termin(wyjazd, K, dzis))
+
+
+def suma(przydzialy):
+    out = {}
+    for p in przydzialy:
+        out[p.dzien_masowania] = out.get(p.dzien_masowania, 0) + p.kg_miesa
+    return out
+
+
+def test_przelanie_na_wczesniejszy_dzien():
+    # wyjazd pt 18.12 → produkcja czw, masowanie śr
+    a, b = potrzeba('A', date(2026, 12, 18), 5000), potrzeba('B', date(2026, 12, 18), 5000)
+    prz, ostrz = przydziel([b, a], K, DZIS, 8000, 9000, {})
+    assert suma(prz) == {SR: 8000, WT: 2000}
+    assert [p.kg_miesa for p in prz if p.potrzeba.order_no == 'A'] == [5000]
+    assert all(p.dzien_produkcji == date(2026, 12, 17) for p in prz if p.dzien_masowania == SR)
+    assert all(p.dzien_produkcji == SR for p in prz if p.dzien_masowania == WT)
+    assert sum(p.kg_wyrobu for p in prz) == 15000
+    assert ostrz == []
+
+
+def test_juz_zajete():
+    prz, _ = przydziel([potrzeba('A', date(2026, 12, 18), 2000)], K, DZIS, 8000, 9000, {SR: 7000})
+    assert suma(prz) == {SR: 1000, WT: 1000}
+
+
+def test_ponad_cel_gdy_inaczej_nie_zdazy():
+    # dzis = wt, wyjazd czw → produkcja śr, masowanie wt (jedyny dzień)
+    p = potrzeba('A', CZW, 8500, dzis=WT)
+    prz, ostrz = przydziel([p], K, WT, 8000, 9000, {})
+    assert suma(prz) == {WT: 8500}
+    assert any(x.ponad_cel for x in prz)
+    assert ostrz == []
+
+
+def test_nie_zdazy_ponad_maks():
+    p = potrzeba('A', CZW, 9500, dzis=WT)
+    prz, ostrz = przydziel([p], K, WT, 8000, 9000, {})
+    assert suma(prz) == {WT: 9000}
+    assert [(o['typ'], o['kg']) for o in ostrz] == [('nie_zdazy', 500)]
+
+
+def test_skrot_tylko_ostrzezenie():
+    p = potrzeba('A', WT, 1000)       # wyjazd jutro → tylko skrótem
+    prz, ostrz = przydziel([p], K, DZIS, 8000, 9000, {})
+    assert prz == [] and ostrz[0]['typ'] == 'skrot' and ostrz[0]['kg'] == 1000
