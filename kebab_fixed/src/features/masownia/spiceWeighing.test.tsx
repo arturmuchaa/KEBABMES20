@@ -119,3 +119,68 @@ describe('bramka wagi przypraw', () => {
     expect(screen.getByRole('button', { name: /Zatwierdź ręcznie/ })).toBeInTheDocument()
   })
 })
+
+/**
+ * Tarowanie przez program (właściciel 19.12.2026: „aby system tarował wagę po
+ * zważeniu jednego składnika”). Po zapisie panel zapamiętuje wskazanie wagi
+ * i liczy już tylko to, co dosypano — bez dotykania ekranu.
+ */
+describe('program sam taruje wagę między składnikami', () => {
+  const props = (weighed: Record<number, { weighed: number; manual: boolean }>, onWeigh = vi.fn()) =>
+    ({ items: PRZYPRAWY, weighed, onWeigh, onDone: vi.fn(), onBack: vi.fn() })
+
+  it('po zapisie soli papryka liczy się od zera, bez „Wyzeruj wagę”', () => {
+    const onWeigh = vi.fn()
+    const view = render(<SpiceWeighing {...props({}, onWeigh)} />)
+    waga.gross = 2; view.rerender(<SpiceWeighing {...props({}, onWeigh)} />); ODCZEKAJ()
+    expect(onWeigh).toHaveBeenCalledTimes(1)
+
+    // Rodzic zapisał sól; pojemnik z solą dalej stoi na wadze (2 kg).
+    view.rerender(<SpiceWeighing {...props({ 0: { weighed: 2, manual: false } }, onWeigh)} />); ODCZEKAJ()
+    expect(onWeigh).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/Wyzeruj wagę pod kolejną przyprawę/i)).toBeNull()
+    expect(screen.getByText(/Waga wyzerowana — sypiesz/i)).toBeInTheDocument()
+
+    waga.gross = 4.01; view.rerender(<SpiceWeighing {...props({ 0: { weighed: 2, manual: false } }, onWeigh)} />); ODCZEKAJ()
+    expect(onWeigh).toHaveBeenCalledTimes(2)
+    expect(onWeigh.mock.calls[1][0].name).toBe('Papryka')
+    expect(onWeigh.mock.calls[1][1]).toBeCloseTo(2.01, 3)
+    expect(waga.tare).not.toHaveBeenCalled()
+  })
+
+  it('„Wyzeruj wagę” zeruje w programie, nawet gdy miernik nie przyjmie komendy', () => {
+    const onWeigh = vi.fn()
+    waga.gross = 0.4   // worek z resztką na wadze
+    const view = render(<SpiceWeighing {...props({}, onWeigh)} />); ODCZEKAJ()
+    expect(screen.getByText(/Wyzeruj wagę pod kolejną przyprawę/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Wyzeruj wagę/i }))
+    expect(waga.tare).toHaveBeenCalled()
+    waga.gross = 2.4; view.rerender(<SpiceWeighing {...props({}, onWeigh)} />); ODCZEKAJ()
+    expect(onWeigh).toHaveBeenCalledTimes(1)
+    expect(onWeigh.mock.calls[0][1]).toBeCloseTo(2, 3)
+  })
+
+  it('tara wciśnięta na mierniku (waga spada do zera) nie robi ujemnego odczytu', () => {
+    const onWeigh = vi.fn()
+    const view = render(<SpiceWeighing {...props({}, onWeigh)} />)
+    waga.gross = 2; view.rerender(<SpiceWeighing {...props({}, onWeigh)} />); ODCZEKAJ()
+    view.rerender(<SpiceWeighing {...props({ 0: { weighed: 2, manual: false } }, onWeigh)} />)
+    waga.gross = 0; view.rerender(<SpiceWeighing {...props({ 0: { weighed: 2, manual: false } }, onWeigh)} />); ODCZEKAJ()
+    waga.gross = 2; view.rerender(<SpiceWeighing {...props({ 0: { weighed: 2, manual: false } }, onWeigh)} />); ODCZEKAJ()
+    expect(onWeigh).toHaveBeenCalledTimes(2)
+    expect(onWeigh.mock.calls[1][1]).toBeCloseTo(2, 3)
+  })
+})
+
+describe('pasek dosypywania', () => {
+  it('mówi, ile jeszcze dosypać, a po przekroczeniu — ile zdjąć', () => {
+    const items = [{ seq: 0, name: 'Sól', unit: 'kg', qty: 6 }]
+    const p = { items, weighed: {}, onWeigh: vi.fn(), onDone: vi.fn(), onBack: vi.fn() }
+    const view = render(<SpiceWeighing {...p} />); ODCZEKAJ()
+    waga.gross = 4.76; view.rerender(<SpiceWeighing {...p} />)
+    expect(screen.getByText('Dosyp jeszcze 1,24 kg')).toBeInTheDocument()
+    expect(screen.getByTestId('pasek-dosypu')).toBeInTheDocument()
+    waga.gross = 6.12; view.rerender(<SpiceWeighing {...p} />)
+    expect(screen.getByText('Za dużo o 120 g — zdejmij')).toBeInTheDocument()
+  })
+})

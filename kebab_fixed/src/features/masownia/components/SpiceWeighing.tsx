@@ -66,13 +66,18 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
   // pojemnik trafia na wagę przed pierwszą przyprawą, więc pierwsza tara i tak
   // musi paść — inaczej do soli doliczyłaby się waga samego pojemnika.
   const [uzbrojona, setUzbrojona] = useState(false)
+  // Tara PROGRAMU: wskazanie wagi zapamiętane przy zapisie składnika (albo
+  // przyciskiem). Liczymy tylko to, co dosypano ponad nie — działa na każdej
+  // wadze, także gdy miernik nie przyjmuje komendy tarowania po RS232.
+  const [baza, setBaza] = useState(0)
+  const netto = Math.round((waga.gross - baza) * 1000) / 1000
 
   const biezacy = items.find(i => weighed[i.seq] === undefined) ?? null
   // Receptura bez przypraw też jest „kompletna" — inaczej ekran nie miałby
   // wyjścia i operator utykał przed wodą.
   const komplet = biezacy === null
-  const pusta = Math.abs(waga.gross) <= PROG_PUSTEJ_WAGI
-  const werdykt = biezacy ? spiceVerdict(biezacy.qty, waga.gross) : 'low'
+  const pusta = Math.abs(netto) <= PROG_PUSTEJ_WAGI
+  const werdykt = biezacy ? spiceVerdict(biezacy.qty, netto) : 'low'
   const klucz = biezacy?.ingredientId ?? ''
   // Brak klucza w odpowiedzi = lista jeszcze się wczytuje; składnik bez
   // `ingredientId` nie ma czego szukać w magazynie — traktujemy jak brak.
@@ -101,6 +106,12 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
     if (waga.connected && pusta) setUzbrojona(true)
   }, [waga.connected, pusta])
 
+  // Waga sama zeszła do zera (tara na mierniku albo zdjęty pojemnik) — tara
+  // programu traci sens, inaczej odczyt byłby ujemny.
+  useEffect(() => {
+    if (baza > PROG_PUSTEJ_WAGI && Math.abs(waga.gross) <= PROG_PUSTEJ_WAGI) setBaza(0)
+  }, [baza, waga.gross])
+
   // Auto-zapis: odczyt w oknie i stabilny przez DWELL_MS zamyka pozycję.
   useEffect(() => {
     if (!biezacy || !waga.connected) { dwellRef.current = null; return }
@@ -111,15 +122,16 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
     if (dwellRef.current === null) dwellRef.current = Date.now()
     const t = setTimeout(() => {
       if (dwellRef.current !== null && Date.now() - dwellRef.current >= DWELL_MS) {
-        const d = dostawaDla(waga.gross)
+        const d = dostawaDla(netto)
         if (d === null) { dwellRef.current = null; return }
-        onWeigh(biezacy, waga.gross, false, d)
+        onWeigh(biezacy, netto, false, d)
         dwellRef.current = null
-        setUzbrojona(false)
+        // Tara programu: następny składnik liczy się od tego wskazania.
+        setBaza(waga.gross)
       }
     }, DWELL_MS)
     return () => clearTimeout(t)
-  }, [biezacy, werdykt, waga.stable, waga.gross, waga.connected, uzbrojona, pusta, onWeigh, zablokowana, wybrana, listaDostaw])
+  }, [biezacy, werdykt, waga.stable, waga.gross, netto, waga.connected, uzbrojona, pusta, onWeigh, zablokowana, wybrana, listaDostaw])
 
   // Werdykt pokazywany operatorowi: rozbrojona bramka nie ma prawa świecić na
   // zielono, bo na wadze leży poprzednia przyprawa, a nie bieżąca.
@@ -265,27 +277,38 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
 
               {waga.connected ? (
                 <>
-                  <span className="hmi-v10-mono text-[88px] font-bold leading-none tracking-tighter my-1"
-                    style={{
-                      color: pokaz === 'ok' ? 'var(--success)' : pokaz === 'over' ? 'var(--red)' : undefined,
-                    }}>
-                    {qty(Math.round(waga.gross * 1000) / 1000)}
-                    <i className="not-italic text-[30px] font-bold ml-2" style={{ color: 'var(--mut)' }}>{biezacy.unit}</i>
-                  </span>
-                  <span className="text-[21px] font-extrabold"
+                  <div className="flex items-end justify-center gap-10 my-1">
+                    <div className="text-left">
+                      <div className="text-[14px] font-extrabold" style={{ color: 'var(--mut)' }}>Cel</div>
+                      <div className="hmi-v10-mono text-[52px] font-bold leading-none">
+                        {qty(biezacy.qty)}<i className="not-italic text-[22px] ml-1.5" style={{ color: 'var(--mut)' }}>{biezacy.unit}</i>
+                      </div>
+                    </div>
+                    <div className="text-left">
+                      <div className="text-[14px] font-extrabold" style={{ color: 'var(--mut)' }}>Na wadze</div>
+                      <span className="hmi-v10-mono text-[96px] font-bold leading-none tracking-tighter"
+                        style={{ color: pokaz === 'ok' ? 'var(--success)' : pokaz === 'over' ? 'var(--red)' : undefined }}>
+                        {qty(Math.max(0, netto))}
+                        <i className="not-italic text-[30px] font-bold ml-2" style={{ color: 'var(--mut)' }}>{biezacy.unit}</i>
+                      </span>
+                    </div>
+                  </div>
+                  <PasekDosypu cel={biezacy.qty} tol={tolerancjaPrzyprawy(biezacy.qty)} odczyt={uzbrojona ? netto : 0} />
+                  <span className="text-[26px] font-extrabold mt-1"
                     style={{
                       color: pokaz === 'ok' ? 'var(--success)' : pokaz === 'over' ? 'var(--red)' : 'var(--amb)',
                     }}>
                     {!uzbrojona ? 'Wyzeruj wagę pod kolejną przyprawę'
+                      : pusta ? (baza > 0 ? `Waga wyzerowana — sypiesz ${biezacy.name}` : 'Postaw pojemnik i sypnij')
                       : !waga.stable ? 'Ważenie…'
-                      : pusta ? 'Postaw pojemnik i dosyp'
                       : werdykt === 'ok' ? 'Zgadza się'
-                      : werdykt === 'over' ? 'Za dużo — zdejmij'
-                      : 'Dosyp'}
+                      : werdykt === 'over' ? `Za dużo o ${Math.round((netto - biezacy.qty) * 1000)} g — zdejmij`
+                      : `Dosyp jeszcze ${qty(Math.round((biezacy.qty - netto) * 1000) / 1000)} ${biezacy.unit}`}
                   </span>
-                  {/* Pojemnik zostaje na wadze — zerowanie idzie do miernika po
-                      RS232 (komenda z scale.json), tak jak w rozbiorze. */}
-                  <button type="button" onClick={waga.tare}
+                  {/* Zeruje w programie i wysyła tarę do miernika (RS232); gdy
+                      miernik ją wykona, waga spadnie do zera i tara programu
+                      sama się wyzeruje — wynik ten sam. */}
+                  <button type="button" onClick={() => { waga.tare(); setBaza(waga.gross); setUzbrojona(true) }}
                     className="h-[60px] px-8 rounded-[10px] text-lg font-extrabold mt-3"
                     style={{
                       background: uzbrojona ? 'var(--panel)' : 'var(--amb)',
@@ -322,6 +345,27 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
         </div>
       </div>
     </>
+  )
+}
+
+/** Belka postępu z zieloną strefą tolerancji — widać z daleka, ile brakuje. */
+function PasekDosypu({ cel, tol, odczyt }: { cel: number; tol: number; odczyt: number }) {
+  const skala = Math.max(cel * 1.2, cel + tol * 3)
+  const proc = (v: number) => `${Math.min(100, Math.max(0, (v / skala) * 100))}%`
+  const w = odczyt >= cel - tol && odczyt <= cel + tol
+  const za = odczyt > cel + tol
+  return (
+    <div data-testid="pasek-dosypu" className="relative w-full max-w-[640px] h-[34px] rounded-[9px] mt-3 overflow-hidden"
+      style={{ background: 'var(--line)' }}>
+      <div className="absolute inset-y-0 left-0" style={{
+        width: proc(odczyt),
+        background: w ? 'var(--success)' : za ? 'var(--red)' : 'var(--amb)',
+      }} />
+      <div className="absolute inset-y-0" style={{
+        left: proc(cel - tol), width: `calc(${proc(cel + tol)} - ${proc(cel - tol)})`,
+        border: '3px solid var(--success)', borderRadius: 6, minWidth: 6,
+      }} />
+    </div>
   )
 }
 
