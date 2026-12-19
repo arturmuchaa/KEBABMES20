@@ -55,7 +55,7 @@ export function PaletyMrozniCard() {
       const p = await magazynApi.zapiszPaletyMrozni(lista.map(w => ({
         id: w.id, name: w.name.trim(), tareMinKg: liczba(w.tareMinKg), tareMaxKg: liczba(w.tareMaxKg),
         marginPct: liczba(w.marginPct || '0'),
-        returnable: w.returnable, assetType: w.returnable ? (w.assetType || 'pallet_euro') : '',
+        returnable: w.returnable, assetType: w.returnable ? (w.assetType || 'pallet_other') : '',
       })))
       setWiersze(p.map(naWiersz)); setOk(true)
     } catch (e: any) {
@@ -94,7 +94,7 @@ export function PaletyMrozniCard() {
             </label>
             <select aria-label="Rodzaj w saldzie" disabled={!w.returnable}
               className="h-9 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
-              value={w.returnable ? (w.assetType || 'pallet_euro') : ''} onChange={e => zmien(i, 'assetType', e.target.value)}>
+              value={w.returnable ? (w.assetType || 'pallet_other') : ''} onChange={e => zmien(i, 'assetType', e.target.value)}>
               {!w.returnable && <option value="">—</option>}
               {RODZAJE_SALDA.map(r => <option key={r.v} value={r.v}>{r.l}</option>)}
             </select>

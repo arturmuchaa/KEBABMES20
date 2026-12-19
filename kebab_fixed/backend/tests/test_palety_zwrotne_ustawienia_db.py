@@ -49,6 +49,7 @@ def test_wazenie_zapisuje_zwrotnosc(db):
 
 
 def test_migracja_backfill_euro(db):
+    execute("DELETE FROM app_settings WHERE key='migracja_palety_zwrotne_wstecz'")
     k = _pelny_karton()
     zwaz_i_wstaw(f"SCARTON|{k['id']}", "euro", 80.0, "auto", "Jan")
     execute("UPDATE cold_storage_weighings SET pallet_returnable=false, pallet_asset_type=''")
@@ -73,3 +74,15 @@ def test_migracja_backfill_euro(db):
     save_pallet_types([{**p, "returnable": False} for p in get_pallet_types()])
     run_migrations()
     assert {p["id"]: p for p in get_pallet_types()}["euro"]["returnable"] is False
+
+
+def test_backfill_jednorazowy_nie_przepisuje_po_odznaczeniu(db):
+    """Po pierwszym starcie biuro odznacza EURO — nowe ważenia EURO zostają niezwrotne po restarcie."""
+    execute("DELETE FROM app_settings WHERE key='migracja_palety_zwrotne_wstecz'")
+    run_migrations()
+    k = _pelny_karton()
+    save_pallet_types([{**p, "returnable": False} for p in get_pallet_types()])
+    zwaz_i_wstaw(f"SCARTON|{k['id']}", "euro", 80.0, "auto", "Jan")
+    run_migrations()
+    w = query_one("SELECT pallet_returnable FROM cold_storage_weighings WHERE container_id=%s", (k["id"],))
+    assert w["pallet_returnable"] is False

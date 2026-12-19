@@ -174,46 +174,73 @@ BEZ_KONTRAHENTA = "Palety zwrotne: zamówienie bez kontrahenta — saldo palet n
 
 def ksieguj_palety_kursu_cx(conn, loading_id: str, plate: str, operator: str,
                             zamowienia: List[Tuple[str, Optional[str], List[str]]]) -> Dict[str, Dict[str, Any]]:
-    """Po zapisie kursu: jeden druk palet na klienta. Nigdy nie rzuca —
-    błąd klienta wraca do punktu zapisu i zostaje uwagą na jego zamówieniach.
+    """Po zapisie kursu: jeden druk palet na KONTRAHENTA POJEMNIKOWEGO. Nigdy nie rzuca —
+    błąd wraca do punktu zapisu i zostaje uwagą na zamówieniach, których dotyczy.
+
+    Grupujemy po partnerze, nie po kliencie: dwa rekordy klienta z tym samym NIP-em
+    (np. punkty dostaw jednej firmy) to jeden partner i jeden klucz druku
+    `{kurs}:{partner}` — osobne wywołania nadpisałyby sobie palety (przegląd 19.12).
+    Partnera zakładamy tylko, gdy jest co księgować albo zgłosić.
     Wynik: order_id → {"palety": {doc_id, number} | None, "paletyUwaga": str | None}."""
     from app.services.container_partners_service import resolve_partner
     from app.services.dostawy_service import dopisz_uwage_cx
-    import app.services.palety_kursu_service as self_mod  # podmienialne w testach
 
     wynik: Dict[str, Dict[str, Any]] = {oid: {"palety": None, "paletyUwaga": None} for oid, _, _ in zamowienia}
-    klienci: Dict[str, List[Tuple[str, List[str]]]] = {}
+
+    def uwaga(oids: List[str], tekst: str) -> None:
+        for oid in oids:
+            dopisz_uwage_cx(conn, oid, tekst)
+            wynik[oid]["paletyUwaga"] = tekst
+
+    # 1) Kontrahent dla każdego klienta, który ma coś do policzenia.
+    grupy: Dict[str, Dict[str, Any]] = {}
     for oid, client_id, ids in zamowienia:
-        if not client_id:
-            liczby, _ = policz_palety_zwrotne_cx(conn, ids)
-            if liczby:
-                dopisz_uwage_cx(conn, oid, BEZ_KONTRAHENTA)
-                wynik[oid]["paletyUwaga"] = BEZ_KONTRAHENTA
-            continue
-        klienci.setdefault(client_id, []).append((oid, ids))
-    dzien = date.today().isoformat()
-    for client_id, zam in klienci.items():
         cx_execute(conn, "SAVEPOINT palety_kursu")
         try:
-            pid = resolve_partner(conn, "client", client_id)
-            wszystkie = [c for _, ids in zam for c in ids]
-            liczby, bez = policz_palety_zwrotne_cx(conn, wszystkie)
-            doc = self_mod.wystaw_palety_kursu(conn, loading_id=loading_id, partner_id=pid, liczby=liczby,
-                                               bez_wazenia=bez, vehicle=plate, data=dzien, kto=operator)
+            liczby, bez = policz_palety_zwrotne_cx(conn, ids)
+            pid = resolve_partner(conn, "client", client_id) if client_id and (liczby or bez) else None
             cx_execute(conn, "RELEASE SAVEPOINT palety_kursu")
         except Exception as exc:  # noqa: BLE001 — palety nigdy nie zatrzymują auta
             cx_execute(conn, "ROLLBACK TO SAVEPOINT palety_kursu")
-            logger.warning("loading.palety_nieudane", extra={"loading_id": loading_id, "client_id": client_id,
+            logger.warning("loading.palety_nieudane", extra={"loading_id": loading_id, "order_id": oid,
                                                              "error": str(getattr(exc, "detail", exc))})
-            for oid, _ in zam:
-                dopisz_uwage_cx(conn, oid, NIE_ZAKSIEGOWANO)
-                wynik[oid]["paletyUwaga"] = NIE_ZAKSIEGOWANO
+            uwaga([oid], NIE_ZAKSIEGOWANO)
+            continue
+        if not client_id:
+            if liczby:
+                uwaga([oid], BEZ_KONTRAHENTA)
+            continue
+        if pid:
+            g = grupy.setdefault(pid, {"oids": [], "ids": []})
+            g["oids"].append(oid)
+            g["ids"].extend(ids)
+
+    # 2) Jeden druk na partnera, z sumą jego kartonów w kursie.
+    dzien = date.today().isoformat()
+    for pid, g in grupy.items():
+        cx_execute(conn, "SAVEPOINT palety_kursu")
+        try:
+            liczby, bez = policz_palety_zwrotne_cx(conn, g["ids"])
+            doc = wystaw_palety_kursu_ref(conn, loading_id=loading_id, partner_id=pid, liczby=liczby,
+                                          bez_wazenia=bez, vehicle=plate, data=dzien, kto=operator)
+            cx_execute(conn, "RELEASE SAVEPOINT palety_kursu")
+        except Exception as exc:  # noqa: BLE001
+            cx_execute(conn, "ROLLBACK TO SAVEPOINT palety_kursu")
+            logger.warning("loading.palety_nieudane", extra={"loading_id": loading_id, "partner_id": pid,
+                                                             "error": str(getattr(exc, "detail", exc))})
+            uwaga(g["oids"], NIE_ZAKSIEGOWANO)
             continue
         if doc:
             numer = cx_query_one(conn, "SELECT number FROM container_docs WHERE id=%s", (doc["id"],))["number"]
-            for oid, _ in zam:
+            for oid in g["oids"]:
                 wynik[oid]["palety"] = {"doc_id": doc["id"], "number": numer}
     return wynik
+
+
+def wystaw_palety_kursu_ref(conn, **kw):
+    """Wywołanie przez atrybut modułu — test podmienia `wystaw_palety_kursu`."""
+    import app.services.palety_kursu_service as m
+    return m.wystaw_palety_kursu(conn, **kw)
 
 
 def _druk_dto(r: Dict[str, Any]) -> Dict[str, Any]:

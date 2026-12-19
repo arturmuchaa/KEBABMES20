@@ -107,6 +107,25 @@ def test_ostatnie_wazenie_decyduje():
     assert _saldo() == -1
 
 
+def test_dwa_rekordy_klienta_z_jednym_nip_jeden_druk_suma():
+    """Dwa punkty dostaw jednej firmy (ten sam NIP) = jeden partner salda: druk z sumą, nic nie ginie."""
+    _baza()
+    execute("UPDATE clients SET nip='9999999999' WHERE id='c1'")
+    execute("INSERT INTO clients (id, code, name, display_name, nip) VALUES ('c2','YA2','YBM Gastro GmbH Filiale','YALCIN 2','9999999999')")
+    _kurs(["euro", "euro"], oid="o1")
+    _kurs(["euro"], oid="o2", order_no="YALCIN2/Z/1/12/26", cid="c2", gid="f2")
+    loading.finalize_loading("v1", ["o1", "o2"])
+    docs = _docs()
+    assert len(docs) == 1 and docs[0]["lines"][0]["in_qty"] == 3
+    assert _saldo("c1") == -3 and _saldo("c2") == -3
+
+
+def test_klient_bez_palet_zwrotnych_nie_trafia_do_salda():
+    _baza(); _kurs(["jednorazowa"])
+    loading.finalize_loading("v1", ["o1"])
+    assert query_one("SELECT count(*) AS n FROM container_partner_links WHERE ref_id='c1'")["n"] == 0
+
+
 def test_blad_palet_nie_blokuje_kursu(monkeypatch):
     _baza(); _kurs(["euro"])
     from app.services import palety_kursu_service

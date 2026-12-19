@@ -37,7 +37,17 @@ describe('PaletyMrozniCard — palety zwrotne', () => {
       ['jednorazowa', true, 'pallet_wood'], ['euro', true, 'pallet_euro']])
   })
 
-  it('nowa paleta zaznaczona jako zwrotna dostaje domyślnie EURO w saldzie', async () => {
+  it('zaznaczona zwrotna bez wyboru rodzaju idzie jako „inna” — nie podszywa się pod EURO', async () => {
+    render(<PaletyMrozniCard />)
+    const zwrotne = await screen.findAllByRole('checkbox', { name: 'Zwrotna' })
+    fireEvent.click(zwrotne[0])
+    expect((screen.getAllByRole('combobox', { name: 'Rodzaj w saldzie' })[0] as HTMLSelectElement).value).toBe('pallet_other')
+    fireEvent.click(screen.getByRole('button', { name: /Zapisz palety/ }))
+    await waitFor(() => expect(api.zapis).toHaveBeenCalled())
+    expect(api.zapis.mock.calls[0][0][0]).toMatchObject({ returnable: true, assetType: 'pallet_other' })
+  })
+
+  it('nowa paleta „Plastikowa zwrotna” z rodzajem plastikowa', async () => {
     render(<PaletyMrozniCard />)
     await screen.findAllByRole('checkbox', { name: 'Zwrotna' })
     fireEvent.click(screen.getByRole('button', { name: /Dodaj paletę/ }))

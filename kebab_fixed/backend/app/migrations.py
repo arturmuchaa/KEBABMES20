@@ -2266,8 +2266,13 @@ _DDL: list[str] = [
     "ALTER TABLE cold_storage_weighings ADD COLUMN IF NOT EXISTS pallet_returnable BOOLEAN NOT NULL DEFAULT false",
     "ALTER TABLE cold_storage_weighings ADD COLUMN IF NOT EXISTS pallet_asset_type TEXT NOT NULL DEFAULT ''",
     # Wstecz: ważne ważenia na EURO liczą się od razu (palety już w mroźni).
+    # JEDNORAZOWO (znacznik w app_settings): gdyby biuro później odznaczyło EURO, kolejny
+    # start serwera nie może z powrotem przestawiać nowych ważeń na zwrotne.
     "UPDATE cold_storage_weighings SET pallet_returnable=true, pallet_asset_type='pallet_euro' "
-    "WHERE pallet_type_id='euro' AND invalid_at IS NULL AND NOT pallet_returnable AND pallet_asset_type=''",
+    "WHERE pallet_type_id='euro' AND invalid_at IS NULL AND NOT pallet_returnable AND pallet_asset_type='' "
+    "AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='migracja_palety_zwrotne_wstecz')",
+    "INSERT INTO app_settings (key, value) VALUES ('migracja_palety_zwrotne_wstecz', '\"2026-12-19\"'::jsonb) "
+    "ON CONFLICT (key) DO NOTHING",
     # Ustawienia zapisane przed zmianą: EURO zwrotna — tylko gdy pola jeszcze nie ma
     # (świadome odznaczenie przez biuro zostaje).
     """UPDATE app_settings SET value = jsonb_set(value, '{pallets}', (

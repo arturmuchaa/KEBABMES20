@@ -27,6 +27,8 @@ export function PaletyDialog({ druk, tryb, onClose, onZapis }: {
     druk.lines.map(l => [l.asset_type, tryb === 'wydane' ? String(l.in_qty) : ''])))
   const [busy, setBusy] = useState(false)
   const zle = Object.values(liczby).some(v => v.trim() !== '' && !/^\d+$/.test(v.trim()))
+  // Zwrot zamyka druk na stałe — puste pola to „nie wpisano”, nie „zero”.
+  const pusto = tryb === 'zwrot' && Object.values(liczby).every(v => v.trim() === '')
   const zapisz = async () => {
     const dane = Object.fromEntries(Object.entries(liczby).map(([a, v]) => [a, Number(v.trim() || 0)])) as Partial<Record<AssetType, number>>
     setBusy(true)
@@ -43,7 +45,7 @@ export function PaletyDialog({ druk, tryb, onClose, onZapis }: {
   return (
     <Dialog title={tryb === 'wydane' ? `Popraw wydane — ${druk.number}` : `Wpisz zwrot — ${druk.number}`} icon={<Boxes size={20} color="var(--ink-2)" />} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Anuluj</button>
-        <button className="btn primary" disabled={busy || zle} onClick={() => void zapisz()}>Zapisz</button></>}>
+        <button className="btn primary" disabled={busy || zle || pusto} onClick={() => void zapisz()}>Zapisz</button></>}>
       <p className="muted">{tryb === 'wydane'
         ? 'Ile palet faktycznie wyjechało do klienta. Saldo przeliczy się o różnicę.'
         : 'Ile pustych palet klient oddał. Druk się zamknie, reszta zostaje na saldzie klienta.'}</p>

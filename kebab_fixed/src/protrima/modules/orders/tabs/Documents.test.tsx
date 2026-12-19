@@ -63,6 +63,17 @@ describe('zakładka Dokumenty — palety zwrotne', () => {
     expect(dokumenty.mock.calls.length).toBeGreaterThan(1)
   })
 
+  it('Wpisz zwrot: puste pola nie zamykają druku — Zapisz dopiero po wpisaniu liczby (także 0)', async () => {
+    dokumenty.mockResolvedValue(zPaletami())
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Wpisz zwrot na 7/12/26' }))
+    const dlg = screen.getByRole('dialog')
+    const zapisz = within(dlg).getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement
+    expect(zapisz.disabled).toBe(true)
+    fireEvent.change(within(dlg).getByLabelText('Europalety'), { target: { value: '0' } })
+    expect(zapisz.disabled).toBe(false)
+  })
+
   it('Wpisz zwrot zapisuje zwrot pustych palet', async () => {
     dokumenty.mockResolvedValue(zPaletami())
     palety.zwrot.mockResolvedValue({})

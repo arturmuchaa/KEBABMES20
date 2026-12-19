@@ -128,6 +128,27 @@ export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
   ]
 }
 
+/**
+ * Papiery całego kursu, każdy raz. Druk palet jest jeden na klienta, a klient może mieć
+ * w kursie kilka zamówień — bez tego drukowałby się tyle razy, ile zamówień.
+ * 'wszystkie' — do „Zapisz wszystkie PDF” (zestawienie tylko bez WZ klienta);
+ * 'zaznaczanie' — lista z ptaszkami (zestawienie zawsze).
+ */
+export function papieryKursu(kurs: Pick<Kurs, 'pozycje'> | null | undefined, dzis: string, tryb: 'wszystkie' | 'zaznaczanie'): PapierKursu[] {
+  const out: PapierKursu[] = []
+  const byly = new Set<string>()
+  for (const p of kurs?.pozycje ?? []) {
+    const saldo = saldoPozycji(p, dzis)
+    const dodatki = saldo && (tryb === 'zaznaczanie' || saldo.doWszystkich) ? [saldo] : []
+    for (const papier of [...papieryPozycji(p), ...dodatki]) {
+      if (byly.has(papier.key)) continue
+      byly.add(papier.key)
+      out.push(papier)
+    }
+  }
+  return out
+}
+
 export interface SaldoKursu extends PapierKursu {
   /** Wchodzi do „Pobierz wszystkie PDF” tylko, gdy odbiorca nie ma WZ klienta (saldo nie jest wtedy na WZ). */
   doWszystkich: boolean

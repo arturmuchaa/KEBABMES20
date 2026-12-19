@@ -56,7 +56,7 @@ def test_domyslne_palety_wlasciciela():
 
 def test_normalizacja_przecinki_i_id():
     out = normalize_pallet_types([{"name": " Paleta X ", "tareMinKg": "20,5", "tareMaxKg": "25", "marginPct": "1,5"}])
-    assert out == [{"id": "paleta-x", "name": "Paleta X", "tareMinKg": 20.5, "tareMaxKg": 25.0, "marginPct": 1.5}]
+    assert out == [{"id": "paleta-x", "name": "Paleta X", "tareMinKg": 20.5, "tareMaxKg": 25.0, "marginPct": 1.5, "returnable": False, "assetType": ""}]
 
 
 @pytest.mark.parametrize("zla", [

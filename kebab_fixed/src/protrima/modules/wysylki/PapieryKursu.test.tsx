@@ -17,7 +17,7 @@ vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), rozliczenia
 const refresh = vi.fn(() => Promise.resolve())
 vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh }) }))
 import { PapieryKursu } from './PapieryKursu'
-import { papieryPozycji, polaczPdfBajty, zamowieniaDoWystawienia, wpiszKg, calosc, PUSTA_DECYZJA, kgSprzedazy, uklad, type Kurs, type PozycjaKursu } from './kurs'
+import { papieryPozycji, papieryKursu, polaczPdfBajty, zamowieniaDoWystawienia, wpiszKg, calosc, PUSTA_DECYZJA, kgSprzedazy, uklad, type Kurs, type PozycjaKursu } from './kurs'
 
 const KURS_SALDO: Kurs = {
   id: 'k2', plate: 'KOL1', finished_at: '2026-10-30T07:08:40Z', printed_at: '2026-10-30T09:00:00Z',
@@ -88,6 +88,13 @@ describe('Papiery kursu — logika', () => {
     expect(p.map(d => `${d.etykieta} ${d.numer}`)).toEqual(['WM (wewnętrzny) WM/27/10/26', 'HDI 52/10/26', 'HDI do faktury 53/10/26', 'CMR na drogę 68/10/26'])
     expect(p[0].url).toMatch(/\/wz\/w1\/pdf$/)
     expect(p[0].plik).toBe('WM-WM-27-10-26.pdf')
+  })
+  it('druk palet klienta z dwoma zamówieniami w kursie jest na liście raz (drukuje się raz)', () => {
+    const druk = { id: 'd1', number: '7/12/26', date: '2026-12-19', status: 'oczekuje', kind: 'palety_kursu', lines: [], balance_after: {} }
+    const kurs = { ...KURS, pozycje: [{ ...KURS.pozycje[1], palety: [druk] }, { ...KURS.pozycje[1], order_id: 'o9', wz: [], hdi: [], cmr: [], palety: [druk] }] }
+    const keys = papieryKursu(kurs, '2026-12-19', 'zaznaczanie').map(p => p.key)
+    expect(keys.filter(k => k === 'palety-d1')).toHaveLength(1)
+    expect(papieryKursu(kurs, '2026-12-19', 'wszystkie').filter(p => p.key === 'palety-d1')).toHaveLength(1)
   })
   it('druk palet z kursu to papier „WZ na palety” z PDF serwera', () => {
     const p = papieryPozycji({ ...KURS.pozycje[1], wz: [], hdi: [], cmr: [],

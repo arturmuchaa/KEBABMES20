@@ -9,7 +9,7 @@ import { VatUeBadge } from '../kontrahenci/VatUeBadge'
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import { INSTRUKCJE_DOMYSLNE } from '../orders/dokumenty/Cmr'
 import {
-  PUSTA_DECYZJA, calosc, doWystawienia, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
+  PUSTA_DECYZJA, calosc, doWystawienia, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
   type Decyzja, type Kurs, type PozycjaKursu, type Transport,
 } from './kurs'
 import { PapierChip, useZaznaczonePapiery, zapiszPapiery } from './Papiery'
@@ -83,16 +83,10 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
 
   const czekajace = doWystawienia(kurs)
   const wynik = useMemo(() => zamowieniaDoWystawienia(kurs, decyzje), [kurs, decyzje])
-  const wszystkiePapiery = useMemo(() => (kurs?.pozycje ?? []).flatMap(p => {
-    const saldo = saldoPozycji(p, dzisIso())
-    return [...papieryPozycji(p), ...(saldo?.doWszystkich ? [saldo] : [])]
-  }), [kurs])
+  const wszystkiePapiery = useMemo(() => papieryKursu(kurs, dzisIso(), 'wszystkie'), [kurs])
 
-  // Do zaznaczania: każdy papier kursu, także zestawienie należności odbiorcy z WZ.
-  const doZaznaczenia = useMemo(() => (kurs?.pozycje ?? []).flatMap(p => {
-    const saldo = saldoPozycji(p, dzisIso())
-    return [...papieryPozycji(p), ...(saldo ? [saldo] : [])]
-  }), [kurs])
+  // Do zaznaczania: każdy papier kursu (raz), także zestawienie należności odbiorcy z WZ.
+  const doZaznaczenia = useMemo(() => papieryKursu(kurs, dzisIso(), 'zaznaczanie'), [kurs])
   const z = useZaznaczonePapiery(doZaznaczenia, `Kurs ${kurs?.plate ?? ''} — papiery`)
 
   const wystaw = async () => {
