@@ -12,15 +12,16 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
 
-from app.db import cx_execute, cx_query_one, transaction
+from app.db import cx_execute, cx_query_all, cx_query_one, transaction
 from app.logging_config import get_logger
 from app.services.container_ledger_service import book_assets, partner_balance_cx
 from app.utils.containers import ASSET_TYPES, format_container_doc_number
 from app.utils.ids import cuid, now_iso
+from app.utils.paleta_z_towarem import sql_paleta_z_towarem
 
 logger = get_logger(__name__)
 
@@ -134,3 +135,82 @@ def popraw_wydane(doc_id: str, liczby: Dict[str, int], kto: str = "") -> Dict[st
         _ksieguj_i_zamroz(conn, doc_id, row["partner_id"], row["source_key"], czyste,
                           str(row["doc_date"])[:10], kto)
     return get_doc(doc_id)
+
+
+def policz_palety_zwrotne_cx(conn, container_ids: List[str]) -> Tuple[Dict[str, int], int]:
+    """Ile palet zwrotnych (per rodzaj w saldzie) stoi pod tymi kontenerami.
+
+    Liczy ostatnie WAŻNE ważenie kontenera. Paleta zamówienia bez towaru
+    (widmo po przeniesieniu zawartości) się nie liczy. Drugi wynik: ile
+    kontenerów z towarem nie ma ważnego ważenia (nie wiemy, na czym stały)."""
+    if not container_ids:
+        return {}, 0
+    puste = {r["id"] for r in cx_query_all(
+        conn, f"SELECT id FROM order_pallets op WHERE id = ANY(%s) AND NOT {sql_paleta_z_towarem('op')}",
+        (list(container_ids),))}
+    ids = [c for c in container_ids if c not in puste]
+    if not ids:
+        return {}, 0
+    ostatnie = {r["container_id"]: r for r in cx_query_all(
+        conn,
+        """SELECT DISTINCT ON (container_id) container_id, pallet_returnable, pallet_asset_type
+             FROM cold_storage_weighings
+            WHERE container_id = ANY(%s) AND invalid_at IS NULL
+            ORDER BY container_id, weighed_at DESC""", (ids,))}
+    liczby: Dict[str, int] = {}
+    bez = 0
+    for c in ids:
+        w = ostatnie.get(c)
+        if not w:
+            bez += 1
+        elif w["pallet_returnable"] and w["pallet_asset_type"]:
+            liczby[w["pallet_asset_type"]] = liczby.get(w["pallet_asset_type"], 0) + 1
+    return liczby, bez
+
+
+NIE_ZAKSIEGOWANO = "Palety zwrotne nie zaksięgowane — wystaw druk palet ręcznie"
+BEZ_KONTRAHENTA = "Palety zwrotne: zamówienie bez kontrahenta — saldo palet nie zaksięgowane"
+
+
+def ksieguj_palety_kursu_cx(conn, loading_id: str, plate: str, operator: str,
+                            zamowienia: List[Tuple[str, Optional[str], List[str]]]) -> Dict[str, Dict[str, Any]]:
+    """Po zapisie kursu: jeden druk palet na klienta. Nigdy nie rzuca —
+    błąd klienta wraca do punktu zapisu i zostaje uwagą na jego zamówieniach.
+    Wynik: order_id → {"palety": {doc_id, number} | None, "paletyUwaga": str | None}."""
+    from app.services.container_partners_service import resolve_partner
+    from app.services.dostawy_service import dopisz_uwage_cx
+    import app.services.palety_kursu_service as self_mod  # podmienialne w testach
+
+    wynik: Dict[str, Dict[str, Any]] = {oid: {"palety": None, "paletyUwaga": None} for oid, _, _ in zamowienia}
+    klienci: Dict[str, List[Tuple[str, List[str]]]] = {}
+    for oid, client_id, ids in zamowienia:
+        if not client_id:
+            liczby, _ = policz_palety_zwrotne_cx(conn, ids)
+            if liczby:
+                dopisz_uwage_cx(conn, oid, BEZ_KONTRAHENTA)
+                wynik[oid]["paletyUwaga"] = BEZ_KONTRAHENTA
+            continue
+        klienci.setdefault(client_id, []).append((oid, ids))
+    dzien = date.today().isoformat()
+    for client_id, zam in klienci.items():
+        cx_execute(conn, "SAVEPOINT palety_kursu")
+        try:
+            pid = resolve_partner(conn, "client", client_id)
+            wszystkie = [c for _, ids in zam for c in ids]
+            liczby, bez = policz_palety_zwrotne_cx(conn, wszystkie)
+            doc = self_mod.wystaw_palety_kursu(conn, loading_id=loading_id, partner_id=pid, liczby=liczby,
+                                               bez_wazenia=bez, vehicle=plate, data=dzien, kto=operator)
+            cx_execute(conn, "RELEASE SAVEPOINT palety_kursu")
+        except Exception as exc:  # noqa: BLE001 — palety nigdy nie zatrzymują auta
+            cx_execute(conn, "ROLLBACK TO SAVEPOINT palety_kursu")
+            logger.warning("loading.palety_nieudane", extra={"loading_id": loading_id, "client_id": client_id,
+                                                             "error": str(getattr(exc, "detail", exc))})
+            for oid, _ in zam:
+                dopisz_uwage_cx(conn, oid, NIE_ZAKSIEGOWANO)
+                wynik[oid]["paletyUwaga"] = NIE_ZAKSIEGOWANO
+            continue
+        if doc:
+            numer = cx_query_one(conn, "SELECT number FROM container_docs WHERE id=%s", (doc["id"],))["number"]
+            for oid, _ in zam:
+                wynik[oid]["palety"] = {"doc_id": doc["id"], "number": numer}
+    return wynik

@@ -25,7 +25,7 @@ from app.utils.ids import cuid
 from app.utils.paleta_z_towarem import sql_paleta_z_towarem
 from app.utils.product_key import klucz_wyrobu
 from app.logging_config import get_logger
-from app.services import vehicle_loading_service
+from app.services import palety_kursu_service, vehicle_loading_service
 from app.services.dispatch_completeness import dispatch_contents_cx
 from app.services.dostawy_service import NIE_WYDZIELONO, POMINIETA, dopisz_uwage_cx, reszta_po_kursie_cx
 from app.services.order_stock_service import picks_for_pallets, picks_z_dokumentu
@@ -321,6 +321,7 @@ def finalize_loading(
     effective_plate = (plate or "").strip().upper() or (vehicle.get("plate") or "")
 
     results: List[Dict[str, Any]] = []
+    do_palet: List[Tuple[str, Optional[str], List[str]]] = []
     with transaction() as conn:
         cx_query_one(conn, "SELECT id FROM vehicles WHERE id=%s FOR UPDATE", (vehicle_id,))
         if request_id:
@@ -379,6 +380,8 @@ def finalize_loading(
             _, coverage = dispatch_contents_cx(conn, order_id, vehicle_id=vehicle_id, include_shipped=True)
             pallets = _loaded_pallets(conn, vehicle_id, order_id)
             pallet_ids = [p["id"] for p in pallets]
+            # Palety zwrotne liczymy po zapisie kursu — tu tylko zapamiętujemy, co jechało.
+            do_palet.append((order_id, order.get("client_id"), list(pallet_ids)))
             units_all = _units_on_pallets(conn, pallet_ids)
             units = [u for u in units_all if u.get("status") != SHIPPED]  # idempotencja
 
@@ -682,6 +685,17 @@ def finalize_loading(
 
         # Towar, zwolnienie auta i kurs commitują razem.
         kurs = _zapisz_kurs(conn, vehicle_id, effective_plate, operator, results, request_id)
+        # Palety zwrotne: jeden druk na klienta na kurs, saldo w księdze nośników.
+        # Własne punkty zapisu — błąd palet nie cofa wydania towaru (spec 2026-12-19).
+        palety = {}
+        if kurs:
+            wziete = {r["order_id"] for r in results if not r.get("skipped")}
+            palety = palety_kursu_service.ksieguj_palety_kursu_cx(
+                conn, kurs, effective_plate, operator, [z for z in do_palet if z[0] in wziete])
+        for r in results:
+            p = palety.get(r.get("order_id")) or {}
+            r["palety"] = p.get("palety")
+            r["paletyUwaga"] = p.get("paletyUwaga")
         # Rich stock identity belongs to the persisted course snapshot, not the
         # public response. Preserve the original JSON-only API contract.
         for r in results:
