@@ -218,6 +218,7 @@ def _doc_dto(row: Dict[str, Any]) -> Dict[str, Any]:
         seller = json.loads(seller or "{}")
     return {
         "id": row["id"], "number": row["number"], "status": row["status"],
+        "kind": row.get("kind") or "",
         "partner": snapshot, "partnerId": row["partner_id"], "seller": seller,
         "linkedSourceType": row.get("linked_source_type"),
         "linkedSourceId": row.get("linked_source_id"),
@@ -318,7 +319,7 @@ def settle_doc(
     with transaction() as conn:
         row = cx_query_one(
             conn,
-            "SELECT id, partner_id, status, doc_date, lines, linked_sources "
+            "SELECT id, partner_id, status, doc_date, lines, linked_sources, kind "
             "FROM container_docs WHERE id=%s FOR UPDATE", (doc_id,))
         if not row:
             raise HTTPException(404, "Dokument pojemnikowy nie istnieje")
@@ -333,6 +334,10 @@ def settle_doc(
         if not isinstance(srcs, list):
             srcs = json.loads(srcs or "[]")
         sign = _sources_sign(conn, srcs) if srcs else -1
+        if row.get("kind") == "palety_kursu":
+            # Palety wyjechały do klienta (−N pod kurs_palety); zwrot pustych
+            # wraca do nas i zmniejsza jego dług.
+            sign = 1
 
         targets: Dict[str, int] = {}
         for line in lines:
@@ -431,7 +436,7 @@ def cancel_doc(doc_id: str) -> Dict[str, Any]:
     """Anulowanie: ruchy dokumentu doprowadzone do zera, dokument ZOSTAJE
     w bazie ze statusem 'anulowany' (wzorzec cancel_wz — nie kasujemy)."""
     with transaction() as conn:
-        row = cx_query_one(conn, "SELECT id, partner_id, status, doc_date "
+        row = cx_query_one(conn, "SELECT id, partner_id, status, doc_date, kind, source_key "
                                  "FROM container_docs WHERE id=%s FOR UPDATE", (doc_id,))
         if not row:
             raise HTTPException(404, "Dokument pojemnikowy nie istnieje")
@@ -440,6 +445,11 @@ def cancel_doc(doc_id: str) -> Dict[str, Any]:
         book_assets(conn, partner_id=row["partner_id"], source_type="container_doc",
                     source_id=doc_id, targets={}, movement_date=str(row["doc_date"])[:10],
                     doc_id=doc_id, note="Anulowanie dokumentu", confirmed=True)
+        if row.get("kind") == "palety_kursu" and row.get("source_key"):
+            book_assets(conn, partner_id=row["partner_id"], source_type="kurs_palety",
+                        source_id=row["source_key"], targets={},
+                        movement_date=str(row["doc_date"])[:10], doc_id=doc_id,
+                        note="Anulowanie druku palet", confirmed=True)
         cx_execute(conn, "UPDATE container_docs SET status='anulowany' WHERE id=%s", (doc_id,))
     logger.info("containers.doc.cancelled", extra={"doc_id": doc_id})
     return get_doc(doc_id)

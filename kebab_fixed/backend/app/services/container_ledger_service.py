@@ -32,6 +32,7 @@ SOURCE_LABELS = {
     "wz": "WZ towaru",
     "container_doc": "WZ na pojemniki",
     "manual": "Wpis ręczny",
+    "kurs_palety": "Wydanie palet z kursu",
 }
 
 

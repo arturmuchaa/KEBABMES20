@@ -2277,6 +2277,11 @@ _DDL: list[str] = [
        WHERE key='magazyn_pallet_tares' AND jsonb_typeof(value->'pallets')='array'
          AND EXISTS (SELECT 1 FROM jsonb_array_elements(value->'pallets') p
                      WHERE p->>'id'='euro' AND NOT (p ? 'returnable'))""",
+    # Druk palet z kursu: jeden na klienta na kurs (source_key = kurs:partner).
+    "ALTER TABLE container_docs ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE container_docs ADD COLUMN IF NOT EXISTS source_key TEXT",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_container_docs_palety_kursu ON container_docs(source_key) "
+    "WHERE kind='palety_kursu' AND status<>'anulowany'",
 ]
 
 
