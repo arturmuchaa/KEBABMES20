@@ -1,0 +1,83 @@
+# Planowanie produkcji i masowania na kilka dni — projekt
+
+Data: 19.12.2026 · gałąź `feat/planowanie-produkcji-20261219` (od 01ca7faf)
+
+## Po co
+
+Biuro układa dziś masowanie i produkcję z zamówień „w głowie”, dzień po dniu. Właściciel chce,
+żeby system pomagał planować 1–3 (do 5) dni do przodu: z zamówień i dat wyjazdu wyliczał,
+co i kiedy trzeba zamasować i wyprodukować, pilnował limitu masowni, przygotowywał szkice
+planów, a biuro je poprawiało i zatwierdzało.
+
+## Zasady zakładu (od właściciela, 19.12)
+
+- Łańcuch: **masowanie D → produkcja D+1 → wyjazd najwcześniej D+2**.
+  `client_orders.delivery_date` = dzień wyjazdu z zakładu.
+- **Skrót**: wyjątkowo masowanie i produkcja tego samego dnia, z mniejszą ilością wody
+  (przy dużym ciśnieniu). System skrótu sam NIE planuje — tylko ostrzega „tylko skrótem”.
+- **Limit dnia = masownia**: standardowo 7000–8000 kg mięsa, maks. 9000 kg.
+  Ustawienia: cel dzienny **8000 kg**, twarde maks. **9000 kg**.
+- Przepełniony dzień → masować wcześniej, gotowy kebab czeka w mroźni.
+- **Kolejność na produkcji**: najpierw receptury białe (BEYAZ…), potem KIRMIZI, potem reszta.
+- **Kalendarz**:
+  - masownia: pon–pt oraz niedziela (pod produkcję w poniedziałek); sobota wolna,
+    czasem pracuje (np. zamówienie ISSA DISTRIB) — dzień do włączenia ręcznie;
+  - produkcja: pon–sob;
+  - wyjazdy: codziennie;
+  - pakowanie na magazynie: pon–sob → wyjazd w niedzielę musi być spakowany w sobotę,
+    więc jego produkcja najpóźniej w piątek (do potwierdzenia przez właściciela).
+
+## Cele
+
+1. Ekran „Planowanie” w PROTRIMA: kalendarz 3–5 dni — wyjazdy (kto, ile kg), produkcja (kg),
+   masowanie (kg mięsa vs 8000/9000), ostrzeżenia.
+2. Wyliczenie wstecz od wyjazdu z uwzględnieniem zapasu (wolny półprodukt, wyrób w mroźni
+   przypisany do zamówień, już utworzone plany/masowania) — te same źródła co dziś
+   `mixing_demand` i panel Zamówienia; nie liczyć niczego dwa razy.
+3. Przycisk „Utwórz szkic na <dzień>”: zakłada szkic zleceń masowania (`mixing_orders`)
+   i szkic planu produkcji (`production_plans` + linie) wypełnione z zamówień,
+   linie ułożone wg grupy kolejności receptury, w grupie od największych kg.
+4. Biuro zmienia w szkicu wszystko (dzień, ilości, usuwa, dodaje, kolejność) w obecnych
+   modułach Plan masowania / Plan produkcji; dopiero „Zatwierdź” robi z niego plan widoczny
+   na hali.
+5. Receptura dostaje pole „grupa kolejności” (1 = białe, 2 = kirmizi, 3 = reszta; domyślnie
+   wg nazwy: BEYAZ* → 1, KIRMIZI*/RED* → 2, inne → 3). Ta kolejność idzie na HMI produkcji.
+
+## Poza zakresem
+
+- Automatyczne przeliczanie tygodnia przy każdej zmianie (optymalizator) — odrzucone.
+- Planowanie skrótu, planowanie rozbioru/zakupu mięsa (najwyżej ostrzeżenie o braku mięsa
+  w chłodni — do decyzji, nie w pierwszej wersji).
+- Zmiany na tabletach hali poza kolejnością linii.
+
+## Czego nie wolno zepsuć
+
+- Szkic NIE może pojawić się na hali (HMI masowni/produkcji), w etykietach, w pokryciu
+  zamówień ani w zapotrzebowaniu masowania jako „zrobione”.
+- Istniejące plany i zlecenia bez zmian; brak szkiców = system działa jak dziś.
+
+## Sposoby (wybór właściciela: A)
+
+- **A. Nowy moduł „Planowanie” + szkice w obecnych modułach** — wybrane: jeden obraz dni,
+  hala bez zmian.
+- B. Rozbudowa Planu masowania o widok wielu dni — biuro skacze między modułami.
+- C. Pełny optymalizator — za drogi, nieprzejrzysty.
+
+## Algorytm (moja propozycja)
+
+1. Zapotrzebowanie per (zamówienie, receptura) w kg wyrobu po odjęciu pokrycia; termin =
+   najpóźniejszy dzień produkcji (wyjazd − 1 dzień produkcji, z regułą niedzieli),
+   najpóźniejsze masowanie = poprzedni dzień pracy masowni przed tym dniem produkcji.
+2. Kg wyrobu → kg mięsa wg receptury (`kg_meat_from_output`).
+3. Przydział zachłanny: od najbliższych wyjazdów, każdą pozycję na najpóźniejszy dzień
+   masowania mieszczący się w celu 8000 kg; nie mieści się → wcześniejszy dzień pracy
+   (nie wcześniej niż dziś/jutro); pozycji można dzielić między dni. Do 9000 kg tylko gdy
+   bez tego zamówienie nie zdąży (oznaczone „ponad cel”). Nie da się → ostrzeżenie
+   „tylko skrótem” / „nie zdąży”.
+4. Produkcja dnia P = masowanie z dnia pracy masowni przed P.
+
+## Dla wykonawcy do ustalenia
+
+Statusy szkicu (np. `draft`) i filtrowanie wszędzie, gdzie czytane są aktywne plany/zlecenia;
+miejsce ustawień (`app_settings`); dokładny wygląd — zrzuty do akceptacji właściciela przed
+wydaniem ([[protrima-ux-dopracowane]]).
