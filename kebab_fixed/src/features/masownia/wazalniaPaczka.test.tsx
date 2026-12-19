@@ -75,6 +75,23 @@ describe('ważalnia — paczka z dostawami', () => {
   })
 })
 
+describe('etykieta paczki', () => {
+  it('drukarka nie wydrukowała — zostaje „Drukuj ponownie” i dodruk idzie tą samą etykietą', async () => {
+    zebra.sendZpl.mockClear()
+    zebra.sendZpl.mockImplementationOnce(async () => { throw new Error('drukarka offline') })
+    const v = await dojdzDoWazenia()
+    await act(async () => { waga.gross = 0; v.rerender(<MasowanieHmiPage />) })
+    await act(async () => { waga.gross = 2; v.rerender(<MasowanieHmiPage />) })
+    await waitFor(() => expect(screen.getByText('Przyprawy odważone')).toBeInTheDocument(), { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: '1' }))
+    await waitFor(() => expect(screen.getByText(/Etykieta paczki nr 7 czeka na drukarkę/)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Drukuj ponownie' }))
+    await waitFor(() => expect(zebra.sendZpl).toHaveBeenCalledTimes(2))
+    expect(zebra.sendZpl.mock.calls[1][1]).toContain('PRZ7')
+    await waitFor(() => expect(screen.queryByText(/czeka na drukarkę/)).not.toBeInTheDocument())
+  })
+})
+
 describe('tryby stanowiska na ekranie', () => {
   it('tryb ważalnia nie pokazuje masownic', async () => {
     render(<MasowanieHmiPage />)

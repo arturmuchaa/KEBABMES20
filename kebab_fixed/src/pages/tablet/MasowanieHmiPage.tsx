@@ -85,7 +85,7 @@ export function MasowanieHmiPage() {
   // Etykieta, której nie udało się wydrukować — zostaje pod ręką z przyciskiem
   // ponowienia. Odbiór jest już zaksięgowany, więc brak etykiety nie może
   // kosztować operatora niczego poza jednym dotknięciem.
-  const [etykietaDoDruku, setEtykietaDoDruku] = useState<{ zpl: string; partia: string } | null>(null)
+  const [etykietaDoDruku, setEtykietaDoDruku] = useState<{ zpl: string; opis: string } | null>(null)
   // Historia dnia (kafelek „Wymieszane") — stąd idzie dodruk etykiet.
   const [historia, setHistoria] = useState(false)
   const [drukujeId, setDrukujeId] = useState<string | null>(null)
@@ -227,6 +227,9 @@ export function MasowanieHmiPage() {
       if (!dev) throw new Error('Nie znaleziono drukarki etykiet')
       await sendZpl(dev, zpl)
     } catch (e: any) {
+      // Paczka bez etykiety nie da się zeskanować w masowni — dodruk musi być
+      // pod ręką, nie tylko w komunikacie, który zaraz zniknie.
+      setEtykietaDoDruku({ zpl, opis: `paczki nr ${nr}` })
       setKomunikat(`Paczka nr ${nr} zapisana, ale etykieta nie wyszła: ${e?.message ?? 'brak drukarki'}`)
     }
   }
@@ -357,18 +360,18 @@ export function MasowanieHmiPage() {
    *  Odbiór jest już w bazie, więc padnięta drukarka NIE może go cofnąć ani
    *  zablokować ekranu: etykieta ląduje wtedy w `etykietaDoDruku` z przyciskiem
    *  ponowienia. */
-  const drukujEtykiete = useCallback(async (zpl: string, partia: string) => {
+  const drukujEtykiete = useCallback(async (zpl: string, opis: string) => {
     try {
       const { default: dom, list } = await getDevices()
       const dev = dom ?? list[0]
       if (!dev) throw new Error('Nie znaleziono drukarki etykiet')
       await sendZpl(dev, zpl)
       setEtykietaDoDruku(null)
-      setKomunikat(`Etykieta partii ${partia} wydrukowana.`)
+      setKomunikat(`Etykieta ${opis} wydrukowana.`)
       return true
     } catch (e: any) {
-      setEtykietaDoDruku({ zpl, partia })
-      setKomunikat(`Odbiór zapisany, ale etykieta nie wyszła: ${e?.message ?? 'brak drukarki'}`)
+      setEtykietaDoDruku({ zpl, opis })
+      setKomunikat(`Etykieta ${opis} nie wyszła: ${e?.message ?? 'brak drukarki'}`)
       return false
     }
   }, [])
@@ -402,7 +405,7 @@ export function MasowanieHmiPage() {
   const dodrukuj = async (wsad: Charge) => {
     setDrukujeId(wsad.id)
     try {
-      await drukujEtykiete(zplWsadu(wsad, Number((wsad as any).kg_output || 0)), wsad.batch_no || '')
+      await drukujEtykiete(zplWsadu(wsad, Number((wsad as any).kg_output || 0)), `partii ${wsad.batch_no || ''}`)
     } finally {
       setDrukujeId(null)
     }
@@ -425,7 +428,7 @@ export function MasowanieHmiPage() {
         out_pallet_no: odebrany?.out_pallet_no ?? wsad.out_pallet_no ?? null,
         pallet_qr: odebrany?.pallet_qr ?? null,
       }
-      void drukujEtykiete(zplWsadu(zOdbioru, kgOutput, new Date().toISOString()), wsad.batch_no || '')
+      void drukujEtykiete(zplWsadu(zOdbioru, kgOutput, new Date().toISOString()), `partii ${wsad.batch_no || ''}`)
     } catch (e: any) {
       setKomunikat(e?.message ?? 'Nie udało się zapisać odbioru')
     } finally {
@@ -647,9 +650,9 @@ export function MasowanieHmiPage() {
         <div className="absolute left-1/2 -translate-x-1/2 bottom-24 z-[60] flex items-center gap-4 rounded-[10px] py-3 px-5"
           style={{ background: 'var(--ambSoft)', border: '1.5px solid var(--amb)' }}>
           <span className="text-[15px] font-extrabold" style={{ color: 'var(--amb)' }}>
-            Etykieta partii {etykietaDoDruku.partia} czeka na drukarkę
+            Etykieta {etykietaDoDruku.opis} czeka na drukarkę
           </span>
-          <button type="button" onClick={() => void drukujEtykiete(etykietaDoDruku.zpl, etykietaDoDruku.partia)}
+          <button type="button" onClick={() => void drukujEtykiete(etykietaDoDruku.zpl, etykietaDoDruku.opis)}
             className="h-[46px] px-5 rounded-[9px] text-base font-extrabold"
             style={{ background: 'var(--amb)', color: '#fff' }}>
             Drukuj ponownie
