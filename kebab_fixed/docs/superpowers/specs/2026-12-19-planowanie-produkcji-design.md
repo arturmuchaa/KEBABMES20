@@ -66,8 +66,16 @@ planów, a biuro je poprawiało i zatwierdzało.
    (udo, filet, …, wg składu receptury, także mix 70/30 itp.):
    mięso z rozbioru w chłodni (FEFO, bez zarezerwowanego) + ćwiartka na magazynie × uzysk
    rozbioru (średni z ostatnich rozbiorów danego surowca) − potrzeby masowania z planu.
-   Brak → ostrzeżenie przy dniu („brakuje ~1 200 kg fileta na wtorek”). To ostrzeżenie,
-   nie blokada — szkic dalej powstaje.
+   Przyszłych dostaw ćwiartki (ok. 10 t dziennie) NA RAZIE nie liczymy (decyzja 19.12),
+   więc twarde ostrzeżenie („brakuje ~1 200 kg fileta”) tylko dla najbliższego dnia
+   masowania; dalsze dni pokazują bilans informacyjnie („bez dostaw: −3 400 kg”).
+   To ostrzeżenie, nie blokada — szkic dalej powstaje.
+10. **Kalendarz pracy działów na miesiąc** (19.12): ekran miesiąca, w którym biuro z góry
+   zaznacza dla każdego dnia, które działy pracują: masownia, produkcja, magazyn (pakowanie),
+   wyjazdy. Domyślnie wg tygodnia (masownia pon–pt + niedziela, produkcja i magazyn pon–sob,
+   wyjazdy codziennie), święta ustawowe wstępnie wolne; biuro zmienia jednym dotknięciem
+   (np. grudzień — dużo wolnego, sobota ISSA DISTRIB). Wszystkie wyliczenia terminów
+   i przydział dni biorą dni z tego kalendarza, więc planowanie widzi cały miesiąc.
 
 ## Poza zakresem
 
