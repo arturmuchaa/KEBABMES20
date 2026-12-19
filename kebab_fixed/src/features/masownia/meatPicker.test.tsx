@@ -256,11 +256,11 @@ describe('kolejność kafelków mięsa', () => {
   }
   const nazwyPalet = () => screen.getAllByRole('button', { name: /PAL\// }).map(b => b.querySelector('.hmi-v10-mono')!.textContent)
 
-  it('FEFO: najkrótszy termin pierwszy i oznaczony „najkrótszy termin”', () => {
+  it('FEFO: najkrótszy termin pierwszy, termin pogrubiony na kafelku, objaśnienie nad listą', () => {
     render(<MeatPicker meat={m} orderId="o1" orderLots={[]} targetKg={200} maxKg={250} onConfirm={vi.fn()} onBack={vi.fn()} />)
     expect(nazwyPalet()).toEqual(['PAL/18/09/26/3', 'PAL/18/09/26/2', 'PAL/18/09/26/19'])
-    expect(screen.getByRole('button', { name: /PAL\/18\/09\/26\/3/ })).toHaveTextContent('najkrótszy termin')
-    expect(screen.getByRole('button', { name: /PAL\/18\/09\/26\/2/ })).not.toHaveTextContent('najkrótszy termin')
+    expect(screen.getByText(/Ułożone wg FEFO/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /PAL\/18\/09\/26\/3/ })).toHaveTextContent('do 28.09')
   })
 
   it('partie wskazane przez biuro idą na górę, zablokowane na koniec', () => {

@@ -62,7 +62,6 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
         || a.palletNo.localeCompare(b.palletNo, 'pl', { numeric: true })),
     [meat, orderId, orderLots],
   )
-  const najstarszyTermin = kafelki.find(k => k.allowed)?.expiryDate
   const [wybrane, setWybrane] = useState<Record<string, MeatTake[]>>({})
   const [paleciak, setPaleciak] = useState<{ key: string; lotNo: string; meatStockId: string; max: number } | null>(null)
   const [wpis, setWpis] = useState('')
@@ -144,6 +143,9 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
           </div>
         ) : null}
 
+        <div className="text-[15px] font-bold mb-2" style={{ color: 'var(--mut)' }}>
+          Ułożone wg FEFO — od najkrótszego terminu przydatności. Bierz od lewej.
+        </div>
         <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(196px, 1fr))' }}>
           {kafelki.map(k => {
             const on = Boolean(wybrane[k.key])
@@ -162,13 +164,6 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
                     <span className="hmi-v10-mono text-[16px] font-bold tracking-tight">
                       {k.kind === 'pallet' ? k.palletNo : `partia ${k.lots[0].lotNo}`}
                     </span>
-                    {k.allowed && najstarszyTermin && k.expiryDate === najstarszyTermin ? (
-                      <span className="text-[12px] font-extrabold px-1.5 py-0.5 rounded"
-                        style={on ? { background: 'rgba(255,255,255,.2)', color: '#fff' }
-                          : { background: 'var(--successSoft)', color: 'var(--success)' }}>
-                        najkrótszy termin
-                      </span>
-                    ) : null}
                   </span>
                   <span className="hmi-v10-mono text-2xl font-bold leading-none">
                     {kg(k.kgFree)}
@@ -177,9 +172,11 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, wsadKg, 
                   </span>
                   <span className="text-[13px] font-bold leading-relaxed"
                     style={{ color: on ? 'rgba(255,255,255,.8)' : 'var(--mut)' }}>
+                    <b className="text-[15px]" style={{ color: on ? '#fff' : 'var(--ink)' }}>do {dPl(k.expiryDate)}</b>
+                    {' · '}
                     {k.kind === 'pallet'
-                      ? `partia ${k.lots.map(l => l.lotNo).join(' + ')} · do ${dPl(k.expiryDate)}`
-                      : `${k.materialName} · ${zrodloKg(k.materialTypeId)} · do ${dPl(k.expiryDate)}`}
+                      ? `partia ${k.lots.map(l => l.lotNo).join(' + ')}`
+                      : `${k.materialName} · ${zrodloKg(k.materialTypeId)}`}
                   </span>
                   {/* Wszystko poza mięsem z/s podpisane wprost na kafelku —
                       operator ma wiedzieć, że bierze filet, a nie z/s. */}

@@ -21,7 +21,9 @@
 export const KOLOR_PRZYPRAW = '#0F766E'
 export const KOLOR_MIESZANIA = '#4F46E5'
 
-export function ActionTile({ title, lead, foot, color, disabled, onClick }: {
+export function ActionTile({ title, lead, foot, color, disabled, onClick, leadDuzy }: {
+  /** Lead to konkret do zrobienia (np. „KIRMIZI — 600 kg wsadu”) — duży. */
+  leadDuzy?: boolean
   title: string
   /** Jedno zdanie: co się stanie po dotknięciu. */
   lead: string
@@ -46,7 +48,8 @@ export function ActionTile({ title, lead, foot, color, disabled, onClick }: {
         minHeight: 240,
       }}>
       <span className="text-[30px] font-extrabold leading-tight tracking-tight">{title}</span>
-      <span className="text-[17px] leading-relaxed" style={{ color: przygaszony, maxWidth: '36ch' }}>
+      <span className={leadDuzy ? 'text-[34px] font-extrabold leading-tight' : 'text-[17px] leading-relaxed'}
+        style={{ color: leadDuzy ? tekst : przygaszony, maxWidth: leadDuzy ? undefined : '36ch' }}>
         {lead}
       </span>
       {foot ? (

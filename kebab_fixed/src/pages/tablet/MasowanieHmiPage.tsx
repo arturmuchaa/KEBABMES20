@@ -987,6 +987,7 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, podpow
             <ActionTile
               title="Przygotuj przyprawy"
               lead={podpowiedzPrzypraw || 'Odważ przyprawy na następny wsad do ponumerowanego pojemnika.'}
+              leadDuzy={!!podpowiedzPrzypraw}
               foot={nastepne ? 'Dotknij i waż — następne w kolejce' : 'Cały plan dnia jest rozpisany'}
               color={KOLOR_PRZYPRAW}
               disabled={!nastepne}
