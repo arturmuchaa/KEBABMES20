@@ -88,7 +88,8 @@ def przepnij_palete_cx(conn, paleta: Dict[str, Any], src: Dict[str, Any], dst: D
     return nr
 
 
-def _nowe_zamowienie_cx(conn, src: Dict[str, Any], delivery_date: str) -> Dict[str, Any]:
+def _nowe_zamowienie_cx(conn, src: Dict[str, Any], delivery_date: Optional[str],
+                        status: str = "", notes: str = "") -> Dict[str, Any]:
     from app.services.orders_service import _next_client_order_no
     client = cx_query_one(conn, "SELECT * FROM clients WHERE id=%s", (src.get("client_id"),)) or {}
     nazwa = client.get("display_name") or client.get("name") or src.get("client_name") or ""
@@ -99,8 +100,8 @@ def _nowe_zamowienie_cx(conn, src: Dict[str, Any], delivery_date: str) -> Dict[s
         """INSERT INTO client_orders (id, order_no, client_id, client_name, order_date, delivery_date,
                                       total_kg, total_units, status, notes, created_at)
            VALUES (%s,%s,%s,%s,%s,%s,0,0,%s,%s,%s) RETURNING *""",
-        (cuid(), numer, src.get("client_id"), src.get("client_name"), dzis, delivery_date,
-         src.get("status") or "confirmed", f"Palety przeniesione z {src['order_no']}", now_iso()))
+        (cuid(), numer, src.get("client_id"), src.get("client_name"), dzis, delivery_date or None,
+         status or src.get("status") or "confirmed", notes or f"Palety przeniesione z {src['order_no']}", now_iso()))
     assert zam is not None
     return zam
 

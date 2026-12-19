@@ -44,6 +44,17 @@ class PrzeniesieniePalet(BaseModel):
     new_delivery_date: str = ""
 
 
+class SztukiDostawy(BaseModel):
+    line_id: str
+    qty: int = Field(ge=0)
+
+
+class PodzialDostaw(BaseModel):
+    pallet_ids: List[str] = []
+    lines: List[SztukiDostawy] = []
+    delivery_date: str = ""
+
+
 class Przeniesienie(BaseModel):
     target_order_id: str
     zrodlo: str
@@ -92,6 +103,14 @@ def przenies_palety(order_id: str, body: PrzeniesieniePalet, request: Request):
     """Całe palety (także zważone) do innego zamówienia klienta albo do nowego — kartki działają dalej."""
     from app.services.order_pallet_move_service import przenies_palety as przenies_cale
     return przenies_cale(order_id, body.pallet_ids, body.target_order_id, body.new_delivery_date, _operator(request))
+
+
+@router.post("/zamowienia/{order_id}/podziel")
+def podziel_na_dostawy(order_id: str, body: PodzialDostaw, request: Request):
+    """Podział na dostawy: palety i/lub nierozpisane sztuki do nowego zamówienia z datą."""
+    from app.services.dostawy_service import podziel_zamowienie
+    return podziel_zamowienie(order_id, body.pallet_ids, {l.line_id: l.qty for l in body.lines},
+                              body.delivery_date, _operator(request))
 
 
 @router.delete("/kartony-magazynowe/{carton_id}")
