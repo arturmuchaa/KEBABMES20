@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import type { KartaPk } from '@/lib/api'
 
@@ -29,9 +29,36 @@ describe('Wydruk karty PK', () => {
   it('zawiera numer, formularz, partie przyjęć, dostawy DF, TPS i wyjaśnienie', () => {
     render(<WydrukKartyPk karty={[K]} />)
     for (const t of ['PK/41/11/26', '38/11', 'DF/3/11', 'DF/4/11', '27.11.2027', 'worek z nowej dostawy', 'Zakład Testowy']) expect(screen.getAllByText(new RegExp(t.replace(/\//g, '\\/'))).length).toBeGreaterThan(0)
-    expect(screen.getByText(/oPRP 2\.5\.1/)).toBeTruthy()
-    expect(screen.getByText(/WNI 12345678/)).toBeTruthy()
+    expect(screen.getByText('oPRP 2.5.1')).toBeTruthy()
+    expect(screen.getByText(/Weterynaryjny nr identyfikacyjny 12345678/)).toBeTruthy()
     expect(screen.queryByText(/SZKIC – niezatwierdzona/)).toBeNull()
+  })
+  it('kontrola procesu: wymagania z księgi i zgodność zaznaczona z wyniku (wzór 19.12.2026)', () => {
+    render(<WydrukKartyPk karty={[K]} />)
+    const kp = screen.getByRole('table', { name: 'Kontrola procesu' })
+    const wiersz = (t: RegExp) => within(kp).getByText(t).closest('tr')!
+    expect(wiersz(/Temperatura na koniec mrożenia/).textContent).toContain('≤ −18 °C')
+    expect(wiersz(/Temperatura na koniec mrożenia/).textContent).toContain('−19,5 °C')
+    expect(within(wiersz(/Temperatura na koniec mrożenia/)).getByLabelText('zgodność: tak')).toBeTruthy()
+    expect(within(wiersz(/Czas trwania zamrażania/)).getByLabelText('zgodność: tak')).toBeTruthy()
+    expect(within(wiersz(/Ocena organoleptyczna/)).getByLabelText('zgodność: tak')).toBeTruthy()
+    expect(wiersz(/Strata produkcyjna/).textContent).toContain('nie dotyczy')
+  })
+  it('kontrola procesu: temperatura powyżej −18 °C i za krótkie mrożenie dają „nie”, brak pomiaru zostawia puste kratki', () => {
+    render(<WydrukKartyPk karty={[{ ...K, pola: { ...K.pola, freezeTempC: -16, freezeHours: 20, organoleptic: null } }]} />)
+    const kp = screen.getByRole('table', { name: 'Kontrola procesu' })
+    const wiersz = (t: RegExp) => within(kp).getByText(t).closest('tr')!
+    expect(within(wiersz(/Temperatura na koniec mrożenia/)).getByLabelText('zgodność: nie')).toBeTruthy()
+    expect(within(wiersz(/Czas trwania zamrażania/)).getByLabelText('zgodność: nie')).toBeTruthy()
+    expect(within(wiersz(/Ocena organoleptyczna/)).getByLabelText('zgodność: brak oceny')).toBeTruthy()
+  })
+  it('składniki mają osobną kolumnę j.m., a pod kartą są pola podpisu', () => {
+    render(<WydrukKartyPk karty={[K]} />)
+    const t = screen.getByRole('table', { name: 'Składniki i opakowania' })
+    const pieprz = within(t).getByText('Pieprz').closest('tr')!
+    expect([...pieprz.querySelectorAll('td')].map(td => td.textContent)).toEqual(['Pieprz', 'DF/3/11', '3,10', 'kg', ''])
+    expect(screen.getByText('Wykonał (imię i nazwisko)')).toBeTruthy()
+    expect(screen.getByText('Zatwierdził (data, imię i nazwisko)')).toBeTruthy()
   })
   it('szkic ma znak wodny', () => {
     render(<WydrukKartyPk karty={[{ ...K, status: 'szkic' }]} />)

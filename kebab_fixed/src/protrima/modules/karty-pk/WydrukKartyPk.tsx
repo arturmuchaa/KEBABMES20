@@ -3,84 +3,90 @@ import { createPortal } from 'react-dom'
 import { Printer } from 'lucide-react'
 import { Dialog } from '../../shell/context'
 import { drukuj } from '@/lib/print'
-import { useFirma } from '../../zaklad/firma'
+import { DokumentNadzorowany, PolaDokumentu, Podpisy, Sekcja, Zgodnosc } from '../../druk/Nadzorowany'
 import type { KartaPk, WierszKarty } from '@/lib/api'
 import { dataPl, fmtIle, fmtKg } from './model'
 
-const dostawy = (w: WierszKarty) => w.bezDostawy ? 'nie dotyczy'
-  : w.rozpis.map(r => (w.rozpis.length > 1 ? `${r.dfNo} (${fmtIle(r.qty)} ${w.unit})` : r.dfNo)).join(', ') || '—'
+const dostawy = (w: WierszKarty) => w.bezDostawy ? 'nie dotyczy' : w.rozpis.map(r => r.dfNo).join('; ') || '—'
+/** Przy kilku dostawach — ile z której (kolumna Uwagi). */
+const rozpisDostaw = (w: WierszKarty) => (w.rozpis.length > 1 ? w.rozpis.map(r => fmtIle(r.qty)).join(' + ') + ` ${w.unit}` : '')
 const godz = (iso?: string | null) => (iso ? `${dataPl(iso)} ${iso.slice(11, 16)}` : '')
 
-/** Jedna karta oPRP 2.5.1 na A4 — układ jak formularz z księgi HACCP, tylko czytelny. */
-function JednaKarta({ k, firma }: { k: KartaPk; firma: ReturnType<typeof useFirma> }) {
+/** Wymagania z księgi HACCP (oPRP 2.5 Produkcja kebaba): −18 °C wewnątrz szyszki w ciągu 24 h mrożenia. */
+const TEMP_MAX = -18
+const MROZENIE_H = 24
+
+/** Jedna karta oPRP 2.5.1 na A4 — wzór dokumentu nadzorowanego (zaakceptowany 19.12.2026). */
+function JednaKarta({ k }: { k: KartaPk }) {
   const szkic = k.status !== 'zatwierdzona'
+  const p = k.pola
+  const kontrola: Array<{ parametr: string; wymaganie: string; wynik: string | null; ok: boolean | null | 'nd' }> = [
+    { parametr: 'Temperatura na koniec mrożenia, wewnątrz szyszki', wymaganie: `≤ ${fmtIle(TEMP_MAX).replace('-', '−')} °C`,
+      wynik: p.freezeTempC != null ? `${fmtIle(p.freezeTempC).replace('-', '−')} °C` : null, ok: p.freezeTempC != null ? p.freezeTempC <= TEMP_MAX : null },
+    { parametr: 'Czas trwania zamrażania', wymaganie: `${MROZENIE_H} h od ostatniego wózka`,
+      wynik: p.freezeHours != null ? `${fmtIle(p.freezeHours)} h` : null, ok: p.freezeHours != null ? p.freezeHours >= MROZENIE_H : null },
+    { parametr: 'Ocena organoleptyczna po wychłodzeniu', wymaganie: 'zgodna z recepturą',
+      wynik: p.organoleptic, ok: p.organoleptic ? p.organoleptic === 'zgodna' : null },
+    { parametr: 'Strata produkcyjna', wymaganie: '', wynik: p.lossKg != null ? `${fmtKg(p.lossKg)} kg` : null, ok: 'nd' },
+  ]
+  const uwagi = [p.organolepticNote, p.notes, k.confirmNote ? `Wyjaśnienie rozbieżności przy zatwierdzeniu: ${k.confirmNote}` : null].filter(Boolean).join('\n')
   return (
-    <article className="doc-zam kp-doc" aria-label={`Wydruk ${k.cardNo}`}>
-      {szkic && <div className="kp-znak" aria-hidden="false">SZKIC – niezatwierdzona</div>}
-      <header className="dz-head">
-        <div className="dz-firm"><div>
-          <strong>{firma?.name ?? ''}</strong>
-          <span>{[firma?.address, [firma?.postalCode, firma?.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</span>
-          {firma?.vetNumber && <span>WNI {firma.vetNumber}</span>}
-        </div></div>
-        <div className="dz-title">
-          <span className="dz-kind" style={{ fontSize: '13pt' }}>Karta realizacji produkcji</span>
-          <span className="dz-no">{k.cardNo}</span>
-          <dl><dt>Formularz</dt><dd>oPRP 2.5.1</dd><dt>Data produkcji</dt><dd>{dataPl(k.date)}</dd><dt>Wyrób</dt><dd>{k.recipe.name}</dd>
-            <dt>Realizowana ilość</dt><dd>{fmtKg(k.kgWyrobu)} kg</dd></dl>
-        </div>
-      </header>
+    <DokumentNadzorowany aria={`Wydruk ${k.cardNo}`} tytul="Karta realizacji produkcji" podtytul="Księga HACCP, program oPRP 2.5 Produkcja kebaba"
+      symbol="oPRP 2.5.1" znak={szkic ? 'SZKIC – niezatwierdzona' : undefined}
+      stopka={`Karta realizacji produkcji ${k.cardNo}${k.revision > 1 ? `, rewizja ${k.revision}` : ''}. Zapis należy do dokumentacji systemu HACCP.`}>
+      <PolaDokumentu pola={[
+        { opis: 'Numer karty', wartosc: k.cardNo, szer: 22 }, { opis: 'Data produkcji', wartosc: dataPl(k.date), szer: 18 },
+        { opis: 'Nazwa wyrobu', wartosc: k.recipe.name }, { opis: 'Realizowana ilość', wartosc: `${fmtKg(k.kgWyrobu)} kg`, szer: 20 },
+      ]} />
 
-      <h3 className="kp-doc-h">Składniki — mięso</h3>
-      <table className="dz-tbl">
-        <thead><tr><th>Partia surowca</th><th>Nr dostawy (przyjęcie)</th><th>Dostawca · partie dostawcy</th><th className="r">kg</th></tr></thead>
+      <Sekcja tytul="Surowiec mięsny" uwaga="numer dostawy = numer przyjęcia surowca" />
+      <table className="dn-tabela" aria-label="Surowiec mięsny">
+        <thead><tr><th style={{ width: '24%' }}>Partia surowca</th><th style={{ width: '20%' }}>Numer dostawy</th><th>Dostawca, partie dostawcy</th><th className="r" style={{ width: '12%' }}>kg</th></tr></thead>
         <tbody>{k.mieso.map(m => <tr key={`${m.grupa}-${m.wsad}`}>
-          <td>{m.wsad} <small>{m.materialName ?? ''}</small></td>
-          <td>{m.receptionNo ?? 'brak w przyjęciach'} <small>{dataPl(m.receivedDate)}</small></td>
-          <td>{m.supplierName ?? '—'}{m.supplierBatches.length > 0 && <small>{m.supplierBatches.map(b => b.no).join(', ')}</small>}</td>
+          <td>{m.wsad}{m.materialName ? ` ${m.materialName}` : ''}</td>
+          <td>{m.receptionNo ?? 'brak w przyjęciach'}{m.receivedDate ? ` z ${dataPl(m.receivedDate)}` : ''}</td>
+          <td>{m.supplierName ?? '—'}{m.supplierBatches.length > 0 ? `, ${m.supplierBatches.length > 1 ? 'partie' : 'partia'} ${m.supplierBatches.map(b => b.no).join(', ')}` : ''}</td>
           <td className="r">{fmtKg(m.kg)}</td></tr>)}</tbody>
+        <tfoot><tr><td colSpan={3}>Razem surowiec mięsny</td><td className="r">{fmtKg(k.kgMiesa)}</td></tr></tfoot>
       </table>
 
-      <h3 className="kp-doc-h">Składniki — przyprawy, dodatki i opakowania</h3>
-      <table className="dz-tbl">
-        <thead><tr><th>Nazwa</th><th>Nr dostawy</th><th className="r">Ilość</th></tr></thead>
+      <Sekcja tytul="Składniki i opakowania" uwaga="numer dostawy z dokumentu przyjęcia (DF)" />
+      <table className="dn-tabela" aria-label="Składniki i opakowania">
+        <thead><tr><th style={{ width: '34%' }}>Nazwa</th><th style={{ width: '22%' }}>Numer dostawy</th><th className="r" style={{ width: '11%' }}>Ilość</th><th style={{ width: '6%' }}>j.m.</th><th>Uwagi</th></tr></thead>
         <tbody>{[...k.skladniki, ...k.opakowania].map(w => <tr key={`${w.kind}-${w.itemRef}`}>
-          <td>{w.name}</td><td>{dostawy(w)}</td>
-          <td className="r">{fmtKg(w.qty, w.unit === 'szt' ? 0 : 2)} {w.unit}</td></tr>)}</tbody>
-        <tfoot><tr><td colSpan={2}>Suma mięsa</td><td className="r">{fmtKg(k.kgMiesa)} kg</td></tr></tfoot>
+          <td>{w.name}</td><td>{dostawy(w)}</td><td className="r">{fmtKg(w.qty, w.unit === 'szt' ? 0 : 2)}</td><td>{w.unit}</td><td className="drobne">{rozpisDostaw(w)}</td></tr>)}</tbody>
       </table>
 
-      <h3 className="kp-doc-h">Wyroby — terminy przydatności i numery partii</h3>
-      <table className="dz-tbl">
-        <thead><tr><th>Numer partii</th><th>Wyrób</th><th>Klient</th><th className="r">szt</th><th className="r">kg</th><th>TPS</th></tr></thead>
+      <Sekcja tytul="Wyroby gotowe, numery partii i terminy przydatności" />
+      <table className="dn-tabela" aria-label="Wyroby gotowe">
+        <thead><tr><th style={{ width: '18%' }}>Numer partii</th><th>Wyrób</th><th style={{ width: '20%' }}>Przeznaczenie</th><th className="r" style={{ width: '9%' }}>szt</th><th className="r" style={{ width: '12%' }}>kg</th><th style={{ width: '16%' }}>Termin, mrożony</th></tr></thead>
         <tbody>{k.wyroby.map((w, i) => <tr key={i}>
-          <td>{w.batchNo}</td><td>{w.productTypeName ?? '—'} <small>{fmtIle(w.kgPerUnit)} kg</small></td><td>{w.clientName ?? 'magazyn'}</td>
+          <td>{w.batchNo}</td><td>{w.productTypeName ?? '—'}{w.kgPerUnit ? ` ${fmtIle(w.kgPerUnit)} kg` : ''}</td><td>{w.clientName ?? 'magazyn'}</td>
           <td className="r">{fmtIle(w.szt)}</td><td className="r">{fmtKg(w.kg)}</td><td>{dataPl(w.tps)}</td></tr>)}</tbody>
       </table>
 
-      <table className="dz-tbl kp-doc-pola">
-        <tbody>
-          <tr><td>Temperatura na koniec mrożenia wewnątrz szyszki</td><td className="r">{k.pola.freezeTempC != null ? `${fmtIle(k.pola.freezeTempC)} °C` : '________'}</td>
-            <td>Czas trwania zamrażania</td><td className="r">{k.pola.freezeHours != null ? `${fmtIle(k.pola.freezeHours)} h` : '________'}</td></tr>
-          <tr><td>Ocena organoleptyczna po wychłodzeniu</td><td className="r">{k.pola.organoleptic ?? '________'}</td>
-            <td>Strata produkcyjna</td><td className="r">{k.pola.lossKg != null ? `${fmtKg(k.pola.lossKg)} kg` : '________'}</td></tr>
-        </tbody>
+      <Sekcja tytul="Kontrola procesu" />
+      <table className="dn-tabela dn-kontrola" aria-label="Kontrola procesu">
+        <thead><tr><th>Parametr</th><th style={{ width: '22%' }}>Wymaganie</th><th className="c" style={{ width: '16%' }}>Wynik</th><th className="c" style={{ width: '15%' }}>Zgodność</th><th style={{ width: '17%' }}>Wykonał</th></tr></thead>
+        <tbody>{kontrola.map(r => <tr key={r.parametr}>
+          <td>{r.parametr}</td><td>{r.wymaganie}</td><td className="wynik">{r.wynik ?? ''}</td>
+          <td className="c">{r.ok === 'nd' ? <span className="dn-blad">nie dotyczy</span> : <Zgodnosc ok={r.ok} />}</td>
+          <td>{p.doneBy ?? ''}</td></tr>)}</tbody>
       </table>
-      {(k.pola.organolepticNote || k.pola.notes) && <p className="kp-doc-uwagi"><b>Uwagi:</b> {[k.pola.organolepticNote, k.pola.notes].filter(Boolean).join(' · ')}</p>}
-      {k.confirmNote && <p className="kp-doc-uwagi"><b>Wyjaśnienie rozbieżności przy zatwierdzeniu:</b> {k.confirmNote}</p>}
 
-      <footer className="dz-foot">
-        <div className="dz-sign"><span>{k.pola.doneBy ?? ' '}</span><small>wykonał</small></div>
-        <div className="dz-sign"><span>{szkic ? ' ' : `${k.confirmedBy ?? ''} ${godz(k.confirmedAt)}`}</span><small>zatwierdził{k.revision > 1 ? ` · rewizja ${k.revision}` : ''}</small></div>
-        <p>Karta realizacji produkcji {k.cardNo} · wydrukowano z PROTRIMA {new Date().toLocaleString('pl-PL')}</p>
-      </footer>
-    </article>
+      <Sekcja tytul="Uwagi i działania korygujące" />
+      <div className="dn-pole-tekstu">{uwagi || 'Brak.'}</div>
+
+      <Podpisy pola={[
+        { opis: 'Wykonał (imię i nazwisko)', wartosc: p.doneBy ?? undefined },
+        { opis: 'Zatwierdził (data, imię i nazwisko)', wartosc: szkic ? undefined : `${godz(k.confirmedAt)}, ${k.confirmedBy ?? ''}` },
+      ]} />
+    </DokumentNadzorowany>
   )
 }
 
 export function WydrukKartyPk({ karty }: { karty: KartaPk[] }) {
-  const firma = useFirma()
-  return <>{karty.map(k => <JednaKarta key={k.cardId} k={k} firma={firma} />)}</>
+  return <>{karty.map(k => <JednaKarta key={k.cardId} k={k} />)}</>
 }
 
 /** Podgląd przed drukiem i druk przez okno druku (rodzaj „karta-pk” w rejestrze wydruków). */

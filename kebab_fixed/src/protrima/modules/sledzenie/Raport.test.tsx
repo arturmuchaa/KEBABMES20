@@ -15,10 +15,13 @@ describe('Raport identyfikowalności', () => {
   it('zawiera szukany wpis, przyjęcie, HDI, odbiorców z telefonem, bilans i WNI', () => {
     render(<RaportIdentyfikowalnosci w={WYNIK} />)
     for (const t of ['051126 683', '12/11', 'Hurtownia Testowa', '15/11/26', '+48 600 000 000', 'DF/3/11']) expect(screen.getAllByText(new RegExp(t.replace(/[/+]/g, m => '\\' + m))).length).toBeGreaterThan(0)
-    expect(screen.getByText(/WNI 12345678/)).toBeTruthy()
-    expect(screen.getByText('Raport identyfikowalności', { selector: '.dz-kind' })).toBeTruthy()
+    expect(screen.getByText(/Weterynaryjny nr identyfikacyjny 12345678/)).toBeTruthy()
+    expect(screen.getByText('Raport identyfikowalności', { selector: '.dn-tytul div' })).toBeTruthy()
+    expect(screen.getByText('oPRP 2.6')).toBeTruthy()
     expect(screen.getByText(/147 szt wydano bez HDI/)).toBeTruthy()
-    expect(screen.getByText(/wydrukowano/)).toBeTruthy()
+    expect(screen.getByText(/Wydruk z systemu PROTRIMA/)).toBeTruthy()
+    expect(screen.getByRole('table', { name: 'Odbiorcy' })).toBeTruthy()
+    expect(screen.getByText('Sporządził (data, imię i nazwisko)')).toBeTruthy()
   })
   it('drukuje jako raport-sledzenia', async () => {
     render(<RaportDialog w={WYNIK} onClose={vi.fn()} />)

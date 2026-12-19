@@ -13,7 +13,7 @@ describe('Raport końcowy wycofania', () => {
   afterEach(cleanup)
   it('zawiera numer, przyczynę, chronologię, odbiorców i bilans', () => {
     render(<RaportWycofania s={{ ...SPRAWA, reasonKind: 'biologiczna', reasonText: 'Listeria w próbce', causeAnalysis: 'Zanieczyszczony surowiec' }} />)
-    for (const t of ['W/1/26', 'Zagrożenie biologiczne', 'Listeria w próbce', 'Założono sprawę W/1/26', 'Klient Testowy', 'Zanieczyszczony surowiec', 'WNI 12345678'])
+    for (const t of ['W/1/26', 'Zagrożenie biologiczne', 'Listeria w próbce', 'Założono sprawę W/1/26', 'Klient Testowy', 'Zanieczyszczony surowiec', 'Weterynaryjny nr identyfikacyjny 12345678', 'oPRP 2.7', 'Zapisy przechowuje się co najmniej 5 lat'])
       expect(screen.getAllByText(new RegExp(t.replace(/\//g, '\\/'))).length).toBeGreaterThan(0)
     expect(screen.getByText(/Nierozliczone/).closest('tr')!.textContent).toMatch(/30/)
   })

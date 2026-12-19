@@ -1,0 +1,47 @@
+/* Dokument nadzorowany (wzór 19.12.2026). Jednostki px = 1/96 cala, jak na wydruku A4 794 px. */
+.dn { position: relative; font-family: 'IBM Plex Sans', 'DejaVu Sans', sans-serif; color: #000; font-size: 10px; line-height: 1.3;
+  display: flex; flex-direction: column; min-height: 1050px; }
+.dn table { width: 100%; border-collapse: collapse; }
+.dn td, .dn th { border: 0.75px solid #000; vertical-align: top; }
+.dn-naglowek, .dn-pola, .dn-tabela { border: 1.4px solid #000; }
+.dn-naglowek td { padding: 6px 8px; }
+.dn-zaklad { width: 31%; font-size: 8px; line-height: 1.35; }
+.dn-zaklad img { width: 196px; max-width: 100%; display: block; margin: 2px 0 6px; }
+.dn-adres span { display: block; color: #222; }
+.dn-adres-bez-logo .dn-nazwa { font-size: 11.5px; font-weight: 600; color: #000; margin-bottom: 2px; }
+.dn-tytul { text-align: center; vertical-align: middle !important; }
+.dn-tytul div { font-size: 18.5px; font-weight: 600; letter-spacing: .2px; }
+.dn-tytul span { font-size: 9px; }
+.dn-symbol { width: 24%; padding: 0 !important; }
+.dn-symbol div { display: flex; justify-content: space-between; padding: 3px 8px; border-bottom: 0.75px solid #000; font-size: 9px; }
+.dn-symbol div:last-child { border-bottom: 0; }
+.dn-pola { border-top: 0; }
+.dn-pola td { padding: 3px 7px 6px; height: 42px; }
+.dn-opis { display: block; font-size: 8px; color: #333; margin-bottom: 3px; }
+.dn-wartosc { font-size: 13px; font-weight: 600; }
+.dn-sekcja { font-size: 11px; font-weight: 600; margin: 16px 0 5px; display: flex; justify-content: space-between; align-items: baseline; break-after: avoid; }
+.dn-sekcja small { font-weight: 400; font-size: 8.5px; }
+.dn-tabela th { font-weight: 500; font-size: 8.5px; text-align: left; padding: 3px 6px; background: #ececea; }
+.dn-tabela td { padding: 3.5px 6px; }
+.dn-tabela .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dn-tabela .c { text-align: center; }
+.dn-tabela tfoot td { font-weight: 600; border-top: 1.6px solid #000; }
+.dn-tabela .drobne { font-size: 8.5px; color: #333; }
+.dn-tabela tr { break-inside: avoid; }
+.dn-kontrola td { height: 30px; vertical-align: middle; }
+.dn-kontrola .wynik { font-size: 12px; font-weight: 600; text-align: center; }
+.dn-zgodnosc { white-space: nowrap; font-size: 9px; }
+.dn-kratka { display: inline-block; width: 9px; height: 9px; border: 0.9px solid #000; margin: 0 3px -1px 4px; position: relative; }
+.dn-kratka.on::after { content: ''; position: absolute; left: 2.5px; top: 0; width: 3px; height: 6px; border: solid #000; border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); }
+.dn-blad { color: #666; }
+.dn-pole-tekstu { border: 1.4px solid #000; min-height: 64px; padding: 3px 7px; font-size: 9.5px; white-space: pre-wrap; }
+.dn-podpisy { display: grid; margin-top: 12px; }
+.dn-podpisy > div { border: 1.4px solid #000; height: 74px; padding: 3px 7px; display: flex; flex-direction: column; }
+.dn-podpisy > div + div { border-left: 0; }
+.dn-podpis-wartosc { font-size: 11px; font-weight: 600; margin-top: 6px; }
+.dn-linia { margin-top: auto; border-top: 0.6px dotted #000; padding-top: 2px; font-size: 7.5px; color: #444; text-align: right; }
+.dn-stopka { margin-top: auto; padding-top: 6px; border-top: 0.75px solid #000; display: flex; justify-content: space-between; gap: 16px; font-size: 7.5px; color: #444; }
+.dn-znak { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 40pt; font-weight: 600; color: rgba(0, 0, 0, .09);
+  transform: rotate(-24deg); pointer-events: none; }
+.dn + .dn { break-before: page; }
+@media print { .print-sheet .dn { min-height: 0; } .print-sheet .dn-tabela th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
