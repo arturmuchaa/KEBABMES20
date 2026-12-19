@@ -1,0 +1,60 @@
+/* Karta identyfikowalności dostawy — wzór A zatwierdzony 29.11.2026 (logo, Fira Sans/Archivo, cienkie linie). */
+.kd-dok { display: flex; flex-direction: column; gap: 8mm; }
+.kd-a4 { width: 210mm; min-height: 297mm; background: #fff; padding: 11mm 13mm 9mm; color: #1d1412; box-sizing: border-box;
+  font-family: 'Fira Sans', Arial, sans-serif; font-size: 8.4pt; line-height: 1.32; display: flex; flex-direction: column; margin: 0 auto;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.kd-podglad .kd-a4 { box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+.kd-a4 table { width: 100%; border-collapse: collapse; }
+.kd-a4 th { text-align: left; font-weight: 600; color: #5d646d; font-size: 7.3pt; border-bottom: 0.75pt solid #1d1412; padding: 1.2mm 2mm 1.1mm 0; background: transparent; }
+.kd-a4 td { border-bottom: 0.5pt solid #d3d8de; padding: 1.35mm 2mm 1.25mm 0; vertical-align: top; color: #1d1412; background: transparent; }
+.kd-a4 .kd-num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; padding-left: 2mm; padding-right: 2.5mm; }
+.kd-a4 tr.kd-razem td { border-bottom: 0; border-top: 0.75pt solid #1d1412; font-weight: 600; }
+.kd-sz { color: #5d646d; }
+.kd-cz { color: #b00020; font-weight: 600; }
+.kd-gl { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 3.2mm; border-bottom: 1.5pt solid #1d1412; }
+.kd-gl img { height: 9mm; width: auto; }
+.kd-firma { font-size: 7.4pt; color: #5d646d; text-align: right; line-height: 1.42; }
+.kd-a4 h1 { font-family: Archivo, 'Fira Sans', sans-serif; font-weight: 700; font-size: 16pt; margin: 4mm 0 .8mm; letter-spacing: -.01em; color: #1d1412; }
+.kd-h1s { font-weight: 400; color: #5d646d; font-size: 11pt; }
+.kd-pod { color: #5d646d; margin-bottom: 3.5mm; }
+.kd-pod b { color: #1d1412; font-weight: 600; }
+.kd-a4 h2 { font-family: Archivo, 'Fira Sans', sans-serif; font-size: 10pt; font-weight: 700; margin: 4.5mm 0 1.6mm; display: flex; justify-content: space-between; align-items: baseline; color: #1d1412; }
+.kd-a4 h2 small { font-family: 'Fira Sans', sans-serif; font-weight: 400; font-size: 7.6pt; color: #5d646d; }
+.kd-schemat { border-top: 0.5pt solid #d3d8de; border-bottom: 0.5pt solid #d3d8de; padding: 3mm 0 2mm; }
+.kd-svg text { font-family: 'Fira Sans', Arial, sans-serif; fill: #1d1412; }
+.kd-svg .kd-h { font-size: 7.6px; fill: #5d646d; font-weight: 600; }
+.kd-svg .kd-t1 { font-size: 7.8px; font-weight: 600; }
+.kd-svg .kd-t2 { font-family: Archivo, 'Fira Sans', sans-serif; font-size: 10px; font-weight: 700; }
+.kd-svg .kd-t2s { font-size: 7.3px; }
+.kd-svg .kd-t3 { font-size: 6.8px; fill: #5d646d; }
+.kd-svg .kd-czs { fill: #b00020; font-weight: 600; }
+.kd-legenda { display: flex; flex-wrap: wrap; gap: 2mm 5mm; font-size: 7pt; color: #5d646d; margin-top: 1.2mm; }
+.kd-legenda i { display: inline-block; width: 6mm; height: 0; border-top: 1.1pt solid; vertical-align: middle; margin-right: 1.2mm; }
+.kd-legenda i.p { border-top-style: dashed; }
+.kd-dwie { display: grid; grid-template-columns: 1fr 1.08fr; gap: 6mm; }
+.kd-uwagi { margin-top: 1.5mm; font-size: 7.5pt; }
+.kd-panel { margin-top: auto; border: 0.75pt solid #d3d8de; border-top: 1.5pt solid #1d1412; background: #f5f7f9; padding: 2.3mm 3.5mm; display: grid;
+  grid-template-columns: repeat(5, 1fr); gap: 4mm; font-size: 7.4pt; color: #5d646d; }
+.kd-panel b { display: block; font-family: Archivo, 'Fira Sans', sans-serif; font-size: 10.5pt; color: #1d1412; margin-top: .4mm; }
+.kd-stopka { display: flex; justify-content: space-between; margin-top: 3mm; font-size: 7pt; color: #5d646d; }
+.kd-podpisy { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10mm; margin-top: auto; padding-top: 6mm; font-size: 7.2pt; color: #5d646d; }
+.kd-podpisy div { border-top: 0.6pt solid #1d1412; padding-top: 1mm; }
+.kd-partia td { padding-top: 1mm; padding-bottom: .9mm; }
+.kd-partia th { padding-top: .8mm; padding-bottom: .8mm; }
+.kd-partia h1 { margin-top: 3mm; }
+.kd-etap { font-size: 7.3pt; color: #5d646d; margin: 2.6mm 0 .8mm; display: flex; justify-content: space-between; align-items: baseline; }
+.kd-etap b { color: #1d1412; font-family: Archivo, 'Fira Sans', sans-serif; font-size: 9.2pt; }
+.kd-brak { border: 0.75pt dashed #8a8f96; padding: 2mm 3mm; color: #5d646d; }
+.kd-pod2 { font-size: 7.3pt; color: #5d646d; margin: 2.4mm 0 .6mm; }
+.kd-palety { font-size: 7.6pt; line-height: 1.4; }
+.kd-bil td:first-child { width: 72%; }
+.kd-mbil { border-bottom: 0 !important; padding-top: 2mm !important; }
+@media print {
+  .print-sheet.kd-druk .kd-dok { gap: 0; }
+  .print-sheet.kd-druk .kd-a4 { width: auto; min-height: 0; height: 273mm; padding: 0; break-after: page; overflow: hidden; }
+  .print-sheet.kd-druk .kd-a4:last-child { break-after: auto; }
+  .print-sheet.kd-druk .kd-a4 th, .print-sheet.kd-druk .kd-a4 td { border-left: 0; border-right: 0; border-top: 0; }
+  .print-sheet.kd-druk .kd-a4 th { border-bottom: 0.75pt solid #1d1412 !important; color: #5d646d !important; }
+  .print-sheet.kd-druk .kd-a4 td { border-bottom: 0.5pt solid #d3d8de !important; }
+  .print-sheet.kd-druk .kd-a4 tr.kd-razem td { border-bottom: 0 !important; border-top: 0.75pt solid #1d1412 !important; }
+}

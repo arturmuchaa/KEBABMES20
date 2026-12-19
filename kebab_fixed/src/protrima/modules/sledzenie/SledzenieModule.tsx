@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { FileText, GitBranch, Printer, Search, ShieldAlert, Timer } from 'lucide-react'
+import { FileText, GitBranch, Printer, Search, ShieldAlert, Timer, Truck } from 'lucide-react'
 import { useApp, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletBloku } from '../../ui/Szkielet'
 import { FlagIcon } from '../../ui/Glyphs'
-import { sledzenieApi, wycofanieApi, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
+import { kartaDostawyApi, sledzenieApi, wycofanieApi, type KartaDostawy, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
+import { KartaDostawyDialog } from './karta-dostawy/KartaDostawy'
 import { Wynik } from './Wynik'
 import { RaportDialog } from './Raport'
 import './sledzenie.css'
@@ -19,6 +20,18 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
   const [raport, setRaport] = useState(false)
   const app = useApp()
   const [zakladam, setZakladam] = useState(false)
+  const [karty, setKarty] = useState<KartaDostawy[] | null>(null)
+  const [kartyLaduje, setKartyLaduje] = useState(false)
+  /** Karta identyfikowalności dostawy: pełny przepływ każdego przyjęcia mięsa w śledzonej partii. */
+  const kartaDostawy = async () => {
+    if (!wynik) return
+    setKartyLaduje(true)
+    try {
+      const ids = await kartaDostawyApi.dostawy(wynik.start.typ, wynik.start.klucz)
+      if (!ids.length) { app.toast({ kind: 'warn', title: 'Brak przyjęcia mięsa dla tej partii', detail: 'Karta dostawy powstaje z przyjęcia surowca — tu nie ma czego pokazać.' }); return }
+      setKarty(await Promise.all(ids.map(id => kartaDostawyApi.karta(id))))
+    } catch (e) { setBlad(String((e as Error).message || e)) } finally { setKartyLaduje(false) }
+  }
   const wycofaj = async (kind: 'wycofanie' | 'test') => {
     if (!wynik) return
     setZakladam(true)
@@ -64,6 +77,8 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
         <button type="button" className="btn primary" onClick={() => { void szukaj() }} disabled={laduje}>Śledź</button>
         {wynik && !laduje && <>
           <button type="button" className="btn" onClick={() => setRaport(true)}><FileText size={15} />Raport do druku</button>
+          <button type="button" className="btn" disabled={kartyLaduje} onClick={() => { void kartaDostawy() }}
+            data-tip="Pełny przebieg dostawy: rozbiór, masowanie, produkcja, odbiorcy — do segregatora HACCP"><Truck size={15} />Karta dostawy</button>
           <span className="vsep" />
           <button type="button" className="btn" disabled={zakladam} onClick={() => { void wycofaj('test') }}><Timer size={15} />Test wycofania</button>
           <button type="button" className="btn danger" disabled={zakladam} onClick={() => { void wycofaj('wycofanie') }}><ShieldAlert size={15} />Wycofanie z rynku</button>
@@ -83,6 +98,7 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
         {!laduje && wynik && <Wynik w={wynik} />}
       </div>
       {raport && wynik && <RaportDialog w={wynik} onClose={() => setRaport(false)} />}
+      {karty && <KartaDostawyDialog karty={karty} onClose={() => setKarty(null)} />}
     </div>
   )
 }

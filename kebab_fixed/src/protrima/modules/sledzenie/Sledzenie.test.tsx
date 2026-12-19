@@ -4,10 +4,12 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-li
 import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 import { WYNIK } from './daneTestowe.fixture'
+import { KARTA } from './karta-dostawy/dane.fixture'
 
 const sl = vi.hoisted(() => ({ szukaj: vi.fn(), wynik: vi.fn() }))
 const wy = vi.hoisted(() => ({ zaloz: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), sledzenieApi: sl, wycofanieApi: wy }))
+const kd = vi.hoisted(() => ({ dostawy: vi.fn(), karta: vi.fn() }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), sledzenieApi: sl, wycofanieApi: wy, kartaDostawyApi: kd }))
 vi.mock('../../zaklad/firma', () => ({ useFirma: () => ({ name: 'Zakład Testowy', vetNumber: '12345678' }) }))
 import { SledzenieModule } from './SledzenieModule'
 
@@ -29,6 +31,26 @@ describe('Śledzenie partii — ekran', () => {
     expect(within(w).getAllByText('15/11/26').length).toBeGreaterThan(0)
     expect(within(w).getByText('DF/3/11')).toBeTruthy()
     expect(within(w).getByText(/odpowiedź w 0,07 s/)).toBeTruthy()
+  })
+
+  it('Karta dostawy: pobiera dostawy śledzonej partii i otwiera kartę do druku', async () => {
+    sl.szukaj.mockResolvedValue([WYNIK.start]); sl.wynik.mockResolvedValue(WYNIK)
+    kd.dostawy.mockResolvedValue(['p11']); kd.karta.mockResolvedValue(KARTA)
+    mount(); wpisz('051126 683')
+    fireEvent.click(await screen.findByRole('button', { name: /Karta dostawy/ }))
+    await waitFor(() => expect(kd.dostawy).toHaveBeenCalledWith('partia_wyrobu', '051126 683'))
+    expect(kd.karta).toHaveBeenCalledWith('p11')
+    expect(await screen.findByRole('dialog', { name: /Karta identyfikowalności dostawy 11\/11/ })).toBeTruthy()
+  })
+
+  it('Karta dostawy: bez dostaw w śledzonej partii — komunikat zamiast pustego okna', async () => {
+    sl.szukaj.mockResolvedValue([WYNIK.start]); sl.wynik.mockResolvedValue(WYNIK)
+    kd.dostawy.mockResolvedValue([]); kd.karta.mockReset()
+    mount(); wpisz('051126 683')
+    fireEvent.click(await screen.findByRole('button', { name: /Karta dostawy/ }))
+    await waitFor(() => expect(app.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Brak przyjęcia mięsa dla tej partii' })))
+    expect(kd.karta).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('kilka trafień daje listę wyboru', async () => {
