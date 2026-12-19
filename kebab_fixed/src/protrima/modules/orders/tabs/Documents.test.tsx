@@ -6,8 +6,10 @@ import { AppCtx, type AppApi } from '../../../shell/context'
 import { mapClientOrder } from '@/lib/api'
 import { mapujZamowienie } from '../../../data/mapuj'
 const dokumenty = vi.hoisted(() => vi.fn())
+const palety = vi.hoisted(() => ({ popraw: vi.fn(), zwrot: vi.fn() }))
 const otworzBlob = vi.hoisted(() => vi.fn((_b: Blob, _n: string) => Promise.resolve()))
-vi.mock('@/lib/api', async (orig) => { const o = await orig() as Record<string, unknown>; return { ...o, clientOrdersApi: { ...(o.clientOrdersApi as object), documents: dokumenty }, openDocumentBlob: otworzBlob,
+vi.mock('@/lib/api', async (orig) => { const o = await orig() as Record<string, unknown>; return { ...o, clientOrdersApi: { ...(o.clientOrdersApi as object), documents: dokumenty },
+  containersApi: { ...(o.containersApi as object), poprawWydane: palety.popraw, settleDoc: palety.zwrot }, openDocumentBlob: otworzBlob,
   fetchBlob: async () => { const { PDFDocument } = await import('pdf-lib'); const d = await PDFDocument.create(); d.addPage([200, 200]); const b = await d.save(); return { arrayBuffer: async () => b.slice().buffer } } } })
 const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
 vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
@@ -21,6 +23,59 @@ const app = { genHdi: vi.fn(), issueWz: vi.fn(), openCmr: vi.fn(), splitOrder: v
 const mount = (status?: string) => render(<AppCtx.Provider value={app as unknown as AppApi}><DocumentsTab order={order(status)} /></AppCtx.Provider>)
 afterEach(cleanup)
 beforeEach(() => { Object.values(app).forEach(f => f.mockReset()); dokumenty.mockReset(); dokumenty.mockRejectedValue(new Error('brak')); otworzBlob.mockClear() })
+
+const drukPalet = (status = 'oczekuje') => ({ id: 'd1', number: '7/12/26', date: '2026-12-19', status, kind: 'palety_kursu',
+  lines: [{ asset_type: 'pallet_euro', in_qty: 15, out_qty: 0 }], balance_after: { pallet_euro: -27 } })
+const zPaletami = (status?: string) => ({ order_id: 'o1', order_no: 'T/Z/1', client_id: null, client_name: 'T', rozliczenia_otwarte: false,
+  wz: [], hdi: [], cmr: [], palety: [drukPalet(status)] })
+
+describe('zakładka Dokumenty — palety zwrotne', () => {
+  it('druk palet na liście jako „WZ na palety” z wydanymi i saldem, z akcjami, dopóki czeka na zwrot', async () => {
+    dokumenty.mockResolvedValue(zPaletami())
+    mount()
+    expect(await screen.findByText('7/12/26')).toBeTruthy()
+    expect(screen.getByText('WZ na palety')).toBeTruthy()
+    expect(screen.getByText(/wydano 15 · saldo 27 u klienta/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Popraw wydane na 7/12/26' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Wpisz zwrot na 7/12/26' })).toBeTruthy()
+  })
+
+  it('rozliczony druk: bez akcji', async () => {
+    dokumenty.mockResolvedValue(zPaletami('rozliczony'))
+    mount()
+    await screen.findByText('7/12/26')
+    expect(screen.queryByRole('button', { name: /Popraw wydane/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Wpisz zwrot/ })).toBeNull()
+  })
+
+  it('Popraw wydane wysyła liczby per rodzaj i odświeża listę', async () => {
+    dokumenty.mockResolvedValue(zPaletami())
+    palety.popraw.mockResolvedValue({})
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Popraw wydane na 7/12/26' }))
+    const dlg = screen.getByRole('dialog')
+    const pole = within(dlg).getByLabelText('Europalety') as HTMLInputElement
+    expect(pole.value).toBe('15')
+    fireEvent.change(pole, { target: { value: '12' } })
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Zapisz' }))
+    await waitFor(() => expect(palety.popraw).toHaveBeenCalledWith('d1', { pallet_euro: 12 }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(dokumenty.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it('Wpisz zwrot zapisuje zwrot pustych palet', async () => {
+    dokumenty.mockResolvedValue(zPaletami())
+    palety.zwrot.mockResolvedValue({})
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Wpisz zwrot na 7/12/26' }))
+    const dlg = screen.getByRole('dialog')
+    const pole = within(dlg).getByLabelText('Europalety') as HTMLInputElement
+    expect(pole.value).toBe('')
+    fireEvent.change(pole, { target: { value: '10' } })
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Zapisz' }))
+    await waitFor(() => expect(palety.zwrot).toHaveBeenCalledWith('d1', { pallet_euro: 10 }))
+  })
+})
 
 describe('zakładka Dokumenty', () => {
   it('HDI wystawione po załadunku pojawia się na żywo (19.12.2026)', async () => {

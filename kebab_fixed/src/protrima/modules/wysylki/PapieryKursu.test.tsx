@@ -89,6 +89,12 @@ describe('Papiery kursu — logika', () => {
     expect(p[0].url).toMatch(/\/wz\/w1\/pdf$/)
     expect(p[0].plik).toBe('WM-WM-27-10-26.pdf')
   })
+  it('druk palet z kursu to papier „WZ na palety” z PDF serwera', () => {
+    const p = papieryPozycji({ ...KURS.pozycje[1], wz: [], hdi: [], cmr: [],
+      palety: [{ id: 'd1', number: '7/12/26', date: '2026-12-19', status: 'oczekuje', kind: 'palety_kursu', lines: [], balance_after: {} }] })
+    expect(p).toEqual([{ data: '2026-12-19', key: 'palety-d1', etykieta: 'WZ na palety', numer: '7/12/26',
+      url: expect.stringMatching(/\/containers\/docs\/d1\/pdf$/), plik: 'PALETY-7-12-26.pdf' }])
+  })
 })
 
 describe('Papiery kursu — jeden PDF z zaznaczonych', () => {

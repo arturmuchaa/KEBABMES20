@@ -4,13 +4,14 @@ import { useApp, Dialog } from '../../../shell/context'
 import { computeMetrics, kg, type Order } from '../../../data/model'
 import { ile } from '../../../data/tekst'
 import { FlagIcon } from '../../../ui/Glyphs'
-import { clientOrdersApi, downloadDocPdf, wzApi, type OrderDocuments } from '@/lib/api'
+import { clientOrdersApi, downloadDocPdf, wzApi, type DrukPalet, type OrderDocuments } from '@/lib/api'
 import { papieryPozycji, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
 import { SaldoNaWz } from '../../wysylki/SaldoNaWz'
 import { PapierChip, useZaznaczonePapiery } from '../../wysylki/Papiery'
 import { PasekAkcji, PasekZaznaczenia, type Akcja } from '../../../ui/Akcje'
 import { useDzialaniaZakladki } from '../dzialania'
 import { DopiszPozycjeDialog } from '../wz/DopiszPozycjeDialog'
+import { PaletyDialog, opisDrukuPalet } from './PaletyDialog'
 import { useNaZywo } from '@/hooks/useNaZywo'
 
 /**
@@ -34,6 +35,7 @@ export function DocumentsTab({ order }: { order: Order }) {
   const najpierw = 'Najpierw potwierdź zamówienie'
   const [dok, setDok] = useState<OrderDocuments | null>(null)
   const [dopisz, setDopisz] = useState<string | null>(null)
+  const [paletyOkno, setPaletyOkno] = useState<{ druk: DrukPalet; tryb: 'wydane' | 'zwrot' } | null>(null)
   const [odswiez, setOdswiez] = useState(0)
   // Liczba WZ w zamówieniu zmienia się po wystawieniu — wtedy lista wczytuje się od nowa.
   useEffect(() => {
@@ -49,6 +51,8 @@ export function DocumentsTab({ order }: { order: Order }) {
     return [...papieryPozycji(dok), ...(saldo ? [{ ...saldo, data: dzisIso() }] : [])]
   }, [dok])
   const z = useZaznaczonePapiery(papiery, `${order.no} — dokumenty`)
+  /** Druk palet z kursu za papierem `palety-<id>` (status i liczby do akcji). */
+  const drukPalet = (key: string) => key.startsWith('palety-') ? dok?.palety?.find(d => `palety-${d.id}` === key) : undefined
   const [saldoWz, setSaldoWz] = useState(true)
   const [zapisSalda, setZapisSalda] = useState(false)
   const nZ = z.zaznaczone.length
@@ -110,10 +114,16 @@ export function DocumentsTab({ order }: { order: Order }) {
               {papiery.length === 0 && <tr><td colSpan={3} className="docs-empty">Z tego zamówienia nie wystawiono jeszcze żadnego dokumentu.</td></tr>}
               {papiery.map((p, i) => (
                 <tr key={p.key} className={`row${i % 2 ? ' zebra' : ''}`}>
-                  <td><PapierChip p={p} z={z} /></td>
+                  <td><PapierChip p={p} z={z} />{drukPalet(p.key) && <span className="muted sm"> {opisDrukuPalet(drukPalet(p.key)!)}</span>}</td>
                   <td className="tnum hide-s muted">{p.key.startsWith('saldo-') ? 'na dziś' : dataPl(p.data)}</td>
                   <td className="num">{p.key.startsWith('wz-') && <button className="btn sm ghost" onClick={() => setDopisz(p.key.slice(3))}
-                    data-tip="Towar spoza zamówienia: z ręki (np. jogurt) albo z magazynu surowca (np. łój)" aria-label={`Dopisz pozycję do ${p.numer}`}><ListPlus size={15} />Dopisz pozycję…</button>}</td>
+                    data-tip="Towar spoza zamówienia: z ręki (np. jogurt) albo z magazynu surowca (np. łój)" aria-label={`Dopisz pozycję do ${p.numer}`}><ListPlus size={15} />Dopisz pozycję…</button>}
+                    {drukPalet(p.key)?.status === 'oczekuje' && <span className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+                      <button className="btn sm ghost" onClick={() => setPaletyOkno({ druk: drukPalet(p.key)!, tryb: 'wydane' })}
+                        data-tip="Inna liczba palet pojechała niż z ważenia" aria-label={`Popraw wydane na ${p.numer}`}>Popraw wydane…</button>
+                      <button className="btn sm ghost" onClick={() => setPaletyOkno({ druk: drukPalet(p.key)!, tryb: 'zwrot' })}
+                        data-tip="Kierowca przywiózł puste palety od klienta" aria-label={`Wpisz zwrot na ${p.numer}`}>Wpisz zwrot…</button>
+                    </span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -140,6 +150,7 @@ export function DocumentsTab({ order }: { order: Order }) {
       </>}
       <div className="note"><FlagIcon level="info" size={15} /><div>Anulowanie WZ, edycja HDI i rejestr wszystkich dokumentów — w module „Dokumenty WZ, CMR, HDI” starego MES.</div></div>
       {pytajHdi && <PotwierdzenieHdi order={order} onClose={() => setPytajHdi(false)} onConfirm={(przed, usluga) => { setPytajHdi(false); if (przed) app.genHdi(order.id, true, usluga); else app.genHdi(order.id) }} />}
+      {paletyOkno && <PaletyDialog druk={paletyOkno.druk} tryb={paletyOkno.tryb} onClose={() => setPaletyOkno(null)} onZapis={() => setOdswiez(n => n + 1)} />}
       {dopisz && <DopiszPozycjeDialog wzId={dopisz} onClose={() => setDopisz(null)} onZmiana={() => setOdswiez(n => n + 1)} />}
     </div>
   )

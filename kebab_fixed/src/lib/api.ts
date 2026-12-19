@@ -1996,11 +1996,18 @@ export interface OrderProductionProgress {
 
 /** Dokument zamówienia na liście „wszystkie dokumenty” (ten sam kształt co w papierach kursu). */
 export interface OrderDocumentRow { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; status?: string | null; loading_status?: string | null; date?: string | null }
+/** Druk „WZ na PALETY” z kursu (saldo palet zwrotnych): wydano = in_qty, zwrot = out_qty. */
+export interface DrukPalet {
+  id: string; number: string; date: string; status: string; kind: string
+  lines: Array<{ asset_type: string; in_qty: number; out_qty: number }>
+  balance_after: Record<string, number>
+}
 export interface OrderDocuments {
   order_id: string; order_no: string | null; client_id: string | null; client_name: string | null; rozliczenia_otwarte: boolean
   /** Ustawienie klienta: tabelka salda pod WZ (domyślnie tak). */
   saldo_na_wz?: boolean
   wz: OrderDocumentRow[]; hdi: OrderDocumentRow[]; cmr: OrderDocumentRow[]
+  palety?: DrukPalet[]
 }
 
 export const clientOrdersApi = {
@@ -3551,7 +3558,7 @@ export const rozliczeniaPdf = {
 export const adresSerwera = (sciezka: string) => `${BASE.replace(/\/api$/, '')}${sciezka}`
 /** Szybki podgląd: strona wydruku z tokenem tylko do odczytu (ta sama, z której serwer robi PDF). */
 export const podgladDrukuApi = {
-  adres: (rodzaj: 'wz' | 'cmr' | 'hdi', id: string) =>
+  adres: (rodzaj: 'wz' | 'cmr' | 'hdi' | 'pojemniki', id: string) =>
     get<{ sciezka: string }>(`/wz/podglad/${rodzaj}/${encodeURIComponent(id)}`).then(r => adresSerwera(r.sciezka)),
 }
 
@@ -3790,6 +3797,10 @@ export const containersApi = {
   // częściowym — reszta zostaje na saldzie.
   settleDoc: (id: string, returns: Partial<Record<ContainerAsset, number>>) =>
     patch<ContainerDoc>(`/containers/docs/${encodeURIComponent(id)}/settle`, { returns }),
+  /** Druk palet z kursu: poprawka liczby wydanych, dopóki zwrot nie jest wpisany. */
+  poprawWydane: (id: string, liczby: Partial<Record<ContainerAsset, number>>) =>
+    post<ContainerDoc>(`/containers/docs/${encodeURIComponent(id)}/wydane`, { liczby }),
+  pdfUrl: (id: string) => `${BASE}/containers/docs/${encodeURIComponent(id)}/pdf`,
   statement: (partnerId: string, from: string, to: string) =>
     get<ContainerStatement>(
       `/containers/statement?partnerId=${encodeURIComponent(partnerId)}&from=${from}&to=${to}`),
@@ -4986,6 +4997,10 @@ export interface WazenieWMrozni {
 export interface PaletaMrozni {
   id: string
   name: string
+  /** Paleta zwrotna — liczy się klientowi do salda palet (spec 2026-12-19). */
+  returnable?: boolean
+  /** Rodzaj w saldzie: pallet_euro / pallet_plastic / pallet_wood / pallet_other. */
+  assetType?: string
   tareMinKg: number
   tareMaxKg: number
   /** Zapas netto w % (tuleje, folia, działka wagi). */
