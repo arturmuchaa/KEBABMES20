@@ -67,3 +67,37 @@ export function postepPozycji(lines: readonly LiniaTulei[], scans?: ScanMap): Po
     }
   })
 }
+
+/** Kilogramy receptury na dziś — do podglądu operatora (19.12.2026). */
+export interface RecepturaDnia {
+  nazwa: string
+  pozycji: number
+  planKg: number
+  wydaneKg: number
+  wyprodukowaneKg: number
+  /** Plan − wyprodukowane (zeskanowane), nie mniej niż zero. */
+  doWyprodukowaniaKg: number
+}
+
+export function recepturyDnia(
+  lines: readonly (LiniaTulei & { recipeName?: string })[], scans?: ScanMap,
+): RecepturaDnia[] {
+  const m = new Map<string, RecepturaDnia>()
+  for (const l of lines ?? []) {
+    const nazwa = l.recipeName || '—'
+    const r = m.get(nazwa) ?? { nazwa, pozycji: 0, planKg: 0, wydaneKg: 0, wyprodukowaneKg: 0, doWyprodukowaniaKg: 0 }
+    const kg = Number(l.kgPerUnit ?? 0)
+    const plan = Number(l.qty ?? 0)
+    const wyprodukowane = Math.min(scanOf(scans, l.id).scanned, Math.max(plan, Number(l.qtyDone ?? 0)))
+    r.pozycji += 1
+    r.planKg += plan * kg
+    r.wydaneKg += Math.min(Number(l.qtyDone ?? 0), plan) * kg
+    r.wyprodukowaneKg += wyprodukowane * kg
+    r.doWyprodukowaniaKg += Math.max(0, plan - wyprodukowane) * kg
+    m.set(nazwa, r)
+  }
+  return [...m.values()]
+}
+
+/** „12 450 kg” — tysiące odstępem, jak na hali. */
+export const kgPl = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} kg`

@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react'
 import type { WorkerEntry } from '../planProgress'
 import { lineScanState, scanOf, type LineScanState, type ScanMap } from '../scanProgress'
 import { planLayout, ROW_GAP, type Density } from '../planLayout'
+import { kgPl, recepturyDnia } from '../tulejeDnia'
 import { useLongPress } from '../useLongPress'
 
 export interface PlanLineView {
@@ -45,6 +46,9 @@ export const ETYKIETA_STANU: Record<LineScanState, { text: string; stripe: strin
   DONE:        { text: 'Gotowe',      stripe: 'var(--amb)',     bg: 'var(--ambSoft)',     fg: 'var(--amb)' },
   CONFIRMED:   { text: 'Potwierdzone', stripe: 'var(--success)', bg: 'var(--successSoft)', fg: 'var(--success)' },
 }
+
+/** Od tylu pozycji nad listą stoi pasek zawężania (przyprawa, ukryj wydane). */
+export const FILTR_OD = 8
 
 export const kgTxt = (n: number) => `${Math.round(n * 100) / 100} kg`
 /** „15 × 50 kg" — tak hala mówi o pozycji. */
@@ -79,6 +83,10 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
   lastScannedId?: string | null
 }) {
   const [ref, wysokosc] = useWysokosc<HTMLDivElement>()
+  // Zawężanie dużego planu (19.12.2026): przyprawa i „ukryj wydane”.
+  // Numer pozycji zostaje numerem z planu; wybrana pozycja zawsze widoczna.
+  const [przyprawa, setPrzyprawa] = useState<string | null>(null)
+  const [ukryjWydane, setUkryjWydane] = useState(false)
 
   if (!lines.length) {
     return (
@@ -94,7 +102,21 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
     )
   }
 
-  const uklad = planLayout(lines.length, wysokosc)
+  const ponumerowane = lines.map((l, i) => ({ l, lp: i + 1 }))
+  const receptury = recepturyDnia(lines, scans)
+  const wybrana = receptury.find(r => r.nazwa === przyprawa) ?? null
+  const pokazPasek = lines.length >= FILTR_OD
+  const wydana = (l: PlanLineView) => l.qty > 0 && l.qtyDone >= l.qty
+  const widoczne = pokazPasek ? ponumerowane.filter(({ l }) =>
+    l.id === selectedId || ((!przyprawa || (l.recipeName || '—') === przyprawa) && !(ukryjWydane && wydana(l))),
+  ) : ponumerowane
+  const ileWydanych = lines.filter(wydana).length
+  const uklad = planLayout(Math.max(1, widoczne.length), wysokosc)
+  const chip = (aktywny: boolean) => ({
+    height: 44, padding: '0 14px', borderRadius: 10, whiteSpace: 'nowrap' as const,
+    border: `1.5px solid ${aktywny ? 'var(--accent)' : 'var(--line)'}`,
+    background: aktywny ? 'var(--accent)' : 'var(--panel)', color: aktywny ? '#fff' : 'var(--ink)',
+  })
 
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col" data-testid="plan-lista"
@@ -105,13 +127,53 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
         className="phmi-plan-hint flex-shrink-0 px-1 font-semibold truncate" style={{ color: 'var(--mut)' }}>
         Dotknij — wybierz · <b style={{ color: 'var(--ink)' }}>Przytrzymaj → szczegóły</b> (partie, tuleja, klient)
       </div>
+      {pokazPasek && (
+        <div data-testid="plan-filtr" role="group" aria-label="Zawęź plan"
+          className="flex-shrink-0 flex items-center gap-1.5 mb-1.5 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+          <button type="button" data-testid="filtr-wszystkie" aria-pressed={!przyprawa}
+            onClick={() => setPrzyprawa(null)} className="phmi-touch text-[15px] font-bold" style={chip(!przyprawa)}>
+            Wszystkie <span className="hmi-v10-mono text-[12px]" style={{ opacity: .8 }}>
+              {kgPl(receptury.reduce((a, x) => a + x.doWyprodukowaniaKg, 0))}
+            </span>
+          </button>
+          {receptury.map(r => (
+            <button key={r.nazwa} type="button" data-testid={`filtr-${r.nazwa}`} aria-pressed={przyprawa === r.nazwa}
+              aria-label={`${r.nazwa}: ${r.pozycji} pozycji, do wyprodukowania ${kgPl(r.doWyprodukowaniaKg)}`}
+              onClick={() => setPrzyprawa(p => (p === r.nazwa ? null : r.nazwa))}
+              className="phmi-touch flex items-baseline gap-2" style={{ ...chip(przyprawa === r.nazwa), alignItems: 'center' }}>
+              <span className="text-[15px] font-bold">{r.nazwa}</span>
+              <span className="hmi-v10-mono text-[12px] font-bold" style={{ opacity: .8 }}>
+                {r.doWyprodukowaniaKg > 0 ? kgPl(r.doWyprodukowaniaKg) : '✓'}
+              </span>
+            </button>
+          ))}
+          <span className="flex-1" />
+          <button type="button" data-testid="filtr-ukryj-wydane" aria-pressed={ukryjWydane}
+            onClick={() => setUkryjWydane(u => !u)} className="phmi-touch text-[15px] font-bold flex-shrink-0"
+            style={{ ...chip(ukryjWydane), ...(ukryjWydane ? { background: 'var(--success)', borderColor: 'var(--success)' } : {}) }}>
+            {ukryjWydane ? `Pokaż wydane (${ileWydanych})` : `Ukryj wydane ✓ ${ileWydanych}`}
+          </button>
+        </div>
+      )}
+      {wybrana && (
+        <div data-testid="receptura-kg" className="flex-shrink-0 flex items-baseline gap-6 mb-1.5 px-4 py-2.5 hmi-v10-mono whitespace-nowrap"
+          style={{ borderRadius: 10, background: 'var(--accentSoft)', border: '1px solid var(--accentLine)' }}>
+          <b className="text-[18px] font-extrabold" style={{ fontFamily: 'inherit' }}>{wybrana.nazwa}</b>
+          <span className="text-[15px] font-bold">plan <b className="text-[20px]">{kgPl(wybrana.planKg)}</b></span>
+          <span className="text-[15px] font-bold" style={{ color: 'var(--accent)' }}>wydane <b className="text-[20px]">{kgPl(wybrana.wydaneKg)}</b></span>
+          <span className="text-[15px] font-bold" style={{ color: 'var(--success)' }}>wyprodukowane <b className="text-[20px]">{kgPl(wybrana.wyprodukowaneKg)}</b></span>
+          <span className="ml-auto text-[15px] font-bold" style={{ color: wybrana.doWyprodukowaniaKg ? 'var(--amb)' : 'var(--success)' }}>
+            do wyprodukowania <b data-testid="receptura-zostalo" className="text-[22px]">{kgPl(wybrana.doWyprodukowaniaKg)}</b>
+          </span>
+        </div>
+      )}
       <span id="plan-wskazowka" className="sr-only">
         Dotknij, aby wybrać pozycję. Przytrzymaj, aby zobaczyć szczegóły: partie, tuleję i rozliczenie.
       </span>
       {uklad.scroll && (
         <div role="status" className="flex-shrink-0 text-[13px] font-bold mb-1.5 px-3 py-1.5"
           style={{ background: 'var(--ambSoft)', border: '1px solid var(--ambLine)', color: 'var(--amb)', borderRadius: 8 }}>
-          Plan ma {lines.length} pozycji — nie mieści się na tym ekranie, przewiń listę ↓
+          Na liście {widoczne.length} pozycji — nie mieści się na tym ekranie, przewiń listę ↓
         </div>
       )}
       <div ref={ref} className="flex-1 min-h-0" data-testid="plan-przewijanie"
@@ -122,9 +184,14 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
           gridAutoFlow: 'column',
           rowGap: ROW_GAP, columnGap: 10, alignContent: 'start',
         }}>
-          {lines.map((l, i) => (
+          {widoczne.length === 0 && (
+            <li data-testid="plan-pusty-filtr" className="text-[17px] font-bold px-2 py-6" style={{ color: 'var(--mut)' }}>
+              Nic tu nie zostało do wydania — dotknij „Wszystkie” albo „Pokaż wydane”.
+            </li>
+          )}
+          {widoczne.map(({ l, lp }) => (
             <li key={l.id} className="phmi-cell min-w-0">
-              <PlanRow line={l} lp={i + 1} density={uklad.density} szeroki={uklad.cols === 1} selected={l.id === selectedId}
+              <PlanRow line={l} lp={lp} density={uklad.density} szeroki={uklad.cols === 1} selected={l.id === selectedId}
                 scans={scans} onPick={onPick} onDetails={onDetails} lastScanned={l.id === lastScannedId} />
             </li>
           ))}

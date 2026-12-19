@@ -33,3 +33,24 @@ describe('postepPozycji', () => {
     expect(p.zeskanowane).toBe(0)
   })
 })
+
+import { kgPl, recepturyDnia } from './tulejeDnia'
+
+describe('recepturyDnia', () => {
+  it('liczy kg planu, wydane, wyprodukowane i do wyprodukowania per receptura', () => {
+    const r = recepturyDnia([
+      { id: 'a', qty: 10, qtyDone: 6, kgPerUnit: 35, recipeName: 'KIRMIZI' },
+      { id: 'b', qty: 20, qtyDone: 0, kgPerUnit: 7, recipeName: 'KIRMIZI' },
+      { id: 'c', qty: 5, qtyDone: 5, kgPerUnit: 20, recipeName: 'TAVUK' },
+    ], { a: { total: 10, scanned: 4 }, c: { total: 5, scanned: 5 } })
+    expect(r).toEqual([
+      { nazwa: 'KIRMIZI', pozycji: 2, planKg: 490, wydaneKg: 210, wyprodukowaneKg: 140, doWyprodukowaniaKg: 350 },
+      { nazwa: 'TAVUK', pozycji: 1, planKg: 100, wydaneKg: 100, wyprodukowaneKg: 100, doWyprodukowaniaKg: 0 },
+    ])
+  })
+
+  it('kg z odstępem tysięcy', () => {
+    expect(kgPl(12450.4)).toBe('12 450 kg')
+    expect(kgPl(980)).toBe('980 kg')
+  })
+})

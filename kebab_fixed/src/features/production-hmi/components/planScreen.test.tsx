@@ -40,6 +40,50 @@ const linia = (over: Partial<PlanLineView> = {}): PlanLineView => ({
 
 const wiersz = (id: string) => screen.getByTestId(`pozycja-planu-${id}`)
 
+describe('PlanList — zawężanie dużego planu', () => {
+  const plan = () => Array.from({ length: 9 }, (_, i) => linia({
+    id: `p${i + 1}`, recipeName: i % 3 === 0 ? 'TAVUK' : 'KIRMIZI', qty: 10, qtyDone: i === 1 ? 10 : 0,
+  }))
+  const widoczne = () => screen.getAllByTestId(/^pozycja-planu-/).map(e => e.getAttribute('data-testid')!.replace('pozycja-planu-', ''))
+
+  it('mały plan (< 8 pozycji) nie ma paska zawężania', () => {
+    render(<PlanList lines={plan().slice(0, 7)} onPick={() => {}} />)
+    expect(screen.queryByTestId('plan-filtr')).toBeNull()
+  })
+
+  it('przyprawa zawęża listę, a numery zostają numerami z planu', () => {
+    render(<PlanList lines={plan()} onPick={() => {}} />)
+    expect(screen.getByTestId('filtr-TAVUK').textContent).toContain('1 050 kg')
+    fireEvent.click(screen.getByTestId('filtr-TAVUK'))
+    expect(widoczne()).toEqual(['p1', 'p4', 'p7'])
+    expect(screen.getByTestId('pozycja-planu-p4').textContent).toMatch(/^4/)
+    fireEvent.click(screen.getByTestId('filtr-wszystkie'))
+    expect(widoczne()).toHaveLength(9)
+  })
+
+  it('receptura pokazuje kg do wykonania na przycisku, a po wybraniu plan i do wyprodukowania', () => {
+    render(<PlanList lines={plan()} onPick={() => {}} />)   // TAVUK: 3 × 10 szt. × 35 kg
+    expect(screen.getByTestId('filtr-TAVUK').textContent).toBe('TAVUK1 050 kg')
+    fireEvent.click(screen.getByTestId('filtr-TAVUK'))
+    expect(screen.getByTestId('receptura-kg').textContent).toContain('plan 1 050 kg')
+    expect(screen.getByTestId('receptura-zostalo').textContent).toBe('1 050 kg')
+  })
+
+  it('„Ukryj wydane” chowa pozycje z kompletem tulei', () => {
+    render(<PlanList lines={plan()} onPick={() => {}} />)
+    fireEvent.click(screen.getByTestId('filtr-ukryj-wydane'))
+    expect(widoczne()).not.toContain('p2')
+    expect(widoczne()).toHaveLength(8)
+  })
+
+  it('wybrana pozycja zostaje na liście mimo zawężenia', () => {
+    render(<PlanList lines={plan()} selectedId="p2" onPick={() => {}} />)
+    fireEvent.click(screen.getByTestId('filtr-TAVUK'))
+    fireEvent.click(screen.getByTestId('filtr-ukryj-wydane'))
+    expect(widoczne()).toEqual(['p1', 'p2', 'p4', 'p7'])
+  })
+})
+
 describe('PlanList', () => {
   it('wiersz niesie numer, „ilość × waga", rodzaj, klienta i tuleję', () => {
     render(<PlanList lines={[linia(), linia({ id: 'l2', recipeName: 'BULLI' })]} onPick={() => {}} />)
