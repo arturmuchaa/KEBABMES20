@@ -10,7 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within, act } from '@testing-library/react'
 
 import { PlanList } from './PlanList'
-import { LineCounter } from './LineCounter'
+import { LineCounter, tulei } from './LineCounter'
 import { LineDetails } from './LineDetails'
 
 // jsdom 25 nie zna PointerEvent — bez tego `fireEvent.pointerDown` tworzy
@@ -429,7 +429,7 @@ describe('LineCounter', () => {
     fireEvent.click(screen.getByTestId('dodaj-2'))
     fireEvent.click(screen.getByTestId('dodaj-1'))
     expect(screen.getByTestId('licznik').textContent).toBe('13')
-    expect(screen.getByText('szt. = 455 kg')).toBeTruthy()
+    expect(screen.getByText('tulei = 455 kg')).toBeTruthy()
   })
 
   it('−1 nie schodzi poniżej zera, „Zeruj” czyści licznik', () => {
@@ -448,7 +448,7 @@ describe('LineCounter', () => {
     render(<LineCounter {...p} />)
     const b = screen.getByTestId('zapisz') as HTMLButtonElement
     expect(b.disabled).toBe(true)
-    expect(b.textContent).toBe('Ile sztuk? Dotknij + albo +2 / +5')
+    expect(b.textContent).toBe('Ile tulei? Dotknij + albo +2 / +5 / +10')
   })
 
   it('udany zapis zeruje licznik', () => {
@@ -481,7 +481,7 @@ describe('LineCounter', () => {
     fireEvent.click(screen.getByTestId('dodaj-2'))
     fireEvent.click(screen.getByTestId('dodaj-1'))
     expect(screen.getByTestId('licznik').textContent).toBe('3')
-    expect(screen.getByTestId('zapisz').textContent).toBe('Zapisz 3 szt. · DAWID')
+    expect(screen.getByTestId('zapisz').textContent).toBe('Wydaj 3 tuleje · DAWID')
     expect((screen.getByTestId('dodaj-5') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByTestId('dodaj-2') as HTMLButtonElement).disabled).toBe(true)
   })
@@ -493,7 +493,7 @@ describe('LineCounter', () => {
     fireEvent.click(screen.getByTestId('pracownik-w2'))
     expect(p.onSelectWorker).toHaveBeenCalledWith('w2')
     rerender(<LineCounter {...p} selectedWorkerId="w2" />)
-    expect(screen.getByTestId('zapisz').textContent).toBe('Zapisz 5 szt. · DENYS')
+    expect(screen.getByTestId('zapisz').textContent).toBe('Wydaj 5 tulei · DENYS')
   })
 
   it('bez wybranej osoby zapis jest zablokowany i mówi, czego brakuje', () => {
@@ -536,7 +536,7 @@ describe('LineCounter', () => {
     const p = { ...props(), workers: [{ id: 'a1', name: 'ANAR KOWAL' }, { id: 'a2', name: 'ANAR MAMEDOV' }], selectedWorkerId: 'a2' }
     render(<LineCounter {...p} />)
     fireEvent.click(screen.getByTestId('dodaj-1'))
-    expect(screen.getByTestId('zapisz').textContent).toBe('Zapisz 1 szt. · ANAR M.')
+    expect(screen.getByTestId('zapisz').textContent).toBe('Wydaj 1 tuleję · ANAR M.')
     expect(screen.getByTestId('pracownik-a1').textContent).toContain('KOWAL')
   })
 
@@ -553,9 +553,9 @@ describe('LineCounter', () => {
     expect(p.onSave).not.toHaveBeenCalled()
   })
 
-  it('pokazuje, ile jeszcze zostało', () => {
+  it('pokazuje, ile tulei jeszcze do wydania', () => {
     render(<LineCounter {...props()} />)
-    expect(screen.getByText(/pozostało/i).textContent).toContain('8')
+    expect(screen.getByText(/do wydania/i).textContent).toContain('8')
   })
 
   it('nie ma „wróć do listy" — plan stoi obok', () => {
@@ -597,17 +597,48 @@ describe('LineCounter — kafelki pracowników', () => {
     const w1 = { id: 2, lineId: 'l1', workerId: 'w1', imie: 'DAWID', pieces: 5, godzina: '10:31', pozycja: 'poz. 1 · 20 × 35 kg' }
     const w0 = { ...w1, id: 1, imie: 'DENYS', workerId: 'w2', cofniety: true }
     render(<LineCounter {...props()} ostatnie={[w1, w0]} onCofnij={onCofnij} />)
-    expect(screen.getByTestId('wpis-2').textContent).toContain('DAWID +5')
+    expect(screen.getByTestId('wpis-2').textContent).toContain('DAWID 5 tulei')
     fireEvent.click(screen.getByTestId('cofnij-2'))
     expect(onCofnij).toHaveBeenCalledWith(w1)
     expect(screen.queryByTestId('cofnij-1')).toBeNull()
     expect(screen.getByTestId('wpis-1').textContent).toContain('cofnięte')
   })
 
+  it('tuleje: odmiana „1 tuleję / 3 tuleje / 5 tulei / 12 tulei / 22 tuleje”', () => {
+    expect([1, 3, 5, 12, 22].map(tulei)).toEqual(['1 tuleję', '3 tuleje', '5 tulei', '12 tulei', '22 tuleje'])
+  })
+
+  it('dotknięcie osoby wpisuje jej OSTATNIĄ ilość na tej pozycji — „Wydaj” to drugie dotknięcie', () => {
+    const p = { ...props(), selectedWorkerId: '' }
+    const l = linia({ qty: 40, qtyDone: 12, workerEntries: [
+      { workerId: 'w2', workerName: 'DENYS KOVAL', pieces: 5, addedAt: '09:00' },
+      { workerId: 'w2', workerName: 'DENYS KOVAL', pieces: 3, addedAt: '10:00' },
+    ] })
+    const { rerender } = render(<LineCounter {...p} line={l} />)
+    fireEvent.click(screen.getByTestId('pracownik-w2'))   // DENYS ostatnio 3 na tej pozycji
+    rerender(<LineCounter {...p} selectedWorkerId="w2" line={l} />)
+    expect(screen.getByTestId('licznik').textContent).toBe('3')
+    expect(screen.getByTestId('zapisz').textContent).toMatch(/^Wydaj 3 tuleje · /)
+  })
+
+  it('ilość wpisana PRZED osobą nie jest nadpisywana podpowiedzią', () => {
+    const p = { ...props(), selectedWorkerId: '' }
+    render(<LineCounter {...p} line={linia({ qty: 40, qtyDone: 12 })} />)
+    fireEvent.click(screen.getByTestId('dodaj-10'))
+    fireEvent.click(screen.getByTestId('pracownik-w2'))
+    expect(screen.getByTestId('licznik').textContent).toBe('10')
+  })
+
+  it('osoba pracująca na innej pozycji ma na kafelku „na poz. N”', () => {
+    render(<LineCounter {...props({ workers: [{ id: 'w1', name: 'DAWID NOWAK' }, { id: 'w5', name: 'OLGA LIS' }] })}
+      biezace={new Map([['w5', { lineId: 'l7', lp: 3, pieces: 10 }]])} />)
+    expect(screen.getByTestId('teraz-w5').textContent).toBe('na poz. 3')
+  })
+
   it('kafelek pokazuje sztuki osoby z CAŁEGO dnia', () => {
-    render(<LineCounter {...props()} dzisiaj={new Map([['w1', 41]])} />)
-    expect(screen.getByTestId('dzis-w1').textContent).toBe('41')
-    expect(screen.getByTestId('dzis-w2').textContent).toBe('0')
+    render(<LineCounter {...props()} dzisiaj={new Map([['w1', 420]])} />)
+    expect(screen.getByTestId('dzis-w1').textContent).toBe('420 kg')
+    expect(screen.getByTestId('dzis-w2').textContent).toBe('0 kg')
   })
 
   it('osoba bez sztuk na pozycji nie udaje, że coś zrobiła', () => {

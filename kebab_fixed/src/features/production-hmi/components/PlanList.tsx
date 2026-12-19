@@ -147,7 +147,12 @@ function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, las
   const skan = scanOf(scans, l.id)
   const pct = linePct(l)
   const duzy = density !== 'S'
-  const podpis = [l.clientName || 'na magazyn', l.packagingName].filter(Boolean).join(' · ')
+  // Tuleje (19.12.2026): qtyDone = WYDANE tuleje; skan = zafoliowane i oklejone.
+  const doWydania = Math.max(0, l.qty - l.qtyDone)
+  const wRobocie = skan.total > 0 ? Math.max(0, l.qtyDone - skan.scanned) : 0
+  const wszystkoWydane = doWydania === 0 && l.qty > 0
+  const podpis = [l.packagingName ? `tuleja ${l.packagingName}` : '', l.clientName || 'na magazyn',
+    wRobocie > 0 ? `w robocie ${wRobocie}` : ''].filter(Boolean).join(' · ')
   const fs = density === 'L' ? { main: 24, sub: 15, lp: 18 } : density === 'M' ? { main: 20, sub: 13, lp: 16 } : { main: 17, sub: 13, lp: 14 }
 
   return (
@@ -158,6 +163,7 @@ function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, las
       style={{
         borderRadius: 10,
         background: selected ? 'var(--accentSoft)' : s.bg,
+        opacity: wszystkoWydane && !selected && stan !== 'CONFIRMED' ? .62 : 1,
         border: selected ? '3px solid var(--accent)' : '1px solid var(--line)',
         boxShadow: selected ? '0 4px 14px -6px rgba(79,70,229,.55)' : undefined,
         color: 'var(--ink)',
@@ -193,10 +199,11 @@ function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, las
           style={{ fontSize: fs.main - 2, lineHeight: 1.1, color: stan === 'PLANNED' ? 'var(--mut)' : 'var(--ink)' }}>
           {l.qtyDone}<span style={{ color: 'var(--mut)', fontWeight: 700 }}>/{l.qty}</span>
         </span>
-        <span className={duzy ? 'text-[10px] font-bold uppercase whitespace-nowrap' : 'sr-only'}
-          style={{ letterSpacing: '.06em', color: s.fg, marginTop: 2 }}>
-          {s.text}
+        <span data-testid={`do-wydania-${l.id}`} className={duzy ? 'text-[12px] font-bold whitespace-nowrap' : 'sr-only'}
+          style={{ color: wszystkoWydane ? s.fg : 'var(--amb)', marginTop: 2 }}>
+          {wszystkoWydane ? 'wydane ✓' : `do wydania ${doWydania}`}
         </span>
+        <span className="sr-only">{s.text}</span>
       </span>
       {/* Skan osobno: „—", gdy biuro nie wydrukowało etykiet (nie ma czego
           skanować), a nie „0 / 20" — to dwie różne sytuacje. */}

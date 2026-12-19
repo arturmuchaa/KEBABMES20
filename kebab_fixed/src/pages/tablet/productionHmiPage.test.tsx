@@ -385,7 +385,7 @@ describe('ProductionHmiPage — okablowanie', () => {
     osoba('w2'); ilosc(2); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
     const wpisy = await screen.findByTestId('ostatnie-wpisy')
-    expect(wpisy.textContent).toContain('DENYS +2')
+    expect(wpisy.textContent).toContain('DENYS 2 tuleje')
     await poZapisie()
     await waitFor(() => expect(within(wpisy).getByRole('button', { name: 'Cofnij' })).toHaveProperty('disabled', false))
     fireEvent.click(within(wpisy).getByRole('button', { name: 'Cofnij' }))
@@ -533,7 +533,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('10/10'))
     expect(screen.getByTestId('panel-pozycji')).toBeTruthy()
     expect(screen.getByTestId('plan-lista')).toBeTruthy()
-    expect(przycisk('zapisz').textContent).toMatch(/komplet/)
+    expect(przycisk('zapisz').textContent).toMatch(/Wszystkie tuleje wydane/)
     // Starej drogi „Skanuj tę pozycję" nie ma — skaner stoi gotowy na pasku.
     expect(screen.queryByTestId('skanuj-pozycje')).toBeNull()
     expect(screen.getByTestId('skaner-stan').dataset.gotowy).toBe('true')
@@ -580,7 +580,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
       { workerId: 'w1', workerName: 'DAWID NOWAK', pieces: 9, addedAt: '10:00' },
       expect.objectContaining({ workerId: 'w2', pieces: 1 }),
     ])
-    expect(await screen.findByText(/Dodano 1 szt\./)).toBeTruthy()
+    expect(await screen.findByText(/Wydano 1 tuleję/)).toBeTruthy()
   })
 
   it('stary poll po pierwszym zapisie NIE nadpisuje go w kolejnym', async () => {
@@ -655,7 +655,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     await wiersz('l1')
     wolania.puscPatch()
 
-    expect(await screen.findByText(/Poz\. 2: Dodano 1 szt\./)).toBeTruthy()
+    expect(await screen.findByText(/Poz\. 2: Wydano 1 tuleję/)).toBeTruthy()
     expect(wolania.postep[0].lineId).toBe('l2')
     expect(stan.plany[0].lines[0].qtyDone).toBe(0)
     expect(stan.plany[0].lines[1].qtyDone).toBe(1)
@@ -673,7 +673,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     await poZapisie()
     dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
-    expect(await screen.findByText(/Dodano 1 szt\./)).toBeTruthy()
+    expect(await screen.findByText(/Wydano 1 tuleję/)).toBeTruthy()
   })
 
   it('błąd PATCH nie udaje sukcesu; ponowienie liczy od stanu serwera', async () => {
@@ -836,7 +836,7 @@ describe('ProductionHmiPage — pasek dnia i foliowanie', () => {
     ekran()
     await screen.findByText('WROCŁAW')
 
-    expect(screen.getByText('Zrobione')).toBeTruthy()
+    expect(screen.getByText('Wydane kg')).toBeTruthy()
     expect(screen.getByText('350 kg')).toBeTruthy()
     expect(screen.getByText('32%')).toBeTruthy()
     expect(screen.getByText(/Foliowanie/)).toBeTruthy()
@@ -999,7 +999,8 @@ describe('ProductionHmiPage — poprawka „nie ta osoba"', () => {
     fireEvent.click(screen.getByTestId('przenies'))
     await waitFor(() => expect(wolania.przeniesienia).toHaveLength(1))
 
-    osoba('w1'); await poZapisie(); dodaj()
+    // Podpowiedź ostatniej ilości zerujemy — test sprawdza JEDNĄ tuleję.
+    osoba('w1'); await poZapisie(); fireEvent.click(screen.getByTestId('zeruj')); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
     expect(wolania.postep[0].body.qtyDone).toBe(6)
     expect(wolania.postep[0].body.workerEntries.map((e: any) => [e.workerId, e.pieces])).toEqual([['w1', 5], ['w2', 1]])
@@ -1333,7 +1334,7 @@ describe('ProductionHmiPage — korekta (odejmowanie przed skanem)', () => {
     osoba('w1')
     expect(screen.queryByTestId('odejmij')).toBeNull()
     ilosc(1)
-    expect(przycisk('zapisz').textContent).toMatch(/Zapisz 1 szt\. · DAWID/)
+    expect(przycisk('zapisz').textContent).toMatch(/Wydaj 1 tuleję · DAWID/)
   })
 
   it('odejmowanie liczy z AKTUALNEGO serwera: dorobek osoby zmalał w międzyczasie', async () => {

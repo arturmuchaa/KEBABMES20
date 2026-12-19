@@ -42,7 +42,7 @@ import {
 } from '@/features/production-hmi/breakState'
 import { PlanList, type PlanLineView } from '@/features/production-hmi/components/PlanList'
 import {
-  LineCounter, LineCounterEmpty, type OstatniWpis, type SaveFeedback, type SaveRequest,
+  LineCounter, LineCounterEmpty, tulei, type BiezacaPraca, type OstatniWpis, type SaveFeedback, type SaveRequest,
 } from '@/features/production-hmi/components/LineCounter'
 import { LineDetails } from '@/features/production-hmi/components/LineDetails'
 import '@/features/production-hmi/production-hmi.css'
@@ -416,11 +416,25 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   const pozycja = linie.find(l => l.id === wybranaPozycja) ?? null
   const pozycjaTulei = linie.find(l => l.id === tulejaPozycji) ?? null
   const lpPozycji = (id: string) => linie.findIndex(l => l.id === id) + 1
-  /** Sztuki każdej osoby dziś, ze wszystkich pozycji — kafelek „dziś”. */
+  /** Kilogramy każdej osoby dziś (tuleje × waga), ze wszystkich pozycji. */
   const dzisiaj = useMemo(() => {
     const m = new Map<string, number>()
-    for (const l of linie) for (const e of l.workerEntries ?? []) m.set(e.workerId, (m.get(e.workerId) ?? 0) + (e.pieces ?? 0))
+    for (const l of linie) for (const e of l.workerEntries ?? []) {
+      m.set(e.workerId, (m.get(e.workerId) ?? 0) + (e.pieces ?? 0) * (l.kgPerUnit ?? 0))
+    }
     return m
+  }, [linie])
+  /** Na czym kto teraz pracuje — jego najpóźniejsze wydanie tulei. */
+  const biezace = useMemo(() => {
+    const m = new Map<string, BiezacaPraca & { at: string }>()
+    linie.forEach((l, i) => {
+      for (const e of l.workerEntries ?? []) {
+        if (!(e.pieces > 0)) continue
+        const byl = m.get(e.workerId)
+        if (!byl || (e.addedAt ?? '') >= byl.at) m.set(e.workerId, { lineId: l.id, lp: i + 1, pieces: e.pieces, at: e.addedAt ?? '' })
+      }
+    })
+    return m as Map<string, BiezacaPraca>
   }, [linie])
 
   // Zmiana pozycji zdejmuje wybór osoby — sztuki idą do wypłaty, więc osoba
@@ -591,9 +605,9 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
           pozycja: `poz. ${lp ?? '?'} · ${linia.qty} × ${linia.kgPerUnit} kg`,
         }, ...l].slice(0, 20))
       }
-      pokazWynik(lineId, true, cofanyId != null ? `Cofnięto ${-zmiana} szt. · ${imie} — pozycja ${zrobione}/${linia.qty}` : zmiana > 0
-        ? `Dodano ${zmiana} szt. · ${imie} — pozycja ${zrobione}/${linia.qty}`
-        : `Odjęto ${-zmiana} szt. · ${imie} — pozycja ${zrobione}/${linia.qty}`)
+      pokazWynik(lineId, true, cofanyId != null ? `Cofnięto ${tulei(-zmiana)} · ${imie} — wydane ${zrobione}/${linia.qty}` : zmiana > 0
+        ? `Wydano ${tulei(zmiana)} · ${imie} — wydane ${zrobione}/${linia.qty}`
+        : `Zdjęto ${tulei(-zmiana)} · ${imie} — wydane ${zrobione}/${linia.qty}`)
     } finally {
       odblokuj()
       void planData.refetch()
@@ -987,6 +1001,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
                 detailsDisabled={skanyCzekaja}
                 feedback={wynikZapisu}
                 dzisiaj={dzisiaj}
+                biezace={biezace}
                 ostatnie={ostatnie}
                 onCofnij={w => { void zapisz({ lineId: w.lineId, workerId: w.workerId, pieces: -w.pieces }, w.id) }}
               />
@@ -1002,10 +1017,10 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
           czas na oku, a nie chować się w oknach. */}
       <div className="phmi-bar phmi-dzien flex-shrink-0 grid grid-cols-8" style={{ background: 'var(--barBg)', borderTop: '1px solid var(--line)' }}>
         {([
-          { label: 'Zrobione',   val: `${totals.kgDone} kg` },
+          { label: 'Wydane kg',  val: `${totals.kgDone} kg` },
           { label: 'Postęp',     val: `${totals.pct}%`, color: 'var(--accent)' },
           { label: 'Tempo',      val: `${stats.total.kgPerHour} kg/h` },
-          { label: 'Sztuki',     val: `${totals.sztDone} / ${totals.sztPlan}` },
+          { label: 'Tuleje',     val: `${totals.sztDone} / ${totals.sztPlan}` },
           { label: 'Foliowanie', val: `${zafoliowane} kg`, testId: 'kafel-foliowanie',
             onTap: () => otworzOkno(() => setFoliowanieOtwarte(true)) },
           // Sam licznik — skan idzie z głównego ekranu (pasek skanera), bez
