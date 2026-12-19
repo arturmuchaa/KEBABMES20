@@ -244,13 +244,31 @@ def get_doc(doc_id: str) -> Dict[str, Any]:
     return _doc_dto(row)
 
 
-def list_docs(partner_id: str = "") -> List[Dict[str, Any]]:
+def list_docs(partner_id: str = "", kind: str = "") -> List[Dict[str, Any]]:
+    """Druki pojemnikowe; `kind='palety_kursu'` — tylko druki palet z kursów,
+    każdy z zamówieniami swojego klienta w tym kursie (moduł Dokumenty → Palety)."""
+    warunki, params = [], []
     if partner_id:
-        rows = query_all("SELECT * FROM container_docs WHERE partner_id=%s "
-                         "ORDER BY doc_date DESC, created_at DESC", (partner_id,))
-    else:
-        rows = query_all("SELECT * FROM container_docs ORDER BY doc_date DESC, created_at DESC")
-    return [_doc_dto(r) for r in rows]
+        warunki.append("partner_id=%s"); params.append(partner_id)
+    if kind:
+        warunki.append("kind=%s"); params.append(kind)
+    where = f"WHERE {' AND '.join(warunki)} " if warunki else ""
+    rows = query_all(f"SELECT * FROM container_docs {where}ORDER BY doc_date DESC, created_at DESC", tuple(params))
+    out = [_doc_dto(r) for r in rows]
+    if kind == "palety_kursu" and out:
+        zam: Dict[str, List[Dict[str, str]]] = {}
+        for z in query_all(
+                """SELECT DISTINCT d.id AS doc_id, o.id, o.order_no
+                     FROM container_docs d
+                     JOIN loading_orders lo ON d.source_key = lo.loading_id || ':' || d.partner_id
+                     JOIN client_orders o ON o.id = lo.order_id
+                     JOIN container_partner_links pl ON pl.partner_id = d.partner_id
+                          AND pl.ref_type = 'client' AND pl.ref_id = o.client_id
+                    WHERE d.id = ANY(%s) ORDER BY o.order_no""", ([d["id"] for d in out],)):
+            zam.setdefault(z["doc_id"], []).append({"id": z["id"], "orderNo": z["order_no"]})
+        for d in out:
+            d["orders"] = zam.get(d["id"], [])
+    return out
 
 
 def create_doc_from_wz(

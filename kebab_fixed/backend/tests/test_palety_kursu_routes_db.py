@@ -64,3 +64,15 @@ def test_pdf_route_404_dla_nieistniejacego():
 
 def test_podglad_druku_palet():
     assert wz_route.podglad_druku("pojemniki", "abc")["sciezka"].startswith("/office/pojemniki/abc/druk?pdf=1&render_token=")
+
+
+def test_lista_drukow_palet_z_zamowieniami():
+    out = _po_kursie()
+    from app.services.container_docs_service import create_doc, list_docs
+    from app.db import query_one
+    pid = query_one("SELECT partner_id FROM container_docs WHERE kind='palety_kursu'")["partner_id"]
+    create_doc(partner_id=pid, doc_date="2026-12-19", lines=[{"assetType": "e2", "inQty": 5, "outQty": 0}])
+    lista = route.list_docs(partner_id="", kind="palety_kursu")
+    assert [d["kind"] for d in lista] == ["palety_kursu"]
+    assert lista[0]["orders"] == [{"id": "o1", "orderNo": "YALCIN/Z/4/09/26"}]
+    assert len(list_docs()) == 2

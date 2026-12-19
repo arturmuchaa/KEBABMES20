@@ -3567,6 +3567,8 @@ export const dokumentyApi = {
   wz: () => get<Array<Record<string, unknown>>>('/wz'),
   cmr: () => get<Array<Record<string, unknown>>>('/cmr'),
   hdi: () => get<Array<Record<string, unknown>>>('/hdi'),
+  /** Druki palet zwrotnych z kursów (PAL/), z zamówieniami klienta w kursie. */
+  palety: () => get<Array<Record<string, unknown>>>('/containers/docs?kind=palety_kursu'),
 }
 
 export interface LiniaWz {

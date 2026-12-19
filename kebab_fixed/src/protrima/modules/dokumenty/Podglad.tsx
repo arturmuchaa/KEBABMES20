@@ -12,7 +12,7 @@ const A4_WYS = 1160
  * Kartkę skalujemy do szerokości panelu. Chwila zwłoki: przechodzenie strzałkami po liście nie
  * otwiera strony dla każdego wiersza.
  */
-export function Podglad({ rodzaj, id, tytul, onOtworz }: { rodzaj: 'wz' | 'cmr' | 'hdi'; id: string; tytul: string; onOtworz: () => void }) {
+export function Podglad({ rodzaj, id, tytul, onOtworz }: { rodzaj: 'wz' | 'cmr' | 'hdi' | 'pojemniki'; id: string; tytul: string; onOtworz: () => void }) {
   const [src, setSrc] = useState<string | null>(null)
   const [blad, setBlad] = useState<string | null>(null)
   const [skala, setSkala] = useState(0.6)

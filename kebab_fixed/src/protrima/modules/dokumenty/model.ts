@@ -3,8 +3,9 @@
  * Dokumentów jest kilkaset (prod 14.11.2026: 447 WZ, 188 HDI, 187 CMR), więc wszystko
  * liczymy na kliencie — filtr i sort odpowiadają od razu.
  */
-export type Rodzaj = 'wz' | 'cmr' | 'hdi'
+export type Rodzaj = 'wz' | 'cmr' | 'hdi' | 'palety'
 type Wiersz = Record<string, unknown>
+import type { DrukPalet } from '@/lib/api'
 
 export interface Dok {
   rodzaj: Rodzaj
@@ -22,6 +23,8 @@ export interface Dok {
   waluta?: string
   rodzajHdi?: string
   przewoznik?: string
+  /** Druk palet: dane do okien „Popraw wydane” / „Wpisz zwrot” i skrót „wydano · saldo”. */
+  druk?: DrukPalet
   zrodlo: Wiersz
 }
 
@@ -44,6 +47,25 @@ export function zWz(r: Wiersz): Dok {
     orderId: r.order_id ? s(r.order_id) : undefined, orderNo: r.order_no ? s(r.order_no) : undefined,
     stan: an ? 'anulowany' : 'aktywny', etykietaStanu: etykieta, seria: s(r.doc_series) === 'WM' ? 'WM' : 'WZ',
     wartosc: r.valued ? Number(r.total_value ?? 0) : null, waluta: s(r.currency) || 'PLN', zrodlo: r,
+  }
+}
+const STAN_PALET: Record<string, string> = { oczekuje: 'czeka na zwrot', rozliczony: 'rozliczony', anulowany: 'anulowany' }
+/** Druk palet z kursu (`/containers/docs?kind=palety_kursu`) → wiersz listy. */
+export function zPalety(r: Wiersz): Dok {
+  const an = anulowany(r)
+  const zam = (Array.isArray(r.orders) ? r.orders : []) as Array<{ id: string; orderNo: string }>
+  const linie = (Array.isArray(r.lines) ? r.lines : []) as Array<{ assetType: string; inQty: number; outQty: number }>
+  const partner = (r.partner ?? {}) as { name?: string }
+  return {
+    rodzaj: 'palety', id: s(r.id), numer: s(r.number), data: iso(r.docDate), klient: s(partner.name),
+    orderId: zam[0]?.id, orderNo: zam.length ? zam.map(z => z.orderNo).join(', ') : undefined,
+    stan: an ? 'anulowany' : 'aktywny', etykietaStanu: STAN_PALET[s(r.status)] ?? s(r.status),
+    druk: {
+      id: s(r.id), number: s(r.number), date: iso(r.docDate), status: s(r.status), kind: s(r.kind),
+      lines: linie.map(l => ({ asset_type: l.assetType, in_qty: Number(l.inQty) || 0, out_qty: Number(l.outQty) || 0 })),
+      balance_after: (r.balanceAfter ?? {}) as Record<string, number>,
+    },
+    zrodlo: r,
   }
 }
 export function zCmr(r: Wiersz): Dok {

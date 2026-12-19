@@ -2,36 +2,37 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import {
   FileText, Search, X, RefreshCw, ArrowUp, ArrowDown, FileDown, Download, Printer, ListPlus, Ban, Coins, Pencil, ShoppingCart, AlertTriangle,
-  PanelBottom, PanelRight, Maximize2, Minimize2,
+  PanelBottom, PanelRight, Maximize2, Minimize2, Undo2,
 } from 'lucide-react'
 import { useApp, CommandBar, Menu, useMenu, type Cmd } from '../../shell/context'
 import { useDock } from '../../shell/useDock'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletWierszy } from '../../ui/Szkielet'
-import { cmrApi, dokumentyApi, downloadDocPdf, hdiApi, wzApi } from '@/lib/api'
+import { cmrApi, containersApi, dokumentyApi, downloadDocPdf, hdiApi, wzApi, type DrukPalet } from '@/lib/api'
+import { PaletyDialog, opisDrukuPalet } from '../orders/tabs/PaletyDialog'
 import { useZaznaczonePapiery } from '../wysylki/Papiery'
 import type { PapierKursu } from '../wysylki/kurs'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 import { Podglad } from './Podglad'
 import { OknoDzialania, type Okno } from './Okna'
 import {
-  FILTR_DOMYSLNY, dzialania, filtruj, normKlient, sortuj, zCmr, zHdi, zWz,
+  FILTR_DOMYSLNY, dzialania, filtruj, normKlient, sortuj, zCmr, zHdi, zPalety, zWz,
   type Dok, type Dzialanie, type Filtr, type Kolumna, type Okres, type Rodzaj,
 } from './model'
 
 const dzisIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const dataPl = (iso: string) => (iso ? iso.split('-').reverse().join('.') : '—')
 const zl = (n: number, cur?: string) => `${new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} ${cur === 'EUR' ? '€' : 'zł'}`
-const ZAKLADKI: Array<{ key: Rodzaj; label: string }> = [{ key: 'wz', label: 'WZ' }, { key: 'cmr', label: 'CMR' }, { key: 'hdi', label: 'HDI' }]
+const ZAKLADKI: Array<{ key: Rodzaj; label: string }> = [{ key: 'wz', label: 'WZ' }, { key: 'cmr', label: 'CMR' }, { key: 'hdi', label: 'HDI' }, { key: 'palety', label: 'Palety' }]
 const OKRESY: Array<{ key: Okres; label: string }> = [
   { key: 'dzis', label: 'Dziś' }, { key: '7dni', label: 'Ostatnie 7 dni' }, { key: 'miesiac', label: 'Ten miesiąc' },
   { key: 'poprzedni', label: 'Poprzedni miesiąc' }, { key: 'wszystko', label: 'Wszystko' }, { key: 'zakres', label: 'Zakres dat…' },
 ]
 const STANY: Array<{ key: Filtr['stan']; label: string }> = [{ key: 'aktywne', label: 'Aktywne' }, { key: 'anulowane', label: 'Anulowane' }, { key: 'wszystkie', label: 'Wszystkie' }]
-const pdfUrl = (d: Dok) => (d.rodzaj === 'wz' ? wzApi.pdfUrl(d.id) : d.rodzaj === 'cmr' ? cmrApi.pdfUrl(d.id) : hdiApi.pdfUrl(d.id))
-const prefiks = (d: Dok) => (d.rodzaj === 'wz' ? d.seria ?? 'WZ' : d.rodzaj.toUpperCase())
+const pdfUrl = (d: Dok) => (d.rodzaj === 'wz' ? wzApi.pdfUrl(d.id) : d.rodzaj === 'cmr' ? cmrApi.pdfUrl(d.id) : d.rodzaj === 'palety' ? containersApi.pdfUrl(d.id) : hdiApi.pdfUrl(d.id))
+const prefiks = (d: Dok) => (d.rodzaj === 'wz' ? d.seria ?? 'WZ' : d.rodzaj === 'palety' ? 'PALETY' : d.rodzaj.toUpperCase())
 const papier = (d: Dok): PapierKursu => ({ key: `${d.rodzaj}-${d.id}`, etykieta: prefiks(d), numer: d.numer, url: pdfUrl(d), plik: `${prefiks(d)}-${d.numer.replace(/[\\/]/g, '-')}.pdf`, data: d.data })
-const KLASA_STANU: Record<string, string> = { wystawiony: 'neutral', załadowany: 'ok', rozjazd: 'warn', anulowany: 'crit', niekompletny: 'warn' }
+const KLASA_STANU: Record<string, string> = { wystawiony: 'neutral', załadowany: 'ok', rozjazd: 'warn', anulowany: 'crit', niekompletny: 'warn', 'czeka na zwrot': 'warn', rozliczony: 'ok' }
 
 /** Zdarzenie z palety Ctrl+K: „Dokumenty: CMR” otwiera moduł na zakładce CMR. */
 export const ZDARZENIE_ZAKLADKI = 'protrima:dokumenty-zakladka'
@@ -44,14 +45,15 @@ export const ZDARZENIE_ZAKLADKI = 'protrima:dokumenty-zakladka'
 export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
   const app = useApp()
   const [zakladka, setZakladka] = useState<Rodzaj>('wz')
-  const [dane, setDane] = useState<Record<Rodzaj, Dok[] | null>>({ wz: null, cmr: null, hdi: null })
+  const [dane, setDane] = useState<Record<Rodzaj, Dok[] | null>>({ wz: null, cmr: null, hdi: null, palety: null })
   const [blad, setBlad] = useState<string | null>(null)
   const [filtr, setFiltr] = useState<Filtr>(FILTR_DOMYSLNY)
   const [sort, setSort] = useState<{ kol: Kolumna; kier: 'asc' | 'desc' }>({ kol: 'numer', kier: 'desc' })
-  const [sel, setSel] = useState<Record<Rodzaj, string | null>>({ wz: null, cmr: null, hdi: null })
+  const [sel, setSel] = useState<Record<Rodzaj, string | null>>({ wz: null, cmr: null, hdi: null, palety: null })
   const [maxed, setMaxed] = useState(false)
   const [okno, setOkno] = useState<Okno | null>(null)
   const [dopisz, setDopisz] = useState<string | null>(null)
+  const [paletyOkno, setPaletyOkno] = useState<{ druk: DrukPalet; tryb: 'wydane' | 'zwrot' } | null>(null)
   const [wersja, setWersja] = useState(0)
   const okresMenu = useMenu(), klientMenu = useMenu(), stanMenu = useMenu()
   const workRef = useRef<HTMLDivElement>(null)
@@ -60,8 +62,8 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
 
   /** Sama lista — sygnał na żywo nie przeładowuje otwartego podglądu. */
   const pobierz = useCallback(() => {
-    Promise.all([dokumentyApi.wz(), dokumentyApi.cmr(), dokumentyApi.hdi()])
-      .then(([w, c, h]) => { setBlad(null); setDane({ wz: (w ?? []).map(zWz), cmr: (c ?? []).map(zCmr), hdi: (h ?? []).map(zHdi) }) })
+    Promise.all([dokumentyApi.wz(), dokumentyApi.cmr(), dokumentyApi.hdi(), dokumentyApi.palety()])
+      .then(([w, c, h, p]) => { setBlad(null); setDane({ wz: (w ?? []).map(zWz), cmr: (c ?? []).map(zCmr), hdi: (h ?? []).map(zHdi), palety: (p ?? []).map(zPalety) }) })
       .catch(e => setBlad(e instanceof Error ? e.message : 'Nie udało się pobrać dokumentów'))
   }, [])
   /** „Odśwież” — lista i podgląd od nowa. */
@@ -70,7 +72,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
   // Na żywo: WZ/CMR po zamknięciu załadunku i HDI wystawione chwilę później (zgłoszenie 19.12.2026).
   useNaZywo(['zamowienia'], pobierz, { aktywny: active })
   useEffect(() => {
-    const on = (e: Event) => { const z = (e as CustomEvent<Rodzaj>).detail; if (z === 'wz' || z === 'cmr' || z === 'hdi') setZakladka(z) }
+    const on = (e: Event) => { const z = (e as CustomEvent<Rodzaj>).detail; if (z === 'wz' || z === 'cmr' || z === 'hdi' || z === 'palety') setZakladka(z) }
     window.addEventListener(ZDARZENIE_ZAKLADKI, on)
     return () => window.removeEventListener(ZDARZENIE_ZAKLADKI, on)
   }, [])
@@ -115,7 +117,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
 
   const KOL: Array<{ kol: Kolumna | null; label: string; cls?: string }> = [
     { kol: 'numer', label: 'Numer' }, { kol: 'data', label: 'Data' }, { kol: 'klient', label: 'Klient' }, { kol: 'zamowienie', label: 'Zamówienie' },
-    ...(zakladka === 'wz' ? [{ kol: 'wartosc' as Kolumna, label: 'Wartość', cls: 'num' }] : zakladka === 'cmr' ? [{ kol: null, label: 'Przewoźnik' }] : [{ kol: null, label: 'Rodzaj' }]),
+    ...(zakladka === 'wz' ? [{ kol: 'wartosc' as Kolumna, label: 'Wartość', cls: 'num' }] : zakladka === 'cmr' ? [{ kol: null, label: 'Przewoźnik' }] : zakladka === 'palety' ? [{ kol: null, label: 'Wydano · saldo' }] : [{ kol: null, label: 'Rodzaj' }]),
     { kol: 'stan', label: 'Stan' },
   ]
   const th = (k: (typeof KOL)[number]) => {
@@ -132,7 +134,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
 
   return (
     <>
-      <CommandBar title="Dokumenty" count="WZ, CMR i HDI — lista, podgląd, druk zbiorczy" cmds={cmds} />
+      <CommandBar title="Dokumenty" count="WZ, CMR, HDI i palety — lista, podgląd, druk zbiorczy" cmds={cmds} />
       <div className="toolbar dk-toolbar" role="toolbar" aria-label="Rodzaj dokumentów i filtry">
         <div className="seg" role="tablist" aria-label="Rodzaj dokumentów">
           {ZAKLADKI.map(t => <button key={t.key} type="button" role="tab" aria-selected={zakladka === t.key} aria-pressed={zakladka === t.key} onClick={() => setZakladka(t.key)}>
@@ -192,6 +194,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
                       {zakladka === 'wz' && <td className="num tnum">{d.wartosc != null ? zl(d.wartosc, d.waluta) : <span className="faint" data-tip="dokument bez cen">—</span>}</td>}
                       {zakladka === 'cmr' && <td className="ell" style={{ maxWidth: 180 }}>{d.przewoznik ?? <span className="faint">—</span>}</td>}
                       {zakladka === 'hdi' && <td>{d.rodzajHdi}</td>}
+                      {zakladka === 'palety' && <td className="tnum">{d.druk ? opisDrukuPalet(d.druk) : '—'}</td>}
                       <td>{d.seria === 'WM' && <span className="tag outline" data-tip="Wydanie z magazynu — zdejmuje stan" style={{ marginRight: 6 }}>WM</span>}
                         <span className={`tag ${KLASA_STANU[d.etykietaStanu] ?? 'neutral'}`}>{d.etykietaStanu}</span></td>
                     </tr>
@@ -206,7 +209,8 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
             onMouseDown={e => { setMaxed(false); dock.startDrag(e) }} onDoubleClick={() => { dock.reset(); setMaxed(false) }} data-tip="Przeciągnij, aby zmienić rozmiar. Dwuklik — domyślnie." />
           <div className="dock" aria-label={`Dokument ${wybrany.numer}`}>
             <PanelDokumentu d={wybrany} wersja={wersja} wzZHdi={wzZHdi} maxed={maxed} onMax={() => setMaxed(m => !m)} onClose={() => setSel(s => ({ ...s, [zakladka]: null }))}
-              onOtworz={() => void otworz(wybrany)} onDzialanie={co => uruchom(wybrany, co)} />
+              onOtworz={() => void otworz(wybrany)} onDzialanie={co => uruchom(wybrany, co)}
+              onPalety={tryb => wybrany.druk && setPaletyOkno({ druk: wybrany.druk, tryb })} />
           </div>
         </>}
       </div>
@@ -219,15 +223,19 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
       {stanMenu.anchor && <Menu anchor={stanMenu.anchor} onClose={stanMenu.close} items={[{ header: 'Stan dokumentu' },
         ...STANY.map(s => ({ label: s.label, checked: filtr.stan === s.key, onSelect: () => ustawFiltr({ stan: s.key }) }))]} />}
 
+      {paletyOkno && <PaletyDialog druk={paletyOkno.druk} tryb={paletyOkno.tryb} onClose={() => setPaletyOkno(null)} onZapis={wczytaj} />}
       {dopisz && <DopiszPozycjeDialog wzId={dopisz} onClose={() => setDopisz(null)} onZmiana={wczytaj} />}
       {okno && <OknoDzialania okno={okno} onClose={() => setOkno(null)} onZmiana={() => { wczytaj() }} />}
     </>
   )
 }
 
-function PanelDokumentu({ d, wersja, wzZHdi, maxed, onMax, onClose, onOtworz, onDzialanie }: {
+function PanelDokumentu({ d, wersja, wzZHdi, maxed, onMax, onClose, onOtworz, onDzialanie, onPalety }: {
   d: Dok; wersja: number; wzZHdi: Set<string>; maxed: boolean; onMax: () => void; onClose: () => void; onOtworz: () => void; onDzialanie: (co: Dzialanie) => void
+  onPalety: (tryb: 'wydane' | 'zwrot') => void
 }) {
+  const otwartyDruk = d.druk?.status === 'oczekuje'
+  const powodPalet = otwartyDruk ? undefined : d.stan === 'anulowany' ? 'druk jest anulowany' : 'druk rozliczony — popraw saldo wpisem ręcznym w Saldzie pojemników'
   const app = useApp()
   const dz = dzialania(d, { wzZHdi })
   const przycisk = (co: Dzialanie, label: string, ikona: React.ReactNode, aria?: string, danger?: boolean) => (
@@ -256,10 +264,14 @@ function PanelDokumentu({ d, wersja, wzZHdi, maxed, onMax, onClose, onOtworz, on
         </>}
         {d.rodzaj === 'cmr' && przycisk('edytujCmr', 'Edytuj CMR', <Pencil size={14} />)}
         {d.rodzaj === 'hdi' && przycisk('anulujHdi', 'Anuluj', <Ban size={14} />, 'Anuluj dokument', true)}
+        {d.rodzaj === 'palety' && <>
+          <button className="btn sm" disabled={!otwartyDruk} data-tip={powodPalet ?? 'Inna liczba palet pojechała niż z ważenia'} onClick={() => onPalety('wydane')}><Pencil size={14} />Popraw wydane…</button>
+          <button className="btn sm" disabled={!otwartyDruk} data-tip={powodPalet ?? 'Ile pustych palet klient oddał'} onClick={() => onPalety('zwrot')}><Undo2 size={14} />Wpisz zwrot…</button>
+        </>}
         {d.orderId && <button className="btn sm ghost" onClick={() => app.openOrder(d.orderId!)}><ShoppingCart size={14} />Zamówienie</button>}
       </div>
       <div className="dock-body dk-podglad-wrap">
-        <Podglad key={`${d.id}-${wersja}`} rodzaj={d.rodzaj} id={d.id} tytul={d.numer} onOtworz={onOtworz} />
+        <Podglad key={`${d.id}-${wersja}`} rodzaj={d.rodzaj === 'palety' ? 'pojemniki' : d.rodzaj} id={d.id} tytul={d.numer} onOtworz={onOtworz} />
       </div>
     </>
   )

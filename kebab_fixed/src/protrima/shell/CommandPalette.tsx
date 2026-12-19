@@ -84,10 +84,10 @@ export function CommandPalette({ orders, stock, modulDostepny = () => true, onCl
       return { id: `m-${md.key}`, group: 'Moduły', icon: <I size={16} />, label: md.label, run: () => openModule(md.key), text: norm(md.label) }
     }),
     // „WZ”, „CMR”, „HDI” w palecie otwierają Dokumenty od razu na właściwej zakładce.
-    ...(modulDostepny('dokumenty') ? (['wz', 'cmr', 'hdi'] as const).map((r): Cmd => ({
-      id: `dok-${r}`, group: 'Moduły', icon: <FileText size={16} />, label: `Dokumenty — ${r.toUpperCase()}`,
+    ...(modulDostepny('dokumenty') ? (['wz', 'cmr', 'hdi', 'palety'] as const).map((r): Cmd => ({
+      id: `dok-${r}`, group: 'Moduły', icon: <FileText size={16} />, label: `Dokumenty — ${r === 'palety' ? 'Palety' : r.toUpperCase()}`,
       run: () => { openModule('dokumenty'); setTimeout(() => window.dispatchEvent(new CustomEvent(ZDARZENIE_ZAKLADKI, { detail: r })), 0) },
-      text: norm(`dokumenty ${r} ${r === 'wz' ? 'wydanie zewnetrzne wm' : r === 'hdi' ? 'handlowy dokument identyfikacyjny' : 'list przewozowy'}`),
+      text: norm(`dokumenty ${r} ${r === 'wz' ? 'wydanie zewnetrzne wm' : r === 'hdi' ? 'handlowy dokument identyfikacyjny' : r === 'palety' ? 'pal saldo palet zwrotnych europalety' : 'list przewozowy'}`),
     })) : []),
   ], [orders, stock, modulDostepny, openOrder, openModule, newOrder, newReception, dodajWyrob, gotoStock, toggleTheme, toggleNav, showShortcuts])
 

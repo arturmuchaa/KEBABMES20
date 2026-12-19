@@ -4,7 +4,7 @@ import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testi
 import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
-const dok = vi.hoisted(() => ({ wz: vi.fn(), cmr: vi.fn(), hdi: vi.fn() }))
+const dok = vi.hoisted(() => ({ wz: vi.fn(), cmr: vi.fn(), hdi: vi.fn(), palety: vi.fn() }))
 const blob = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), dokumentyApi: dok, podgladDrukuApi: { adres: blob } }))
 const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
@@ -20,19 +20,49 @@ const WZ = [
 const DZIS_PL = DZIS.split('-').reverse().join('.')
 const CMR = [{ id: 'c1', number: '68/11/26', client_name: 'VATAN Sp. z o.o.', status: 'wystawiony', issue_date: DZIS_PL, carrier_name: 'TRANS-POL', order_no: 'VATAN/Z/3/11/26' }]
 const HDI = [{ id: 'h1', number: '52/11/26', client_name: 'BEYOGLU', status: 'wystawiony', issue_date: DZIS_PL, scope: 'calosc' }]
+const PAL = [
+  { id: 'p1', number: 'PAL/1/12/26', status: 'oczekuje', kind: 'palety_kursu', docDate: DZIS, partner: { id: 'cp1', name: 'Yalcin Handel GmbH', nip: 'DE999999999', address: '' },
+    lines: [{ assetType: 'pallet_h1', label: 'Europalety', inQty: 15, outQty: 0, balance: -27 }], balanceAfter: { e2: 0, pallet_h1: -27, pallet_other: 0 },
+    orders: [{ id: 'o7', orderNo: 'YALCIN/Z/4/12/26' }] },
+  { id: 'p0', number: 'PAL/0/12/26', status: 'rozliczony', kind: 'palety_kursu', docDate: DZIS, partner: { id: 'cp1', name: 'Yalcin Handel GmbH', nip: 'DE999999999', address: '' },
+    lines: [{ assetType: 'pallet_h1', label: 'Europalety', inQty: 12, outQty: 0, balance: -12 }], balanceAfter: { e2: 0, pallet_h1: -12, pallet_other: 0 }, orders: [] },
+]
 const app = { toast: vi.fn(), openOrder: vi.fn(), setPanel: vi.fn(), panel: 'bok' } as unknown as AppApi
 const mount = () => render(<AppCtx.Provider value={app}><DokumentyModule active setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>)
 const lista = () => screen.getByRole('grid', { name: /Lista dokumentów/ })
 const numery = () => within(lista()).queryAllByTestId('numer').map(e => e.textContent)
 afterEach(cleanup)
 beforeEach(() => {
-  dok.wz.mockResolvedValue(WZ); dok.cmr.mockResolvedValue(CMR); dok.hdi.mockResolvedValue(HDI)
+  dok.wz.mockResolvedValue(WZ); dok.cmr.mockResolvedValue(CMR); dok.hdi.mockResolvedValue(HDI); dok.palety.mockResolvedValue(PAL)
   blob.mockReset(); blob.mockImplementation((r: string, id: string) => Promise.resolve(`http://serwer/office/${r}/${id}/druk?pdf=1&render_token=t`))
   ;(globalThis.URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:x')
   ;(globalThis.URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn()
 })
 
 describe('moduł Dokumenty', () => {
+  it('zakładka Palety: druki PAL z klientem, zamówieniem, wydano i saldem (19.12.2026)', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('tab', { name: /Palety/ }))
+    await waitFor(() => expect(numery()).toEqual(['PAL/1/12/26', 'PAL/0/12/26']))
+    const w = within(lista()).getByText('PAL/1/12/26').closest('tr')!
+    expect(w.textContent).toContain('Yalcin Handel GmbH')
+    expect(w.textContent).toContain('YALCIN/Z/4/12/26')
+    expect(w.textContent).toContain('wydano 15 · saldo 27 u klienta')
+    expect(w.textContent).toContain('czeka na zwrot')
+  })
+
+  it('zakładka Palety: Wpisz zwrot otwiera okno, na rozliczonym druku przyciski są wyłączone', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('tab', { name: /Palety/ }))
+    fireEvent.click(await within(lista()).findByText('PAL/1/12/26'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Wpisz zwrot…' }))
+    expect(await screen.findByRole('dialog', { name: /Wpisz zwrot — PAL\/1\/12\/26/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Anuluj' }))
+    fireEvent.click(within(lista()).getByText('PAL/0/12/26'))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Wpisz zwrot…' }) as HTMLButtonElement).disabled).toBe(true))
+    expect((screen.getByRole('button', { name: 'Popraw wydane…' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('nowe dokumenty po zakończonym załadunku pojawiają się na żywo, bez restartu (19.12.2026)', async () => {
     mount()
     await waitFor(() => expect(numery()).toContain('WZ/2/11/26'))

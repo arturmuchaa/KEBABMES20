@@ -79,8 +79,8 @@ def get_statement(
 # (/partners/{id}) — stały porządek, żeby nowy endpoint nie przechwycił
 # cudzej ścieżki.
 @router.get("/docs")
-def list_docs(partner_id: str = Query("", alias="partnerId")):
-    return docs.list_docs(partner_id)
+def list_docs(partner_id: str = Query("", alias="partnerId"), kind: str = Query("")):
+    return docs.list_docs(partner_id, kind)
 
 
 @router.post("/docs")
