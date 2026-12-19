@@ -369,7 +369,7 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
             onMouseDown={startDrag} onDoubleClick={() => { dock.reset(); setMaxed(false) }} data-tip="Przeciągnij, aby zmienić rozmiar. Dwuklik — domyślnie." />
           <div className="dock" aria-label="Szczegóły zamówienia">
             <OrderDetail order={selRow!.o} tab={tab} onTab={setTab} mode="dock" maxed={maxed} onMax={() => setMaxed(m => !m)}
-              onClose={() => setSel(null)} onConfirm={confirmOrder} />
+              onClose={() => setSel(null)} onConfirm={confirmOrder} onAkcja={akcje.zapytaj} />
           </div>
         </>}
       </div>

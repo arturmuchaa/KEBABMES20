@@ -36,7 +36,7 @@ export function OrderTab({ orderId, active, setCtx, setCmds }: { orderId: string
   return (
     <>
       <CommandBar title={order.no} count={order.client.name} cmds={cmds} right={<button className="btn ghost" onClick={() => app.gotoOrders({ select: order.id, tab, view: order.status === 'done' || order.status === 'cancelled' ? 'closed' : 'active' })}>Pokaż na liście</button>} />
-      <div className="dock" style={{ flex: 1 }}><OrderDetail order={order} tab={tab} onTab={setTab} mode="page" onConfirm={o => akcje.zapytaj('confirm', o)} /></div>
+      <div className="dock" style={{ flex: 1 }}><OrderDetail order={order} tab={tab} onTab={setTab} mode="page" onConfirm={o => akcje.zapytaj('confirm', o)} onAkcja={akcje.zapytaj} /></div>
       {akcje.dialog}
     </>
   )

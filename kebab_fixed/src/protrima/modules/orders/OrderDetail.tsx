@@ -4,6 +4,7 @@ import { useApp, type AppApi, type Cmd, type DetailTab } from '../../shell/conte
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import { computeMetrics, etapZamowienia, kg, num, pct, dueText, type Order } from '../../data/model'
 import { dozwolone } from './akcje'
+import { DzialaniaProvider, PrzyciskDzialan } from './dzialania'
 import { EtapLabel } from '../../ui/Glyphs'
 import { pctPokrycia } from '../../ui/Meters'
 import { OverviewTab } from './tabs/Overview'
@@ -77,9 +78,11 @@ export function orderCommands(order: Order | null, app: AppApi, onTab: (t: Detai
  * i w osobnym oknie. Panel jest miejscem pracy: w nagłówku tylko następny
  * krok, w zakładkach działania tej zakładki. Reszta poleceń jest na pasku narzędzi.
  */
-export function OrderDetail({ order, tab, onTab, mode, maxed, onMax, onClose, onConfirm }: {
+export function OrderDetail({ order, tab, onTab, mode, maxed, onMax, onClose, onConfirm, onAkcja }: {
   order: Order; tab: DetailTab; onTab: (t: DetailTab) => void; mode: 'dock' | 'page'
   maxed?: boolean; onMax?: () => void; onClose?: () => void; onConfirm: (o: Order) => void
+  /** Potwierdzenie zmiany statusu (zrealizuj/cofnij/anuluj/usuń) — z niego menu „Działania ▾”. */
+  onAkcja?: (r: AkcjaZam, o: Order) => void
 }) {
   const app = useApp()
   const m = computeMetrics(order)
@@ -100,8 +103,10 @@ export function OrderDetail({ order, tab, onTab, mode, maxed, onMax, onClose, on
     documents: order.docs.some(d => d.state === 'todo' && (d.kind === 'WZ' || d.kind === 'CMR')) ? <span className="badge warn" data-tip="Dokumenty gotowe do wystawienia">{order.docs.filter(d => d.state === 'todo' && (d.kind === 'WZ' || d.kind === 'CMR')).length}</span> : null,
   }
 
+  const cmds = onAkcja ? orderCommands(order, app, onTab, onAkcja) : null
+
   return (
-    <>
+    <DzialaniaProvider>
       <div className="dock-head">
         <div className="dock-id">
           <div className="l1">
@@ -122,6 +127,7 @@ export function OrderDetail({ order, tab, onTab, mode, maxed, onMax, onClose, on
         </div>
         <div className="dock-actions">
           {primary}
+          {cmds && <PrzyciskDzialan cmds={cmds} />}
           {mode === 'dock' && <>
             <span style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
             <button className="btn ghost icon" onClick={() => app.setPanel(app.panel === 'bok' ? 'dol' : 'bok')} aria-label={app.panel === 'bok' ? 'Panel na dole' : 'Panel z boku'} data-tip={app.panel === 'bok' ? 'Przenieś panel na dół' : 'Przenieś panel na bok'}>{app.panel === 'bok' ? <PanelBottom size={16} /> : <PanelRight size={16} />}</button>
@@ -148,6 +154,6 @@ export function OrderDetail({ order, tab, onTab, mode, maxed, onMax, onClose, on
         {tab === 'documents' && <DocumentsTab order={order} />}
         {tab === 'history' && <HistoryTab order={order} />}
       </div>
-    </>
+    </DzialaniaProvider>
   )
 }
