@@ -131,7 +131,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                   <div key={d.data} className="pl-c">
                     {!d.mieso || d.mieso.rodzaje.length === 0 ? <span className="faint">—</span> : d.mieso.rodzaje.map(r => (
                       <div key={r.rodzaj} className={r.brak > 0 ? (d.mieso!.twarde ? 'pl-alarm' : 'pl-sub') : 'pl-sub'}>
-                        {r.nazwa}: {r.brak > 0 ? (d.mieso!.twarde ? `brakuje ${kg(r.brak)}` : `bez dostaw −${kg(r.brak)}`) : `ok (${kg(r.potrzeba)})`}
+                        {r.nazwa}: {r.brak > 0 ? (d.mieso!.twarde ? `brakuje ${kg(r.brak)}` : `z dostaw ${kg(r.brak)}`) : `ok (${kg(r.potrzeba)})`}
                       </div>
                     ))}
                   </div>
@@ -139,7 +139,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
               </div>
             )}
 
-            <div className="pl-dol">
+            <div className={`pl-dol${wybrany ? ' z-dniem' : ''}`}>
               <section className="panel" aria-label="Zagrożenia">
                 <div className="panel-h"><h2>Zagrożenia</h2><span className="sub">od najpilniejszych · liczone na bieżąco z zamówień, masowni i produkcji</span></div>
                 {zag.length === 0
@@ -154,19 +154,18 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                   <span className="sub">{wybrany ? 'co system proponuje zamasować i wyprodukować' : 'dotknij nagłówka dnia, żeby zobaczyć zamówienia'}</span></div>
                 {wybrany && (przydzialyDnia.length === 0 ? <div className="pl-pusto">Na ten dzień nic do zaplanowania.</div> : (
                   <table className="tbl" aria-label="Propozycja dnia">
-                    <thead><tr><th>Zamówienie</th><th>Receptura</th><th>Masowanie</th><th>Produkcja</th><th>Wyjazd</th><th className="num">Mięso</th><th className="num">Wyrób</th></tr></thead>
+                    <thead><tr><th>Zamówienie</th><th>Receptura</th><th>Masowanie → produkcja</th><th>Wyjazd</th><th className="num">Mięso</th><th className="num">Wyrób</th></tr></thead>
                     <tbody>{przydzialyDnia.map((p, i) => (
                       <tr key={i} className={i % 2 ? 'zebra' : ''}>
-                        <td><b className="code">{p.orderNo}</b> <span className="muted">{p.klient}</span></td>
+                        <td className="pl-zam" title={`${p.orderNo} · ${p.klient}`}><b className="code">{p.orderNo}</b> <span className="muted">{p.klient}</span></td>
                         <td>{p.recipeName}</td>
-                        <td className="tnum">{dzienTyg(p.dzienMasowania)} {ddmm(p.dzienMasowania)}</td>
-                        <td className="tnum">{dzienTyg(p.dzienProdukcji)} {ddmm(p.dzienProdukcji)}</td>
+                        <td className="tnum nowrap">{ddmm(p.dzienMasowania)} → {ddmm(p.dzienProdukcji)}</td>
                         <td className="tnum">{ddmm(p.wyjazd)}</td>
                         <td className="num">{kg(p.kgMiesa)}{p.ponadCel && <span className="pl-alarm"> ↑</span>}</td>
                         <td className="num">{kg(p.kgWyrobu)}</td>
                       </tr>))}</tbody>
                   </table>))}
-                {dane && dane.ostrzezenia.length > 0 && !wybrany && <div className="pl-pusto">{dane.ostrzezenia.length} ostrzeżeń w planie — szczegóły w Zagrożeniach.</div>}
+                {dane && dane.ostrzezenia.length > 0 && !wybrany && <div className="pl-pusto">Ostrzeżenia w planie: {dane.ostrzezenia.length} — szczegóły w Zagrożeniach.</div>}
               </section>
             </div>
           </div>
@@ -192,13 +191,15 @@ function Wskazniki({ w }: { w: PlanWskazniki | null }) {
         <span className="v fig">{pct(w.dzis.produkcja.wykonaneKg, w.dzis.produkcja.planKg)}</span>
         <span className="s">{kg(w.dzis.produkcja.wykonaneKg)} z {kg(w.dzis.produkcja.planKg)} {tempo(w.dzis.produkcja.tempo)}</span></div>
       <div className="kpi"><span className="k">Wykonanie planu — 7 dni</span>
-        <span className="v fig">{proc(w.okres7.produkcja)}</span><span className="s">masowanie {proc(w.okres7.masowanie)} · produkcja {proc(w.okres7.produkcja)}</span></div>
+        <span className="v fig">{proc(w.okres7.produkcja ?? w.okres7.masowanie)}</span><span className="s">masowanie {proc(w.okres7.masowanie)} · produkcja {proc(w.okres7.produkcja)}</span></div>
       <div className="kpi"><span className="k">Wykonanie planu — 30 dni</span>
-        <span className="v fig">{proc(w.okres30.produkcja)}</span><span className="s">masowanie {proc(w.okres30.masowanie)} · produkcja {proc(w.okres30.produkcja)}</span></div>
-      <div className="kpi pl-wykres"><span className="k">Ostatnie dni (produkcja)</span>
-        <span className="pl-slupki" aria-label="Wykonanie produkcji z ostatnich dni">{w.dni.map(d => (
-          <i key={d.data} title={`${ddmm(d.data)}: ${proc(d.produkcja)}`}
-            style={{ height: `${Math.max(4, (d.produkcja ?? 0) * 100)}%`, background: d.produkcja == null ? 'var(--line)' : d.produkcja >= 0.95 ? 'var(--ok)' : d.produkcja >= 0.8 ? 'var(--warn)' : 'var(--crit)' }} />))}</span></div>
+        <span className="v fig">{proc(w.okres30.produkcja ?? w.okres30.masowanie)}</span><span className="s">masowanie {proc(w.okres30.masowanie)} · produkcja {proc(w.okres30.produkcja)}</span></div>
+      <div className="kpi pl-wykres"><span className="k">Ostatnie dni</span>
+        <span className="pl-slupki" aria-label="Wykonanie planu z ostatnich dni">{w.dni.map(d => {
+          const v = d.produkcja ?? d.masowanie
+          return <i key={d.data} title={`${ddmm(d.data)}: masowanie ${proc(d.masowanie)} · produkcja ${proc(d.produkcja)}`}
+            style={{ height: `${Math.max(4, (v ?? 0) * 100)}%`, background: v == null ? 'var(--line)' : v >= 0.95 ? 'var(--ok)' : v >= 0.8 ? 'var(--warn)' : 'var(--crit)' }} />
+        })}</span></div>
     </div>
   )
 }

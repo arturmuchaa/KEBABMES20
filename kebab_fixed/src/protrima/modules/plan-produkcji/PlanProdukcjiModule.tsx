@@ -345,7 +345,7 @@ export function PlanProdukcjiModule({ active, setCtx, setCmds }: { active: boole
           <div className="tbl-wrap pm-tbl-wrap">
             <table className="tbl pp-tbl" aria-label="Pozycje planu produkcji">
               <colgroup>
-                <col style={{ width: 48 }} /><col className="pp-c-klient" /><col className="pp-c-rec" /><col className="pp-c-rodz" />
+                <col style={{ width: 60 }} /><col className="pp-c-klient" /><col className="pp-c-rec" /><col className="pp-c-rodz" />
                 <col style={{ width: 80 }} /><col style={{ width: 104 }} /><col className="pp-c-tul" /><col className="pp-c-pal" /><col className="pp-c-z" /><col style={{ width: 40 }} />
               </colgroup>
               <thead><tr>
@@ -367,11 +367,12 @@ export function PlanProdukcjiModule({ active, setCtx, setCmds }: { active: boole
                   return (
                     <React.Fragment key={p.klucz}>
                     <tr className={`row${sel === p.klucz ? ' sel' : ''}${e.length ? ' blad' : ''}`} aria-selected={sel === p.klucz} onClick={() => setSel(p.klucz)} onFocusCapture={() => setSel(p.klucz)}>
-                      <td className="tnum"><b>{i + 1}</b></td>
-                      <td className="pp-klient" data-tip={p.zamowienieNo ? `zamówienie ${p.zamowienieNo}` : undefined}>
+                      <td className="tnum pp-lp"><b>{i + 1}</b>
                         {p.id && liniePlanu.get(p.id)?.priorytet
                           ? <button className="pp-pilne" data-testid={`pilne-${p.id}`} data-tip="Wyjazd dzień po produkcji — na górze planu i HMI. Kliknij, żeby zdjąć." onClick={ev => { ev.stopPropagation(); void ustawPilne(p.id!, false) }}>PILNE</button>
-                          : p.id && plan && plan.status !== 'done' ? <button className="pp-pilne off" data-testid={`pilne-${p.id}`} aria-label="Oznacz jako pilne" onClick={ev => { ev.stopPropagation(); void ustawPilne(p.id!, true) }}>pilne?</button> : null}
+                          : p.id && plan && plan.status !== 'done' ? <button className="pp-pilne off" data-testid={`pilne-${p.id}`} aria-label="Oznacz jako pilne" data-tip="Oznacz jako pilne — na górę planu i HMI" onClick={ev => { ev.stopPropagation(); void ustawPilne(p.id!, true) }}>pilne?</button> : null}
+                      </td>
+                      <td className="pp-klient" data-tip={p.zamowienieNo ? `zamówienie ${p.zamowienieNo}` : undefined}>
                         {p.klient ? <><b>{p.klient}</b>{p.zamowienieNo && <span className="sub code"> {p.zamowienieNo}</span>}</> : <span className="muted">—</span>}
                         {p.id && liniePlanu.get(p.id)?.przeniesionoZ && <span className="sub pp-zdnia"> z {dataPl(String(liniePlanu.get(p.id)!.przeniesionoZ))}</span>}
                       </td>

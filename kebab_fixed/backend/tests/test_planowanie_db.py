@@ -87,5 +87,5 @@ def test_bilans_miesa_brak_pierwszego_dnia(db, dzis):
     assert sr['rodzaje'][0]['potrzeba'] == 1000 and sr['rodzaje'][0]['brak'] == 1000
     typy = [o['typ'] for o in w['ostrzezenia']]
     assert 'brak_receptury' in typy
-    # pierwszy dzień masowania w oknie to pon 14.12 (bez potrzeb) → śr nie jest „twarda”
-    assert sr['twarde'] is False and 'brak_miesa' not in typy
+    # pon/wt bez potrzeb → najbliższy dzień z potrzebą (śr) jest „twardy”
+    assert sr['twarde'] is True and 'brak_miesa' in typy

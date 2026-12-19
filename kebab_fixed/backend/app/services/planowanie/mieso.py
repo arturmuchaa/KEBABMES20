@@ -2,7 +2,8 @@
 
 Dostępne = mięso w chłodni (bez zarezerwowanego) + ćwiartka na magazynie ×
 uzysk rozbioru. Przyszłych dostaw ćwiartki NIE liczymy (decyzja 19.12), więc
-twarde ostrzeżenie tylko dla pierwszego dnia; dalsze dni są informacyjne.
+twarde ostrzeżenie tylko dla najbliższego dnia, w którym jest co masować;
+dalsze dni są informacyjne.
 """
 from __future__ import annotations
 
@@ -28,5 +29,6 @@ def bilans_miesa(dni_masowania: List[date], potrzeby_wg_dnia: Dict[date, Dict[st
             rodzaje[rodzaj] = {'potrzeba': round(kg), 'dostepne': round(dost), 'brak': round(max(0.0, kg - dost))}
             zostaje[rodzaj] = max(0.0, dost - kg)
         out[d] = {'rodzaje': rodzaje, 'twarde': pierwszy and bool(rodzaje)}
-        pierwszy = False
+        if rodzaje:
+            pierwszy = False
     return out

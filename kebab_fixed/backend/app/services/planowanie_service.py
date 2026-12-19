@@ -253,6 +253,14 @@ def _plany_produkcji(od: date, do: date) -> Dict[date, float]:
     return dict(out)
 
 
+def _kg_zamowienia(o: dict) -> float:
+    """Suma kg zamówienia; gdy nagłówek nie ma sumy — z pozycji."""
+    kg = float(o.get('total_kg') or 0)
+    if kg > 0:
+        return kg
+    return sum(float(l.get('qty') or 0) * float(l.get('kg_per_unit') or 0) for l in (o.get('lines') or []))
+
+
 def _mieso_wg_dni(prz: List[Przydzial], dzis: date, dni_mas: List[date]) -> Tuple[Dict[date, dict], List[dict]]:
     """Bilans mięsa per rodzaj dla dni masowania: zlecenia już zaplanowane + przydziały."""
     from app.services.settings_service import get_deboning_yield_pct
@@ -336,7 +344,7 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
         if d is None or not (od <= d <= do) or (o.get('status') or '') == 'cancelled':
             continue
         wyjazdy[d].append({'orderId': o['id'], 'orderNo': o.get('order_no') or '',
-                           'klient': o.get('client_name') or '', 'kg': round(float(o.get('total_kg') or 0), 1),
+                           'klient': o.get('client_name') or '', 'kg': round(_kg_zamowienia(o), 1),
                            'status': o.get('status') or ''})
 
     dni_mas = [dzis + timedelta(days=i) for i in range(0, (do - dzis).days + 1)
@@ -650,6 +658,8 @@ def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
                   .replace(',', ' '))
     # 3. plan na najbliższe dni: ostrzeżenia, ponad cel, nieaktualne szkice, zmiany zamówień
     kal, prz, ostrz, zajete, u = oblicz(dzis)
+    dni_mas = [dzis + timedelta(days=i) for i in range(0, 8) if kal.pracuje(dzis + timedelta(days=i), 'masownia')]
+    ostrz = ostrz + _mieso_wg_dni(prz, dzis, dni_mas)[1]
     for o in ostrz:
         waga = 3 if o['typ'] in ('nie_zdazy', 'brak_miesa') else 2
         dodaj(o['typ'], waga, o['tekst'])

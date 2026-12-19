@@ -70,3 +70,20 @@ def test_wspolczynnik_okresu(dzis):
             "('a','MAS/a','rk','K',8000,12000,7600,'done','2026-12-10'), ('b','MAS/b','rk','K',7000,10500,7700,'done','2026-12-11')")
     w = svc.wskazniki(datetime(2026, 12, 14, 7, 0))
     assert w['okres7']['masowanie'] == round(14600 / 15000, 4)
+
+
+def test_brak_miesa_trafia_do_zagrozen(dzis):
+    # wyjazd czw 17.12 → produkcja śr 16 → masowanie wt 15 (pierwszy dzień z potrzebą), mięsa brak
+    execute("INSERT INTO client_orders(id, order_no, client_id, client_name, status, delivery_date) "
+            "VALUES ('o1','Z/1','c1','TEST KLIENT A','confirmed','2026-12-17')")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l1','o1',10,30,'rk')")
+    w = svc.wskazniki(datetime(2026, 12, 14, 9, 0))
+    assert 'brak_miesa' in _typy(w)
+
+
+def test_wyjazd_kg_z_pozycji_gdy_brak_sumy(dzis):
+    execute("INSERT INTO client_orders(id, order_no, client_id, client_name, status, delivery_date) "
+            "VALUES ('o1','Z/1','c1','TEST KLIENT A','confirmed','2026-12-17')")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l1','o1',10,30,'rk')")
+    d = next(x for x in svc.widok(DZIS, 5)['dni'] if x['data'] == '2026-12-17')
+    assert d['wyjazdy'][0]['kg'] == 300.0

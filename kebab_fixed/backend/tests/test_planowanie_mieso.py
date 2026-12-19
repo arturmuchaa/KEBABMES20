@@ -24,4 +24,5 @@ def test_cwiartka_z_uzyskiem():
 
 def test_dzien_bez_potrzeb():
     b = bilans_miesa([PON, WT], {WT: {'filet': 100}}, {'filet': 50}, {}, 70)
-    assert b[PON]['rodzaje'] == {} and b[WT]['twarde'] is False
+    # pierwszy dzień BEZ potrzeb nie zabiera „twardości” — twardy jest najbliższy dzień z potrzebą
+    assert b[PON]['rodzaje'] == {} and b[PON]['twarde'] is False and b[WT]['twarde'] is True

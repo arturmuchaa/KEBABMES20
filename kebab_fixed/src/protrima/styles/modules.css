@@ -1732,6 +1732,7 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .pl-c { display: flex; flex-direction: column; gap: 3px; }
 .pl-c.wolne { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--surface-sunk) 8px 9px); }
 .pl-wyj { display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-sm); }
+.pl-wyj .tnum { white-space: nowrap; flex-shrink: 0; }
 .pl-wyj b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pl-fig { font-size: calc(var(--fs-fig, 18px)); font-weight: 650; letter-spacing: -.01em; }
 .pl-fig.ponad { color: var(--crit-ink); }
@@ -1761,7 +1762,11 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .pl-kc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pl-kin { width: 100%; border: 0; text-align: center; background: var(--field); font: inherit; font-size: 12px; }
 .pl-kin:disabled { background: var(--surface-sunk); }
-.pp-pilne { border: 0; border-radius: 10px; padding: 1px 7px; margin-right: 6px; font-size: 11px; font-weight: 700; background: var(--crit-solid); color: #fff; cursor: pointer; }
+.pp-lp .pp-pilne { display: block; margin-top: 2px; }
+.pp-pilne { border: 0; border-radius: 4px; padding: 0 4px; font-size: 10px; letter-spacing: .03em; font-weight: 700; background: var(--crit-solid); color: #fff; cursor: pointer; }
 .pp-pilne.off { background: transparent; color: var(--ink-4); font-weight: 500; opacity: 0; }
 tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .pp-zdnia { color: var(--warn-ink); font-weight: 600; }
+.pl-dol.z-dniem { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); }
+.pl-zam { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-dol .tbl .nowrap, .pl-dol .tbl .num { white-space: nowrap; }

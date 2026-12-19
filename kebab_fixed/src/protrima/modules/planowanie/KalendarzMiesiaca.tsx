@@ -53,7 +53,7 @@ export function KalendarzMiesiaca({ onZmiana }: { onZmiana: () => void }) {
           ))}
           <div className="pl-rh" title="Wpisz przy mniejszej obsadzie — planowanie pokaże, co przejdzie na kolejny dzień">Możliwości produkcji (kg)</div>
           {dni.map(d => (
-            <input key={d.data} className="pl-kin tnum" inputMode="numeric" aria-label={`Możliwości produkcji ${d.data}`} data-testid={`lim-${d.data}`}
+            <input key={d.data} className="pl-kin tnum" placeholder="—" inputMode="numeric" aria-label={`Możliwości produkcji ${d.data}`} data-testid={`lim-${d.data}`}
               defaultValue={d.produkcjaKg ?? ''} disabled={!d.pracuje.produkcja}
               onBlur={e => { const v = e.target.value.trim(); const n = v ? Number(v.replace(/\s/g, '')) : null
                 if (v && !Number.isFinite(n)) return
