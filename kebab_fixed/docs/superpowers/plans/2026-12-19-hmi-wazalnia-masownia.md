@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Tolerancja przyprawy: `min(max(0,01 × ilość, 0,010 kg), 0,050 kg)`, ale **nigdy węższa niż działka wagi** (waga przypraw ma dziś działkę 100 g — `machines.ts`, potwierdzone 17.09.2026; okno węższe od działki jest nieosiągalne).
+- Tolerancja przyprawy: `min(max(0,01 × ilość, 0,010 kg), 0,050 kg)`, ale **nigdy węższa niż działka wagi** (okno węższe od działki jest nieosiągalne). Waga w ważalni ma działkę 10 g (właściciel 19.12.2026: „jest dokładniejsza 10-50g”) — `DZIALKA_WAGI_KG = 0.01`; stara waga 100 g (17.09.2026) już nie obowiązuje.
 - Domyślny tryb stanowiska po aktualizacji: `oba` (dzisiejszy ekran).
 - Powody zmiany dostawy (dokładne napisy): „Najstarsza zastawiona / niedostępna”, „Otwarty worek z innej dostawy”, „Inny powód”.
 - Nie wolno wybrać dostawy z `expiry_date < dziś` ani z `qty_available` mniejszym niż waga z niej.
@@ -34,7 +34,7 @@
 ### Task 1: Tolerancja i tryb stanowiska (frontend, czysta logika)
 
 **Files:**
-- Modify: `kebab_fixed/src/features/masownia/machines.ts` (zastąp `TOL_SPICE_KG` funkcją, zostaw stałą jako `DZIALKA_WAGI_KG = 0.1`)
+- Modify: `kebab_fixed/src/features/masownia/machines.ts` (zastąp `TOL_SPICE_KG` funkcją, zostaw stałą jako `DZIALKA_WAGI_KG = 0.01`)
 - Modify: `kebab_fixed/src/features/masownia/spiceCheck.ts` (`spiceVerdict` używa funkcji)
 - Modify: `kebab_fixed/src/features/masownia/components/SpiceWeighing.tsx` (opis okna z funkcji)
 - Create: `kebab_fixed/src/features/masownia/stanowisko.ts`
@@ -54,18 +54,18 @@ it('1% w granicach 10–50 g przy wadze 1 g', () => {
 })
 it('nigdy węższa niż działka wagi', () => {
   expect(tolerancjaPrzyprawy(0.5, 0.1)).toBeCloseTo(0.1)
-  expect(tolerancjaPrzyprawy(0.5)).toBeCloseTo(0.1) // domyślna działka 100 g
+  expect(tolerancjaPrzyprawy(0.5)).toBeCloseTo(0.010) // domyślna działka 10 g
 })
 it('werdykt z nowej tolerancji', () => {
-  // przy działce 100 g zachowanie jak dziś
-  expect(spiceVerdict(3, 3.1)).toBe('ok'); expect(spiceVerdict(3, 3.2)).toBe('over')
+  expect(spiceVerdict(3, 3.03)).toBe('ok'); expect(spiceVerdict(3, 3.04)).toBe('over')
+  expect(spiceVerdict(0.5, 0.49)).toBe('ok'); expect(spiceVerdict(0.5, 0.48)).toBe('low')
 })
 // stanowisko.test.ts
 it('domyślnie oba, pamięta wybór', () => { /* brak klucza → 'oba'; ustaw 'wazalnia' → odczyt 'wazalnia'; śmieci → 'oba' */ })
 ```
 
 - [ ] **Step 2:** `TZ=UTC npx vitest run src/features/masownia/spiceCheck.test.ts src/features/masownia/stanowisko.test.ts` — Expected: FAIL (brak `tolerancjaPrzyprawy`, brak modułu).
-- [ ] **Step 3:** Implementuj. Działka wagi jest stałą w `machines.ts` (dziś 0,1); gdy hala dostanie wagę 1 g, zmienia się jedną liczbę.
+- [ ] **Step 3:** Implementuj. Działka wagi jest stałą w `machines.ts` (0,01). `PROG_PUSTEJ_WAGI` w `SpiceWeighing.tsx` (0,02) musi zostać mniejszy od najmniejszej przyprawy — sprawdź i zostaw, jeśli tak.
 - [ ] **Step 4:** Ten sam vitest + `src/features/masownia/spiceWeighing.test.tsx` — Expected: PASS.
 - [ ] **Step 5:** Commit `feat(masownia): tolerancja przypraw 1% (10–50 g, nie mniej niż działka) i tryb stanowiska`.
 
