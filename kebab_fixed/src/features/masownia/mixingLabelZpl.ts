@@ -18,6 +18,7 @@
 import { LABEL_DPI, fmtLabelDate, fmtLabelKg, mmToDots } from '@/features/deboning/byproductLabelZpl'
 import { LOGO_DOTS_H, LOGO_DOTS_W, labelLogoZpl } from '@/lib/labelLogo'
 import { dataMatrixZpl, kodNaEtykiete } from '@/features/labels/kodEtykiety'
+import { kodPaczki } from './kodPaczki'
 
 /** Rolka masowni: 100 mm w poprzek taśmy, 150 mm wzdłuż podawania. */
 export const LABEL_W_MM = 100
@@ -308,4 +309,46 @@ export function labelTestZpl({ dpi = labelDpi() }: { dpi?: number } = {}): strin
     ...body,
     '^XZ',
   ].join('\n')
+}
+
+
+export interface PaczkaLabelInput {
+  cartNo: number
+  recipeName: string
+  orderNo: string
+  kgTarget: number
+  bags: number
+  weighedBy?: string | null
+  weighedAt: string
+}
+
+/**
+ * Etykieta paczki przypraw z ważalni (19.12.2026): numer, receptura, na ile kg
+ * wsadu, ile worków i kod DataMatrix `PRZ<numer>` do skanu w masowni.
+ */
+export function zplPaczki(p: PaczkaLabelInput, { dpi = labelDpi() }: { dpi?: number } = {}): string {
+  const M = 4
+  const W = LABEL_W_MM - 2 * M
+  const body = [
+    labelLogoZpl(mmToDots(M, dpi), mmToDots(3, dpi)),
+    text(M + (LOGO_DOTS_W * 25.4) / LABEL_DPI + 5, 3.5, 5, 'PRZYPRAWY DO MASOWANIA', dpi),
+    line(M, 3 + (LOGO_DOTS_H * 25.4) / LABEL_DPI + 2, W, dpi),
+    text(M, 20, 3.6, 'PACZKA', dpi),
+    text(M, 25, 22, `nr ${p.cartNo}`, dpi),
+    text(M, 52, 3.6, 'RECEPTURA', dpi),
+    text(M, 57, 8, p.recipeName || '—', dpi),
+    text(M, 70, 3.6, 'WSAD', dpi),
+    text(M, 75, 10, `${Math.round(p.kgTarget)} kg`, dpi),
+    text(M + 48, 70, 3.6, 'WORKI', dpi),
+    text(M + 48, 75, 10, String(p.bags), dpi),
+    line(M, 90, W, dpi),
+    text(M, 94, 3.6, 'ZLECENIE', dpi),
+    text(M, 99, 5, p.orderNo || '—', dpi),
+    text(M, 108, 3.6, 'WAŻONO', dpi),
+    text(M, 113, 5, `${fmtLabelDate(p.weighedAt.slice(0, 10))} ${fmtLabelTime(p.weighedAt)}`, dpi),
+    text(M, 121, 4.4, p.weighedBy || '', dpi),
+    dataMatrixZpl(mmToDots(62, dpi), mmToDots(104, dpi), kodNaEtykiete(kodPaczki(p.cartNo)), mmToDots(30, dpi)),
+  ]
+  return ['^XA', '^CI28', `^PW${mmToDots(LABEL_W_MM, dpi)}`, `^LL${mmToDots(LABEL_H_MM, dpi)}`,
+    '^LH0,0', '^LT0', '^MNY', '^MTD', '^LS0', ...body, '^XZ'].join('\n')
 }

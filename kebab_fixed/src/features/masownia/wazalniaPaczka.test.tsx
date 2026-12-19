@@ -30,7 +30,8 @@ vi.mock('@/lib/api', () => ({
   recipesApi: { list: vi.fn(async () => [{ id: 'r1', name: 'KIRMIZI',
     ingredients: [{ ingredientId: 'ing-sol', ingredientName: 'Sól', qtyPer100kg: 1, unit: 'kg' }] }]) },
 }))
-vi.mock('@/lib/zebra', () => ({ getDevices: vi.fn(async () => ({ default: null, list: [] })), sendZpl: vi.fn() }))
+const zebra = vi.hoisted(() => ({ sendZpl: vi.fn(async (_d: any, _z: string) => {}) }))
+vi.mock('@/lib/zebra', () => ({ getDevices: vi.fn(async () => ({ default: { name: 'ZD421', uid: '1' }, list: [] })), sendZpl: zebra.sendZpl }))
 vi.mock('@/features/auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', fullName: 'Mehmet Testowy' } }) }))
 
 import { MasowanieHmiPage } from '@/pages/tablet/MasowanieHmiPage'
@@ -63,9 +64,33 @@ describe('ważalnia — paczka z dostawami', () => {
     await waitFor(() => expect(api.createCart).toHaveBeenCalled())
     const dto = api.createCart.mock.calls[0][0]
     expect(dto.weighedBy).toBe('Mehmet Testowy')
+    await waitFor(() => expect(zebra.sendZpl).toHaveBeenCalled())
+    expect(zebra.sendZpl.mock.calls[0][1]).toContain('PRZ7')
     expect(dto.ingredients[0]).toMatchObject({
       ingredientId: 'ing-sol', weighed: 2, lots: [{ lotId: 'lot-b', kg: 2 }],
       suggestedLotId: 'lot-a', overrideReason: 'Otwarty worek z innej dostawy',
     })
+  })
+})
+
+describe('tryby stanowiska na ekranie', () => {
+  it('tryb ważalnia nie pokazuje masownic', async () => {
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Przygotuj przyprawy/i })).toBeInTheDocument())
+    expect(screen.queryByText('Masownica 1')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Załaduj masownicę/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Ważalnia przypraw')).toBeInTheDocument()
+  })
+  it('tryb masownia nie przygotowuje przypraw', async () => {
+    localStorage.setItem('masowanie_stanowisko', 'masownia')
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByText('Masownica 1')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /Przygotuj przyprawy/i })).not.toBeInTheDocument()
+  })
+  it('tryb oba — jak dotąd: masownice i przyprawy', async () => {
+    localStorage.setItem('masowanie_stanowisko', 'oba')
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByText('Masownica 1')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Przygotuj przyprawy/i })).toBeInTheDocument()
   })
 })

@@ -10,6 +10,7 @@
  * tylko one. Reszta ZOSTAJE na ekranie — szara, z powodem pod spodem. Mięso
  * jest, tylko nie to; znikający kafelek kazałby operatorowi szukać.
  */
+import { PoleSkanu } from './PoleSkanu'
 import { useMemo, useState } from 'react'
 import { buildMeatTiles, zrodloKg, plakietkaSurowca, type MeatTilesInput } from '../meatTiles'
 import { gateMeatTiles, officeChoiceLabel, type OrderLot } from '../meatGate'
@@ -80,6 +81,21 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, receptur
         palletId: kafel.palletId || null, lotNo: l.lotNo, meatStockId: l.meatStockId, kg: l.kg,
       })),
     })
+  }
+
+  // Skan palety (czytnik-klawiatura): numer palety, jej id albo numer partii.
+  // Bramka biura działa tak samo jak przy dotknięciu kafelka.
+  const [bladSkanu, setBladSkanu] = useState<string | null>(null)
+  const zeSkanu = (kod: string) => {
+    const k = kod.trim()
+    const kafel = kafelki.find(t => t.palletId === k || t.palletNo === k)
+      ?? kafelki.find(t => t.lots.some(l => l.lotNo === k))
+    if (!kafel) return setBladSkanu(`Nie znam palety ani partii ${k}`)
+    if (!kafel.allowed) {
+      return setBladSkanu(`Partia ${kafel.lots.map(l => l.lotNo).join(', ')} nie wchodzi — ${kafel.reason || 'biuro jej nie wskazało'}`)
+    }
+    setBladSkanu(null)
+    if (!wybrane[kafel.key]) przelacz(kafel)
   }
 
   const zapiszPaleciak = () => {
@@ -218,6 +234,7 @@ export function MeatPicker({ meat, orderId, orderLots, targetKg, maxKg, receptur
             Masownica nie weźmie tyle — zdejmij {kg(nadmiar)} kg
           </span>
         ) : null}
+        <PoleSkanu opis="Skanuj paletę mięsa" onKod={zeSkanu} blad={bladSkanu} />
         <button type="button" disabled={!wolnoZaladowac} onClick={() => wolnoZaladowac && onConfirm(wsad)}
           className="h-[60px] px-7 rounded-[10px] text-lg font-extrabold ml-auto"
           style={{

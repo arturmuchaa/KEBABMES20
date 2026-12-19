@@ -43,7 +43,9 @@ import { StartDialog } from '@/features/masownia/components/StartDialog'
 import { MixedToday } from '@/features/masownia/components/MixedToday'
 import { PrinterPanel } from '@/features/masownia/components/PrinterPanel'
 import { useServiceHold, ServiceMenuModal, serviceSections } from '@/features/deboning/ServiceMenu'
-import { useStanowisko } from '@/features/masownia/stanowisko'
+import { useStanowisko, STANOWISKA_OPIS, type Stanowisko } from '@/features/masownia/stanowisko'
+import { StanowiskoPanel } from '@/features/masownia/components/StanowiskoPanel'
+import { zplPaczki } from '@/features/masownia/mixingLabelZpl'
 import type { DostawaPrzyprawy } from '@/features/masownia/components/WyborDostawy'
 import type { DostawyPozycji } from '@/features/masownia/components/SpiceWeighing'
 import { mixingLabelZpl } from '@/features/masownia/mixingLabelZpl'
@@ -208,6 +210,17 @@ export function MasowanieHmiPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stanowisko, prepOrderId])
 
+  const drukujPaczke = async (zpl: string, nr: number) => {
+    try {
+      const { default: dom, list } = await getDevices()
+      const dev = dom ?? list[0]
+      if (!dev) throw new Error('Nie znaleziono drukarki etykiet')
+      await sendZpl(dev, zpl)
+    } catch (e: any) {
+      setKomunikat(`Paczka nr ${nr} zapisana, ale etykieta nie wyszła: ${e?.message ?? 'brak drukarki'}`)
+    }
+  }
+
   /** Zatwierdzenie CAŁEGO ważenia: dopiero teraz paczka trafia do bazy. */
   const zamknijPaczke = async (worki: number) => {
     if (tryb?.kind !== 'prep') return
@@ -239,6 +252,14 @@ export function MasowanieHmiPage() {
       setKomunikat(
         `Przyprawy nr ${nr ?? '?'} gotowe — ${worki === 1 ? '1 worek' : `${worki} worki`}, odstaw przy masownicy.`,
       )
+      // Ważalnia drukuje etykietę paczki z kodem — masownia ją skanuje.
+      if (stanowisko === 'wazalnia' && nr != null) {
+        void drukujPaczke(zplPaczki({
+          cartNo: Number(nr), recipeName: zlecenie(tryb.orderId)?.recipeName ?? '',
+          orderNo: zlecenie(tryb.orderId)?.orderNo ?? '', kgTarget: tryb.kg, bags: worki,
+          weighedBy: (user as any)?.fullName ?? user?.name ?? null, weighedAt: new Date().toISOString(),
+        }), Number(nr))
+      }
     } catch (e: any) {
       setKomunikat(e?.message ?? 'Nie udało się zapisać przypraw')
     } finally {
@@ -413,7 +434,7 @@ export function MasowanieHmiPage() {
           <div className="text-xl font-extrabold uppercase leading-none tracking-tight">Masowanie</div>
           <div className="hmi-v10-mono text-[10px] font-bold uppercase tracking-[0.14em] mt-1.5"
             style={{ color: 'var(--mut)' }}>
-            Masownia
+            {stanowisko === 'oba' ? 'Masownia' : STANOWISKA_OPIS[stanowisko]}
           </div>
         </div>
         <Chip label="Plan dnia" value={`${Math.round(zrobioneKg)} / ${Math.round(planKg)} kg`} />
@@ -424,8 +445,8 @@ export function MasowanieHmiPage() {
         <div className="hmi-v10-mono text-[26px] font-bold tracking-tight">{hhmm(new Date(now))}</div>
       </header>
 
-      <MachineRail charges={wsady} now={now} wyjscieKg={c => oczekiwaneKg(c, receptury)} onPick={wybierzMaszyne}
-        pickedMachine={tryb?.kind === 'load' ? tryb.machineId : null} />
+      {stanowisko === 'wazalnia' ? null : <MachineRail charges={wsady} now={now} wyjscieKg={c => oczekiwaneKg(c, receptury)} onPick={wybierzMaszyne}
+        pickedMachine={tryb?.kind === 'load' ? tryb.machineId : null} />}
 
       <main className="flex-1 min-h-0 flex gap-3 p-3 px-6">
         <aside className="w-[498px] shrink-0 flex flex-col gap-3 min-h-0">
@@ -458,7 +479,8 @@ export function MasowanieHmiPage() {
                 machineId: wolneMaszyny.length === 1 ? wolneMaszyny[0].id : null,
                 cartId: null, orderId: null,
               })}
-              onOdbierz={() => doOdbioru[0] && setOdbior(doOdbioru[0])} />
+              onOdbierz={() => doOdbioru[0] && setOdbior(doOdbioru[0])}
+              stanowisko={stanowisko} />
           ) : null}
 
           {tryb?.kind === 'load-pick' ? (
@@ -526,6 +548,8 @@ export function MasowanieHmiPage() {
               kgMeat={tryb.take.reduce((s, x) => s + x.kg, 0)}
               recipeName={zlecenie(tryb.orderId)?.recipeName}
               onBack={() => setTryb({ ...tryb, step: 'meat' })}
+              orderId={tryb.orderId}
+              bezWazenia={stanowisko === 'masownia'}
               onPick={c => setTryb({ ...tryb, cartId: c.id, step: 'water' })}
               onWeighNow={() => { setOdwazone({}); setTryb({ ...tryb, cartId: null, step: 'spices' }) }} />
           ) : null}
@@ -633,7 +657,7 @@ export function MasowanieHmiPage() {
         channel="masowanie" version={__MASOWANIE_VERSION__}
         buildLabel={`Masowanie · ${__MASOWANIE_VERSION__}`}
         sections={serviceSections('masowanie')}
-        extra={<PrinterPanel />} />
+        extra={<><StanowiskoPanel /><PrinterPanel /></>} />
     </div>
   )
 }
@@ -830,7 +854,7 @@ function SizeScreen({ recepturaNazwa, zostalo, busy, onPick, onBack }: {
 }
 
 /** Spoczynek — co teraz zrobić. Dwa tory pracy i wołanie o odbiór. */
-function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zaladowane, onPrzyprawy, onZaladunek, onOdbierz, onStartAll }: {
+function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zaladowane, onPrzyprawy, onZaladunek, onOdbierz, onStartAll, stanowisko = 'oba' }: {
   doOdbioru: Charge[]
   wolneMaszyny: { id: number; cap: number }[]
   pojemnikiGotowe: number
@@ -841,10 +865,14 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zalado
   onZaladunek: () => void
   onOdbierz: () => void
   onStartAll: () => void
+  /** Ważalnia widzi tylko przyprawy, masownia tylko masownice; „oba” jak dotąd. */
+  stanowisko?: Stanowisko
 }) {
+  const przyprawy = stanowisko !== 'masownia'
+  const masownice = stanowisko !== 'wazalnia'
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-4 p-5 justify-center">
-      {doOdbioru.length ? (
+      {masownice && doOdbioru.length ? (
         <div className="flex flex-col items-center gap-1.5 px-9 py-5 rounded-2xl min-w-[440px]"
           style={{ background: 'var(--successSoft)', border: '1.5px solid var(--successLine)' }}>
           <span className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--success)' }}>
@@ -867,7 +895,7 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zalado
       {/* Masownice załadowane, ale jeszcze nie puszczone. Hala ładuje je po
           kolei i puszcza razem, więc wołanie o wspólny start stoi tu, nad
           kaflami — to jedyne miejsce, w które operator patrzy między wsadami. */}
-      {zaladowane.length ? (
+      {masownice && zaladowane.length ? (
         <div className="flex flex-col items-center gap-1.5 px-9 py-5 rounded-2xl min-w-[440px]"
           style={{ background: 'var(--ambSoft)', border: '1.5px solid var(--amb)' }}>
           <span className="text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--amb)' }}>
@@ -886,15 +914,15 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zalado
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-5 w-full shrink-0" style={{ height: '62%' }}>
-        <ActionTile
+      <div className={`grid ${przyprawy && masownice ? 'grid-cols-2' : 'grid-cols-1'} gap-5 w-full shrink-0`} style={{ height: '62%' }}>
+        {przyprawy ? <ActionTile
           title="Przygotuj przyprawy"
           lead="Odważ przyprawy na następny wsad do ponumerowanego pojemnika. Masownice mogą przy tym spokojnie chodzić — to robota na te 50 minut."
           foot={nastepne ? `Następne w kolejce: ${nastepne}` : 'Cały plan dnia jest rozpisany'}
           color={KOLOR_PRZYPRAW}
           disabled={!nastepne}
-          onClick={onPrzyprawy} />
-        <ActionTile
+          onClick={onPrzyprawy} /> : null}
+        {masownice ? <ActionTile
           title="Załaduj masownicę"
           lead={wolneMaszyny.length
             ? 'Wskaż masownicę i wsad, dołóż mięso i zadaj wodę. Po zatwierdzeniu maszyna rusza na 50 minut.'
@@ -905,7 +933,7 @@ function RestScreen({ doOdbioru, wolneMaszyny, pojemnikiGotowe, nastepne, zalado
             : ''}
           color={KOLOR_MIESZANIA}
           disabled={!wolneMaszyny.length}
-          onClick={onZaladunek} />
+          onClick={onZaladunek} /> : null}
       </div>
     </div>
   )

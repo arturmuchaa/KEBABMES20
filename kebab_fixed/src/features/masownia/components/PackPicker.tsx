@@ -1,3 +1,4 @@
+import { useState } from 'react'
 /**
  * Wybór przygotowanej paczki przypraw — krok PO wskazaniu mięsa.
  *
@@ -17,10 +18,13 @@ import type { SpiceCart } from '../useMasowniaData'
 /** Ile kilogramów różnicy jeszcze uznajemy za „ta sama wielkość wsadu". */
 const TOL_KG = 1
 
+import { PoleSkanu } from './PoleSkanu'
+import { czytajKodPaczki } from '../kodPaczki'
+
 export const workiOpis = (n: number) =>
   `${n} ${n === 1 ? 'worek' : n < 5 ? 'worki' : 'worków'}`
 
-export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBack }: {
+export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBack, orderId, bezWazenia }: {
   carts: SpiceCart[]
   /** Ile mięsa operator właśnie wskazał — do tego muszą pasować przyprawy. */
   kgMeat: number
@@ -28,8 +32,22 @@ export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBa
   onPick: (cart: SpiceCart) => void
   onWeighNow: () => void
   onBack: () => void
+  /** Ładowane zlecenie — skan paczki innego zlecenia jest odrzucany. */
+  orderId?: string | null
+  /** Tryb Masownia: waga jest w ważalni, więc nie ma ważenia przy maszynie. */
+  bezWazenia?: boolean
 }) {
   const pasuje = (c: SpiceCart) => Math.abs(Number(c.kg_target || 0) - kgMeat) <= TOL_KG
+  const [bladSkanu, setBladSkanu] = useState<string | null>(null)
+  const zeSkanu = (kod: string) => {
+    const nr = czytajKodPaczki(kod)
+    const c = nr === null ? undefined : carts.find(x => Number(x.cart_no) === nr)
+    if (!c) return setBladSkanu('Nie znam takiej paczki')
+    if (orderId && c.order_id !== orderId) return setBladSkanu(`Ta paczka jest do zlecenia ${c.order_no ?? '?'}`)
+    if (!pasuje(c)) return setBladSkanu(`Paczka na ${Math.round(Number(c.kg_target || 0))} kg, a wsad ma ${Math.round(kgMeat)} kg`)
+    setBladSkanu(null)
+    onPick(c)
+  }
 
   return (
     <>
@@ -95,16 +113,21 @@ export function PackPicker({ carts, kgMeat, recipeName, onPick, onWeighNow, onBa
         </div>
       </div>
 
-      <div className="shrink-0 flex items-center gap-4 p-3 px-4"
+      <div className="shrink-0 flex items-center gap-4 p-3 px-4 flex-wrap"
         style={{ borderTop: '1px solid var(--line)', background: 'var(--bg)' }}>
-        <span className="text-[13px] font-bold" style={{ color: 'var(--mut)' }}>
-          Nie ma gotowych przypraw na ten wsad?
-        </span>
-        <button type="button" onClick={onWeighNow}
-          className="h-[60px] px-7 rounded-[10px] text-lg font-extrabold ml-auto"
-          style={{ background: 'var(--accent)', color: '#fff' }}>
-          Odważ teraz przy maszynie
-        </button>
+        <PoleSkanu opis="Skanuj etykietę paczki" onKod={zeSkanu} blad={bladSkanu} />
+        {bezWazenia ? null : (
+          <>
+            <span className="text-[13px] font-bold ml-auto" style={{ color: 'var(--mut)' }}>
+              Nie ma gotowych przypraw na ten wsad?
+            </span>
+            <button type="button" onClick={onWeighNow}
+              className="h-[60px] px-7 rounded-[10px] text-lg font-extrabold"
+              style={{ background: 'var(--accent)', color: '#fff' }}>
+              Odważ teraz przy maszynie
+            </button>
+          </>
+        )}
       </div>
     </>
   )
