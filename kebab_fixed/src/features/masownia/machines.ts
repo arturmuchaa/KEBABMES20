@@ -46,13 +46,18 @@ export function minutyWsadu(charge?: { mix_minutes?: number | null } | null): nu
   return Number.isFinite(m) && m > 0 ? m : T_MIX_MIN
 }
 
-/** Tolerancja wagi przypraw = DZIAŁKA wagi masowni: 100 g.
- *
- *  Prototyp mówił 0,05 kg, ale hala potwierdziła (17.09.2026), że waga
- *  przypraw ma działkę 100 g. Próg węższy od działki jest nieosiągalny:
- *  odczyt skacze co 100 g, więc bramka nigdy by nie puściła dalej i operator
- *  utknąłby na pierwszym składniku. */
-export const TOL_SPICE_KG = 0.1
+/** Działka wagi przypraw w ważalni. Właściciel 19.12.2026: waga jest
+ *  dokładniejsza („10-50g”) — przyjęte 10 g. Stara waga 100 g (17.09.2026)
+ *  już nie obowiązuje. Gdy hala zmieni wagę, zmienia się tylko ta liczba. */
+export const DZIALKA_WAGI_KG = 0.01
+
+/** Tolerancja przyprawy: 1% ilości, w granicach 10–50 g (właściciel 19.12.2026),
+ *  ale nigdy węższa niż działka wagi — okno węższe od działki jest nieosiągalne,
+ *  odczyt skacze co działkę i operator utknąłby na składniku. */
+export function tolerancjaPrzyprawy(qtyKg: number, dzialkaKg: number = DZIALKA_WAGI_KG): number {
+  const t = Math.min(Math.max(0.01 * Math.abs(qtyKg), 0.010), 0.050)
+  return Math.round(Math.max(t, dzialkaKg) * 1000) / 1000
+}
 
 /** Czy wsad wejdzie do TEJ masownicy. Ponad `max` blokujemy — przepełniona
  *  masownica nie miesza równo, a operator zauważa to dopiero po 50 minutach. */

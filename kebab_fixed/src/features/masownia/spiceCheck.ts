@@ -1,11 +1,11 @@
 /**
  * Bramka wagi przypraw.
  *
- * Odczyt musi zgadzać się z recepturą w tolerancji 0,05 kg i dopiero wtedy
+ * Odczyt musi zgadzać się z recepturą w tolerancji 1% (10–50 g, `tolerancjaPrzyprawy`) i dopiero wtedy
  * panel puszcza dalej — automatycznie, bez dotyku. Waga sprawdza operatora,
  * bo pomyłki w przyprawach nie widać już po zamknięciu pokrywy masownicy.
  */
-import { TOL_SPICE_KG } from './machines'
+import { tolerancjaPrzyprawy } from './machines'
 
 export interface RecipeIngredient {
   ingredientName: string
@@ -22,8 +22,9 @@ export interface SpiceItem {
 
 export function spiceVerdict(target: number, reading: number): 'low' | 'ok' | 'over' {
   const diff = Math.round((reading - target) * 1000) / 1000
-  if (diff > TOL_SPICE_KG) return 'over'
-  if (diff < -TOL_SPICE_KG) return 'low'
+  const tol = tolerancjaPrzyprawy(target)
+  if (diff > tol + 1e-9) return 'over'
+  if (diff < -tol - 1e-9) return 'low'
   return 'ok'
 }
 

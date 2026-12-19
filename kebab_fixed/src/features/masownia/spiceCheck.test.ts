@@ -1,27 +1,26 @@
 import { describe, it, expect } from 'vitest'
+import { tolerancjaPrzyprawy } from './machines'
 import { spiceVerdict, scaleIngredients, waterOf, kgNaWyjsciu } from './spiceCheck'
 
+describe('tolerancjaPrzyprawy', () => {
+  it('1% w granicach 10–50 g przy wadze 1 g', () => {
+    expect(tolerancjaPrzyprawy(0.5, 0.001)).toBeCloseTo(0.010)
+    expect(tolerancjaPrzyprawy(3, 0.001)).toBeCloseTo(0.030)
+    expect(tolerancjaPrzyprawy(9, 0.001)).toBeCloseTo(0.050)
+  })
+  it('nigdy węższa niż działka wagi', () => {
+    expect(tolerancjaPrzyprawy(0.5, 0.1)).toBeCloseTo(0.1)
+    expect(tolerancjaPrzyprawy(0.5)).toBeCloseTo(0.010) // działka wagi ważalni 10 g
+  })
+})
+
 describe('spiceVerdict', () => {
-  it('trafienie w tolerancji 100 g przechodzi', () => {
-    // Działka wagi przypraw to 100 g — próg węższy byłby nieosiągalny.
-    expect(spiceVerdict(3.5, 3.5)).toBe('ok')
-    expect(spiceVerdict(3.5, 3.6)).toBe('ok')
-    expect(spiceVerdict(3.5, 3.4)).toBe('ok')
+  it('werdykt z tolerancji 1% (10–50 g)', () => {
+    expect(spiceVerdict(3, 3.03)).toBe('ok'); expect(spiceVerdict(3, 3.04)).toBe('over')
+    expect(spiceVerdict(0.5, 0.49)).toBe('ok'); expect(spiceVerdict(0.5, 0.48)).toBe('low')
   })
-
-  it('za mało i za dużo są rozpoznane osobno', () => {
-    expect(spiceVerdict(3.5, 3.2)).toBe('low')
-    expect(spiceVerdict(3.5, 3.8)).toBe('over')
-  })
-
-  it('granica tolerancji należy do trafienia', () => {
-    expect(spiceVerdict(3.5, 3.6)).toBe('ok')
-    expect(spiceVerdict(3.5, 3.4)).toBe('ok')
-  })
-
-  it('poza dzialka juz nie przechodzi', () => {
-    expect(spiceVerdict(3.5, 3.65)).toBe('over')
-    expect(spiceVerdict(3.5, 3.35)).toBe('low')
+  it('duża przyprawa nigdy luźniej niż 50 g', () => {
+    expect(spiceVerdict(9, 9.05)).toBe('ok'); expect(spiceVerdict(9, 9.06)).toBe('over')
   })
 })
 

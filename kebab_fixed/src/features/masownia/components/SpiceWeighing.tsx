@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useScale } from '@/features/deboning/useScale'
 import { spiceVerdict, type SpiceItem } from '../spiceCheck'
-import { TOL_SPICE_KG } from '../machines'
+import { tolerancjaPrzyprawy } from '../machines'
 import { NumPad, numpadValue } from './NumPad'
 
 /** Ile odczyt musi ustać w oknie, zanim panel zapisze pozycję sam. */
@@ -197,7 +197,7 @@ export function SpiceWeighing({ items, weighed, przyMaszynie, onWeigh, onDone, o
               </span>
               <span className="text-[28px] font-extrabold leading-tight">{biezacy.name}</span>
               <span className="hmi-v10-mono text-[15px] font-bold" style={{ color: 'var(--mut)' }}>
-                potrzeba {qty(biezacy.qty)} {biezacy.unit} (±{TOL_SPICE_KG.toString().replace('.', ',')})
+                potrzeba {qty(biezacy.qty)} {biezacy.unit} (±{Math.round(tolerancjaPrzyprawy(biezacy.qty) * 1000)} g)
               </span>
 
               {waga.connected ? (
