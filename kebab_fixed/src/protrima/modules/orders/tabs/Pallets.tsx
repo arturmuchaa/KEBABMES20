@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut } from 'lucide-react'
+import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut, Split, Warehouse } from 'lucide-react'
 import { useApp, Dialog } from '../../../shell/context'
 import { useOrders } from '../../../data/store'
 import { computeMetrics, kg, num, palletKg, palletQty, PALLET_STATUS, type Order, type Pallet } from '../../../data/model'
@@ -13,6 +13,9 @@ import { WyjazdZBiuraDialog } from '../biuro/WyjazdZBiura'
 import { PrzeniesSztukiDialog } from '../biuro/PrzeniesSztuki'
 import { PrzeniesPaletyDialog } from '../biuro/PrzeniesPalety'
 import { WyjazdZMrozniDialog } from '../biuro/WyjazdZMrozni'
+import { PodzielDostawyDialog } from '../biuro/PodzielDostawy'
+import { NaMagazynDialog } from '../biuro/NaMagazyn'
+import { PropozycjeMagazynu } from '../biuro/PropozycjeMagazynu'
 import { WyslanePalety } from './WyslanePalety'
 import { bezPalety, bledyPalety, rozpisz, sztukNaPalete, wykryjSztuki, zDodanymi, zZmieniona, MAX_KG_RESZTKI, STANDARD_SZTUK, WARIANTY_SZTUK, rodzajKrotko, type ItemLite } from '../palety/model'
 
@@ -35,7 +38,7 @@ function PaletyZamowienia({ order }: { order: Order }) {
   const m = computeMetrics(order)
   const [selNo, setSelNo] = useState<number | null>(order.pallets[0]?.no ?? null)
   const [marked, setMarked] = useState<number[]>([])
-  const [dlg, setDlg] = useState<null | { t: 'new' } | { t: 'edit'; p: Pallet } | { t: 'del'; p: Pallet } | { t: 'auto' } | { t: 'wyjazd' } | { t: 'przenies'; p: Pallet } | { t: 'mroznia'; p: Pallet } | { t: 'przeniesPalety' }>(null)
+  const [dlg, setDlg] = useState<null | { t: 'new' } | { t: 'edit'; p: Pallet } | { t: 'del'; p: Pallet } | { t: 'auto' } | { t: 'wyjazd' } | { t: 'przenies'; p: Pallet } | { t: 'mroznia'; p: Pallet } | { t: 'przeniesPalety' } | { t: 'podziel' } | { t: 'naMagazyn' }>(null)
   const [busy, setBusy] = useState(false)
   const [blad, setBlad] = useState<string | null>(null)
   const [wszystkiePoz, setWszystkiePoz] = useState(false)
@@ -78,6 +81,7 @@ function PaletyZamowienia({ order }: { order: Order }) {
   const naPasku = wszystkiePoz ? order.lines : order.lines.filter(l => (onPal[l.id] ?? 0) !== l.qty)
   return (
     <div className="dock-pad">
+      {!closed && <PropozycjeMagazynu order={order} />}
       {blad && !dlg && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Nie zapisano:</b> {blad}</div></div>}
       {/* Bez palet nie ma czego wybrać — kolumna szczegółów znika, a pusty stan zajmuje całą szerokość
           (.pal-layout.solo: jedna kolumna siatki zamiast pustego miejsca po prawej). */}
@@ -87,7 +91,7 @@ function PaletyZamowienia({ order }: { order: Order }) {
             <h3>Palety zamówienia</h3>
             {(maPalety || !closed) && <span className="sub">{m.palletsTotal ? `${m.palletsReady} z ${m.palletsTotal} gotowych · ${m.palletsLoaded} załadowanych` : 'nierozpisane'}</span>}
             {bezKartki > 0 && <span className="warn-ink strong" data-tip="Tych kartek nikt jeszcze nie wydrukował — mroźnia nie zeskanuje palety bez kartki">{ile(bezKartki, 'paleta', 'palety', 'palet')} bez kartki</span>}
-            {maPalety && <div className="tools">
+            {(maPalety || !closed) && <div className="tools">
               {!closed && order.pallets.some(p => p.status !== 'shipped' && palletQty(p) > 0) && (
                 <button className="btn sm" disabled={busy} onClick={() => setDlg({ t: 'wyjazd' })} data-tip="Załaduj kartony na auto i zakończ kurs z biura — gdy na HMI nikt nie potwierdził załadunku">
                   <Truck size={15} />Załaduj na auto z biura</button>)}
@@ -97,9 +101,18 @@ function PaletyZamowienia({ order }: { order: Order }) {
                   data-tip={doPrzeniesienia.length ? 'Całe palety — także zważone — do innego zamówienia klienta albo do nowego. Kartki działają dalej.' : 'Zaznacz palety ptaszkiem, żeby przenieść je do innego zamówienia (np. część na inny dzień)'}
                   onClick={() => setDlg({ t: 'przeniesPalety' })}><ArrowRightLeft size={15} />{doPrzeniesienia.length ? `Przenieś palety (${doPrzeniesienia.length})…` : 'Przenieś palety…'}</button>
               })()}
-              <button className="btn sm" onClick={() => app.printPallets(order.id, marked.length ? marked : undefined)}>
+              {!closed && order.lines.length > 0 && <button className="btn sm" disabled={busy}
+                data-tip="Część zamówienia na inny dzień: zaznaczone palety i nierozpisane sztuki do nowego zamówienia z datą wyjazdu"
+                onClick={() => setDlg({ t: 'podziel' })}><Split size={15} />Podziel na dostawy…</button>}
+              {!closed && maPalety && (() => {
+                const doOdlozenia = order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')
+                return <button className="btn sm" disabled={busy || !doOdlozenia.length}
+                  data-tip={doOdlozenia.length ? 'Palety czekają na magazynie z tym samym kartonem i miejscem w mroźni — dołączą do następnego zamówienia klienta' : 'Zaznacz palety ptaszkiem, żeby odłożyć je na magazyn'}
+                  onClick={() => setDlg({ t: 'naMagazyn' })}><Warehouse size={15} />{doOdlozenia.length ? `Odłóż na magazyn (${doOdlozenia.length})…` : 'Odłóż na magazyn…'}</button>
+              })()}
+              {maPalety && <button className="btn sm" onClick={() => app.printPallets(order.id, marked.length ? marked : undefined)}>
                 <Printer size={15} />{marked.length ? `Drukuj kartki (${marked.length})` : 'Drukuj wszystkie kartki'}
-              </button>
+              </button>}
             </div>}
           </div>
           {order.lines.length > 0 && maPalety && (
@@ -212,6 +225,12 @@ function PaletyZamowienia({ order }: { order: Order }) {
       </Dialog>}
       {dlg?.t === 'wyjazd' && <WyjazdZBiuraDialog order={order} onClose={() => setDlg(null)} />}
       {dlg?.t === 'przeniesPalety' && <PrzeniesPaletyDialog order={order} inne={orders ?? []}
+        pallets={order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')}
+        onClose={() => { setDlg(null); setMarked([]) }} />}
+      {dlg?.t === 'podziel' && <PodzielDostawyDialog order={order}
+        pallets={order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')}
+        onClose={() => { setDlg(null); setMarked([]) }} />}
+      {dlg?.t === 'naMagazyn' && <NaMagazynDialog order={order}
         pallets={order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')}
         onClose={() => { setDlg(null); setMarked([]) }} />}
       {dlg?.t === 'mroznia' && <WyjazdZMrozniDialog order={order} p={dlg.p} onClose={() => setDlg(null)} />}

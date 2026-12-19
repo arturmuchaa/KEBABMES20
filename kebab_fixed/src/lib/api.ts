@@ -5249,6 +5249,32 @@ export const biuroApi = {
     req<WynikPrzeniesieniaPalet>('POST', `/biuro/zamowienia/${encodeURIComponent(orderId)}/przenies-palety`, {
       pallet_ids: body.palletIds, target_order_id: body.targetOrderId ?? '', new_delivery_date: body.newDeliveryDate ?? '',
     }),
+  /** Część D: palety i/lub nierozpisane sztuki na następną dostawę — nowe zamówienie z datą. */
+  podziel: (orderId: string, body: { palletIds: string[]; lines: Array<{ lineId: string; qty: number }>; deliveryDate: string }) =>
+    req<WynikPodzialu>('POST', `/biuro/zamowienia/${encodeURIComponent(orderId)}/podziel`, {
+      pallet_ids: body.palletIds, lines: body.lines.map(l => ({ line_id: l.lineId, qty: l.qty })), delivery_date: body.deliveryDate,
+    }),
+  /** Palety do poczekalni magazynu — karton i mroźnia zostają, dołączą do następnego zamówienia. */
+  naMagazyn: (orderId: string, body: { palletIds: string[]; zrodlo: 'zmniejsz' | 'dorob' }) =>
+    req<{ ok: boolean; parked: number }>('POST', `/biuro/zamowienia/${encodeURIComponent(orderId)}/na-magazyn`, {
+      pallet_ids: body.palletIds, zrodlo: body.zrodlo,
+    }),
+  /** Kartony z magazynu różniące się od pozycji tylko tuleją. */
+  propozycjeMagazynu: (orderId: string) =>
+    req<PropozycjaMagazynu[]>('GET', `/biuro/zamowienia/${encodeURIComponent(orderId)}/magazyn-propozycje`),
+  przypiszZMagazynu: (orderId: string, body: { orphanId: string; lineId: string }) =>
+    req<{ ok: boolean; palletNo: number; cartonNo: number | null }>('POST', `/biuro/zamowienia/${encodeURIComponent(orderId)}/magazyn-przypisz`, {
+      orphan_id: body.orphanId, line_id: body.lineId,
+    }),
+}
+export interface WynikPodzialu {
+  ok: boolean; targetOrderId: string; targetOrderNo: string; units: number
+  pallets: Array<{ palletId: string; fromPalletNo: number; palletNo: number; cartonNo: number | null }>
+}
+export interface PropozycjaMagazynu {
+  orphanId: string; cartonNo: number | null; palletNo: number; sourceOrderNo: string
+  lineId: string; linePackaging: string
+  items: Array<{ recipeName: string; kgPerUnit: number; qty: number; packagingName: string }>
 }
 export interface WynikPrzeniesieniaPalet {
   ok: boolean; targetOrderId: string; targetOrderNo: string; created: boolean; units: number
