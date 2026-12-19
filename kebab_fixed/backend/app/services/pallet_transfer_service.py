@@ -199,6 +199,42 @@ def park_changed_pallets_cx(conn, order: Dict[str, Any], before: Dict[str, List[
 
 # ── Przypięcie ────────────────────────────────────────────────────────────
 
+def przypnij_sierote_cx(conn, o: Dict[str, Any], order_id: str, plan: List[Tuple[str, int]]) -> int:
+    """Paleta z poczekalni `o` wraca do zamówienia `order_id` z rozpisem `plan`
+    (pozycja → ilość): to samo id, karton, status i miejsce w mroźni; stara
+    kartka przez alias. Zwraca numer palety w zamówieniu."""
+    nxt = reserve_pallet_numbers_cx(conn, order_id, allocate=True)
+    skad = f"z {o['source_order_no'] or 'usuniętego zamówienia'} P{o['pallet_no']}"
+    notes = f"{o['notes']} · {skad}" if o.get("notes") else skad
+    cx_execute(
+        conn,
+        """INSERT INTO order_pallets (id, order_id, pallet_no, notes, created_at, status,
+                                      cold_storage_at, carton_no)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (o["id"], order_id, nxt, notes, o.get("created_at"), o.get("status") or "created",
+         o.get("cold_storage_at"), o.get("carton_no")))
+    for line_id, q in plan:
+        cx_execute(conn, "INSERT INTO order_pallet_items (id, pallet_id, order_line_id, qty) VALUES (%s,%s,%s,%s)",
+                   (cuid(), o["id"], line_id, q))
+    # Stara kartka wskazuje nowy adres palety (zamówienie + nr — jak kartka
+    # natywna; nr palety przeżywa edycję rozpisu i nie wraca do puli).
+    # Starsze kartki tej palety dochodzą tu łańcuchem aliasów.
+    cx_execute(
+        conn,
+        """INSERT INTO pallet_label_aliases (order_id, pallet_no, target_order_id, target_pallet_no)
+           VALUES (%s,%s,%s,%s)
+           ON CONFLICT (order_id, pallet_no) DO UPDATE
+             SET target_order_id = EXCLUDED.target_order_id,
+                 target_pallet_no = EXCLUDED.target_pallet_no, created_at = now()""",
+        (o["source_order_id"], o["pallet_no"], order_id, nxt))
+    cx_execute(conn, "UPDATE finished_units SET order_id=%s WHERE pallet_id=%s", (order_id, o["id"]))
+    # To samo miejsce w mroźni — edycja zamówienia nie przestawia towaru.
+    cx_execute(conn, "UPDATE cold_storage_positions SET orphan_id=NULL, pallet_id=%s WHERE orphan_id=%s",
+               (o["id"], o["id"]))
+    cx_execute(conn, "DELETE FROM orphan_pallets WHERE id=%s", (o["id"],))
+    return nxt
+
+
 def attach_orphans_cx(conn, order_id: str) -> List[Dict[str, Any]]:
     """Przypnij pasujące palety z poczekalni do zamówienia (całe palety)."""
     from app.services.stock_carton_link_service import (
@@ -228,38 +264,11 @@ def attach_orphans_cx(conn, order_id: str) -> List[Dict[str, Any]]:
         plan = plan_attach(items, lines, line_used, spec_free)
         if not plan:
             continue
-        nxt = reserve_pallet_numbers_cx(conn, order_id, allocate=True)
-        skad = f"z {o['source_order_no'] or 'usuniętego zamówienia'} P{o['pallet_no']}"
-        notes = f"{o['notes']} · {skad}" if o.get("notes") else skad
-        cx_execute(
-            conn,
-            """INSERT INTO order_pallets (id, order_id, pallet_no, notes, created_at, status,
-                                          cold_storage_at, carton_no)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (o["id"], order_id, nxt, notes, o.get("created_at"), o.get("status") or "created",
-             o.get("cold_storage_at"), o.get("carton_no")))
+        nxt = przypnij_sierote_cx(conn, o, order_id, plan)
         for line_id, q in plan:
-            cx_execute(conn, "INSERT INTO order_pallet_items (id, pallet_id, order_line_id, qty) VALUES (%s,%s,%s,%s)",
-                       (cuid(), o["id"], line_id, q))
             line_used[line_id] = line_used.get(line_id, 0) + q
         for it in items:
             spec_free[item_spec(it)] = spec_free.get(item_spec(it), 0) - int(it.get("qty") or 0)
-        # Stara kartka wskazuje nowy adres palety (zamówienie + nr — jak kartka
-        # natywna; nr palety przeżywa edycję rozpisu i nie wraca do puli).
-        # Starsze kartki tej palety dochodzą tu łańcuchem aliasów.
-        cx_execute(
-            conn,
-            """INSERT INTO pallet_label_aliases (order_id, pallet_no, target_order_id, target_pallet_no)
-               VALUES (%s,%s,%s,%s)
-               ON CONFLICT (order_id, pallet_no) DO UPDATE
-                 SET target_order_id = EXCLUDED.target_order_id,
-                     target_pallet_no = EXCLUDED.target_pallet_no, created_at = now()""",
-            (o["source_order_id"], o["pallet_no"], order_id, nxt))
-        cx_execute(conn, "UPDATE finished_units SET order_id=%s WHERE pallet_id=%s", (order_id, o["id"]))
-        # To samo miejsce w mroźni — edycja zamówienia nie przestawia towaru.
-        cx_execute(conn, "UPDATE cold_storage_positions SET orphan_id=NULL, pallet_id=%s WHERE orphan_id=%s",
-                   (o["id"], o["id"]))
-        cx_execute(conn, "DELETE FROM orphan_pallets WHERE id=%s", (o["id"],))
         moved.append({"palletId": o["id"], "palletNo": nxt, "from": o["source_order_no"],
                       "fromPalletNo": o["pallet_no"], "cartonNo": o.get("carton_no")})
     if moved:

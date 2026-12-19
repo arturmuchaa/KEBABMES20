@@ -231,3 +231,167 @@ def podziel_zamowienie(order_id: str, pallet_ids: List[str], sztuki: Dict[str, i
         "sztuki": dst["units"], "operator": operator or "biuro"})
     return {"ok": True, "targetOrderId": dst["id"], "targetOrderNo": dst["order_no"],
             "pallets": dst["pallets"], "units": dst["units"]}
+
+
+# ── Na magazyn i karton z magazynu z inną tuleją ─────────────────────────────
+
+def odloz_na_magazyn(order_id: str, pallet_ids: List[str], zrodlo: str, operator: str = "") -> Dict[str, Any]:
+    """Palety zamówienia → poczekalnia (`orphan_pallets`): ten sam karton i miejsce
+    w mroźni. `zrodlo`: „zmniejsz” — zamówienie maleje o te sztuki; „dorob” —
+    zostaje, sztuki się dorobi. Odłożona paleta sama dołącza do zamówienia tej
+    puli klienta, do którego ściśle pasuje (istniejące przypinanie)."""
+    from app.services.biuro_zamowienia_service import _przelicz_sumy
+    from app.services.pallet_transfer_service import _park, _refuse_moving, _snapshot, attach_to_pool_cx
+
+    if zrodlo not in ("zmniejsz", "dorob"):
+        raise HTTPException(400, "Wybierz: zmniejszyć zamówienie o te sztuki czy zostawić je do dorobienia")
+    ids = list(dict.fromkeys(pallet_ids or []))
+    if not ids:
+        raise HTTPException(400, "Zaznacz palety do odłożenia")
+    with transaction() as conn:
+        order = cx_query_one(conn, "SELECT * FROM client_orders WHERE id=%s FOR UPDATE", (order_id,))
+        if not order:
+            raise HTTPException(404, "Zamówienie nie istnieje")
+        if (order.get("status") or "") in ZAMKNIETE:
+            raise HTTPException(409, f"Zamówienie {order['order_no']} jest zakończone lub anulowane")
+        docs = _dokumenty(conn, order_id)
+        if docs:
+            raise HTTPException(409, f"Zamówienie {order['order_no']} ma wystawione dokumenty "
+                                     f"({', '.join(docs)}) — najpierw je anuluj")
+        palety = _snapshot(conn, order_id, ids)
+        if len(palety) != len(ids):
+            raise HTTPException(400, "Palety nie należą do tego zamówienia — odśwież okno")
+        _refuse_moving(palety, "Nie można odłożyć na magazyn")
+        if zrodlo == "zmniejsz":
+            ile: Dict[str, int] = {}
+            for p in palety:
+                for it in p["items"]:
+                    ile[it["order_line_id"]] = ile.get(it["order_line_id"], 0) + int(it["qty"] or 0)
+        n = _park(conn, order, palety, "odłożona na magazyn")
+        if zrodlo == "zmniejsz":
+            for lid, q in ile.items():
+                l = cx_query_one(conn, "SELECT qty, kg_per_unit FROM client_order_lines WHERE id=%s FOR UPDATE", (lid,))
+                if not l:
+                    continue
+                zostaje = max(0, int(l["qty"] or 0) - q)
+                w_planie = cx_query_one(conn, "SELECT 1 AS x FROM production_plan_lines "
+                                              "WHERE client_order_line_id=%s LIMIT 1", (lid,))
+                if zostaje == 0 and not w_planie:
+                    cx_execute(conn, "DELETE FROM client_order_lines WHERE id=%s", (lid,))
+                else:
+                    cx_execute(conn, "UPDATE client_order_lines SET qty=%s, total_kg=%s WHERE id=%s",
+                               (zostaje, round(zostaje * float(l["kg_per_unit"] or 0), 3), lid))
+            _przelicz_sumy(conn, order_id)
+        attach_to_pool_cx(conn, order.get("client_id") or "", exclude_order_id=order_id)
+    logger.info("zamowienie.na_magazyn", extra={"zamowienie": order["order_no"], "palety": n,
+                                               "zrodlo": zrodlo, "operator": operator or "biuro"})
+    return {"ok": True, "parked": n}
+
+
+def _sieroty_puli(conn, order: Dict[str, Any]) -> List[Dict[str, Any]]:
+    import json
+    from app.services.pallet_transfer_service import _pool_of_client
+    pula = _pool_of_client(conn, order.get("client_id") or "")
+    if not pula:
+        return []
+    out = []
+    for o in cx_query_all(conn, "SELECT * FROM orphan_pallets ORDER BY detached_at, source_order_no, pallet_no"):
+        if _pool_of_client(conn, o.get("client_id") or "") != pula:
+            continue
+        o["items"] = o["items"] if isinstance(o["items"], list) else json.loads(o["items"] or "[]")
+        out.append(o)
+    return out
+
+
+def _jedna_spec(items: List[Dict[str, Any]]) -> Optional[tuple]:
+    spec = {_spec(it) for it in items if int(it.get("qty") or 0) > 0}
+    return spec.pop() if len(spec) == 1 else None
+
+
+def _bez_tulei(spec: tuple) -> tuple:
+    return (spec[0], spec[1], spec[3])
+
+
+def propozycje_z_magazynu(order_id: str) -> List[Dict[str, Any]]:
+    """Kartony z poczekalni tej puli klienta, które różnią się od pozycji
+    zamówienia WYŁĄCZNIE tuleją (receptura, rodzaj i kg/szt zgodne) — do
+    pytania „tuleje się różnią — przypisać?”. Ścisłe dopasowania przypina
+    automat, więc tu ich nie ma."""
+    with transaction() as conn:
+        order = cx_query_one(conn, "SELECT * FROM client_orders WHERE id=%s", (order_id,))
+        if not order or (order.get("status") or "") in ZAMKNIETE:
+            return []
+        linie = cx_query_all(conn, "SELECT * FROM client_order_lines WHERE order_id=%s ORDER BY position", (order_id,))
+        out = []
+        for o in _sieroty_puli(conn, order):
+            spec = _jedna_spec(o["items"])
+            if not spec:
+                continue
+            l = next((x for x in linie if _spec(x) != spec and _bez_tulei(_spec(x)) == _bez_tulei(spec)
+                      and not any(_spec(y) == spec for y in linie)), None)
+            if not l:
+                continue
+            out.append({
+                "orphanId": o["id"], "cartonNo": o.get("carton_no"), "palletNo": o["pallet_no"],
+                "sourceOrderNo": o.get("source_order_no") or "",
+                "items": [{"recipeName": it.get("recipe_name") or "", "kgPerUnit": float(it.get("kg_per_unit") or 0),
+                           "qty": int(it.get("qty") or 0), "packagingName": it.get("packaging_name") or ""}
+                          for it in o["items"]],
+                "lineId": l["id"], "linePackaging": l.get("packaging_name") or ""})
+        return out
+
+
+def przypisz_z_magazynu(order_id: str, orphan_id: str, line_id: str, operator: str = "") -> Dict[str, Any]:
+    """„Tak, przypisz” — karton z inną tuleją dołącza do pozycji `line_id`.
+
+    Reguła tulei z części A: gdy karton pokrywa całą nierozpisaną ilość pozycji
+    (i pozycja nie ma palet), pozycja przyjmuje tuleję kartonu i rośnie do jego
+    ilości; inaczej pozycja się rozdziela — część z tuleją kartonu, reszta
+    zostaje. Karton trzyma numer i miejsce w mroźni."""
+    from app.services.biuro_zamowienia_service import _przelicz_sumy
+    from app.services.pallet_transfer_service import przypnij_sierote_cx
+    with transaction() as conn:
+        order = cx_query_one(conn, "SELECT * FROM client_orders WHERE id=%s FOR UPDATE", (order_id,))
+        if not order:
+            raise HTTPException(404, "Zamówienie nie istnieje")
+        if (order.get("status") or "") in ZAMKNIETE:
+            raise HTTPException(409, f"Zamówienie {order['order_no']} jest zakończone lub anulowane")
+        o = next((x for x in _sieroty_puli(conn, order) if x["id"] == orphan_id), None)
+        if not o:
+            raise HTTPException(409, "Tego kartonu nie ma już na magazynie — odśwież zamówienie")
+        cx_query_one(conn, "SELECT id FROM orphan_pallets WHERE id=%s FOR UPDATE", (orphan_id,))
+        l = cx_query_one(conn, "SELECT * FROM client_order_lines WHERE id=%s AND order_id=%s FOR UPDATE",
+                         (line_id, order_id))
+        spec = _jedna_spec(o["items"])
+        if not l or not spec or _bez_tulei(_spec(l)) != _bez_tulei(spec):
+            raise HTTPException(409, "Karton nie pasuje do tej pozycji (receptura, rodzaj albo waga sztuki)")
+        it0 = next(it for it in o["items"] if int(it.get("qty") or 0) > 0)
+        q = sum(int(it.get("qty") or 0) for it in o["items"])
+        kg = float(l["kg_per_unit"] or 0)
+        rozpisane = _rozpisane(conn, order_id).get(line_id, 0)
+        wolne = int(l["qty"] or 0) - rozpisane
+        if rozpisane == 0 and q >= wolne:
+            cx_execute(conn, "UPDATE client_order_lines SET packaging_id=%s, packaging_name=%s, qty=%s, total_kg=%s "
+                             "WHERE id=%s",
+                       (it0.get("packaging_id"), it0.get("packaging_name"), q, round(q * kg, 3), line_id))
+            cel = line_id
+        else:
+            zostaje = max(0, int(l["qty"] or 0) - min(q, max(0, wolne)))
+            cx_execute(conn, "UPDATE client_order_lines SET qty=%s, total_kg=%s WHERE id=%s",
+                       (zostaje, round(zostaje * kg, 3), line_id))
+            poz = cx_query_one(conn, "SELECT COALESCE(MAX(position),0)+1 AS n FROM client_order_lines "
+                                     "WHERE order_id=%s", (order_id,))["n"]
+            cel = cuid()
+            cx_execute(conn,
+                """INSERT INTO client_order_lines (id, order_id, position, qty, kg_per_unit, total_kg,
+                       product_type_id, product_type_name, recipe_id, recipe_name,
+                       packaging_id, packaging_name, notes, usluga)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (cel, order_id, poz, q, l["kg_per_unit"], round(q * kg, 3), l.get("product_type_id"),
+                 l.get("product_type_name"), l.get("recipe_id"), l.get("recipe_name"),
+                 it0.get("packaging_id"), it0.get("packaging_name"), l.get("notes") or "", bool(l.get("usluga"))))
+        nr = przypnij_sierote_cx(conn, o, order_id, [(cel, q)])
+        _przelicz_sumy(conn, order_id)
+    logger.info("zamowienie.przypisanie_z_magazynu", extra={
+        "zamowienie": order["order_no"], "karton": o.get("carton_no"), "operator": operator or "biuro"})
+    return {"ok": True, "palletNo": nr, "cartonNo": o.get("carton_no")}

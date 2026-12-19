@@ -55,6 +55,16 @@ class PodzialDostaw(BaseModel):
     delivery_date: str = ""
 
 
+class NaMagazyn(BaseModel):
+    pallet_ids: List[str]
+    zrodlo: str = ""
+
+
+class PrzypiszZMagazynu(BaseModel):
+    orphan_id: str
+    line_id: str
+
+
 class Przeniesienie(BaseModel):
     target_order_id: str
     zrodlo: str
@@ -111,6 +121,26 @@ def podziel_na_dostawy(order_id: str, body: PodzialDostaw, request: Request):
     from app.services.dostawy_service import podziel_zamowienie
     return podziel_zamowienie(order_id, body.pallet_ids, {l.line_id: l.qty for l in body.lines},
                               body.delivery_date, _operator(request))
+
+
+@router.post("/zamowienia/{order_id}/na-magazyn")
+def na_magazyn(order_id: str, body: NaMagazyn, request: Request):
+    """Odłóż palety do poczekalni — karton i mroźnia zostają, dołączą do następnego zamówienia."""
+    from app.services.dostawy_service import odloz_na_magazyn
+    return odloz_na_magazyn(order_id, body.pallet_ids, body.zrodlo, _operator(request))
+
+
+@router.get("/zamowienia/{order_id}/magazyn-propozycje")
+def magazyn_propozycje(order_id: str):
+    """Kartony z magazynu różniące się od pozycji tylko tuleją — do pytania „przypisać?”."""
+    from app.services.dostawy_service import propozycje_z_magazynu
+    return propozycje_z_magazynu(order_id)
+
+
+@router.post("/zamowienia/{order_id}/magazyn-przypisz")
+def magazyn_przypisz(order_id: str, body: PrzypiszZMagazynu, request: Request):
+    from app.services.dostawy_service import przypisz_z_magazynu
+    return przypisz_z_magazynu(order_id, body.orphan_id, body.line_id, _operator(request))
 
 
 @router.delete("/kartony-magazynowe/{carton_id}")
