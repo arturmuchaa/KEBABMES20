@@ -3690,6 +3690,7 @@ export type ContainerAsset = AssetType
 export interface ContainerBalanceRow {
   id: string; nip: string; name: string; address: string
   e2: number; pallet_h1: number; pallet_other: number
+  net_e1?: number; pallet_euro?: number; pallet_plastic?: number; pallet_wood?: number
   unconfirmed: number; last_movement: string | null; roles: string[]
 }
 
@@ -3804,6 +3805,9 @@ export const containersApi = {
   poprawWydane: (id: string, liczby: Partial<Record<ContainerAsset, number>>) =>
     post<ContainerDoc>(`/containers/docs/${encodeURIComponent(id)}/wydane`, { liczby }),
   pdfUrl: (id: string) => `${BASE}/containers/docs/${encodeURIComponent(id)}/pdf`,
+  /** PDF zestawienia salda palet/pojemników klienta za okres (PROTRIMA → Saldo palet). */
+  statementPdfUrl: (partnerId: string, from: string, to: string) =>
+    `${BASE}/containers/statement/pdf?partnerId=${encodeURIComponent(partnerId)}&from=${from}&to=${to}`,
   statement: (partnerId: string, from: string, to: string) =>
     get<ContainerStatement>(
       `/containers/statement?partnerId=${encodeURIComponent(partnerId)}&from=${from}&to=${to}`),

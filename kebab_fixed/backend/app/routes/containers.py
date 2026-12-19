@@ -75,6 +75,27 @@ def get_statement(
     return ledger.statement(partner_id, date_from, date_to)
 
 
+@router.get("/statement/pdf")
+def statement_pdf(
+    partner_id: str = Query("", alias="partnerId"),
+    date_from: str = Query("", alias="from"),
+    date_to: str = Query("", alias="to"),
+):
+    """PDF zestawienia salda palet/pojemników dla klienta (PROTRIMA → Saldo palet) —
+    ta sama strona co „Potwierdzenie salda” w starym panelu biura."""
+    from app.services.pdf_render import render_url_to_pdf
+    from app.utils.doc_pdf import doc_pdf_filename
+    st = ledger.statement(partner_id, date_from, date_to)  # 400/404 jak w podglądzie
+    q = f"partnerId={quote(partner_id)}&from={quote(date_from)}&to={quote(date_to)}&pdf=1"
+    try:
+        data = render_url_to_pdf(f"{settings.self_base_url}/office/pojemniki/raport/druk?{q}")
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc))
+    filename = doc_pdf_filename("SALDO-PALET", (st.get("partner") or {}).get("name") or "", f"{date_from}_{date_to}")
+    return Response(content=data, media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
 # IMPORTANT: statyczne ścieżki (/docs) deklarowane nad parametrycznymi
 # (/partners/{id}) — stały porządek, żeby nowy endpoint nie przechwycił
 # cudzej ścieżki.

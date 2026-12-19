@@ -13,9 +13,9 @@ describe('moduły tylko dla administratora', () => {
 })
 
 describe('nawigacja boczna', () => {
-  it('Rozrachunki w sekcji Sprzedaż, za dokumentami', () => {
+  it('Rozrachunki w sekcji Sprzedaż, za dokumentami, a za nimi Saldo palet (19.12.2026)', () => {
     const sprzedaz = NAV_SECTIONS.find(s => s.label === 'Sprzedaż')!
-    expect(sprzedaz.keys).toEqual(['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki'])
+    expect(sprzedaz.keys).toEqual(['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki', 'saldo-palet'])
   })
   it('każdy klucz nawigacji to istniejący moduł, bez powtórzeń', () => {
     const klucze = NAV_SECTIONS.flatMap(s => s.keys)

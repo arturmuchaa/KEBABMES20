@@ -76,3 +76,18 @@ def test_lista_drukow_palet_z_zamowieniami():
     assert [d["kind"] for d in lista] == ["palety_kursu"]
     assert lista[0]["orders"] == [{"id": "o1", "orderNo": "YALCIN/Z/4/09/26"}]
     assert len(list_docs()) == 2
+
+
+def test_zestawienie_salda_pdf_z_tej_samej_strony_co_druk_biura(monkeypatch):
+    _po_kursie()
+    from app.db import query_one
+    pid = query_one("SELECT partner_id FROM container_docs WHERE kind='palety_kursu'")["partner_id"]
+    adresy = []
+    monkeypatch.setattr("app.services.pdf_render.render_url_to_pdf", lambda u: adresy.append(u) or b"%PDF")
+    r = route.statement_pdf(partner_id=pid, date_from="2026-12-01", date_to="2026-12-19")
+    assert r.body == b"%PDF"
+    assert adresy[0].endswith(f"/office/pojemniki/raport/druk?partnerId={pid}&from=2026-12-01&to=2026-12-19&pdf=1")
+    assert "SALDO-PALET" in r.headers["content-disposition"]
+    with pytest.raises(HTTPException) as e:
+        route.statement_pdf(partner_id="nie-ma", date_from="2026-12-01", date_to="2026-12-19")
+    assert e.value.status_code == 404

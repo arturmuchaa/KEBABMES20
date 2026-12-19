@@ -21,6 +21,7 @@ export const AREAS: AreaDef[] = [
     { key: 'wysylki', label: 'Wysyłki i załadunki', icon: Truck, info: ['Kursy i załadunki skanowane kodem QR', 'Pojazdy, kierowcy, przewoźnicy', 'Wydruk dokumentów dla kierowcy'] },
     { key: 'dokumenty', label: 'Dokumenty', icon: FileText, info: ['WZ, CMR i HDI w jednym miejscu', 'Filtry, podgląd PDF, druk zbiorczy', 'Ceny, dopisywanie pozycji, anulowanie'] },
     { key: 'rozrachunki', label: 'Rozrachunki', icon: Wallet, info: ['Salda odbiorców z WZ i faktur', 'Wpłaty rozliczane od najstarszych', 'Wydruk salda dla klienta'] },
+    { key: 'saldo-palet', label: 'Saldo palet', icon: Boxes, info: ['Ile naszych palet zwrotnych ma każdy klient', 'Historia wydań i zwrotów, wpis zwrotu', 'Zestawienie PDF dla klienta'] },
   ] },
   { key: 'planowanie', label: 'Planowanie', icon: CalendarRange, modules: [
     { key: 'plan-produkcji', label: 'Plan produkcji', icon: ClipboardList, info: ['Plan dnia z palet w chłodni — końcówki i najdłużej leżące najpierw', 'Kebab mix z palet każdego składnika, pozycje z końcówek (PM)', 'Etykiety sztuk i końcówek, karta dla kierownika, bilans strat'] },
@@ -65,7 +66,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty'])
+export const W_PROTRIMA = new Set(['pulpit', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -96,7 +97,7 @@ export const areaOf = (key: string) => AREAS.find(a => a.modules.some(m => m.key
  * Pozostałe są w menu „Narzędzia" i w wyszukiwarce (Ctrl+K).
  */
 export const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
-  { label: 'Sprzedaż', keys: ['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki'] },
+  { label: 'Sprzedaż', keys: ['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki', 'saldo-palet'] },
   { label: 'Produkcja', keys: ['plan-produkcji', 'plan-masowania', 'rozbior', 'masowanie', 'realizacja', 'receptury', 'etykiety'] },
   { label: 'Magazyn', keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety'] },
   { label: 'Jakość i analiza', keys: ['sledzenie', 'haccp', 'raporty'] },
