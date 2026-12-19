@@ -2303,6 +2303,23 @@ _DDL: list[str] = [
     "ALTER TABLE container_docs ADD COLUMN IF NOT EXISTS source_key TEXT",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_container_docs_palety_kursu ON container_docs(source_key) "
     "WHERE kind='palety_kursu' AND status<>'anulowany'",
+    # Planowanie produkcji (19.12.2026): kalendarz działów, grupa kolejności,
+    # PILNE i przeniesienie reszty. Szkic masowania = mixing_orders.status='draft'.
+    """CREATE TABLE IF NOT EXISTS kalendarz_dzialow (
+        dzien DATE NOT NULL,
+        dzial TEXT NOT NULL CHECK (dzial IN ('masownia','produkcja','magazyn','wyjazdy','_limit')),
+        pracuje BOOLEAN,
+        produkcja_kg NUMERIC(10,1),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (dzien, dzial))""",
+    "ALTER TABLE recipes ADD COLUMN IF NOT EXISTS grupa_kolejnosci INTEGER",
+    """UPDATE recipes SET grupa_kolejnosci = CASE
+         WHEN upper(btrim(name)) LIKE 'BEYAZ%%' THEN 1
+         WHEN upper(btrim(name)) LIKE 'KIRMIZI%%' OR upper(btrim(name)) LIKE 'RED%%' THEN 2
+         ELSE 3 END
+       WHERE grupa_kolejnosci IS NULL""",
+    "ALTER TABLE production_plan_lines ADD COLUMN IF NOT EXISTS priorytet BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE production_plan_lines ADD COLUMN IF NOT EXISTS przeniesiono_z DATE",
 ]
 
 
