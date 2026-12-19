@@ -4,7 +4,6 @@ import { Dialog, useApp } from '../../../shell/context'
 import { useOrders } from '../../../data/store'
 import { kg, num, palletKg, palletQty, type Order, type Pallet } from '../../../data/model'
 import { FlagIcon } from '../../../ui/Glyphs'
-import { ile } from '../../../data/tekst'
 import { biuroApi } from '@/lib/api'
 
 const isoDnia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -89,7 +88,7 @@ export function PodzielDostawyDialog({ order, pallets, onClose }: { order: Order
           ))}</tbody>
         </table>
         <div className="note"><FlagIcon level="info" size={15} /><div>
-          {order.no} maleje o to, co przechodzi. {ile(pallets.length, 'Paleta trzyma', 'Palety trzymają', 'Palety trzymają')} karton, ważenie i miejsce w mroźni — magazyn skanuje stare kartki.
+          {order.no} maleje o to, co przechodzi. Palety trzymają karton, ważenie i miejsce w mroźni — magazyn skanuje stare kartki.
           Sztuki rozpisane na palety przechodzą tylko razem z paletą.
         </div></div>
         {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Nie podzielono:</b> {blad}</div></div>}
