@@ -309,9 +309,20 @@ const ekran = () => render(<ProductionHmiPage buildLabel="test" />)
 const wiersz = async (id: string) => fireEvent.click(await screen.findByTestId(`pozycja-planu-${id}`))
 const osoba = (id: string) => fireEvent.click(screen.getByTestId(`pracownik-${id}`))
 const przycisk = (id: string) => screen.getByTestId(id) as HTMLButtonElement
-const dodaj = () => fireEvent.click(screen.getByTestId('zapisz'))
-/** Zapis zakończony: blokada zdjęta, przycisk znów żyje. */
-const poZapisie = () => waitFor(() => expect(przycisk('zapisz').disabled).toBe(false))
+/** Ilość z przycisków +5 / +2 / +1 — sumują się od zera. */
+const ilosc = (n: number) => {
+  for (let i = 0; i < Math.floor(n / 5); i++) fireEvent.click(screen.getByTestId('dodaj-5'))
+  if (n % 5 >= 2) fireEvent.click(screen.getByTestId('dodaj-2'))
+  if (n % 5 >= 4) fireEvent.click(screen.getByTestId('dodaj-2'))
+  if (n % 5 === 1 || n % 5 === 3) fireEvent.click(screen.getByTestId('dodaj-1'))
+}
+/** „Zapisz”; bez wybranej ilości test liczy jedną sztukę (dotknięcie +1). */
+const dodaj = () => {
+  if (screen.queryByTestId('licznik')?.textContent === '0' && !przycisk('dodaj-1').disabled) fireEvent.click(screen.getByTestId('dodaj-1'))
+  fireEvent.click(screen.getByTestId('zapisz'))
+}
+/** Zapis zakończony: blokada zdjęta (osoba po zapisie jest odznaczona). */
+const poZapisie = () => waitFor(() => expect(przycisk('zapisz').textContent).not.toMatch(/Zapisuję|Odświeżam/))
 const szczegoly = () => fireEvent.click(screen.getByTestId('szczegoly'))
 
 // ── Skaner HID: znaki lecą jak z klawiatury, bez Entera (kod sztuki ma stałą długość) ──
@@ -347,6 +358,7 @@ describe('ProductionHmiPage — okablowanie', () => {
     ekran()
     await wiersz('l2')
     osoba('w2')
+    ilosc(1)  // stary licznik startował od 1
     fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
     dodaj()
 
@@ -355,6 +367,35 @@ describe('ProductionHmiPage — okablowanie', () => {
     expect(w.lineId).toBe('l2')
     expect(w.body.qtyDone).toBe(2)
     expect(w.body.workerEntries[0]).toMatchObject({ workerId: 'w2', workerName: 'DENYS KOVAL', pieces: 2 })
+  })
+
+  it('po zapisie osoba jest ODZNACZONA — następny wpis zaczyna się od człowieka', async () => {
+    ekran()
+    await wiersz('l2')
+    osoba('w2'); ilosc(2); dodaj()
+    await waitFor(() => expect(wolania.postep).toHaveLength(1))
+    await waitFor(() => expect(screen.getByTestId('pracownik-w2').getAttribute('aria-pressed')).toBe('false'))
+    expect(przycisk('zapisz').textContent).toMatch(/Wybierz osobę/)
+    expect(screen.getByTestId('licznik').textContent).toBe('0')
+  })
+
+  it('„Cofnij” z ostatnich wpisów zdejmuje dokładnie ten wpis tej osobie', async () => {
+    ekran()
+    await wiersz('l2')
+    osoba('w2'); ilosc(2); dodaj()
+    await waitFor(() => expect(wolania.postep).toHaveLength(1))
+    const wpisy = await screen.findByTestId('ostatnie-wpisy')
+    expect(wpisy.textContent).toContain('DENYS +2')
+    await poZapisie()
+    await waitFor(() => expect(within(wpisy).getByRole('button', { name: 'Cofnij' })).toHaveProperty('disabled', false))
+    fireEvent.click(within(wpisy).getByRole('button', { name: 'Cofnij' }))
+    await waitFor(() => expect(wolania.postep).toHaveLength(2))
+    const w = wolania.postep[1]
+    expect(w.lineId).toBe('l2')
+    expect(w.body.qtyDone).toBe(0)
+    const denys = w.body.workerEntries.filter((e: any) => e.workerId === 'w2').reduce((a: number, e: any) => a + e.pieces, 0)
+    expect(denys).toBe(0)
+    await waitFor(() => expect(screen.getByTestId('ostatnie-wpisy').textContent).toContain('cofnięte'))
   })
 
   it('licznik pozycji rośnie po zapisie — bierze stan z serwera, nie z kopii', async () => {
@@ -468,10 +509,10 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     expect(screen.getByTestId('plan-lista')).toBeTruthy()
     expect(screen.getByTestId('panel-pozycji')).toBeTruthy()
 
-    osoba('w1'); fireEvent.click(screen.getByTestId('ile-3')); dodaj()
+    osoba('w1'); ilosc(3); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
     await poZapisie()
-    osoba('w2'); fireEvent.click(screen.getByTestId('ile-5')); dodaj()
+    osoba('w2'); ilosc(5); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(2))
 
     const drugi = wolania.postep[1]
@@ -488,7 +529,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     stan.plany[0].lines[1].workerEntries = [{ workerId: 'w1', workerName: 'DAWID NOWAK', pieces: 8, addedAt: '10:00' }]
     ekran()
     await wiersz('l2')
-    osoba('w2'); fireEvent.click(screen.getByRole('button', { name: 'więcej' })); dodaj()
+    osoba('w2'); ilosc(1); fireEvent.click(screen.getByRole('button', { name: 'więcej' })); dodaj()
     await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('10/10'))
     expect(screen.getByTestId('panel-pozycji')).toBeTruthy()
     expect(screen.getByTestId('plan-lista')).toBeTruthy()
@@ -530,7 +571,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     // Ktoś inny w międzyczasie dobił pozycję do 9/10 — ekran jeszcze nie wie.
     stan.plany[0].lines[1].qtyDone = 9
     stan.plany[0].lines[1].workerEntries = [{ workerId: 'w1', workerName: 'DAWID NOWAK', pieces: 9, addedAt: '10:00' }]
-    osoba('w2'); fireEvent.click(screen.getByTestId('ile-5')); dodaj()
+    osoba('w2'); ilosc(5); dodaj()
 
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
     expect(wolania.odczyty).toEqual(['p1'])
@@ -547,10 +588,10 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     await wiersz('l2')
     // Od teraz lista planów oddaje stan sprzed zapisów (zawieszone odpytywanie).
     wolania.staraLista = kopia(stan.plany)
-    osoba('w1'); fireEvent.click(screen.getByTestId('ile-3')); dodaj()
+    osoba('w1'); ilosc(3); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
     await poZapisie()
-    osoba('w2'); fireEvent.click(screen.getByTestId('ile-5')); dodaj()
+    osoba('w2'); ilosc(5); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(2))
 
     expect(wolania.postep[1].body.qtyDone).toBe(8)
@@ -662,7 +703,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
 
   it('zapis, potem zakończenie dnia przez tabletFinish niesie zapisane sztuki', async () => {
     ekran()
-    await wiersz('l1'); osoba('w1'); fireEvent.click(screen.getByTestId('ile-3')); dodaj()
+    await wiersz('l1'); osoba('w1'); ilosc(3); dodaj()
     await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('3/20'))
     fireEvent.click(screen.getByRole('button', { name: /Zakończ dzień/i }))
     fireEvent.click(await screen.findByTestId('zakoncz'))
@@ -694,6 +735,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     ekran()
     await wiersz('l1'); osoba('w1')
     fireEvent.click(screen.getByTestId('korekta'))
+    ilosc(1)  // stary licznik startował od 1
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'więcej' }))   // 4 szt.
     fireEvent.click(screen.getByTestId('odejmij'))
 
@@ -727,7 +769,7 @@ describe('ProductionHmiPage — zakończenie dnia pod blokadą', () => {
     ekran()
     await wiersz('l1')
     wolania.staraLista = kopia(stan.plany)   // ekran już nie zobaczy zapisu
-    osoba('w1'); fireEvent.click(screen.getByTestId('ile-3')); dodaj()
+    osoba('w1'); ilosc(3); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
     await poZapisie()
 
@@ -898,7 +940,7 @@ describe('ProductionHmiPage — poprawka „nie ta osoba"', () => {
       body: { fromWorkerId: 'w2', toWorkerId: 'w1', toWorkerName: 'DAWID NOWAK', pieces: 2 },
     })
     // ekran pokazuje nowy podział, a licznik pozycji stoi w miejscu
-    await waitFor(() => expect(screen.getByTestId('pracownik-w1').textContent).toContain('5 szt.'))
+    await waitFor(() => expect(screen.getByTestId('pracownik-w1').textContent).toContain('ta poz. 5'))
     expect(screen.getByTestId('wykonano').textContent).toBe('12/20')
   })
 
@@ -1024,6 +1066,7 @@ describe('ProductionHmiPage — skan prosto z głównego ekranu', () => {
     await waitFor(() => expect(liczba('skaner-zapisane')).toBe('2'))
 
     const dodajBtn = przycisk('zapisz')
+    ilosc(1)
     await waitFor(() => expect(dodajBtn.disabled).toBe(false))
     dodajBtn.focus()
     expect(skanuj(SZT_A3, dodajBtn, 'Enter')).toBe(false)
@@ -1255,6 +1298,7 @@ describe('ProductionHmiPage — korekta (odejmowanie przed skanem)', () => {
     ekran()
     await wiersz('l1'); osoba('w2')
     fireEvent.click(screen.getByTestId('korekta'))
+    ilosc(1)  // stary licznik startował od 1
     fireEvent.click(screen.getByRole('button', { name: 'więcej' }))   // 2 szt.
     fireEvent.click(screen.getByTestId('odejmij'))
 
@@ -1271,6 +1315,7 @@ describe('ProductionHmiPage — korekta (odejmowanie przed skanem)', () => {
     ekran()
     await wiersz('l1'); osoba('w2')
     fireEvent.click(screen.getByTestId('korekta'))
+    ilosc(1)  // stary licznik startował od 1
     for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
     fireEvent.click(screen.getByTestId('odejmij'))
 
@@ -1287,7 +1332,8 @@ describe('ProductionHmiPage — korekta (odejmowanie przed skanem)', () => {
     expect(screen.getByTestId('odejmij')).toBeTruthy()
     osoba('w1')
     expect(screen.queryByTestId('odejmij')).toBeNull()
-    expect(przycisk('zapisz').textContent).toMatch(/Dodaj 1 szt\. · DAWID/)
+    ilosc(1)
+    expect(przycisk('zapisz').textContent).toMatch(/Zapisz 1 szt\. · DAWID/)
   })
 
   it('odejmowanie liczy z AKTUALNEGO serwera: dorobek osoby zmalał w międzyczasie', async () => {
@@ -1295,6 +1341,7 @@ describe('ProductionHmiPage — korekta (odejmowanie przed skanem)', () => {
     ekran()
     await wiersz('l1'); osoba('w2')
     fireEvent.click(screen.getByTestId('korekta'))
+    ilosc(1)  // stary licznik startował od 1
     fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
     fireEvent.click(screen.getByRole('button', { name: 'więcej' }))   // 3 szt. na ekranie
     stan.plany[0].lines[0].qtyDone = 10
@@ -1333,6 +1380,7 @@ describe('ProductionHmiPage — korekta (odejmowanie przed skanem)', () => {
     ekran()
     await wiersz('l1'); osoba('w1')
     fireEvent.click(screen.getByTestId('korekta'))
+    ilosc(1)  // stary licznik startował od 1
     await waitFor(() => expect(przycisk('odejmij').disabled).toBe(false))
     for (let i = 0; i < 6; i++) fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
     fireEvent.click(screen.getByTestId('odejmij'))
@@ -1423,7 +1471,7 @@ describe('ProductionHmiPage — przerwy z serwera', () => {
     ekran()
     await wiersz('l1'); osoba('w1')
 
-    await waitFor(() => expect(przycisk('zapisz').disabled).toBe(false))
+    ilosc(1); await waitFor(() => expect(przycisk('zapisz').disabled).toBe(false))
   })
 
   it('zakończenie przerwy melduje się serwerowi', async () => {

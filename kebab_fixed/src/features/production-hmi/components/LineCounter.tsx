@@ -7,11 +7,16 @@
  * planu — tę samą pozycję trzeba jeszcze zeskanować albo poprawić.
  *
  * BEZ KLAWIATURY — w rękawicy trafia się w duży przycisk, nie w cyfry
- * (decyzja właściciela 24.08.2026). Szybkie ilości 1/3/5 plus minus/plus.
+ * (decyzja właściciela 24.08.2026).
  *
- * Ilość wraca do 1 przy zmianie osoby (panel jest montowany od nowa przy
- * zmianie pozycji), żeby „5 szt." nie przeszło przypadkiem na następną osobę.
- * Wybrana osoba ZOSTAJE na czas serii zapisów na tej pozycji.
+ * Ilość SUMUJE się z przycisków +1 / +2 / +5 (19.12.2026, właściciel: „od 1
+ * do 10 — wystarczy 5 i dwa razy zaznaczyć”): 5 + 5 = 10 to dwa dotknięcia.
+ * Licznik startuje od zera.
+ *
+ * Po udanym zapisie strona ODZNACZA osobę, a licznik wraca do zera — następny
+ * wpis zawsze zaczyna się od wskazania człowieka. Dawniej osoba zostawała
+ * i w pośpiechu sztuki szły na konto poprzedniej. Pomyłkę cofa się jednym
+ * dotknięciem z listy „Ostatnie wpisy”.
  *
  * Sztuki idą w OBIE strony, ale odejmowanie jest KOREKTĄ: schowane za
  * przełącznikiem, zawsze schodzi wybranej osobie i tylko z niezeskanowanych
@@ -35,7 +40,25 @@ export interface SaveFeedback {
   text: string
 }
 
+/** Udany wpis z tego stanowiska — do listy „Ostatnie wpisy” z „Cofnij”. */
+export interface OstatniWpis {
+  id: number
+  lineId: string
+  workerId: string
+  imie: string
+  pieces: number
+  /** „12:24” */
+  godzina: string
+  /** Numer pozycji na liście i „25 × 35 kg”. */
+  pozycja: string
+  cofniety?: boolean
+}
+
 export interface LineCounterProps {
+  /** Sztuki osoby DZIŚ, ze wszystkich pozycji planu. */
+  dzisiaj?: Map<string, number>
+  ostatnie?: OstatniWpis[]
+  onCofnij?: (wpis: OstatniWpis) => void
   line: PlanLineView
   /** Numer pozycji na liście planu. */
   lp?: number
@@ -64,21 +87,20 @@ export interface LineCounterProps {
   feedback?: SaveFeedback | null
 }
 
-const PRESETY = [1, 3, 5] as const
+const PRZYROSTY = [1, 2, 5] as const
 
 export function LineCounter({
   line, lp, workers, selectedWorkerId, onSelectWorker, onSave, canSave, busy = false, syncing = false,
   onMoveFrom, scan, onScanLine, onDetails, detailsDisabled = false, feedback,
+  dzisiaj, ostatnie = [], onCofnij,
 }: LineCounterProps) {
   const zostalo = Math.max(0, line.qty - line.qtyDone)
-  const [ile, setIle] = useState(1)
+  const [ile, setIle] = useState(0)
   const [korekta, setKorekta] = useState(false)
 
-  // Po zapisie zostaje mniej do zrobienia — licznik nie może wisieć nad limitem.
-  // Pozycja domknięta zostawia licznik na 1: korekta wciąż z niego korzysta.
-  useEffect(() => { setIle(n => Math.min(Math.max(1, n), Math.max(1, zostalo))) }, [zostalo])
-  // Udana korekta wraca do dodawania — odejmowanie nie może zostać „trybem".
-  useEffect(() => { if (feedback?.ok) setKorekta(false) }, [feedback?.seq, feedback?.ok])
+  // Udany zapis zeruje licznik, a korekta wraca do dodawania — odejmowanie
+  // nie może zostać „trybem".
+  useEffect(() => { if (feedback?.ok) { setKorekta(false); setIle(0) } }, [feedback?.seq, feedback?.ok])
 
   const etykiety = useMemo(() => crewLabels(workers), [workers])
   const wybrany = workers.find(w => w.id === selectedWorkerId) ?? null
@@ -94,15 +116,19 @@ export function LineCounter({
     : syncing ? 'Odświeżam stan pozycji…'
     : null
   const dodanie = blokada ?? (!workers.length ? 'Brak pracowników na liście'
-    : !wybrany ? 'Wybierz osobę ↑'
     : zostalo === 0 ? 'Pozycja ma komplet sztuk'
+    : !wybrany ? 'Wybierz osobę ↑'
+    : ile === 0 ? 'Ile sztuk? +1 · +2 · +5'
+    : ile > zostalo ? `Zostało tylko ${zostalo} szt. — zmniejsz`
     : null)
-  const odjecie = blokada ?? (!wybrany ? 'Wybierz osobę ↑' : doOdjecia <= 0 ? 'Nie ma czego odjąć' : null)
+  const odjecie = blokada ?? (!wybrany ? 'Wybierz osobę ↑'
+    : moje > 0 && removablePieces(line, { [line.id]: skan }) > 0 && ile === 0 ? 'Ile odjąć? +1 · +2 · +5'
+    : doOdjecia <= 0 ? 'Nie ma czego odjąć' : null)
 
   // Zmiana osoby kasuje też korektę: tryb odejmowania zostawiony po
   // poprzedniej osobie zdjąłby sztuki następnej, która nic nie poprawiała.
   const wybierzOsobe = (id: string) => {
-    if (id !== selectedWorkerId) { setIle(1); setKorekta(false) }
+    if (id !== selectedWorkerId) setKorekta(false)
     onSelectWorker(id)
   }
   const przepisanie = blokada ?? (!wybrany || moje <= 0 || !onMoveFrom ? 'brak' : null)
@@ -110,9 +136,10 @@ export function LineCounter({
   const odejmij = () => { if (!odjecie && wybrany) onSave({ lineId: line.id, workerId: wybrany.id, pieces: -doOdjecia }) }
 
   // Górna granica ilości: przy dodawaniu reszta planu, przy korekcie dorobek osoby.
-  const limit = korekta ? Math.max(1, moje) : zostalo
+  const limit = korekta ? moje : zostalo
   const fb = feedback && feedback.lineId === line.id ? feedback : null
   const kafleKolumny = workers.length <= 4 ? 2 : 3
+  const widoczneWpisy = ostatnie.slice(0, 3)
 
   return (
     <div data-testid="panel-pozycji" className="phmi-panel h-full flex flex-col overflow-hidden"
@@ -177,15 +204,16 @@ export function LineCounter({
       ) : (
         <div role="group" aria-label="Kto teraz liczy" className="phmi-panel__zaloga flex-1 min-h-0 grid overflow-y-auto"
           style={{ gridTemplateColumns: `repeat(${kafleKolumny}, minmax(0, 1fr))`,
-                   gridTemplateRows: `repeat(${Math.ceil(workers.length / kafleKolumny)}, minmax(40px, 68px))`,
+                   gridTemplateRows: `repeat(${Math.ceil(workers.length / kafleKolumny)}, minmax(44px, 76px))`,
                    alignContent: 'start' }}>
           {workers.map(w => {
             const aktywny = w.id === selectedWorkerId
             const ma = dorobek.get(w.id) ?? 0
+            const dzis = dzisiaj?.get(w.id) ?? 0
             const et = etykiety.get(w.id)
             return (
               <button key={w.id} type="button" data-testid={`pracownik-${w.id}`} aria-pressed={aktywny}
-                aria-label={`${w.name}${ma ? `, ${ma} szt. na tej pozycji` : ''}`}
+                aria-label={`${w.name}${ma ? `, ${ma} szt. na tej pozycji` : ''}${dzisiaj ? `, dziś ${dzis} szt.` : ''}`}
                 onClick={() => wybierzOsobe(w.id)}
                 className="phmi-touch phmi-btn flex flex-col justify-center min-w-0 px-2.5 active:scale-[.98] transition-transform"
                 style={{
@@ -194,13 +222,22 @@ export function LineCounter({
                   border: `${aktywny ? 2 : 1.5}px solid ${aktywny ? (korekta ? 'var(--red)' : 'var(--accent)') : 'var(--line)'}`,
                   color: aktywny ? '#fff' : 'var(--ink)',
                 }}>
-                <span className="text-[16px] font-extrabold leading-tight truncate w-full">{et?.first ?? w.name}</span>
-                <span className="flex items-baseline gap-1 w-full min-w-0 leading-tight">
-                  <span className="text-[11px] font-semibold truncate flex-1 min-w-0"
-                    style={{ color: aktywny ? 'rgba(255,255,255,.8)' : 'var(--mut)' }}>{et?.rest}</span>
+                <span className="text-[19px] font-extrabold leading-tight truncate w-full">{et?.first ?? w.name}</span>
+                <span className="flex items-baseline gap-1.5 w-full min-w-0 leading-tight">
+                  {dzisiaj && (
+                    <>
+                      <span className="text-[12px] font-bold" style={{ color: aktywny ? 'rgba(255,255,255,.85)' : 'var(--mut)' }}>dziś</span>
+                      <span data-testid={`dzis-${w.id}`} className="hmi-v10-mono text-[17px] font-extrabold"
+                        style={{ color: aktywny ? '#fff' : dzis ? 'var(--ink)' : 'var(--mut)' }}>
+                        {dzis}
+                      </span>
+                    </>
+                  )}
+                  <span className="text-[13px] font-semibold truncate flex-1 min-w-0"
+                    style={{ color: aktywny ? 'rgba(255,255,255,.85)' : 'var(--mut)' }}>{et?.rest}</span>
                   {ma > 0 && (
-                    <span className="hmi-v10-mono text-[12px] font-extrabold flex-shrink-0"
-                      style={{ color: aktywny ? '#fff' : 'var(--accent)' }}>{ma} szt.</span>
+                    <span className="hmi-v10-mono text-[13px] font-extrabold flex-shrink-0"
+                      style={{ color: aktywny ? '#fff' : 'var(--accent)' }}>ta poz. {ma}</span>
                   )}
                 </span>
               </button>
@@ -209,37 +246,34 @@ export function LineCounter({
         </div>
       )}
 
-      {/* Ilość: szybkie 1/3/5, potem minus/plus do reszty. */}
+      {/* Ilość: +1 / +2 / +5 SUMUJĄ się (5 + 5 = 10). −1 i „Zeruj” poprawiają. */}
       <div className="phmi-panel__ile flex items-stretch gap-1.5 flex-shrink-0">
-        {PRESETY.map(n => {
-          const off = n > Math.max(1, limit)
+        {PRZYROSTY.map(n => {
+          const off = ile + n > limit
           return (
-            <button key={n} type="button" data-testid={`ile-${n}`} aria-pressed={ile === n} disabled={off}
-              onClick={() => setIle(n)} aria-label={`${n} szt.`}
-              className="phmi-touch phmi-btn hmi-v10-mono text-[20px] font-extrabold"
-              style={{ width: 52, borderRadius: 9,
-                       background: ile === n ? 'var(--ink)' : 'var(--bg)', color: ile === n ? '#fff' : 'var(--ink)',
-                       border: '1.5px solid var(--line)', opacity: off ? .35 : 1 }}>
-              {n}
+            <button key={n} type="button" data-testid={`dodaj-${n}`} disabled={off}
+              onClick={() => setIle(x => Math.min(x + n, limit))} aria-label={n === 1 ? 'więcej' : `plus ${n}`}
+              className="phmi-touch phmi-btn hmi-v10-mono text-[26px] font-extrabold"
+              style={{ width: 74, borderRadius: 10, background: 'var(--accent)', color: '#fff', border: 0,
+                       opacity: off ? .35 : 1 }}>
+              +{n}
             </button>
           )
         })}
-        <span className="flex-1" />
-        <button type="button" aria-label="mniej" disabled={ile <= 1} onClick={() => setIle(n => Math.max(1, n - 1))}
-          className="phmi-touch phmi-btn text-[28px] font-extrabold leading-none"
-          style={{ width: 52, borderRadius: 9, background: 'var(--bg)', border: '1.5px solid var(--line)', opacity: ile <= 1 ? .35 : 1 }}>
-          −
-        </button>
-        <div className="flex flex-col items-center justify-center" style={{ minWidth: 58 }}>
-          <b data-testid="licznik" className="hmi-v10-mono text-[28px] font-extrabold leading-none">{ile}</b>
-          <span className="hmi-v10-mono text-[11px] font-bold" style={{ color: 'var(--mut)' }}>= {kgSuma(ile, line.kgPerUnit)} kg</span>
+        <div className="flex-1 flex flex-col items-center justify-center" style={{ minWidth: 70 }}>
+          <b data-testid="licznik" className="hmi-v10-mono text-[38px] font-extrabold leading-none"
+            style={{ color: ile ? 'var(--ink)' : 'var(--mut)' }}>{ile}</b>
+          <span className="hmi-v10-mono text-[12px] font-bold" style={{ color: 'var(--mut)' }}>szt. = {kgSuma(ile, line.kgPerUnit)} kg</span>
         </div>
-        {/* Granicę trzyma `disabled`; strona i tak przycina zapis do reszty planu. */}
-        <button type="button" aria-label="więcej" disabled={ile >= limit} onClick={() => setIle(n => Math.min(n + 1, Math.max(1, limit)))}
-          className="phmi-touch phmi-btn text-[28px] font-extrabold leading-none"
-          style={{ width: 52, borderRadius: 9, background: 'var(--accent)', color: '#fff', border: 0,
-                   opacity: ile >= limit ? .35 : 1 }}>
-          +
+        <button type="button" aria-label="mniej" disabled={ile <= 0} onClick={() => setIle(n => Math.max(0, n - 1))}
+          className="phmi-touch phmi-btn hmi-v10-mono text-[22px] font-extrabold leading-none"
+          style={{ width: 60, borderRadius: 10, background: 'var(--bg)', border: '1.5px solid var(--line)', opacity: ile <= 0 ? .35 : 1 }}>
+          −1
+        </button>
+        <button type="button" data-testid="zeruj" disabled={ile <= 0} onClick={() => setIle(0)}
+          className="phmi-touch phmi-btn text-[15px] font-bold"
+          style={{ width: 66, borderRadius: 10, background: 'var(--bg)', border: '1.5px solid var(--line)', opacity: ile <= 0 ? .35 : 1 }}>
+          Zeruj
         </button>
       </div>
 
@@ -253,7 +287,7 @@ export function LineCounter({
           border: `1px solid ${fb ? (fb.ok ? 'var(--successLine)' : 'var(--redLine)') : 'transparent'}`,
           color: fb ? (fb.ok ? 'var(--success)' : 'var(--red)') : 'var(--mut)',
         }}>
-        {fb ? `${fb.ok ? '✓' : '✕'} ${fb.text}` : (wybrany ? `Liczy: ${wybrany.name}` : 'Wybierz osobę, ilość i dodaj')}
+        {fb ? `${fb.ok ? '✓' : '✕'} ${fb.text}` : (wybrany ? `Liczy: ${wybrany.name}` : 'Osoba → ilość → Zapisz')}
       </div>
 
       {korekta ? (
@@ -277,8 +311,36 @@ export function LineCounter({
           className="phmi-panel__glowny phmi-touch phmi-btn flex-shrink-0 text-[21px] font-extrabold truncate px-3"
           style={{ borderRadius: 10, border: 0, background: dodanie ? 'var(--barBg)' : 'var(--accent)',
                    color: dodanie ? 'var(--ink)' : '#fff', opacity: dodanie ? .75 : 1 }}>
-          {dodanie ?? `Dodaj ${ile} szt. · ${imie}`}
+          {dodanie ?? `Zapisz ${ile} szt. · ${imie}`}
         </button>
+      )}
+
+      {/* Ostatnie wpisy z tego stanowiska — pomyłkę cofa się jednym dotknięciem. */}
+      {onCofnij && widoczneWpisy.length > 0 && (
+        <div data-testid="ostatnie-wpisy" className="flex-shrink-0 flex flex-col gap-1">
+          <span className="text-[12px] font-bold" style={{ color: 'var(--mut)' }}>Ostatnie wpisy</span>
+          {widoczneWpisy.map(w => (
+            <div key={w.id} data-testid={`wpis-${w.id}`} className="flex items-center gap-2 px-2.5"
+              style={{ minHeight: 40, borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--line)',
+                       opacity: w.cofniety ? .55 : 1 }}>
+              <span className="hmi-v10-mono text-[13px] font-bold" style={{ color: 'var(--mut)' }}>{w.godzina}</span>
+              <span className="text-[16px] font-extrabold truncate" style={{ textDecoration: w.cofniety ? 'line-through' : undefined }}>
+                {w.imie} +{w.pieces}
+              </span>
+              <span className="text-[13px] font-semibold truncate flex-1 min-w-0" style={{ color: 'var(--mut)' }}>{w.pozycja}</span>
+              {w.cofniety ? (
+                <span className="text-[13px] font-bold flex-shrink-0" style={{ color: 'var(--mut)' }}>cofnięte</span>
+              ) : (
+                <button type="button" data-testid={`cofnij-${w.id}`} disabled={!!blokada} onClick={() => onCofnij(w)}
+                  className="phmi-touch phmi-btn text-[14px] font-bold px-3 flex-shrink-0"
+                  style={{ minHeight: 34, borderRadius: 8, border: '1.5px solid var(--red)', color: 'var(--red)',
+                           background: 'var(--panel)', opacity: blokada ? .45 : 1 }}>
+                  Cofnij
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="phmi-panel__akcje flex gap-2 flex-shrink-0">
@@ -294,7 +356,7 @@ export function LineCounter({
             <span aria-hidden="true">▥</span> Skanuj pozycję
           </button>
         )}
-        <button type="button" data-testid="korekta" aria-pressed={korekta} onClick={() => { setKorekta(k => !k); setIle(1) }}
+        <button type="button" data-testid="korekta" aria-pressed={korekta} onClick={() => { setKorekta(k => !k); setIle(0) }}
           className={`phmi-touch phmi-btn text-[14px] font-bold px-3 ${onScanLine ? '' : 'flex-1'}`}
           style={{ borderRadius: 9, border: `1.5px solid ${korekta ? 'var(--red)' : 'var(--line)'}`,
                    background: korekta ? 'var(--red)' : 'var(--panel)', color: korekta ? '#fff' : 'var(--ink)' }}>
@@ -328,7 +390,7 @@ export function LineCounterEmpty({ hasLines }: { hasLines: boolean }) {
           <ol className="text-[15px] font-semibold mt-3 text-left" style={{ color: 'var(--mut)', lineHeight: 1.7 }}>
             <li>1. pozycja z listy</li>
             <li>2. osoba, która zrobiła sztuki</li>
-            <li>3. ilość i „Dodaj"</li>
+            <li>3. ilość (+1 · +2 · +5) i „Zapisz”</li>
           </ol>
           <div className="text-[13px] font-semibold mt-4" style={{ color: 'var(--mut)' }}>
             Przytrzymaj pozycję — partie, tuleja i rozliczenie.

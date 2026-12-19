@@ -420,18 +420,43 @@ describe('LineCounter', () => {
     expect(screen.getByRole('button', { name: 'mniej' })).toBeTruthy()
   })
 
-  it('plus podnosi liczbę i przelicza na kilogramy', () => {
-    render(<LineCounter {...props()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
-    fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
-    expect(screen.getByTestId('licznik').textContent).toBe('3')
-    expect(screen.getByText('= 105 kg')).toBeTruthy()
+  it('licznik startuje od zera; +1 / +2 / +5 SUMUJĄ się (5 + 5 = 10) i przeliczają na kg', () => {
+    render(<LineCounter {...props()} line={linia({ qty: 30, qtyDone: 0 })} />)
+    expect(screen.getByTestId('licznik').textContent).toBe('0')
+    fireEvent.click(screen.getByTestId('dodaj-5'))
+    fireEvent.click(screen.getByTestId('dodaj-5'))
+    expect(screen.getByTestId('licznik').textContent).toBe('10')
+    fireEvent.click(screen.getByTestId('dodaj-2'))
+    fireEvent.click(screen.getByTestId('dodaj-1'))
+    expect(screen.getByTestId('licznik').textContent).toBe('13')
+    expect(screen.getByText('szt. = 455 kg')).toBeTruthy()
   })
 
-  it('minus nie schodzi poniżej jednej sztuki', () => {
+  it('−1 nie schodzi poniżej zera, „Zeruj” czyści licznik', () => {
     render(<LineCounter {...props()} />)
     fireEvent.click(screen.getByRole('button', { name: 'mniej' }))
-    expect(screen.getByTestId('licznik').textContent).toBe('1')
+    expect(screen.getByTestId('licznik').textContent).toBe('0')
+    fireEvent.click(screen.getByTestId('dodaj-5'))
+    fireEvent.click(screen.getByRole('button', { name: 'mniej' }))
+    expect(screen.getByTestId('licznik').textContent).toBe('4')
+    fireEvent.click(screen.getByTestId('zeruj'))
+    expect(screen.getByTestId('licznik').textContent).toBe('0')
+  })
+
+  it('bez ilości zapis jest zablokowany i podpowiada przyciski', () => {
+    const p = props()
+    render(<LineCounter {...p} />)
+    const b = screen.getByTestId('zapisz') as HTMLButtonElement
+    expect(b.disabled).toBe(true)
+    expect(b.textContent).toBe('Ile sztuk? +1 · +2 · +5')
+  })
+
+  it('udany zapis zeruje licznik', () => {
+    const p = props()
+    const { rerender } = render(<LineCounter {...p} />)
+    fireEvent.click(screen.getByTestId('dodaj-5'))
+    rerender(<LineCounter {...p} feedback={{ seq: 1, lineId: 'l1', ok: true, text: 'Dodano 5 szt.' }} />)
+    expect(screen.getByTestId('licznik').textContent).toBe('0')
   })
 
   it('plus gaśnie na granicy tego, co zostało do zrobienia', () => {
@@ -446,27 +471,29 @@ describe('LineCounter', () => {
   it('zapis oddaje pozycję, osobę i liczbę sztuk naraz', () => {
     const p = props()
     render(<LineCounter {...p} />)
-    fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
+    fireEvent.click(screen.getByTestId('dodaj-2'))
     fireEvent.click(screen.getByTestId('zapisz'))
     expect(p.onSave).toHaveBeenCalledWith(zapis(2))
   })
 
-  it('szybkie ilości 1/3/5 ustawiają licznik; większe niż reszta planu gasną', () => {
+  it('przyrost ponad resztę planu gaśnie', () => {
     render(<LineCounter {...props()} line={linia({ qtyDone: 16 })} />)   // zostały 4
-    fireEvent.click(screen.getByTestId('ile-3'))
+    fireEvent.click(screen.getByTestId('dodaj-2'))
+    fireEvent.click(screen.getByTestId('dodaj-1'))
     expect(screen.getByTestId('licznik').textContent).toBe('3')
-    expect(screen.getByTestId('zapisz').textContent).toBe('Dodaj 3 szt. · DAWID')
-    expect((screen.getByTestId('ile-5') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByTestId('zapisz').textContent).toBe('Zapisz 3 szt. · DAWID')
+    expect((screen.getByTestId('dodaj-5') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByTestId('dodaj-2') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('zmiana osoby wraca z ilością do 1 — „5 szt." nie przechodzi na kolejną osobę', () => {
+  it('zmiana osoby PRZED zapisem zostawia ilość — poprawia się tylko człowieka', () => {
     const p = props()
     const { rerender } = render(<LineCounter {...p} />)
-    fireEvent.click(screen.getByTestId('ile-5'))
+    fireEvent.click(screen.getByTestId('dodaj-5'))
     fireEvent.click(screen.getByTestId('pracownik-w2'))
     expect(p.onSelectWorker).toHaveBeenCalledWith('w2')
     rerender(<LineCounter {...p} selectedWorkerId="w2" />)
-    expect(screen.getByTestId('licznik').textContent).toBe('1')
+    expect(screen.getByTestId('zapisz').textContent).toBe('Zapisz 5 szt. · DENYS')
   })
 
   it('bez wybranej osoby zapis jest zablokowany i mówi, czego brakuje', () => {
@@ -508,12 +535,14 @@ describe('LineCounter', () => {
   it('dwie osoby o tym samym imieniu — przycisk podaje inicjał nazwiska', () => {
     const p = { ...props(), workers: [{ id: 'a1', name: 'ANAR KOWAL' }, { id: 'a2', name: 'ANAR MAMEDOV' }], selectedWorkerId: 'a2' }
     render(<LineCounter {...p} />)
-    expect(screen.getByTestId('zapisz').textContent).toBe('Dodaj 1 szt. · ANAR M.')
+    fireEvent.click(screen.getByTestId('dodaj-1'))
+    expect(screen.getByTestId('zapisz').textContent).toBe('Zapisz 1 szt. · ANAR M.')
     expect(screen.getByTestId('pracownik-a1').textContent).toContain('KOWAL')
   })
 
   it('nazwisko pracownika stoi na przycisku zapisu', () => {
     render(<LineCounter {...props()} />)
+    fireEvent.click(screen.getByTestId('dodaj-1'))
     expect(screen.getByTestId('zapisz').textContent).toContain('DAWID')
   })
 
@@ -559,8 +588,26 @@ describe('LineCounter — kafelki pracowników', () => {
 
   it('kafelek niesie dorobek osoby na tej pozycji', () => {
     render(<LineCounter {...props()} />)
-    expect(within(screen.getByTestId('pracownik-w1')).getByText('9 szt.')).toBeTruthy()
-    expect(within(screen.getByTestId('pracownik-w2')).getByText('3 szt.')).toBeTruthy()
+    expect(within(screen.getByTestId('pracownik-w1')).getByText('ta poz. 9')).toBeTruthy()
+    expect(within(screen.getByTestId('pracownik-w2')).getByText('ta poz. 3')).toBeTruthy()
+  })
+
+  it('ostatnie wpisy: „Cofnij” oddaje cały wpis, cofnięty jest przekreślony bez przycisku', () => {
+    const onCofnij = vi.fn()
+    const w1 = { id: 2, lineId: 'l1', workerId: 'w1', imie: 'DAWID', pieces: 5, godzina: '10:31', pozycja: 'poz. 1 · 20 × 35 kg' }
+    const w0 = { ...w1, id: 1, imie: 'DENYS', workerId: 'w2', cofniety: true }
+    render(<LineCounter {...props()} ostatnie={[w1, w0]} onCofnij={onCofnij} />)
+    expect(screen.getByTestId('wpis-2').textContent).toContain('DAWID +5')
+    fireEvent.click(screen.getByTestId('cofnij-2'))
+    expect(onCofnij).toHaveBeenCalledWith(w1)
+    expect(screen.queryByTestId('cofnij-1')).toBeNull()
+    expect(screen.getByTestId('wpis-1').textContent).toContain('cofnięte')
+  })
+
+  it('kafelek pokazuje sztuki osoby z CAŁEGO dnia', () => {
+    render(<LineCounter {...props()} dzisiaj={new Map([['w1', 41]])} />)
+    expect(screen.getByTestId('dzis-w1').textContent).toBe('41')
+    expect(screen.getByTestId('dzis-w2').textContent).toBe('0')
   })
 
   it('osoba bez sztuk na pozycji nie udaje, że coś zrobiła', () => {
@@ -613,7 +660,7 @@ describe('LineCounter — odejmowanie sztuk przed skanem', () => {
     const p = props()
     render(<LineCounter {...p} />)
     korekta()
-    fireEvent.click(screen.getByRole('button', { name: 'więcej' }))
+    fireEvent.click(screen.getByTestId('dodaj-2'))
     fireEvent.click(screen.getByTestId('odejmij'))
     expect(p.onSave).toHaveBeenCalledWith(zapis(-2))
   })
@@ -621,6 +668,7 @@ describe('LineCounter — odejmowanie sztuk przed skanem', () => {
   it('nazwisko osoby stoi na przycisku odejmowania — sztuki schodzą JEJ', () => {
     render(<LineCounter {...props()} />)
     korekta()
+    fireEvent.click(screen.getByTestId('dodaj-1'))
     expect(screen.getByTestId('odejmij').textContent).toContain('DAWID')
   })
 
@@ -648,6 +696,7 @@ describe('LineCounter — odejmowanie sztuk przed skanem', () => {
     render(<LineCounter {...p} />)
     expect((screen.getByTestId('zapisz') as HTMLButtonElement).disabled).toBe(true)
     korekta()
+    fireEvent.click(screen.getByTestId('dodaj-1'))
     expect((screen.getByTestId('odejmij') as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -711,6 +760,7 @@ describe('LineCounter — po zeskanowaniu', () => {
   it('dopisywanie sztuk działa mimo skanów — brakującą sztukę wolno dodać', () => {
     const p = props({ scan: { total: 20, scanned: 12 } })
     render(<LineCounter {...p} />)
+    fireEvent.click(screen.getByTestId('dodaj-1'))
     fireEvent.click(screen.getByTestId('zapisz'))
     expect(p.onSave).toHaveBeenCalledWith(zapis(1))
   })

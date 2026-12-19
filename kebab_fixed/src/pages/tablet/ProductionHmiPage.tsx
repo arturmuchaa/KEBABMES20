@@ -42,7 +42,7 @@ import {
 } from '@/features/production-hmi/breakState'
 import { PlanList, type PlanLineView } from '@/features/production-hmi/components/PlanList'
 import {
-  LineCounter, LineCounterEmpty, type SaveFeedback, type SaveRequest,
+  LineCounter, LineCounterEmpty, type OstatniWpis, type SaveFeedback, type SaveRequest,
 } from '@/features/production-hmi/components/LineCounter'
 import { LineDetails } from '@/features/production-hmi/components/LineDetails'
 import '@/features/production-hmi/production-hmi.css'
@@ -179,6 +179,9 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   /** Przepisanie sztuk: pozycja i osoba zamrożone w chwili otwarcia okna. */
   const [przepisywany, setPrzepisywany] = useState<{ lineId: string; workerId: string } | null>(null)
   const [pracownik, setPracownik] = useState('')
+  /** Udane wpisy z TEGO stanowiska, najnowszy pierwszy — lista „Cofnij”. */
+  const [ostatnie, setOstatnie] = useState<OstatniWpis[]>([])
+  const wpisSeq = useRef(0)
   const [wynikZapisu, setWynikZapisu] = useState<SaveFeedback | null>(null)
   const [zapisuje, setZapisuje] = useState(false)
   const [przerwy, setPrzerwy] = useState<BreakState>(BRAK_PRZERW)
@@ -413,6 +416,12 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   const pozycja = linie.find(l => l.id === wybranaPozycja) ?? null
   const pozycjaTulei = linie.find(l => l.id === tulejaPozycji) ?? null
   const lpPozycji = (id: string) => linie.findIndex(l => l.id === id) + 1
+  /** Sztuki każdej osoby dziś, ze wszystkich pozycji — kafelek „dziś”. */
+  const dzisiaj = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const l of linie) for (const e of l.workerEntries ?? []) m.set(e.workerId, (m.get(e.workerId) ?? 0) + (e.pieces ?? 0))
+    return m
+  }, [linie])
 
   // Zmiana pozycji zdejmuje wybór osoby — sztuki idą do wypłaty, więc osoba
   // z poprzedniej pozycji nie może „przejechać" na nową bez dotknięcia.
@@ -511,7 +520,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   // w trakcie zapisu nie przelewa sztuk na inną pozycję ani osobę.
   // Odejmowanie zawsze schodzi WSKAZANEJ osobie, nigdy „z pozycji". Serwer
   // trzyma próg skanu; panel gasi przycisk wcześniej, to tylko uprzejmość.
-  const zapisz = useCallback(async ({ lineId, workerId, pieces }: SaveRequest) => {
+  const zapisz = useCallback(async ({ lineId, workerId, pieces }: SaveRequest, cofanyId?: number) => {
     if (zapisWToku.current) return
     if (!plan || !pieces) return
     // Strażnik autorytatywny — panel i tak gasi przycisk w przerwie.
@@ -569,7 +578,20 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
         return
       }
       // Pozycja ZOSTAJE wybrana także po dobiciu planu — teraz ją się skanuje.
-      pokazWynik(lineId, true, zmiana > 0
+      // Osoba NIE zostaje: następny wpis zaczyna się od wskazania człowieka.
+      setPracownik(p => (p === kto.id ? '' : p))
+      if (cofanyId != null) {
+        setOstatnie(l => l.map(w => (w.id === cofanyId ? { ...w, cofniety: true } : w)))
+      } else if (zmiana > 0) {
+        const teraz = new Date()
+        const lp = lpPozycji(lineId)
+        setOstatnie(l => [{
+          id: ++wpisSeq.current, lineId, workerId: kto.id, imie, pieces: zmiana,
+          godzina: `${String(teraz.getHours()).padStart(2, '0')}:${String(teraz.getMinutes()).padStart(2, '0')}`,
+          pozycja: `poz. ${lp ?? '?'} · ${linia.qty} × ${linia.kgPerUnit} kg`,
+        }, ...l].slice(0, 20))
+      }
+      pokazWynik(lineId, true, cofanyId != null ? `Cofnięto ${-zmiana} szt. · ${imie} — pozycja ${zrobione}/${linia.qty}` : zmiana > 0
         ? `Dodano ${zmiana} szt. · ${imie} — pozycja ${zrobione}/${linia.qty}`
         : `Odjęto ${-zmiana} szt. · ${imie} — pozycja ${zrobione}/${linia.qty}`)
     } finally {
@@ -964,6 +986,9 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
                 onDetails={otworzSzczegoly}
                 detailsDisabled={skanyCzekaja}
                 feedback={wynikZapisu}
+                dzisiaj={dzisiaj}
+                ostatnie={ostatnie}
+                onCofnij={w => { void zapisz({ lineId: w.lineId, workerId: w.workerId, pieces: -w.pieces }, w.id) }}
               />
             ) : (
               <LineCounterEmpty hasLines={linie.length > 0} />
