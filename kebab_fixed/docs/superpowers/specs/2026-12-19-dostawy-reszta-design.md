@@ -32,8 +32,12 @@ reszta w poniedziałek). Dziś:
    PROTRIMA 0.21.4) — część D buduje się na niej.
 
 ## Cele
-- G1. Potwierdzony niepełny załadunek w kiosku: zamówienie → `done` na tym, co
+- G1. Potwierdzony niepełny załadunek w kiosku: pozycje zamówienia maleją do tego, co
   wyjechało; reszta → nowy szkic (bez daty) tego klienta; ten sam kurs/WZ/HDI jak dziś.
+  Zamówienie NIE przechodzi na `done` w transakcji kursu — zamyka się samo istniejącym
+  `zamknij_wyslane_zamowienia` po wystawieniu dokumentów (decyzja budującego po
+  kontroli: `done` w kursie blokowałby HDI „zamówienie zamknięte” i zwalniał w puli
+  towar, który wyjechał bez WZ).
 - G2. Spakowane palety, które nie pojechały, przechodzą do szkicu **z tym samym
   kartonem, miejscem w mroźni i ważeniem**; stara kartka dalej się skanuje (alias) —
   ten sam mechanizm co część A (`przepnij_palete_cx`).
@@ -57,6 +61,24 @@ reszta w poniedziałek). Dziś:
   „Na magazynie czeka karton {nr}: tuleja {X}, w zamówieniu {Y} — przypisać?”
   z „Tak, przypisz (pozycja dostanie tuleję z kartonu / rozdzieli się)” i „Nie”.
 
+## Przypadki brzegowe (ustalone 19.12)
+- **WZ/WM wystawione przed załadunkiem** (ścieżka „potwierdzony”/`existing`/`wm` w
+  `finalize_loading`; 37 z 93 zamówień w kursach od listopada) albo zapisany podział
+  WZ/faktura (`qty_invoice`): **bez automatycznej reszty** (decyzja właściciela „a”).
+  Kurs zapisuje się jak dziś (rozjazd); kiosk i biuro dostają komunikat „WZ była
+  wystawiona na całość, a pojechała część — popraw WZ i podziel zamówienie w biurze”.
+  Nic nie schodzi ze stanu dwa razy.
+- **Palety tego zamówienia na innym aucie w trakcie załadunku** zostają przy źródle
+  (nie idą do reszty): reszta = `qty − wydane − na innych autach (loaded)`; palety do
+  szkicu = z towarem, nie `loaded`/`shipped`. (decyzja budującego)
+- **Istniejące plany produkcji** dla niewyprodukowanej reszty przechodzą do pozycji
+  szkicu (przepięcie `client_order_line_id`/`client_order_id`); nowych planów program
+  nie zakłada. (decyzja budującego)
+- **Szkic w kiosku**: bez nowych filtrów — szkic widać jak każdy szkic dziś; poczekalnia
+  może dołączać do szkicu reszty (istniejące `attach_to_pool_cx`). (decyzja budującego)
+- **Ponowienie zapisu kursu** (to samo `request_id`) zwraca zapisaną odpowiedź — reszta
+  nie powstaje drugi raz.
+
 ## Nie robimy
 - Kilku dostaw wewnątrz jednego numeru zamówienia.
 - Zakładania zamówień przez magazyniera.
@@ -70,6 +92,7 @@ reszta w poniedziałek). Dziś:
 - Karton dostaje nowy numer albo traci miejsce w mroźni/ważenie przy przejściu do
   reszty, podziale albo odłożeniu.
 - Kurs zapisany, a reszta nie powstała (albo odwrotnie) — wszystko w jednej transakcji.
+- Towar zdjęty ze stanu dwa razy (WZ wystawiona wcześniej + WZ szkicu reszty).
 - Podwójna reszta przy ponowieniu zapisu kursu z kiosku (to samo `request_id`).
 - Produkcja dostaje zlecenie na resztę bez decyzji biura (szkic nie trafia do planów).
 - Kiosk znów „odmawia” zakończenia przez nowe sprawdzenia.
@@ -91,9 +114,10 @@ reszta w poniedziałek). Dziś:
   przestemplowanie wyrobu, przeliczenie sum), z różnicami: dopuszcza wystawione
   dokumenty w źródle (WZ już obejmuje tylko to, co pojechało) i przenosi też sztuki bez
   palet (pozycje bez rozpisu).
-- `finalize_loading` z potwierdzonym niepełnym wydaniem: w tej samej transakcji, po
-  wydaniu towaru: reszta = dla każdej pozycji `qty − wydane`; niezaładowane palety
-  z towarem tego zamówienia → szkic; pozycje źródła maleją do wydanego; źródło → `done`.
+- `finalize_loading` z potwierdzonym niepełnym wydaniem (tylko ścieżka bez dokumentu
+  wystawionego wcześniej): w tej samej transakcji, po wydaniu towaru: reszta = dla
+  każdej pozycji `qty − wydane − na innych autach`; niezaładowane palety z towarem tego
+  zamówienia → szkic; pozycje źródła maleją; zamknięcie źródła — po dokumentach.
   Idempotencja przez istniejące `request_id` (odpowiedź zapisana w `loadings`).
   Odpowiedź kursu dostaje `reszta: {order_id, order_no}` per zamówienie.
 - Szkic reszty: `status='draft'`, `delivery_date` puste, `notes` „Reszta z {nr} (kurs
