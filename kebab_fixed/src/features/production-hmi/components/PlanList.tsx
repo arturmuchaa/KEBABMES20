@@ -38,7 +38,13 @@ export interface PlanLineView {
   packagingId?: string
   /** Ile tulei zeszło już ze stanu na tej pozycji. */
   packagingUsed?: number
+  /** PILNE — wyjazd dzień po produkcji; serwer stawia takie pozycje na górze. */
+  priorytet?: boolean
+  /** Dzień, z którego pozycja przeszła jako niezrobiona reszta (ISO). */
+  przeniesionoZ?: string | null
 }
+
+const zDnia = (iso?: string | null) => (iso ? `z ${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '')
 
 export const ETYKIETA_STANU: Record<LineScanState, { text: string; stripe: string; bg: string; fg: string }> = {
   PLANNED:     { text: 'Zaplanowane', stripe: 'var(--line)',    bg: 'var(--panel)',       fg: 'var(--mut)' },
@@ -263,6 +269,13 @@ function PlanRow({ line: l, lp, density, szeroki = false, selected, scans, onPic
           </span>
           {/* Rodzaj bierze całą resztę wiersza; klient ustępuje pierwszy
               (flex-shrink 50, a w gęstym wierszu < 520 px znika — CSS). */}
+          {l.priorytet && (
+            <span data-testid={`pilne-${l.id}`} className="font-extrabold flex-shrink-0 self-center"
+              style={{ fontSize: Math.max(11, fs.sub - 1), background: 'var(--red)', color: '#fff', borderRadius: 6, padding: '1px 7px', letterSpacing: '.04em' }}>PILNE</span>
+          )}
+          {l.przeniesionoZ && (
+            <span className="font-bold flex-shrink-0 whitespace-nowrap" style={{ fontSize: fs.sub, color: 'var(--amb)' }}>{zDnia(l.przeniesionoZ)}</span>
+          )}
           <span className="font-bold truncate" title={l.recipeName}
             style={{ fontSize: fs.main - 3, lineHeight: 1.15, flex: '1 1 auto', minWidth: 0 }}>{l.recipeName}</span>
           {!duzy && (

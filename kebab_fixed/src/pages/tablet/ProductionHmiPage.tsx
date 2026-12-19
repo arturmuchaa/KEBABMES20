@@ -219,6 +219,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
     batchAllocation: l.batchAllocation ?? {},
     clientName: l.clientName ?? '',
     qtyDone: l.qtyDone ?? 0, workerEntries: l.workerEntries ?? [],
+    priorytet: !!l.priorytet, przeniesionoZ: l.przeniesionoZ ?? null,
   })), [plan])
 
   // Postęp skanowania per pozycja — osobne źródło, bo `list_plans` ciągnie

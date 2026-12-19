@@ -1112,3 +1112,16 @@ describe('WrappingModal — foliowczycy', () => {
     expect(screen.getByTestId('kg-w3').textContent).toBe('1200 kg')
   })
 })
+
+describe('PILNE z Planowania', () => {
+  afterEach(cleanup)
+  it('pozycja pilna ma czerwony znak PILNE, a przeniesiona — „z dnia” w podpisie', () => {
+    render(<PlanList lines={[
+      linia({ id: 'p1', recipeName: 'KIRMIZI', priorytet: true, przeniesionoZ: '2026-12-18' }),
+      linia({ id: 'p2', recipeName: 'BEYAZ' }),
+    ]} onPick={() => {}} />)
+    expect(screen.getByTestId('pilne-p1').textContent).toBe('PILNE')
+    expect(screen.queryByTestId('pilne-p2')).toBeNull()
+    expect(screen.getByText(/z 18\.12/)).toBeTruthy()
+  })
+})
