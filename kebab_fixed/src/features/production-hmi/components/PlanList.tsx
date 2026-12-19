@@ -15,7 +15,7 @@
  * operatora, dopiero zeskanowana sztuka leży na magazynie wyrobu gotowego.
  */
 import { useEffect, useState } from 'react'
-import { linePct, type WorkerEntry } from '../planProgress'
+import type { WorkerEntry } from '../planProgress'
 import { lineScanState, scanOf, type LineScanState, type ScanMap } from '../scanProgress'
 import { planLayout, ROW_GAP, type Density } from '../planLayout'
 import { useLongPress } from '../useLongPress'
@@ -124,7 +124,7 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
         }}>
           {lines.map((l, i) => (
             <li key={l.id} className="phmi-cell min-w-0">
-              <PlanRow line={l} lp={i + 1} density={uklad.density} selected={l.id === selectedId}
+              <PlanRow line={l} lp={i + 1} density={uklad.density} szeroki={uklad.cols === 1} selected={l.id === selectedId}
                 scans={scans} onPick={onPick} onDetails={onDetails} lastScanned={l.id === lastScannedId} />
             </li>
           ))}
@@ -134,8 +134,19 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
   )
 }
 
-function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, lastScanned = false }: {
-  line: PlanLineView; lp: number; density: Density; selected: boolean; scans?: ScanMap
+/** Pasek drogi kebaba: zeskanowane (zielony) → w robocie (niebieski) → do wydania (tło). */
+function PasekPozycji({ plan, skan, robota, h }: { plan: number; skan: number; robota: number; h: number }) {
+  const m = Math.max(plan, skan + robota, 1)
+  return (
+    <span aria-hidden="true" className="flex w-full overflow-hidden" style={{ height: h, borderRadius: h / 2, background: 'var(--barBg)' }}>
+      {skan > 0 && <span style={{ width: `${(skan / m) * 100}%`, background: 'var(--success)' }} />}
+      {robota > 0 && <span style={{ width: `${(robota / m) * 100}%`, background: 'var(--accent)' }} />}
+    </span>
+  )
+}
+
+function PlanRow({ line: l, lp, density, szeroki = false, selected, scans, onPick, onDetails, lastScanned = false }: {
+  line: PlanLineView; lp: number; density: Density; szeroki?: boolean; selected: boolean; scans?: ScanMap
   onPick: (id: string) => void; onDetails?: (id: string) => void; lastScanned?: boolean
 }) {
   const { pressing, handlers } = useLongPress(
@@ -145,14 +156,16 @@ function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, las
   const stan = lineScanState(l, scans)
   const s = ETYKIETA_STANU[stan]
   const skan = scanOf(scans, l.id)
-  const pct = linePct(l)
+  const zeskanowane = Math.min(skan.scanned, Math.max(l.qty, l.qtyDone))
+  // Duży pasek w środku wiersza tylko w jednej kolumnie — w dwóch kolumnach
+  // wiersz jest za wąski, zostaje cienki pasek na dole.
+  const pasekWSrodku = szeroki && density !== 'S'
   const duzy = density !== 'S'
   // Tuleje (19.12.2026): qtyDone = WYDANE tuleje; skan = zafoliowane i oklejone.
   const doWydania = Math.max(0, l.qty - l.qtyDone)
-  const wRobocie = skan.total > 0 ? Math.max(0, l.qtyDone - skan.scanned) : 0
+  const wRobocie = Math.max(0, l.qtyDone - Math.min(skan.scanned, Math.max(l.qty, l.qtyDone)))
   const wszystkoWydane = doWydania === 0 && l.qty > 0
-  const podpis = [l.packagingName ? `tuleja ${l.packagingName}` : '', l.clientName || 'na magazyn',
-    wRobocie > 0 ? `w robocie ${wRobocie}` : ''].filter(Boolean).join(' · ')
+  const podpis = [l.packagingName ? `tuleja ${l.packagingName}` : '', l.clientName || 'na magazyn'].filter(Boolean).join(' · ')
   const fs = density === 'L' ? { main: 24, sub: 15, lp: 18 } : density === 'M' ? { main: 20, sub: 13, lp: 16 } : { main: 17, sub: 13, lp: 14 }
 
   return (
@@ -194,14 +207,34 @@ function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, las
           <span className="phmi-row__sub truncate font-semibold" style={{ fontSize: fs.sub, color: 'var(--mut)', marginTop: 2 }}>{podpis}</span>
         )}
       </span>
+      {pasekWSrodku && (
+        <span className="flex-shrink-0 flex flex-col justify-center gap-1 pr-4" style={{ width: density === 'L' ? 300 : 220 }}>
+          <PasekPozycji plan={l.qty} skan={zeskanowane} robota={wRobocie} h={density === 'L' ? 14 : 10} />
+          {density === 'L' && (
+            <span className="flex justify-between text-[12px] font-bold" style={{ color: 'var(--mut)' }}>
+              <span style={{ color: zeskanowane ? 'var(--success)' : undefined }}>zeskanowane {zeskanowane}</span>
+              {wRobocie > 0 && <span style={{ color: 'var(--accent)' }}>w robocie {wRobocie}</span>}
+            </span>
+          )}
+        </span>
+      )}
       <span className="flex-shrink-0 flex flex-col items-end justify-center pr-2.5" style={{ minWidth: density === 'S' ? 58 : 76 }}>
         <span data-testid={`postep-${l.id}`} className="hmi-v10-mono font-extrabold whitespace-nowrap"
           style={{ fontSize: fs.main - 2, lineHeight: 1.1, color: stan === 'PLANNED' ? 'var(--mut)' : 'var(--ink)' }}>
           {l.qtyDone}<span style={{ color: 'var(--mut)', fontWeight: 700 }}>/{l.qty}</span>
         </span>
-        <span data-testid={`do-wydania-${l.id}`} className={duzy ? 'text-[12px] font-bold whitespace-nowrap' : 'sr-only'}
-          style={{ color: wszystkoWydane ? s.fg : 'var(--amb)', marginTop: 2 }}>
-          {wszystkoWydane ? 'wydane ✓' : `do wydania ${doWydania}`}
+        <span className={duzy ? 'text-[11px] font-bold whitespace-nowrap' : 'sr-only'} style={{ color: 'var(--mut)', marginTop: 2 }}>
+          wydane
+        </span>
+      </span>
+      {/* Do wydania — osobna, duża liczba: to kierownik rozdaje. */}
+      <span data-testid={`do-wydania-${l.id}`} className="hmi-v10-mono flex-shrink-0 flex flex-col items-end justify-center pr-3"
+        style={{ width: density === 'S' ? 52 : 92, borderLeft: '1px solid var(--lineSoft)' }}>
+        <b className="font-extrabold whitespace-nowrap" style={{ fontSize: fs.main - 2, lineHeight: 1.1, color: wszystkoWydane ? 'var(--success)' : 'var(--amb)' }}>
+          {wszystkoWydane ? '✓' : doWydania}
+        </b>
+        <span className={duzy ? 'text-[11px] font-bold whitespace-nowrap' : 'sr-only'} style={{ color: 'var(--mut)', marginTop: 2 }}>
+          do wydania
         </span>
         <span className="sr-only">{s.text}</span>
       </span>
@@ -221,10 +254,11 @@ function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, las
         <span aria-hidden="true" style={{ marginRight: 4, opacity: .7 }}>▥</span>
         {skan.total === 0 ? '—' : `${skan.scanned}/${l.qty}`}
       </span>
-      <span aria-hidden="true" className="absolute left-0 bottom-0" style={{
-        height: 3, width: `${pct}%`, background: stan === 'PLANNED' ? 'transparent'
-          : stan === 'IN_PROGRESS' ? 'var(--accent)' : s.stripe,
-      }} />
+      {!pasekWSrodku && (
+        <span aria-hidden="true" className="absolute left-0 right-0 bottom-0">
+          <PasekPozycji plan={l.qty} skan={zeskanowane} robota={wRobocie} h={4} />
+        </span>
+      )}
     </button>
   )
 }
