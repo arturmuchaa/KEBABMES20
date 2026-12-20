@@ -5607,6 +5607,36 @@ export interface SpisRoznice {
   sekcje: Array<{ sekcja: SekcjaSpisu; pozycji: number; wpisanych: number; plus: number; minus: number; roznicaSuma: number }>
   puste: Array<{ sekcja: SekcjaSpisu; lp: number }>
 }
+// ── Zamknięcie dnia (20.12.2026) ─────────────────────────────────────────
+export interface WpisReszty { kgWpisane: number; ubytekKg: number; ubytekProc: number; skonczona: boolean; kto: string; kiedy: string }
+export interface PartiaDnia {
+  seasonedId: string; partia: string; receptura: string; zeszloKg: number; zeszloSzt: number
+  stanKg: number; zarezerwowaneKg: number; brakKg: number; wpis: WpisReszty | null; ostrzezenia: string[]
+}
+export interface PrzegladDnia {
+  dzien: string
+  zamkniety: { kto: string; kiedy: string; otwarte: number } | null
+  przyprawione: PartiaDnia[]
+  plany: Array<{ planId: string; planNo: string; dzien: string; receptury: string; zrobione: number; razem: number; moznaUsunac: boolean }>
+  masowanie: Array<{ orderId: string; orderNo: string; dzien: string | null; receptura: string; status: string; masownica: string | number }>
+  rozbior: Array<{ id: string; opis: string; od: string | null }>
+  zaladunki: Array<{ vehicleId: string; opis: string; od: string | null }>
+  ostrzezenia: Array<{ typ: string; tekst: string }>
+  doZrobienia: number
+}
+export const zamkniecieDniaApi = {
+  przeglad:        (dzien?: string) => get<PrzegladDnia>(`/zamkniecie-dnia${dzien ? `?dzien=${dzien}` : ''}`),
+  zapiszReszte:    (dzien: string, seasonedId: string, skonczona: boolean, kg: number | null) =>
+    post<PartiaDnia>('/zamkniecie-dnia/przyprawione', { dzien, seasonedId, skonczona, kg }),
+  zamknij:         (dzien: string) => post<{ dzien: string; kto: string; kiedy: string; otwarte: number }>('/zamkniecie-dnia/zamknij', { dzien }),
+  przeniesWszystkie: (dzien: string) => post<{ przeniesiono: number; bledy: string[] }>('/zamkniecie-dnia/plany/przenies-wszystkie', { dzien }),
+  przeniesPlan:    (planId: string) => post<unknown>(`/production-plans/${planId}/przenies-reszte`, { dzien: null }),
+  zamknijPlan:     (planId: string) => patch<unknown>(`/production-plans/${planId}/status`, { status: 'done' }),
+  usunPlan:        (planId: string) => del<unknown>(`/production-plans/${planId}`),
+  przeniesMasowanie: (orderId: string, date: string) => patch<unknown>(`/mixing-orders/${orderId}/move`, { date }),
+  anulujMasowanie: (orderId: string) => patch<unknown>(`/mixing-orders/${orderId}/cancel`, {}),
+}
+
 export const inwentaryzacjaApi = {
   lista:     () => get<Array<Omit<Spis, 'wiersze'> & { pozycji: number; wpisanych: number }>>('/inwentaryzacja'),
   utworz:    (dataSpisu: string, liczacy: string) => post<Spis>('/inwentaryzacja', { dataSpisu, liczacy }),
