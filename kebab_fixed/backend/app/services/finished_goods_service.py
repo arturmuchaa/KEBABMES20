@@ -196,6 +196,14 @@ def _consume_seasoned_for_entry(
             if sm and sm.get("id"):
                 per_batch[sm["id"]] = {"kg": share, "batch_no": bno}
 
+    # Skany zdjęły już swoje kg z partii z etykiety — tu tylko reszta.
+    if plan_line_id and per_batch:
+        from app.services.przyprawione_skan_service import zdjete_skanami
+        ln = cx_query_one(conn, "SELECT seasoned_taken FROM production_plan_lines WHERE id=%s", (plan_line_id,))
+        for bid, kg in zdjete_skanami(ln or {}).items():
+            if bid in per_batch:
+                per_batch[bid]["kg"] = round(max(0.0, float(per_batch[bid]["kg"]) - kg), 3)
+
     if not per_batch:
         logger.warning(
             "finish_day.seasoned_consume.no_target",

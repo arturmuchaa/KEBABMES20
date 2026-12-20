@@ -745,6 +745,15 @@ def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
                           ORDER BY plan_date, order_no""", (dzis - timedelta(days=STARY_PO_DNIACH),)):
         dodaj('stare_masowanie', 2, f"{r['order_no']} ({_d(r['plan_date']):%d.%m}, {r['recipe_name'] or ''}): "
               f"stare otwarte zlecenie masowania — zamknij (nie liczy się do planowania)", mixingOrderId=r['id'])
+    # Produkcja bez przyprawionego w programie: partia z etykiety nie miała kg przy skanie.
+    for r in query_all("""SELECT COALESCE(fu.batch_no,'') AS partia,
+                                 COUNT(*) AS szt, SUM(fu.seasoned_brak_kg) AS kg
+                          FROM finished_units fu
+                          WHERE fu.seasoned_brak_kg > 0.001 AND fu.produced_at >= %s
+                          GROUP BY 1 ORDER BY 1""", (dzis - timedelta(days=PRZYPRAWIONE_WAZNE_DNI),)):
+        dodaj('brak_przyprawionego', 1, f"Partia {r['partia'] or '(bez numeru)'} z etykiety: brakuje {float(r['kg']):g} kg "
+              f"przyprawionego w programie ({int(r['szt'])} szt.) — sprawdź, co poszło do produkcji, i wyjaśnij w zamknięciu dnia",
+              partia=r['partia'])
     # 5. masownia na bieżąco: zamiana receptur / nadwyżka półproduktu
     pozostale: Dict[str, float] = {}
     potrzeby(dzis, kal, pozostale)

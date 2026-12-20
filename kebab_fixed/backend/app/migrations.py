@@ -2305,6 +2305,10 @@ _DDL: list[str] = [
     "WHERE kind='palety_kursu' AND status<>'anulowany'",
     # Planowanie produkcji (19.12.2026): kalendarz działów, grupa kolejności,
     # PILNE i przeniesienie reszty. Szkic masowania = mixing_orders.status='draft'.
+    # Przyprawione schodzi przy skanie sztuki (20.12.2026).
+    "ALTER TABLE production_plan_lines ADD COLUMN IF NOT EXISTS seasoned_taken JSONB NOT NULL DEFAULT '{}'::jsonb",
+    "ALTER TABLE finished_units ADD COLUMN IF NOT EXISTS seasoned_alloc JSONB",
+    "ALTER TABLE finished_units ADD COLUMN IF NOT EXISTS seasoned_brak_kg NUMERIC(10,3) NOT NULL DEFAULT 0",
     # Inwentaryzacja (20.12.2026): spis z natury → stany otwarcia 2027.
     """CREATE TABLE IF NOT EXISTS inwentaryzacje (
         id TEXT PRIMARY KEY,

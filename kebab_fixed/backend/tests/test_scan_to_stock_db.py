@@ -8,8 +8,8 @@ Najważniejszy warunek, ten sam co przy tulejach: `finish_day` NIE MOŻE
 dopisać tych sztuk drugi raz. Zeskanowane wchodzą przy skanie, a przy
 potwierdzeniu biura dopisuje się WYŁĄCZNIE reszta.
 
-Mięso przyprawione konsumuje się nadal RAZ, przy potwierdzeniu dnia — skan
-nie rusza masowni.
+Mięso przyprawione schodzi przy skanie z partii z etykiety (20.12.2026);
+potwierdzenie dnia zdejmuje tylko resztę — razem dokładnie raz.
 
 Testy DB — bez TEST_DATABASE_URL skip."""
 import pytest
@@ -139,7 +139,7 @@ def test_dzien_bez_skanowania_dziala_jak_dotad(sztuki):
 
 
 def test_mieso_przyprawione_schodzi_RAZ_mimo_skanow(db):
-    """Skan nie rusza masowni — mięso konsumuje potwierdzenie dnia."""
+    """Skan zdejmuje swoje kg (20.12.2026), potwierdzenie dnia tylko resztę — razem raz."""
     _plan()
     execute(
         "INSERT INTO seasoned_meat (id, batch_no, recipe_id, kg_produced, "
@@ -151,7 +151,7 @@ def test_mieso_przyprawione_schodzi_RAZ_mimo_skanow(db):
         scan_produced(kod)
 
     po_skanach = query_one("SELECT kg_available, kg_used FROM seasoned_meat WHERE id='sm1'")
-    assert (float(po_skanach["kg_available"]), float(po_skanach["kg_used"])) == (500.0, 0.0)
+    assert (float(po_skanach["kg_available"]), float(po_skanach["kg_used"])) == (430.0, 70.0)
 
     finish_day(FinishDayDto(plan_id="p1", entries=[_wpis(4)]))
 

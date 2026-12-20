@@ -728,6 +728,11 @@ def _restore_reservations(conn, plan_id: str, skip_line_ids: set | None = None) 
             except Exception:
                 ba = {}
         kg_map = _allocation_kg_per_batch(ba if isinstance(ba, dict) else {})
+        # Skany zjadły już część rezerwacji (przyprawione schodzi przy skanie) — oddajemy resztę.
+        from app.services.przyprawione_skan_service import zjedzona_rezerwacja
+        for bid, kg in zjedzona_rezerwacja(old).items():
+            if bid in kg_map:
+                kg_map[bid] = max(0.0, kg_map[bid] - kg)
         per_line_kg.append(kg_map)
         touched_ids.update(kg_map.keys())
     # Lock all touched rows in deterministic order first

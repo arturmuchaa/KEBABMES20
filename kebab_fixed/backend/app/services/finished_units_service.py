@@ -574,6 +574,9 @@ def scan_produced(
         from app.services.unit_stock_service import book_scanned_unit
 
         goods_id = book_scanned_unit(conn, unit)
+        # Mięso przyprawione schodzi od razu — z partii z etykiety (20.12.2026).
+        from app.services.przyprawione_skan_service import zdejmij_za_sztuke
+        zdejmij_za_sztuke(conn, unit)
 
         counts = cx_query_one(
             conn,

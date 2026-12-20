@@ -601,9 +601,13 @@ def settle_plan_balance(conn, plan_id: str, plan_no: str) -> list[Dict[str, Any]
         if row:
             ksiegowane = cx_query_one(
                 conn,
+                # Zdjęte przez ten plan: finish_day (źródło plan) + skany sztuk (źródło produkcja, 20.12.2026).
                 "SELECT COALESCE(-SUM(qty), 0) AS kg FROM stock_movements "
-                "WHERE batch_id=%s AND source_type='plan' AND source_id=%s AND movement_type='OUT'",
-                (sm_id, plan_id),
+                "WHERE batch_id=%s AND movement_type='OUT' AND ("
+                " (source_type='plan' AND source_id=%s) OR"
+                " (source_type='produkcja' AND source_id IN (SELECT fu.id FROM finished_units fu"
+                "   JOIN production_plan_lines l ON l.id = fu.plan_line_id WHERE l.plan_id=%s)))",
+                (sm_id, plan_id, plan_id),
             )
             zdjete = round(float((ksiegowane or {}).get("kg") or 0), 3)
             naprawde = round(kg_in - kg_ret, 3)

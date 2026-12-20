@@ -77,6 +77,8 @@ def atrapa(monkeypatch):
         monkeypatch.setattr(svc, "cx_query_one", a.query_one)
         monkeypatch.setattr(svc, "cx_execute", a.execute)
         monkeypatch.setattr(unit_stock_service, "book_scanned_unit", a.book)
+        from app.services import przyprawione_skan_service
+        monkeypatch.setattr(przyprawione_skan_service, "zdejmij_za_sztuke", lambda conn, unit: 0.0)
         return a
     return zrob
 
