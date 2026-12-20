@@ -40,6 +40,10 @@ def test_utworz_spis_zbiera_sekcje(db):
     ub = _sekcja(s, 'uboczne')
     assert len(ub) == 1 and ub[0]['stanSystemu'] == 7 and ub[0]['refTyp'] == 'byproduct_kind'
     assert _sekcja(s, 'przyprawy')[0]['jednostka'] == 'kg'
+    assert _sekcja(s, 'mieso')[0]['ref'] == {'materialTypeId': 'mat-mieso-zs'}
+    assert _sekcja(s, 'przyprawy')[0]['ref'] == {'ingredientId': 'ing1'}
+    assert _sekcja(s, 'przyprawione')[0]['ref'] == {'recipeId': 'r1'}
+    assert _sekcja(s, 'uboczne')[0]['ref'] == {'kind': 'kosci'}
     assert _sekcja(s, 'wyrob')[0]['stanSystemu'] == 5 and _sekcja(s, 'wyrob')[0]['jednostka'] == 'szt'
     assert all(w['policzono'] is None for w in s['wiersze'])
     assert inw.utworz_spis('2026-12-31', 'Jan T.')['numer'] == 'INW/2/12/26'

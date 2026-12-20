@@ -45,38 +45,40 @@ def _spis_json(s: Dict[str, Any]) -> Dict[str, Any]:
 def _pozycje_cx(conn) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
 
-    def dodaj(sekcja, rows, ref_typ, ref_id, nazwa, partia, data, jedn, stan):
+    def dodaj(sekcja, rows, ref_typ, ref_id, nazwa, partia, data, jedn, stan, ref=lambda r: {}):
         for r in rows:
             out.append({'sekcja': sekcja, 'ref_typ': ref_typ, 'ref_id': ref_id(r), 'nazwa': nazwa(r) or '',
                         'partia': partia(r) or '', 'data': data(r), 'jednostka': jedn(r) or 'kg',
-                        'stan': float(stan(r) or 0)})
+                        'stan': float(stan(r) or 0), 'ref': {k: v for k, v in ref(r).items() if v}})
 
-    dodaj('surowiec', cx_query_all(conn, """SELECT id, internal_batch_no, material_name, supplier_name, received_date, kg_available
+    dodaj('surowiec', cx_query_all(conn, """SELECT id, internal_batch_no, material_name, material_type_id, supplier_name, received_date, kg_available
             FROM raw_batches WHERE kg_available > %s ORDER BY received_date NULLS LAST, internal_batch_no""", (EPS,)),
           'raw', lambda r: r['id'], lambda r: ' · '.join(x for x in (r['material_name'], r['supplier_name']) if x),
-          lambda r: r['internal_batch_no'], lambda r: r['received_date'], lambda r: 'kg', lambda r: r['kg_available'])
-    dodaj('mieso', cx_query_all(conn, """SELECT id, lot_no, material_name, production_date, kg_available FROM meat_stock
+          lambda r: r['internal_batch_no'], lambda r: r['received_date'], lambda r: 'kg', lambda r: r['kg_available'],
+          lambda r: {'materialTypeId': r['material_type_id']})
+    dodaj('mieso', cx_query_all(conn, """SELECT id, lot_no, material_name, material_type_id, production_date, kg_available FROM meat_stock
             WHERE kg_available > %s ORDER BY material_name NULLS LAST, production_date NULLS LAST, lot_no""", (EPS,)),
           'meat', lambda r: r['id'], lambda r: r['material_name'], lambda r: r['lot_no'], lambda r: r['production_date'],
-          lambda r: 'kg', lambda r: r['kg_available'])
-    dodaj('przyprawione', cx_query_all(conn, """SELECT id, batch_no, recipe_name, production_day, kg_available FROM seasoned_meat
+          lambda r: 'kg', lambda r: r['kg_available'], lambda r: {'materialTypeId': r['material_type_id']})
+    dodaj('przyprawione', cx_query_all(conn, """SELECT id, batch_no, recipe_id, recipe_name, production_day, kg_available FROM seasoned_meat
             WHERE COALESCE(status,'') <> 'closed' AND kg_available > %s
             ORDER BY recipe_name NULLS LAST, production_day NULLS LAST, batch_no""", (EPS,)),
           'seasoned', lambda r: r['id'], lambda r: r['recipe_name'], lambda r: r['batch_no'], lambda r: r['production_day'],
-          lambda r: 'kg', lambda r: r['kg_available'])
+          lambda r: 'kg', lambda r: r['kg_available'], lambda r: {'recipeId': r['recipe_id']})
     dodaj('uboczne', cx_query_all(conn, """SELECT kind, SUM(kg) AS kg FROM byproduct_lots WHERE status='open'
             GROUP BY kind HAVING SUM(kg) > %s ORDER BY kind""", (EPS,)),
           'byproduct_kind', lambda r: r['kind'], lambda r: r['kind'], lambda r: '', lambda r: None,
-          lambda r: 'kg', lambda r: r['kg'])
-    dodaj('przyprawy', cx_query_all(conn, """SELECT s.id, s.batch_no, s.ingredient_name, s.received_date, s.expiry_date,
+          lambda r: 'kg', lambda r: r['kg'], lambda r: {'kind': r['kind']})
+    dodaj('przyprawy', cx_query_all(conn, """SELECT s.id, s.batch_no, s.ingredient_id, s.ingredient_name, s.received_date, s.expiry_date,
                    s.qty_available, i.unit FROM ingredient_stock s LEFT JOIN ingredients i ON i.id = s.ingredient_id
             WHERE s.qty_available > %s ORDER BY s.ingredient_name, s.received_date NULLS LAST""", (EPS,)),
           'ingredient', lambda r: r['id'], lambda r: r['ingredient_name'], lambda r: r['batch_no'],
-          lambda r: r['expiry_date'] or r['received_date'], lambda r: r['unit'] or 'kg', lambda r: r['qty_available'])
-    dodaj('opakowania', cx_query_all(conn, """SELECT id, code, name, unit, expiry_date, kg_available FROM packaging
+          lambda r: r['expiry_date'] or r['received_date'], lambda r: r['unit'] or 'kg', lambda r: r['qty_available'],
+          lambda r: {'ingredientId': r['ingredient_id']})
+    dodaj('opakowania', cx_query_all(conn, """SELECT id, code, name, type, unit, expiry_date, kg_available FROM packaging
             WHERE kg_available > %s ORDER BY type, name, created_at""", (EPS,)),
           'packaging', lambda r: r['id'], lambda r: r['name'], lambda r: r['code'], lambda r: r['expiry_date'],
-          lambda r: r['unit'] or 'szt', lambda r: r['kg_available'])
+          lambda r: r['unit'] or 'szt', lambda r: r['kg_available'], lambda r: {'type': r['type']})
     dodaj('wyrob', cx_query_all(conn, """SELECT id, carton_no, recipe_name, product_type_name, kg_per_unit, packed_qty, created_at
             FROM stock_cartons WHERE status='open' AND packed_qty > 0 ORDER BY carton_no""", ()),
           'carton', lambda r: r['id'],
@@ -120,10 +122,10 @@ def utworz_spis(data_spisu: str, liczacy: str) -> Dict[str, Any]:
         for p in _pozycje_cx(conn):
             lp[p['sekcja']] = lp.get(p['sekcja'], 0) + 1
             cx_execute(conn, """INSERT INTO inwentaryzacja_wiersze
-                (id, spis_id, sekcja, lp, ref_typ, ref_id, nazwa, partia, data, jednostka, stan_systemu)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (id, spis_id, sekcja, lp, ref_typ, ref_id, nazwa, partia, data, jednostka, stan_systemu, ref)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)""",
                 (cuid(), sid, p['sekcja'], lp[p['sekcja']], p['ref_typ'], p['ref_id'], p['nazwa'], p['partia'],
-                 p['data'], p['jednostka'], round(p['stan'], 3)))
+                 p['data'], p['jednostka'], round(p['stan'], 3), json.dumps(p['ref'])))
     return pobierz_spis(sid)
 
 

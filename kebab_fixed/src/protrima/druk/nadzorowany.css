@@ -45,3 +45,8 @@
   transform: rotate(-24deg); pointer-events: none; }
 .dn + .dn { break-before: page; }
 @media print { .print-sheet .dn { min-height: 0; } .print-sheet .dn-tabela th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+/* Inwentaryzacja: arkusz do ręcznego wpisu — wysokie wiersze, szeroka kolumna „Policzono”. */
+.dn .inw-arkusz td { height: 22px; }
+.dn .inw-arkusz .lp { width: 26px; text-align: right; }
+.dn .inw-arkusz .ilosc { width: 80px; }
+.dn .inw-bez { margin: 2px 0 8px; font-style: italic; }

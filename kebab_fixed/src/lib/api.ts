@@ -5590,3 +5590,32 @@ export const planowanieApi = {
   priorytet:  (planId: string, lineId: string, priorytet: boolean) => patch<{ ok: boolean }>(`/production-plans/${planId}/lines/${lineId}/priorytet`, { priorytet }),
   przeniesReszte: (planId: string, dzien?: string) => post<{ planId: string | null; dzien: string; linie: number }>(`/production-plans/${planId}/przenies-reszte`, { dzien: dzien ?? null }),
 }
+
+// ── Inwentaryzacja (20.12.2026) ─────────────────────────────────────────
+export type SekcjaSpisu = 'surowiec' | 'mieso' | 'przyprawione' | 'uboczne' | 'przyprawy' | 'opakowania' | 'wyrob'
+export interface SpisWiersz {
+  id: string; sekcja: SekcjaSpisu; lp: number; refTyp: string; refId: string | null
+  nazwa: string; partia: string; data: string | null; jednostka: string
+  stanSystemu: number; policzono: number | null; dopisany: boolean; ref: Record<string, unknown>; uwagi: string | null
+}
+export interface Spis {
+  id: string; numer: string; dataSpisu: string; liczacy: string; status: 'szkic' | 'zatwierdzony'
+  utworzono: string; zatwierdzono: string | null; zatwierdzil: string | null
+  wiersze: SpisWiersz[]; pozycji?: number; wpisanych?: number
+}
+export interface SpisRoznice {
+  sekcje: Array<{ sekcja: SekcjaSpisu; pozycji: number; wpisanych: number; plus: number; minus: number; roznicaSuma: number }>
+  puste: Array<{ sekcja: SekcjaSpisu; lp: number }>
+}
+export const inwentaryzacjaApi = {
+  lista:     () => get<Array<Omit<Spis, 'wiersze'> & { pozycji: number; wpisanych: number }>>('/inwentaryzacja'),
+  utworz:    (dataSpisu: string, liczacy: string) => post<Spis>('/inwentaryzacja', { dataSpisu, liczacy }),
+  pobierz:   (id: string) => get<Spis>(`/inwentaryzacja/${id}`),
+  wpisz:     (id: string, wid: string, policzono: number | null, uwagi?: string) =>
+    put<SpisWiersz>(`/inwentaryzacja/${id}/wiersze/${wid}`, { policzono, uwagi: uwagi ?? null }),
+  dopisz:    (id: string, body: { sekcja: SekcjaSpisu; nazwa: string; ilosc: number; jednostka: string; ref: Record<string, unknown> }) =>
+    post<SpisWiersz>(`/inwentaryzacja/${id}/wiersze`, body),
+  zero:      (id: string, sekcja: SekcjaSpisu) => post<{ ustawiono: number }>(`/inwentaryzacja/${id}/sekcje/${sekcja}/zero`, {}),
+  roznice:   (id: string) => get<SpisRoznice>(`/inwentaryzacja/${id}/roznice`),
+  zatwierdz: (id: string) => post<{ numer: string; korekt: number; nowychPartii: number; odpisanychSztuk: number }>(`/inwentaryzacja/${id}/zatwierdz`, {}),
+}

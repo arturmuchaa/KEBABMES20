@@ -58,3 +58,12 @@ describe('Wycofanie z rynku (29.11.2026)', () => {
     expect(j.indexOf('wycofanie')).toBe(j.indexOf('sledzenie') + 1)
   })
 })
+
+describe('Inwentaryzacja (20.12.2026)', () => {
+  it('moduł jest w PROTRIMA, w sekcji Magazyn na końcu', async () => {
+    const { W_PROTRIMA, ALL_MODULES: wszystkie, NAV_SECTIONS: nav } = await import('./modules')
+    expect(W_PROTRIMA.has('inwentaryzacja')).toBe(true)
+    expect(wszystkie.find(m => m.key === 'inwentaryzacja')?.label).toBe('Inwentaryzacja')
+    expect(nav.find(s => s.label === 'Magazyn')!.keys.at(-1)).toBe('inwentaryzacja')
+  })
+})
