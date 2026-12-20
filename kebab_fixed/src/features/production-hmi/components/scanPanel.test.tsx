@@ -700,3 +700,47 @@ describe('ScanPanel — StrictMode i seria', () => {
     expect(beepOk).toHaveBeenCalledTimes(3)
   })
 })
+
+describe('ScanPanel — komunikat „Zmiana partii”', () => {
+  afterEach(() => localStorage.clear())
+
+  it('skan z inną partią niż poprzedni pokazuje komunikat, OK zamyka', async () => {
+    localStorage.setItem('produkcja.ostatniaPartia', '778')
+    naPozycji(vi.fn().mockResolvedValue(wynik({ batchNo: '779' })))
+    skanuj('KOD-1')
+    const okno = await screen.findByRole('alertdialog')
+    expect(okno.textContent).toContain('Zmiana partii: 778 → 779')
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('ta sama partia — bez komunikatu', async () => {
+    localStorage.setItem('produkcja.ostatniaPartia', '779')
+    const onScan = vi.fn().mockResolvedValue(wynik({ batchNo: '779' }))
+    naPozycji(onScan)
+    skanuj('KOD-1')
+    await waitFor(() => expect(onScan).toHaveBeenCalled())
+    await waitFor(() => expect(beepOk).toHaveBeenCalled())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('błędny skan — bez komunikatu i bez zmiany zapamiętanej partii', async () => {
+    localStorage.setItem('produkcja.ostatniaPartia', '778')
+    naPozycji(vi.fn().mockRejectedValue(new Error('nie znam kodu')))
+    skanuj('ZLY')
+    await waitFor(() => expect(beepErr).toHaveBeenCalled())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(localStorage.getItem('produkcja.ostatniaPartia')).toBe('778')
+  })
+
+  it('następny skan zamyka komunikat sam', async () => {
+    localStorage.setItem('produkcja.ostatniaPartia', '778')
+    const onScan = vi.fn().mockResolvedValueOnce(wynik({ batchNo: '779' })).mockResolvedValue(wynik({ batchNo: '779' }))
+    naPozycji(onScan)
+    skanuj('KOD-1')
+    await screen.findByRole('alertdialog')
+    skanuj('KOD-2')
+    await waitFor(() => expect(onScan).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+})

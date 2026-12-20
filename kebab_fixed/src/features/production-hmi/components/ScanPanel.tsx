@@ -39,6 +39,7 @@ import type { Ramka } from '@/features/scan/buforSkanu'
 import { scanOf, type LineScan } from '../scanProgress'
 import { useModalFocus } from '../useModalFocus'
 import { opiszBladSkanu } from '../skanWynik'
+import { sprawdzZmianePartii } from '../zmianaPartii'
 import { sztukiRazyWaga, type PlanLineView } from './PlanList'
 
 export interface ScanResult {
@@ -72,6 +73,8 @@ export function ScanPanel({ line, lp, scan, onScan, onClose }: ScanPanelProps) {
   const [ostatni, setOstatni] = useState<Wynik | null>(null)
   const [ile, setIle] = useState(0)
   const [bledy, setBledy] = useState<BladSkanu[]>([])
+  /** „Zmiana partii: 778 → 779” — tylko informacja dla hali (spec 2026-12-20). */
+  const [zmiana, setZmiana] = useState<{ z: string; na: string } | null>(null)
   const nrBledu = useRef(0)
   /** Wynik błędny: w dużym polu (z kodem) i na liście sesji. Lista nie
    *  dubluje tego, co właśnie widać w dużym polu — po następnym wyniku
@@ -134,6 +137,8 @@ export function ScanPanel({ line, lp, scan, onScan, onClose }: ScanPanelProps) {
             wynik,
           })
           setIle(n => n + 1)
+          const zm = sprawdzZmianePartii(wynik.batchNo)
+          if (zm) setZmiana(zm)
           beepOk()
         } catch (e: any) {
           if (!zamontowany.current) continue
@@ -164,6 +169,7 @@ export function ScanPanel({ line, lp, scan, onScan, onClose }: ScanPanelProps) {
     }
     const code = r.kod.trim()
     if (!code) return
+    setZmiana(null)
     kolejka.current.push({ code, lineId })
     setWKolejce(kolejka.current.length)
     void przetworz()
@@ -204,6 +210,20 @@ export function ScanPanel({ line, lp, scan, onScan, onClose }: ScanPanelProps) {
           width: 880, maxWidth: '100%', maxHeight: '100%', borderRadius: 14, background: 'var(--panel)', padding: 22,
           border: '1px solid var(--line)', color: 'var(--ink)', boxShadow: '0 20px 60px -20px rgba(0,0,0,.3)',
         }}>
+        {zmiana && (
+          <div role="alertdialog" aria-label="Zmiana partii" data-testid="zmiana-partii"
+            className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-8 p-8 text-center"
+            style={{ background: '#facc15', color: '#000' }}>
+            <div className="hmi-v10-mono font-extrabold leading-tight" style={{ fontSize: 72 }}>
+              Zmiana partii: {zmiana.z} → {zmiana.na}
+            </div>
+            <button type="button" onClick={() => { setZmiana(null); wroc() }}
+              className="text-[34px] font-extrabold"
+              style={{ minHeight: 96, minWidth: 260, borderRadius: 16, background: '#000', color: '#facc15', border: 'none' }}>
+              OK
+            </button>
+          </div>
+        )}
         <div className="flex items-center gap-4 flex-shrink-0">
           <span className="hmi-v10-mono text-[22px] font-extrabold flex-shrink-0"
             style={{ background: 'var(--accent)', color: '#fff', borderRadius: 9, padding: '6px 13px' }}>{lp}</span>
