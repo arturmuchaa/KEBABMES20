@@ -749,7 +749,8 @@ def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
     for r in query_all("""SELECT COALESCE(fu.batch_no,'') AS partia,
                                  COUNT(*) AS szt, SUM(fu.seasoned_brak_kg) AS kg
                           FROM finished_units fu
-                          WHERE fu.seasoned_brak_kg > 0.001 AND fu.produced_at >= %s
+                          WHERE fu.seasoned_brak_kg > 0.001 AND fu.seasoned_brak_rozliczony_at IS NULL
+                            AND fu.produced_at >= %s
                           GROUP BY 1 ORDER BY 1""", (dzis - timedelta(days=PRZYPRAWIONE_WAZNE_DNI),)):
         dodaj('brak_przyprawionego', 1, f"Partia {r['partia'] or '(bez numeru)'} z etykiety: brakuje {float(r['kg']):g} kg "
               f"przyprawionego w programie ({int(r['szt'])} szt.) — sprawdź, co poszło do produkcji, i wyjaśnij w zamknięciu dnia",

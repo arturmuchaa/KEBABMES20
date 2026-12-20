@@ -37,7 +37,7 @@ TEMATY: dict[str, tuple[str, ...]] = {
         "production_plans", "production_plan_lines", "plan_line_pallets", "plan_batch_balance",
         "production_sessions", "mixing_orders", "mixing_order_lots", "mixing_sessions",
         "mixing_session_lots", "mixing_charges", "seasoned_meat", "seasoned_pallets",
-        "meat_stock", "meat_pallets",
+        "meat_stock", "meat_pallets", "zamkniecie_dnia_wpisy", "zamkniecie_dnia",
     ),
     "przyjecia": (
         "receptions", "reception_checks", "reception_supplier_batches", "raw_batches",

@@ -2309,6 +2309,31 @@ _DDL: list[str] = [
     "ALTER TABLE production_plan_lines ADD COLUMN IF NOT EXISTS seasoned_taken JSONB NOT NULL DEFAULT '{}'::jsonb",
     "ALTER TABLE finished_units ADD COLUMN IF NOT EXISTS seasoned_alloc JSONB",
     "ALTER TABLE finished_units ADD COLUMN IF NOT EXISTS seasoned_brak_kg NUMERIC(10,3) NOT NULL DEFAULT 0",
+    # Zamknięcie dnia (20.12.2026): reszta przyprawionego per partia + zamknięte dni.
+    "ALTER TABLE finished_units ADD COLUMN IF NOT EXISTS seasoned_brak_rozliczony_at TIMESTAMPTZ",
+    """CREATE TABLE IF NOT EXISTS zamkniecie_dnia_wpisy (
+        id TEXT PRIMARY KEY,
+        dzien DATE NOT NULL,
+        seasoned_id TEXT NOT NULL,
+        batch_no TEXT NOT NULL DEFAULT '',
+        recipe_name TEXT NOT NULL DEFAULT '',
+        kg_przed NUMERIC(10,3) NOT NULL,
+        kg_wpisane NUMERIC(10,3) NOT NULL,
+        ubytek_kg NUMERIC(10,3) NOT NULL,
+        zuzycie_kg NUMERIC(10,3) NOT NULL DEFAULT 0,
+        skonczona BOOLEAN NOT NULL DEFAULT false,
+        status_przed TEXT,
+        kto TEXT NOT NULL DEFAULT '',
+        kiedy TIMESTAMPTZ NOT NULL DEFAULT now(),
+        anulowany_at TIMESTAMPTZ
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_zamkniecie_dnia_wpisy ON zamkniecie_dnia_wpisy(dzien, seasoned_id)",
+    """CREATE TABLE IF NOT EXISTS zamkniecie_dnia (
+        dzien DATE PRIMARY KEY,
+        kto TEXT NOT NULL DEFAULT '',
+        kiedy TIMESTAMPTZ NOT NULL DEFAULT now(),
+        otwarte INT NOT NULL DEFAULT 0
+    )""",
     # Inwentaryzacja (20.12.2026): spis z natury → stany otwarcia 2027.
     """CREATE TABLE IF NOT EXISTS inwentaryzacje (
         id TEXT PRIMARY KEY,
