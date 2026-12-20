@@ -54,6 +54,8 @@ import { WrappingModal } from '@/features/production-hmi/components/WrappingModa
 import { PackagingPicker } from '@/features/production-hmi/components/PackagingPicker'
 import { MovePiecesModal } from '@/features/production-hmi/components/MovePiecesModal'
 import { PasekSkanera } from '@/features/production-hmi/components/PasekSkanera'
+import { ZmianaPartiiOkno } from '@/features/production-hmi/components/ZmianaPartiiOkno'
+import { sprawdzZmianePartii } from '@/features/production-hmi/zmianaPartii'
 import { WywozPalety, type WynikWywozu } from '@/features/production-hmi/components/WywozPalety'
 import { ZwrotKoncowki } from '@/features/production-hmi/components/ZwrotKoncowki'
 import { PaletyBezKodu } from '@/features/production-hmi/components/PaletyBezKodu'
@@ -326,7 +328,11 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   // ── Kolejka skanów (FIFO, jeden POST w locie, plan zamrożony w rekordzie) ──
   const wyslijSkan = useCallback((r: RekordSkanu) =>
     finishedUnitsApi.scanProduced(r.kod, undefined, undefined, { expectedPlanId: r.planId }), [])
+  // „Zmiana partii: 778 → 779” — tylko informacja dla hali (spec 2026-12-20-zamkniecie-dnia).
+  const [zmianaPartii, setZmianaPartii] = useState<{ z: string; na: string } | null>(null)
   const poSkanie = useCallback((r: RekordSkanu, wynik: ScanProducedResult) => {
+    const zm = sprawdzZmianePartii(wynik.batchNo)
+    if (zm) setZmianaPartii(zm)
     potwierdzSkan(wynik, wynik.planId || r.planId)
     harmonogram.current?.poZapisie()
   }, [potwierdzSkan])
@@ -974,6 +980,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
       </header>
 
       <div data-testid="hmi-produkcja-glowny" className="phmi-main flex-1 min-h-0 overflow-hidden flex flex-col">
+        {zmianaPartii && <ZmianaPartiiOkno zmiana={zmianaPartii} onOk={() => setZmianaPartii(null)} />}
         <PasekSkanera wstrzymany={powodWstrzymania} stan={kolejka.stan} alarm={alarmKolejki}
           lpOstatniego={ostatniaLiniaSkanu ? lpPozycji(ostatniaLiniaSkanu) : 0}
           pole={poleSkanu} handlers={pole} onPrzeczytane={kolejka.wyczyscBledy} />

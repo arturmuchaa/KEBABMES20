@@ -1806,3 +1806,29 @@ describe('ProductionHmiPage — wywóz palety mięsa na halę (plan produkcji 26
     expect(await screen.findByTestId('okno-zwrotu')).toBeTruthy()
   })
 })
+
+describe('ProductionHmiPage — komunikat „Zmiana partii” przy skanie z głównego ekranu', () => {
+  afterEach(() => localStorage.clear())
+
+  it('skan sztuki innej partii niż poprzednia pokazuje komunikat do OK', async () => {
+    localStorage.setItem('produkcja.ostatniaPartia', '778')
+    stan.sztukaPozycji = { [SZT_A1]: 'l1' }
+    ekran()
+    await skanerGotowy()
+    skanuj(SZT_A1)
+    const okno = await screen.findByRole('alertdialog')
+    expect(okno.textContent).toContain('Zmiana partii: 778 → 250826 344')
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('ta sama partia — bez komunikatu', async () => {
+    localStorage.setItem('produkcja.ostatniaPartia', '250826 344')
+    stan.sztukaPozycji = { [SZT_A1]: 'l1' }
+    ekran()
+    await skanerGotowy()
+    skanuj(SZT_A1)
+    await waitFor(() => expect(liczba('skaner-zapisane')).toBe('1'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+})

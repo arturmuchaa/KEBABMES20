@@ -40,6 +40,7 @@ import { scanOf, type LineScan } from '../scanProgress'
 import { useModalFocus } from '../useModalFocus'
 import { opiszBladSkanu } from '../skanWynik'
 import { sprawdzZmianePartii } from '../zmianaPartii'
+import { ZmianaPartiiOkno } from './ZmianaPartiiOkno'
 import { sztukiRazyWaga, type PlanLineView } from './PlanList'
 
 export interface ScanResult {
@@ -209,20 +210,7 @@ export function ScanPanel({ line, lp, scan, onScan, onClose }: ScanPanelProps) {
           width: 880, maxWidth: '100%', maxHeight: '100%', borderRadius: 14, background: 'var(--panel)', padding: 22,
           border: '1px solid var(--line)', color: 'var(--ink)', boxShadow: '0 20px 60px -20px rgba(0,0,0,.3)',
         }}>
-        {zmiana && (
-          <div role="alertdialog" aria-label="Zmiana partii" data-testid="zmiana-partii"
-            className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-8 p-8 text-center"
-            style={{ background: '#facc15', color: '#000' }}>
-            <div className="hmi-v10-mono font-extrabold leading-tight" style={{ fontSize: 72 }}>
-              Zmiana partii: {zmiana.z} → {zmiana.na}
-            </div>
-            <button type="button" onClick={() => { setZmiana(null); wroc() }}
-              className="text-[34px] font-extrabold"
-              style={{ minHeight: 96, minWidth: 260, borderRadius: 16, background: '#000', color: '#facc15', border: 'none' }}>
-              OK
-            </button>
-          </div>
-        )}
+        {zmiana && <ZmianaPartiiOkno zmiana={zmiana} onOk={() => { setZmiana(null); wroc() }} />}
         <div className="flex items-center gap-4 flex-shrink-0">
           <span className="hmi-v10-mono text-[22px] font-extrabold flex-shrink-0"
             style={{ background: 'var(--accent)', color: '#fff', borderRadius: 9, padding: '6px 13px' }}>{lp}</span>
