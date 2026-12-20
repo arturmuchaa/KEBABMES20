@@ -260,3 +260,179 @@ def roznice(spis_id: str) -> Dict[str, Any]:
             sekcje.append({'sekcja': sek, 'pozycji': len(ws), 'wpisanych': wp, 'plus': plus, 'minus': minus,
                            'roznicaSuma': round(suma, 3)})
     return {'sekcje': sekcje, 'puste': puste}
+
+
+# ── zatwierdzenie ────────────────────────────────────────────────────────
+
+NAZWY_SEKCJI = {'surowiec': 'Surowiec', 'mieso': 'Mięso z rozbioru', 'przyprawione': 'Przyprawione',
+                'uboczne': 'Produkty uboczne', 'przyprawy': 'Przyprawy i dodatki', 'opakowania': 'Opakowania',
+                'wyrob': 'Wyrób gotowy'}
+
+# ref_typ → (tabela, kolumna stanu, product_type ruchu, kolumna numeru do komunikatów)
+_TABELE = {
+    'raw': ('raw_batches', 'kg_available', 'raw', 'internal_batch_no'),
+    'meat': ('meat_stock', 'kg_available', 'meat', 'lot_no'),
+    'seasoned': ('seasoned_meat', 'kg_available', 'seasoned', 'batch_no'),
+    'ingredient': ('ingredient_stock', 'qty_available', 'ingredient', 'batch_no'),
+    'packaging': ('packaging', 'kg_available', 'packaging', 'code'),
+}
+
+
+def _ruch_cx(conn, ptype: str, batch_id: str, delta: float, spis_id: str) -> None:
+    from app.utils.stock import create_stock_movement
+    create_stock_movement(conn, product_type=ptype, batch_id=batch_id, qty=abs(delta),
+                          movement_type='IN' if delta > 0 else 'OUT', source_type='inwentaryzacja', source_id=spis_id)
+
+
+def _ustaw_partie_cx(conn, w: Dict[str, Any], spis: Dict[str, Any]) -> bool:
+    tab, kol, ptype, nrkol = _TABELE[w['ref_typ']]
+    row = cx_query_one(conn, f"SELECT * FROM {tab} WHERE id=%s FOR UPDATE", (w['ref_id'],))
+    if not row:
+        return False
+    nowy = float(w['policzono'])
+    stary = float(row.get(kol) or 0)
+    if w['ref_typ'] == 'seasoned' and (row.get('status') or '') == 'closed':
+        stary = 0.0
+    rez = float(row.get('kg_reserved') or 0)
+    if nowy + EPS < rez:
+        raise HTTPException(409, f"{row.get(nrkol) or w['partia']}: {rez:g} kg zarezerwowane pod plan — "
+                                 f"najpierw zwolnij plan, potem zatwierdź spis")
+    delta = round(nowy - stary, 3)
+    if abs(delta) < EPS:
+        return False
+    _ruch_cx(conn, ptype, w['ref_id'], delta, spis['id'])
+    if w['ref_typ'] == 'seasoned':
+        cx_execute(conn, """UPDATE seasoned_meat SET kg_available=%s, kg_produced=GREATEST(0, kg_produced + %s),
+                            status = CASE WHEN %s <= 0.001 THEN 'closed' ELSE status END,
+                            reconciled_at=now(), reconcile_reason=%s WHERE id=%s""",
+                   (nowy, delta, nowy, f"Inwentaryzacja {spis['numer']}", w['ref_id']))
+    else:
+        cx_execute(conn, f"UPDATE {tab} SET {kol}=%s WHERE id=%s", (nowy, w['ref_id']))
+    return True
+
+
+def _uboczne_cx(conn, kind: str, kg: float, spis: Dict[str, Any], numer_partii: str) -> int:
+    """Zamyka otwarte partie rodzaju (status 'inventoried'), a policzone kg idą do jednej nowej partii."""
+    stare = cx_query_all(conn, "SELECT id, kg FROM byproduct_lots WHERE status='open' AND kind=%s FOR UPDATE", (kind,))
+    suma = sum(float(r['kg'] or 0) for r in stare)
+    if abs(kg - suma) < EPS:
+        return 0
+    for r in stare:
+        if float(r['kg'] or 0) > EPS:
+            _ruch_cx(conn, 'byproduct', r['id'], -float(r['kg']), spis['id'])
+    if stare:
+        cx_execute(conn, "UPDATE byproduct_lots SET status='inventoried', disposed_at=now() WHERE id = ANY(%s)",
+                   ([r['id'] for r in stare],))
+    if kg > EPS:
+        nid = cuid()
+        cx_execute(conn, """INSERT INTO byproduct_lots(id, kind, kg, status, raw_batch_no, doc_ref)
+                            VALUES (%s,%s,%s,'open',%s,%s)""", (nid, kind, kg, numer_partii, spis['numer']))
+        _ruch_cx(conn, 'byproduct', nid, kg, spis['id'])
+    return 1
+
+
+def _odpisz_sztuki_cx(conn, ids: List[str]) -> None:
+    # Odpięte od kartonu i palety: reszta programu (załadunek, przenoszenie
+    # kartonów) zakłada, że każda sztuka przypięta do kartonu w nim leży.
+    cx_execute(conn, """UPDATE finished_units SET status='odpisany', carton_id=NULL, pallet_id=NULL
+                        WHERE id = ANY(%s)""", (ids,))
+
+
+def _wyrob_cx(conn, w: Dict[str, Any]) -> int:
+    nowy = int(round(float(w['policzono'])))
+    if w['ref_typ'] == 'carton':
+        k = cx_query_one(conn, "SELECT packed_qty FROM stock_cartons WHERE id=%s FOR UPDATE", (w['ref_id'],))
+        if not k:
+            return 0
+        n = int(k['packed_qty'] or 0) - nowy
+        if n <= 0:
+            return 0
+        ids = [r['id'] for r in cx_query_all(conn, """SELECT id FROM finished_units WHERE carton_id=%s
+                     AND status IN ('produced','packed') ORDER BY produced_at DESC NULLS LAST, id DESC LIMIT %s FOR UPDATE""",
+                                             (w['ref_id'], n))]
+        _odpisz_sztuki_cx(conn, ids)
+        cx_execute(conn, "UPDATE stock_cartons SET packed_qty = GREATEST(0, packed_qty - %s) WHERE id=%s", (n, w['ref_id']))
+        return n
+    rec, pt, kg = (w['ref_id'] or '||').split('|')
+    ids = [r['id'] for r in cx_query_all(conn, """SELECT id FROM finished_units WHERE status IN ('produced','packed')
+               AND carton_id IS NULL AND COALESCE(recipe_id,'')=%s AND COALESCE(product_type_id,'')=%s AND weight_kg=%s
+               ORDER BY produced_at DESC NULLS LAST, id DESC FOR UPDATE""", (rec, pt, float(kg or 0)))]
+    n = len(ids) - nowy
+    if n <= 0:
+        return 0
+    _odpisz_sztuki_cx(conn, ids[:n])
+    return n
+
+
+def _dopisany_cx(conn, w: Dict[str, Any], spis: Dict[str, Any]) -> bool:
+    kg = float(w['policzono'] or 0)
+    if kg <= EPS:
+        return False
+    ref = w.get('ref') or {}
+    nr = f"{spis['numer']}/{w['lp']}"
+    d = spis['data_spisu']
+    nid = cuid()
+    sek = w['sekcja']
+    if sek == 'surowiec':
+        cx_execute(conn, """INSERT INTO raw_batches(id, internal_batch_no, supplier_name, kg_received, kg_available,
+                            material_type_id, material_name, received_date, status, notes)
+                            VALUES (%s,%s,'',%s,%s,%s,%s,%s,'available',%s)""",
+                   (nid, nr, kg, kg, ref.get('materialTypeId'), w['nazwa'], d, f"Inwentaryzacja {spis['numer']}"))
+        _ruch_cx(conn, 'raw', nid, kg, spis['id'])
+    elif sek == 'mieso':
+        cx_execute(conn, """INSERT INTO meat_stock(id, lot_no, kg_initial, kg_available, material_type_id, material_name,
+                            production_date, status) VALUES (%s,%s,%s,%s,%s,%s,%s,'available')""",
+                   (nid, nr, kg, kg, ref.get('materialTypeId'), w['nazwa'], d))
+        _ruch_cx(conn, 'meat', nid, kg, spis['id'])
+    elif sek == 'przyprawione':
+        r = cx_query_one(conn, "SELECT name FROM recipes WHERE id=%s", (ref.get('recipeId'),)) if ref.get('recipeId') else None
+        cx_execute(conn, """INSERT INTO seasoned_meat(id, batch_no, recipe_id, recipe_name, kg_produced, kg_available,
+                            production_day, reconcile_reason) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   (nid, nr, ref.get('recipeId'), (r or {}).get('name') or w['nazwa'], kg, kg, d,
+                    f"Inwentaryzacja {spis['numer']}"))
+        _ruch_cx(conn, 'seasoned', nid, kg, spis['id'])
+    elif sek == 'przyprawy':
+        cx_execute(conn, """INSERT INTO ingredient_stock(id, ingredient_id, ingredient_name, qty_available, qty_initial,
+                            batch_no, received_date, notes) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   (nid, ref.get('ingredientId'), w['nazwa'], kg, kg, nr, d, f"Inwentaryzacja {spis['numer']}"))
+        _ruch_cx(conn, 'ingredient', nid, kg, spis['id'])
+    elif sek == 'opakowania':
+        cx_execute(conn, """INSERT INTO packaging(id, code, name, type, unit, kg_initial, kg_available, notes)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   (nid, nr, w['nazwa'], ref.get('type') or 'opakowanie', w['jednostka'], kg, kg,
+                    f"Inwentaryzacja {spis['numer']}"))
+        _ruch_cx(conn, 'packaging', nid, kg, spis['id'])
+    elif sek == 'uboczne':
+        return bool(_uboczne_cx(conn, ref.get('kind') or w['nazwa'], kg, spis, nr))
+    else:
+        return False   # wyrób spoza etykiet — tylko protokół
+    return True
+
+
+def zatwierdz(spis_id: str, kto: str) -> Dict[str, Any]:
+    korekt = nowych = odpisanych = 0
+    with transaction() as conn:
+        spis = _szkic_cx(conn, spis_id)
+        rows = cx_query_all(conn, "SELECT * FROM inwentaryzacja_wiersze WHERE spis_id=%s", (spis_id,))
+        kol = {k: i for i, k in enumerate(SEKCJE)}
+        rows.sort(key=lambda r: (kol.get(r['sekcja'], 99), int(r['lp'])))
+        puste = [r for r in rows if r['policzono'] is None]
+        if puste:
+            opis = '; '.join(f"{NAZWY_SEKCJI.get(r['sekcja'], r['sekcja'])}: Lp {r['lp']}" for r in puste[:20])
+            reszta = f" i {len(puste) - 20} więcej" if len(puste) > 20 else ''
+            raise HTTPException(400, f"Nie wpisano wszystkich pozycji ({len(puste)}): {opis}{reszta}")
+        for w in rows:
+            t = w['ref_typ']
+            if w['dopisany']:
+                nowych += 1 if (_dopisany_cx(conn, w, spis) and w['sekcja'] != 'uboczne') else 0
+            elif t in _TABELE:
+                korekt += 1 if _ustaw_partie_cx(conn, w, spis) else 0
+            elif t == 'byproduct_kind':
+                korekt += _uboczne_cx(conn, w['ref_id'], float(w['policzono']), spis, f"{spis['numer']}/{w['lp']}")
+            elif t in ('carton', 'units_group'):
+                n = _wyrob_cx(conn, w)
+                odpisanych += n
+                korekt += 1 if n else 0
+        cx_execute(conn, "UPDATE inwentaryzacje SET status='zatwierdzony', zatwierdzono=now(), zatwierdzil=%s WHERE id=%s",
+                   ((kto or '').strip() or None, spis_id))
+    return {'numer': spis['numer'], 'korekt': korekt, 'nowychPartii': nowych, 'odpisanychSztuk': odpisanych}
