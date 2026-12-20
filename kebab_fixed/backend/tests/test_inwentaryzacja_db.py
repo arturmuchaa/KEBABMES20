@@ -1,0 +1,96 @@
+"""Inwentaryzacja: utworzenie spisu z bieżących stanów, wpisy, różnice."""
+import pytest
+from fastapi import HTTPException
+
+from app.db import execute
+from app.services import inwentaryzacja_service as inw
+
+
+def stany():
+    """Po jednej pozycji w każdej sekcji (dane fikcyjne)."""
+    execute("INSERT INTO raw_batches(id, internal_batch_no, supplier_name, kg_received, kg_available, material_name) "
+            "VALUES ('rb1','P/1','DOSTAWCA TEST',500,400,'Ćwiartka')")
+    execute("INSERT INTO meat_stock(id, lot_no, kg_initial, kg_available, material_type_id, material_name) "
+            "VALUES ('ms1','ROZ/1',120,100,'mat-mieso-zs','Mięso z/s'), ('ms0','ROZ/0',50,0,'mat-mieso-zs','Mięso z/s')")
+    execute("INSERT INTO recipes(id, name) VALUES ('r1','BEYAZ TEST')")
+    execute("INSERT INTO seasoned_meat(id, batch_no, recipe_id, recipe_name, kg_produced, kg_available) "
+            "VALUES ('sm1','PP/1','r1','BEYAZ TEST',60,50)")
+    execute("INSERT INTO byproduct_lots(id, kind, kg, status) VALUES ('bp1','kosci',3,'open'), ('bp2','kosci',4,'open')")
+    execute("INSERT INTO ingredients(id, name, unit) VALUES ('ing1','Sól','kg')")
+    execute("INSERT INTO ingredient_stock(id, ingredient_id, ingredient_name, qty_available, qty_initial, batch_no) "
+            "VALUES ('is1','ing1','Sól',5,25,'S/1')")
+    execute("INSERT INTO packaging(id, code, name, type, unit, kg_initial, kg_available) "
+            "VALUES ('pk1','T1','Tuleja 50','tuleja','szt',100,80)")
+    execute("INSERT INTO stock_cartons(id, carton_no, recipe_name, product_type_name, kg_per_unit, target_qty, packed_qty, status) "
+            "VALUES ('sc1',101,'BEYAZ TEST','Kebab',20,8,5,'open')")
+
+
+def _sekcja(s, nazwa):
+    return [w for w in s['wiersze'] if w['sekcja'] == nazwa]
+
+
+def test_utworz_spis_zbiera_sekcje(db):
+    stany()
+    s = inw.utworz_spis('2026-12-31', 'Jan T.')
+    assert s['numer'] == 'INW/1/12/26' and s['status'] == 'szkic' and s['liczacy'] == 'Jan T.'
+    for sek in ('surowiec', 'mieso', 'przyprawione', 'uboczne', 'przyprawy', 'opakowania', 'wyrob'):
+        assert _sekcja(s, sek), sek
+        assert _sekcja(s, sek)[0]['lp'] == 1
+    assert [w['partia'] for w in _sekcja(s, 'mieso')] == ['ROZ/1']
+    ub = _sekcja(s, 'uboczne')
+    assert len(ub) == 1 and ub[0]['stanSystemu'] == 7 and ub[0]['refTyp'] == 'byproduct_kind'
+    assert _sekcja(s, 'przyprawy')[0]['jednostka'] == 'kg'
+    assert _sekcja(s, 'wyrob')[0]['stanSystemu'] == 5 and _sekcja(s, 'wyrob')[0]['jednostka'] == 'szt'
+    assert all(w['policzono'] is None for w in s['wiersze'])
+    assert inw.utworz_spis('2026-12-31', 'Jan T.')['numer'] == 'INW/2/12/26'
+    assert [x['numer'] for x in inw.lista_spisow()] == ['INW/2/12/26', 'INW/1/12/26']
+
+
+def _wiersz(s, sek, lp=1):
+    return next(w for w in s['wiersze'] if w['sekcja'] == sek and w['lp'] == lp)
+
+
+def test_wpis_i_roznice(db):
+    stany()
+    s = inw.utworz_spis('2026-12-31', 'Jan T.')
+    inw.wpisz(s['id'], _wiersz(s, 'mieso')['id'], 90)
+    r = inw.roznice(s['id'])
+    m = next(x for x in r['sekcje'] if x['sekcja'] == 'mieso')
+    assert m == {'sekcja': 'mieso', 'pozycji': 1, 'wpisanych': 1, 'plus': 0, 'minus': 1, 'roznicaSuma': -10.0}
+    assert {'sekcja': 'surowiec', 'lp': 1} in r['puste']
+
+
+def test_reszta_zero_tylko_puste(db):
+    stany()
+    s = inw.utworz_spis('2026-12-31', 'Jan T.')
+    inw.wpisz(s['id'], _wiersz(s, 'mieso')['id'], 90)
+    execute("INSERT INTO meat_stock(id, lot_no, kg_initial, kg_available, material_name) VALUES ('ms2','ROZ/2',10,10,'Filet')")
+    s = inw.utworz_spis('2026-12-31', 'Jan T.')
+    inw.wpisz(s['id'], _wiersz(s, 'mieso', 1)['id'], 90)
+    assert inw.reszta_zero(s['id'], 'mieso') == 1
+    s = inw.pobierz_spis(s['id'])
+    assert sorted(w['policzono'] for w in _sekcja(s, 'mieso')) == [0, 90]
+
+
+def test_dopisz_numeruje_dalej(db):
+    stany()
+    s = inw.utworz_spis('2026-12-31', 'Jan T.')
+    w = inw.dopisz(s['id'], 'mieso', 'Filet', 25, 'kg', {'materialTypeId': 'mat-filet-kurczak'})
+    assert w['lp'] == 2 and w['dopisany'] is True and w['stanSystemu'] == 0 and w['policzono'] == 25
+
+
+def test_edycja_po_zatwierdzeniu_409(db):
+    stany()
+    s = inw.utworz_spis('2026-12-31', 'Jan T.')
+    execute("UPDATE inwentaryzacje SET status='zatwierdzony' WHERE id=%s", (s['id'],))
+    with pytest.raises(HTTPException) as e:
+        inw.wpisz(s['id'], _wiersz(s, 'mieso')['id'], 1)
+    assert e.value.status_code == 409
+
+
+def test_ujemne_400(db):
+    stany()
+    s = inw.utworz_spis('2026-12-31', 'Jan T.')
+    with pytest.raises(HTTPException) as e:
+        inw.wpisz(s['id'], _wiersz(s, 'mieso')['id'], -1)
+    assert e.value.status_code == 400
