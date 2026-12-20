@@ -41,6 +41,18 @@ describe('Saldo palet', () => {
     expect(screen.queryByText('Tylko Pojemniki')).toBeNull()
   })
 
+  it('dostawcy nie trafiają do salda palet, nawet z paletami (to osobny dział pojemników)', async () => {
+    api.balances.mockResolvedValue([
+      ...SALDA,
+      { ...zero, id: 'cp4', nip: 'PL0000000004', name: 'Dostawca Mięsa', address: '', pallet_h1: 2164, pallet_plastic: -6, unconfirmed: 0, last_movement: '2026-12-19', roles: ['supplier'] },
+      { ...zero, id: 'cp5', nip: 'PL0000000005', name: 'Bez Roli Odbiorca', address: '', pallet_euro: -2, unconfirmed: 0, last_movement: '2026-12-19', roles: [] },
+    ])
+    mount()
+    await waitFor(() => expect(within(lista()).getAllByTestId('klient').map(e => e.textContent))
+      .toEqual(['Yalcin Handel GmbH', 'Mały Klient', 'Bez Roli Odbiorca']))
+    expect(screen.queryByText('Dostawca Mięsa')).toBeNull()
+  })
+
   it('panel klienta: historia samych palet z numerem druku', async () => {
     mount()
     fireEvent.click(await within(lista()).findByText('Yalcin Handel GmbH'))

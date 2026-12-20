@@ -20,6 +20,9 @@ const zeZnakiem = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
  * Księga ta sama co „Saldo pojemników” w starym panelu; tu tylko palety,
  * z historią, wpisem zwrotu i zestawieniem PDF dla klienta.
  */
+// Tu tylko palety klientów. Dostawców (pojemniki, palety z przyjęć) obsłuży osobny dział.
+const tylkoDostawca = (r: ContainerBalanceRow) => (r.roles ?? []).includes('supplier') && !(r.roles ?? []).includes('client')
+
 export function SaldoPaletModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
   const app = useApp()
   const [salda, setSalda] = useState<ContainerBalanceRow[] | null>(null)
@@ -38,7 +41,7 @@ export function SaldoPaletModule({ active, setCtx, setCmds }: { active: boolean;
   }, [])
   useEffect(() => { wczytaj() }, [wczytaj])
 
-  const zPaletami = useMemo(() => (salda ?? []).filter(r => PALETY.some(a => saldo(r, a) !== 0))
+  const zPaletami = useMemo(() => (salda ?? []).filter(r => !tylkoDostawca(r) && PALETY.some(a => saldo(r, a) !== 0))
     .sort((a, b) => uKlienta(b) - uKlienta(a) || a.name.localeCompare(b.name, 'pl')), [salda])
   const widoczne = useMemo(() => {
     const q = szukaj.trim().toLowerCase()
