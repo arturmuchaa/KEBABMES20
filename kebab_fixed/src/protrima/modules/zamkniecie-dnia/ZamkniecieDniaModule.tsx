@@ -28,10 +28,10 @@ export function ZamkniecieDniaModule({ active, setCtx, setCmds }: Props) {
   useEffect(() => { wczytaj() }, [wczytaj])
   useNaZywo(['plan', 'wyrob'], wczytaj, { aktywny: active })
 
-  const akcja = useCallback(async (tytul: string, fn: () => Promise<unknown>) => {
+  const akcja = useCallback(async (tytul: string, fn: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true)
-    try { await fn(); wczytaj() }
-    catch (e) { app.toast({ kind: 'warn', title: tytul, detail: blad(e) }) }
+    try { await fn(); wczytaj(); return true }
+    catch (e) { app.toast({ kind: 'warn', title: tytul, detail: blad(e) }); return false }
     finally { setBusy(false) }
   }, [app, wczytaj])
 
@@ -158,10 +158,12 @@ function Sekcja({ tytul, ile, pusta, opis, akcja, children, bezLicznika }: {
   )
 }
 
-function WierszPartii({ r, busy, onZapisz }: { r: PartiaDnia; busy: boolean; onZapisz: (skonczona: boolean, kg: number | null) => void }) {
+function WierszPartii({ r, busy, onZapisz }: { r: PartiaDnia; busy: boolean; onZapisz: (skonczona: boolean, kg: number | null) => Promise<boolean> }) {
   const [tekst, setTekst] = useState('')
   const kg = parseKg(tekst)
   const dobra = kg !== null && !Number.isNaN(kg)
+  // Po udanym zapisie pole wraca do pustego — wynik stoi w kolumnie „Wynik”.
+  const zapisz = (skonczona: boolean, v: number | null) => { void onZapisz(skonczona, v).then(ok => { if (ok) setTekst('') }) }
   return (
     <>
       <tr>
@@ -172,9 +174,9 @@ function WierszPartii({ r, busy, onZapisz }: { r: PartiaDnia; busy: boolean; onZ
         <td style={{ whiteSpace: 'nowrap' }}>
           <input className="input sm" style={{ width: 90 }} inputMode="decimal" placeholder="kg" aria-label={`Zostało kg partii ${r.partia}`}
             value={tekst} onChange={e => setTekst(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && dobra) onZapisz(false, kg) }} />{' '}
-          <button className="btn sm" disabled={busy || !dobra} onClick={() => dobra && onZapisz(false, kg)}>Zostało</button>{' '}
-          <button className="btn sm" disabled={busy} onClick={() => onZapisz(true, null)}>Skończona</button>
+            onKeyDown={e => { if (e.key === 'Enter' && dobra) zapisz(false, kg) }} />{' '}
+          <button className="btn sm" disabled={busy || !dobra} onClick={() => { if (dobra) zapisz(false, kg) }}>Zostało</button>{' '}
+          <button className="btn sm" disabled={busy} onClick={() => zapisz(true, null)}>Skończona</button>
         </td>
         <td>{r.wpis
           ? <span className={`tag${r.wpis.ubytekKg > 0 ? ' warn' : ' ok'}`}><span>{r.wpis.skonczona ? 'skończona' : `zostało ${kgTekst(r.wpis.kgWpisane)}`}</span> · <span>{ubytekTekst(r.wpis.ubytekKg, r.wpis.ubytekProc)}</span></span>

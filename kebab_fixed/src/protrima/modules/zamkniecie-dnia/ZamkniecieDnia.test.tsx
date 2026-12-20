@@ -65,8 +65,9 @@ describe('ZamkniecieDniaModule', () => {
   })
 
   it('„Zostało” z pustym polem nie wysyła; 400 → wpis', async () => {
-    api.przeglad.mockResolvedValue({ ...PUSTY, przyprawione: [P778], doZrobienia: 1 })
-    api.zapiszReszte.mockResolvedValue({ ...P778, stanKg: 400, wpis: { kgWpisane: 400, ubytekKg: 30, ubytekProc: 30, skonczona: false, kto: 'biuro', kiedy: '' } })
+    const po = { ...P778, stanKg: 400, wpis: { kgWpisane: 400, ubytekKg: 30, ubytekProc: 30, skonczona: false, kto: 'biuro', kiedy: 'k1' } }
+    api.przeglad.mockResolvedValueOnce({ ...PUSTY, przyprawione: [P778], doZrobienia: 1 }).mockResolvedValue({ ...PUSTY, przyprawione: [po] })
+    api.zapiszReszte.mockResolvedValue(po)
     mount()
     const wiersz = (await screen.findByText('778')).closest('tr')!
     const zostalo = within(wiersz).getByRole('button', { name: 'Zostało' })
@@ -74,6 +75,7 @@ describe('ZamkniecieDniaModule', () => {
     fireEvent.change(within(wiersz).getByLabelText('Zostało kg partii 778'), { target: { value: '400' } })
     fireEvent.click(zostalo)
     await waitFor(() => expect(api.zapiszReszte).toHaveBeenCalledWith('2026-12-20', 'sm1', false, 400))
+    await waitFor(() => expect((within(screen.getByText('778').closest('tr')!).getByLabelText('Zostało kg partii 778') as HTMLInputElement).value).toBe(''))
   })
 
   it('ostrzeżenia partii widoczne', async () => {
