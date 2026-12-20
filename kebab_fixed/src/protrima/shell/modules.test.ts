@@ -64,6 +64,7 @@ describe('Inwentaryzacja (20.12.2026)', () => {
     const { W_PROTRIMA, ALL_MODULES: wszystkie, NAV_SECTIONS: nav } = await import('./modules')
     expect(W_PROTRIMA.has('inwentaryzacja')).toBe(true)
     expect(wszystkie.find(m => m.key === 'inwentaryzacja')?.label).toBe('Inwentaryzacja')
-    expect(nav.find(s => s.label === 'Magazyn')!.keys.at(-1)).toBe('inwentaryzacja')
+    const mag = nav.find(s => s.label === 'Magazyn')!.keys
+    expect(mag[mag.length - 1]).toBe('inwentaryzacja')
   })
 })
