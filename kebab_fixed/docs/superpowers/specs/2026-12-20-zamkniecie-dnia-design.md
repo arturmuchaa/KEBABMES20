@@ -128,8 +128,9 @@ rano było widać „wczoraj zamknięty przez X o 18:40, 2 pozycje otwarte”.
   pójdzie ścieżką „brak przyprawionego” z pkt 2).
 - **„Zostało X kg”** < zarezerwowane: rezerwacje przyszłych planów zostają, wiersz ostrzega
   „zarezerwowane 300 kg, zostało 120 kg”. Bez blokady.
-- **Nadwyżka** (X > stan w programie): rośnie tylko `kg_available`, ruch korekty; ubytek zapisany ze
-  znakiem (ujemny = nadwyżka). `kg_produced` bez zmian — pkt 4 liczy % od zużycia.
+- **Nadwyżka** (X > stan w programie): rośnie `kg_available` i `kg_produced` (jak przy spisie — na produkcji
+  CHECK `seasoned_balance_ck`: wyprodukowane − zużyte − dostępne = 0), ruch korekty; ubytek zapisany ze znakiem
+  (ujemny = nadwyżka). Ubytek dopisuje się do `kg_used`. Pkt 4 liczy % od zużycia.
 - **Wpis rozlicza ostrzeżenia „brak przyprawionego”** tej partii do tego dnia włącznie (znacznik przy
   sztukach / we wpisie), więc znikają z Planowania i z sekcji f. Sekcja a pokazuje też partie z
   nierozliczonym brakiem z wcześniejszych dni (max 7 dni wstecz).

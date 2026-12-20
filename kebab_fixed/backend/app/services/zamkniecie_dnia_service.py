@@ -180,11 +180,21 @@ def _ruch(conn, sid: str, delta: float, wpis_id: str) -> None:
 
 
 def _cofnij(conn, w: Dict[str, Any], sm: Dict[str, Any]) -> Dict[str, Any]:
-    """Cofnij wpis: stan wraca o ubytek, status sprzed wpisu. Zwraca odświeżony wiersz partii."""
+    """Cofnij wpis: stan wraca o ubytek, status sprzed wpisu. Bilans partii (CHECK na produkcji:
+    wyprodukowane − zużyte − dostępne = 0): ubytek wraca z kg_used, nadwyżka schodzi z kg_produced
+    — tylko tyle, ile jeszcze jest dostępne (skany mogły ją już zużyć). Zwraca odświeżony wiersz."""
     ubytek = _kg(w["ubytek_kg"])
-    _ruch(conn, sm["id"], ubytek, w["id"])
-    cx_execute(conn, "UPDATE seasoned_meat SET kg_available=GREATEST(0, kg_available + %s), "
-                     "status=COALESCE(%s, status) WHERE id=%s", (ubytek, w.get("status_przed"), sm["id"]))
+    if ubytek >= 0:
+        oddaj = ubytek
+        cx_execute(conn, "UPDATE seasoned_meat SET kg_available=kg_available + %s, "
+                         "kg_used=GREATEST(0, COALESCE(kg_used,0) - %s) WHERE id=%s", (oddaj, oddaj, sm["id"]))
+        _ruch(conn, sm["id"], oddaj, w["id"])
+    else:
+        zdejmij = round(min(-ubytek, float(sm.get("kg_available") or 0)), 3)
+        cx_execute(conn, "UPDATE seasoned_meat SET kg_available=kg_available - %s, "
+                         "kg_produced=GREATEST(0, COALESCE(kg_produced,0) - %s) WHERE id=%s", (zdejmij, zdejmij, sm["id"]))
+        _ruch(conn, sm["id"], -zdejmij, w["id"])
+    cx_execute(conn, "UPDATE seasoned_meat SET status=COALESCE(%s, status) WHERE id=%s", (w.get("status_przed"), sm["id"]))
     cx_execute(conn, "UPDATE zamkniecie_dnia_wpisy SET anulowany_at=now() WHERE id=%s", (w["id"],))
     return cx_query_one(conn, "SELECT * FROM seasoned_meat WHERE id=%s FOR UPDATE", (sm["id"],))
 
@@ -254,11 +264,17 @@ def zapisz_reszte(dzien: date, seasoned_id: str, skonczona: bool, kg: Optional[f
         wid = cuid()
         _ruch(conn, seasoned_id, -ubytek, wid)
         zamknij = skonczona or wpisane <= EPS
+        # Bilans partii (CHECK seasoned_balance_ck na produkcji): ubytek → kg_used, nadwyżka → kg_produced.
+        # Partia zamknięta liczy się jako 0 dostępnego — resztę kg_available bez ruchu zdejmujemy z kg_used.
+        stare_dost = _kg(sm.get("kg_available"))
         cx_execute(conn, """UPDATE seasoned_meat SET kg_available=%s,
+                            kg_used = GREATEST(0, COALESCE(kg_used,0) + %s),
+                            kg_produced = GREATEST(0, COALESCE(kg_produced,0) + %s),
                             status = CASE WHEN %s THEN 'closed'
                                           WHEN COALESCE(status,'')='closed' THEN 'available' ELSE status END,
                             reconciled_at=now(), reconcile_reason=%s WHERE id=%s""",
-                   (wpisane, zamknij, f"Zamknięcie dnia {dzien:%d.%m.%Y}", seasoned_id))
+                   (wpisane, max(0.0, round(stare_dost - wpisane, 3)), max(0.0, round(wpisane - stare_dost, 3)),
+                    zamknij, f"Zamknięcie dnia {dzien:%d.%m.%Y}", seasoned_id))
         cx_execute(conn, """INSERT INTO zamkniecie_dnia_wpisy (id, dzien, seasoned_id, batch_no, recipe_name, kg_przed,
                             kg_wpisane, ubytek_kg, zuzycie_kg, skonczona, status_przed, kto)
                             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",

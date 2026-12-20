@@ -99,10 +99,10 @@ def test_zostalo_x_kg_ustawia_stan(db):
     assert _sm()[0] == 400.0 and r['wpis']['ubytekKg'] == 30.0 and _status() != 'closed'
 
 
-def test_nadwyzka_ubytek_ujemny_kg_produced_bez_zmian(db):
+def test_nadwyzka_ubytek_ujemny_podnosi_kg_produced(db):
     _dzien_z_dwoma_skanami()
     r = svc.zapisz_reszte(DZIEN, 'sm1', False, 450, 'biuro')
-    assert r['wpis']['ubytekKg'] == -20.0 and _sm()[0] == 450.0 and _produced() == 500.0
+    assert r['wpis']['ubytekKg'] == -20.0 and _sm()[0] == 450.0 and _produced() == 520.0 and _bilans_ok()
     assert _ruchy('sm1', 'zamkniecie_dnia') == [('IN', 20.0)]
 
 
@@ -169,14 +169,14 @@ def test_rozliczony_brak_znika_z_planowania(db):
 
 def test_partia_zamknieta_po_spisie_zostalo_otwiera(db):
     _dzien_z_dwoma_skanami()
-    execute("UPDATE seasoned_meat SET status='closed', kg_available=0, kg_reserved=0 WHERE id='sm1'")
+    execute("UPDATE seasoned_meat SET status='closed', kg_available=0, kg_used=kg_produced, kg_reserved=0 WHERE id='sm1'")
     r = svc.zapisz_reszte(DZIEN, 'sm1', False, 12, 'biuro')
     assert _status() != 'closed' and _sm()[0] == 12.0 and r['wpis']['ubytekKg'] == -12.0
 
 
 def test_partia_zamknieta_skonczona_tylko_wpis(db):
     _dzien_z_dwoma_skanami()
-    execute("UPDATE seasoned_meat SET status='closed', kg_available=0, kg_reserved=0 WHERE id='sm1'")
+    execute("UPDATE seasoned_meat SET status='closed', kg_available=0, kg_used=kg_produced, kg_reserved=0 WHERE id='sm1'")
     r = svc.zapisz_reszte(DZIEN, 'sm1', True, None, 'biuro')
     assert r['wpis']['ubytekKg'] == 0.0 and _ruchy('sm1', 'zamkniecie_dnia') == []
 
@@ -319,3 +319,21 @@ def test_zapis_blokuje_najpierw_linie_potem_partie(db, monkeypatch):
         monkeypatch.setattr(m, nazwa, owin)
     svc.zapisz_reszte(DZIEN, 'sm1', True, None, 'biuro')
     assert zapytania and 'production_plan_lines' in zapytania[0]
+
+
+def _bilans_ok(id_='sm1'):
+    r = query_one("SELECT kg_produced, kg_used, kg_available FROM seasoned_meat WHERE id=%s", (id_,))
+    return abs(float(r['kg_produced'] or 0) - float(r['kg_used'] or 0) - float(r['kg_available'] or 0)) < 0.01
+
+
+def test_bilans_partii_zgadza_sie_po_kazdym_wpisie(db):
+    """Na produkcji jest CHECK seasoned_balance_ck: wyprodukowane − zużyte − dostępne = 0."""
+    _dzien_z_dwoma_skanami()
+    execute("UPDATE seasoned_meat SET kg_used=70 WHERE id='sm1'")   # stan po 2 skanach: 500 − 70 = 430
+    assert _bilans_ok()
+    svc.zapisz_reszte(DZIEN, 'sm1', False, 400, 'biuro')            # ubytek
+    assert _bilans_ok()
+    svc.zapisz_reszte(DZIEN, 'sm1', False, 450, 'biuro')            # poprawka na nadwyżkę
+    assert _bilans_ok() and _sm()[0] == 450.0
+    svc.zapisz_reszte(DZIEN, 'sm1', True, None, 'biuro')            # poprawka na skończoną
+    assert _bilans_ok() and _sm()[0] == 0.0
