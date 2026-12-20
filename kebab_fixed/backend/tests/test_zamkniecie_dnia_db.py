@@ -288,3 +288,34 @@ def test_route_funkcje(db):
 class _Req:
     class state:
         subject = {"name": "biuro"}
+
+
+# ── Poprawki po przeglądzie ──────────────────────────────────────────────
+
+def test_potwierdzenie_dnia_po_wpisie_nie_zdejmuje_drugi_raz(db):
+    from app.models.production import FinishDayDto, FinishDayEntry
+    from app.services.finished_goods_service import finish_day
+    _dzien_z_dwoma_skanami()                      # 2 z 4 sztuk zeskanowane, stan 430
+    svc.zapisz_reszte(DZIEN, 'sm1', False, 400, 'biuro')
+    wpis = FinishDayEntry(plan_line_id="l1", qty=4, kg_per_unit=35, packaging_id="", product_type_id="pt1",
+                          product_type_name="KEBAB", recipe_id="r1", recipe_name="TEST", client_name="Klient Test",
+                          seasoned_batch_nos=["778"], worker_names=["DAWID"])
+    finish_day(FinishDayDto(plan_id="p1", entries=[wpis]))
+    assert _sm()[0] == 400.0                      # waga z wieczora jest prawdą
+    assert _ruchy('sm1', 'plan') == []
+
+
+def test_zapis_blokuje_najpierw_linie_potem_partie(db, monkeypatch):
+    """Ta sama kolejność blokad co skan sztuki (linia → partia) — bez zakleszczenia z halą."""
+    _dzien_z_dwoma_skanami()
+    zapytania = []
+    import app.services.zamkniecie_dnia_service as m
+    for nazwa in ('cx_query_one', 'cx_query_all'):
+        oryg = getattr(m, nazwa)
+        def owin(conn, sql, params=None, _o=oryg):
+            if 'FOR UPDATE' in sql:
+                zapytania.append(sql)
+            return _o(conn, sql, params)
+        monkeypatch.setattr(m, nazwa, owin)
+    svc.zapisz_reszte(DZIEN, 'sm1', True, None, 'biuro')
+    assert zapytania and 'production_plan_lines' in zapytania[0]

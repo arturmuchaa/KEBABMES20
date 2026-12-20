@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -189,25 +189,41 @@ def _cofnij(conn, w: Dict[str, Any], sm: Dict[str, Any]) -> Dict[str, Any]:
     return cx_query_one(conn, "SELECT * FROM seasoned_meat WHERE id=%s FOR UPDATE", (sm["id"],))
 
 
-def _zwolnij_rezerwacje_dnia(conn, dzien: date, sid: str) -> None:
-    """Partia skończona: rezerwacje tej partii w planach z dnia i wcześniej wracają do puli.
-    Zwolnione kg zapisujemy jako „zjedzone” w linii, żeby późniejsze zamknięcie planu
-    nie zwolniło ich drugi raz (cudzej rezerwacji)."""
+def _linie_partii(conn, dzien: date, sid: str) -> List[Tuple[Dict[str, Any], float]]:
+    """Linie planów (szkic/aktywny, dzień ≤ dzien) z alokacją tej partii — ZABLOKOWANE.
+    Blokujemy je PRZED partią: skan sztuki i finish_day biorą linię, potem partię;
+    odwrotna kolejność groziła zakleszczeniem z halą. [(linia, kg alokacji partii)]."""
     from app.services.production_plans_service import _allocation_kg_per_batch
-    from app.services.przyprawione_skan_service import taken_map, zjedzona_rezerwacja
-    razem = 0.0
+    out = []
     for line in cx_query_all(
             conn, "SELECT pl.* FROM production_plan_lines pl JOIN production_plans pp ON pp.id = pl.plan_id "
-                  "WHERE pp.status IN ('draft','active') AND pp.plan_date <= %s FOR UPDATE OF pl", (dzien,)):
+                  "WHERE pp.status IN ('draft','active') AND pp.plan_date <= %s "
+                  "AND pl.batch_allocation::text LIKE %s ORDER BY pl.id FOR UPDATE OF pl",
+            (dzien, f"%{sid}%")):
         kg = float(_allocation_kg_per_batch(_json(line.get("batch_allocation"))).get(sid) or 0)
-        reszta = round(max(0.0, kg - zjedzona_rezerwacja(line).get(sid, 0.0)), 3)
-        if reszta <= EPS:
-            continue
+        if kg > EPS:
+            out.append((line, kg))
+    return out
+
+
+def _rozlicz_linie(conn, sid: str, linie: List[Tuple[Dict[str, Any], float]], skonczona: bool) -> None:
+    """Po wpisie wieczornym stan partii jest z wagi — potwierdzenie dnia (finish_day) nie może
+    zdjąć tej partii drugi raz: „used:” linii = cała alokacja. Przy „Skończona” rezerwacje tych
+    linii wracają do puli; zwolnione kg liczą się jak zjedzone, żeby późniejsze zamknięcie planu
+    nie zwolniło ich drugi raz (cudzej rezerwacji)."""
+    from app.services.przyprawione_skan_service import taken_map, zjedzona_rezerwacja
+    razem = 0.0
+    for line, kg in linie:
         taken = taken_map(line)
-        taken[sid] = round(taken.get(sid, 0.0) + reszta, 3)
+        klucz = f"used:{sid}"
+        taken[klucz] = round(max(taken.get(klucz, 0.0), kg), 3)
+        if skonczona:
+            reszta = round(max(0.0, kg - zjedzona_rezerwacja(line).get(sid, 0.0)), 3)
+            if reszta > EPS:
+                taken[sid] = round(taken.get(sid, 0.0) + reszta, 3)
+                razem += reszta
         cx_execute(conn, "UPDATE production_plan_lines SET seasoned_taken=%s::jsonb WHERE id=%s",
                    (json.dumps(taken), line["id"]))
-        razem += reszta
     if razem > EPS:
         cx_execute(conn, "UPDATE seasoned_meat SET kg_reserved=GREATEST(0, COALESCE(kg_reserved,0) - %s) WHERE id=%s",
                    (round(razem, 3), sid))
@@ -220,6 +236,7 @@ def zapisz_reszte(dzien: date, seasoned_id: str, skonczona: bool, kg: Optional[f
         if float(kg) < 0:
             raise HTTPException(400, "Waga nie może być ujemna")
     with transaction() as conn:
+        linie = _linie_partii(conn, dzien, seasoned_id)
         sm = cx_query_one(conn, "SELECT * FROM seasoned_meat WHERE id=%s FOR UPDATE", (seasoned_id,))
         if not sm:
             raise HTTPException(404, "Nie znam tej partii przyprawionego")
@@ -247,8 +264,7 @@ def zapisz_reszte(dzien: date, seasoned_id: str, skonczona: bool, kg: Optional[f
                             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                    (wid, dzien, seasoned_id, sm.get("batch_no") or "", sm.get("recipe_name") or "", przed, wpisane,
                     ubytek, _kg(zuz.get("kg")), bool(skonczona), status_przed, kto or ""))
-        if skonczona:
-            _zwolnij_rezerwacje_dnia(conn, dzien, seasoned_id)
+        _rozlicz_linie(conn, seasoned_id, linie, bool(skonczona))
         if sm.get("batch_no"):
             cx_execute(conn, f"UPDATE finished_units fu SET seasoned_brak_rozliczony_at=now() "
                              f"WHERE fu.seasoned_brak_kg > 0.001 AND fu.seasoned_brak_rozliczony_at IS NULL "

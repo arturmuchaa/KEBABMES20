@@ -733,14 +733,16 @@ describe('ScanPanel — komunikat „Zmiana partii”', () => {
     expect(localStorage.getItem('produkcja.ostatniaPartia')).toBe('778')
   })
 
-  it('następny skan zamyka komunikat sam', async () => {
+  it('komunikat zostaje przy kolejnych skanach aż do OK', async () => {
     localStorage.setItem('produkcja.ostatniaPartia', '778')
-    const onScan = vi.fn().mockResolvedValueOnce(wynik({ batchNo: '779' })).mockResolvedValue(wynik({ batchNo: '779' }))
+    const onScan = vi.fn().mockResolvedValue(wynik({ batchNo: '779' }))
     naPozycji(onScan)
     skanuj('KOD-1')
     await screen.findByRole('alertdialog')
     skanuj('KOD-2')
     await waitFor(() => expect(onScan).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('alertdialog').textContent).toContain('778 → 779')
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 })

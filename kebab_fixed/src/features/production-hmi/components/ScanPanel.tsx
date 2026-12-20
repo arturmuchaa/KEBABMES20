@@ -169,7 +169,6 @@ export function ScanPanel({ line, lp, scan, onScan, onClose }: ScanPanelProps) {
     }
     const code = r.kod.trim()
     if (!code) return
-    setZmiana(null)
     kolejka.current.push({ code, lineId })
     setWKolejce(kolejka.current.length)
     void przetworz()
