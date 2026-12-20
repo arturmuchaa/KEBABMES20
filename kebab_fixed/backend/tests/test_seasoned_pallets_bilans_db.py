@@ -11,6 +11,7 @@ from app.services import production_plans_service as pps
 from app.services import seasoned_pallets_service as sp
 from app.services.finished_units_service import generate_units_from_plan_line, scan_produced
 from tests.test_seasoned_pallets_wywoz_db import kod, linia, paleta, partia, plan
+from tests.trasy_helpers import sciezki_api
 
 pytestmark = pytest.mark.usefixtures("db")
 
@@ -95,6 +96,6 @@ def test_blokade_wlacza_sie_tylko_w_szkicu():
 
 def test_trasy_bilansu_i_blokady():
     from app.main import app
-    paths = {r.path for r in app.routes}
+    paths = set(sciezki_api(app))
     assert "/api/production-plans/{plan_id}/balance" in paths
     assert "/api/production-plans/{plan_id}/pallet-gate" in paths

@@ -10,6 +10,7 @@ from app.services import production_plans_service as svc
 from app.services import seasoned_pallets_service as sp
 from app.utils.ids import cuid
 from tests.test_plan_palety_zapis_db import DZIEN, paleta, partia, pozycja, receptury  # noqa: F401
+from tests.trasy_helpers import sciezki_api
 
 pytestmark = pytest.mark.usefixtures("db")
 
@@ -65,6 +66,6 @@ def test_bilans_zakresu_zle_daty():
 
 def test_trasa_bilansu_zakresu_nie_jest_brana_za_id_planu():
     """GET /balance-range musi stać przed GET /{plan_id} (FastAPI dopasowuje po kolei)."""
-    sciezki = [r.path for r in app.routes if "GET" in getattr(r, "methods", set())]
+    sciezki = sciezki_api(app, "GET")
     assert "/api/production-plans/balance-range" in sciezki
     assert sciezki.index("/api/production-plans/balance-range") < sciezki.index("/api/production-plans/{plan_id}")

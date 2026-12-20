@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 from app.routes import vat_ue as route
+from tests.trasy_helpers import sciezki_api
 
 
 def _req(login="biuro"):
@@ -42,7 +43,7 @@ def test_sprawdz_kurs_i_historia(monkeypatch):
 
 def test_trasy_zarejestrowane():
     from app.main import app
-    sciezki = {r.path for r in app.routes}
+    sciezki = set(sciezki_api(app))
     assert "/api/vat-ue/sprawdz-klienta/{client_id}" in sciezki
     assert "/api/vat-ue/sprawdz-kurs/{loading_id}" in sciezki
     assert "/api/vat-ue/historia/{client_id}" in sciezki

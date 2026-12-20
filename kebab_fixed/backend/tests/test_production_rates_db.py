@@ -2,6 +2,8 @@
 
 Wymaga TEST_DATABASE_URL (patrz conftest), inaczej skip.
 """
+from datetime import date
+
 from app.db import execute, query_all
 from app.services.production_plans_service import tablet_finish, tablet_reopen
 from app.services.production_rates_service import current_rates, learn_from_plan
@@ -77,7 +79,9 @@ def test_blad_uczenia_nie_blokuje_zamkniecia_dnia(db, monkeypatch):
     assert wynik["ok"] is True
 
 
-def _probka(plan_id, recipe_id, kg, rbh, data="2026-08-27"):
+def _probka(plan_id, recipe_id, kg, rbh, data=None):
+    # Domyślnie świeża próbka: okno liczenia tempa przesuwa się z dniem dzisiejszym.
+    data = data or date.today().isoformat()
     execute(
         "INSERT INTO production_plans (id, plan_no, plan_date, status) "
         "VALUES (%s,%s,%s,'done') ON CONFLICT (id) DO NOTHING",

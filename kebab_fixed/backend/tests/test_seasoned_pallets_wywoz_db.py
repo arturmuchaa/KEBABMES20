@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from app.db import execute, query_one
 from app.services import seasoned_pallets_service as sp
 from app.utils.ids import cuid
+from tests.trasy_helpers import sciezki_api
 
 pytestmark = pytest.mark.usefixtures("db")
 
@@ -194,7 +195,7 @@ def test_rownolegly_skan_przechodzi_raz():
 def test_trasa_take_i_lista():
     from app.main import app
     sm = partia(); p = paleta(sm); linia(plan(), sm)
-    paths = {r.path for r in app.routes}
+    paths = set(sciezki_api(app))
     assert "/api/seasoned-pallets/take" in paths and "/api/seasoned-pallets" in paths
     out = sp.take_pallet(kod(p))
     assert out["ok"]
