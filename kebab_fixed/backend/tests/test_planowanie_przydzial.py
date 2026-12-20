@@ -21,21 +21,29 @@ def suma(przydzialy):
     return out
 
 
-def test_przelanie_na_wczesniejszy_dzien():
-    # wyjazd pt 18.12 → produkcja czw, masowanie śr
+def test_od_dzis_do_celu_najpierw_najblizszy_wyjazd():
+    # Masownia nie stoi: od dziś do celu, zamówienia wg daty wyjazdu.
     a, b = potrzeba('A', date(2026, 12, 18), 5000), potrzeba('B', date(2026, 12, 18), 5000)
     prz, ostrz = przydziel([b, a], K, DZIS, 8000, 9000, {})
-    assert suma(prz) == {SR: 8000, WT: 2000}
+    assert suma(prz) == {DZIS: 8000, WT: 2000}
     assert [p.kg_miesa for p in prz if p.potrzeba.order_no == 'A'] == [5000]
-    assert all(p.dzien_produkcji == date(2026, 12, 17) for p in prz if p.dzien_masowania == SR)
+    assert all(p.dzien_produkcji == WT for p in prz if p.dzien_masowania == DZIS)
     assert all(p.dzien_produkcji == SR for p in prz if p.dzien_masowania == WT)
     assert sum(p.kg_wyrobu for p in prz) == 15000
     assert ostrz == []
 
 
+def test_pozniejszy_wyjazd_nie_zabiera_dnia_wczesniejszemu():
+    pozny, bliski = potrzeba('P', date(2026, 12, 23), 8000), potrzeba('B', date(2026, 12, 16), 6000)
+    prz, ostrz = przydziel([pozny, bliski], K, DZIS, 8000, 9000, {})
+    assert [(p.potrzeba.order_no, p.dzien_masowania, p.kg_miesa) for p in prz if p.potrzeba.order_no == 'B'] == [('B', DZIS, 6000)]
+    assert suma(prz) == {DZIS: 8000, WT: 6000}
+    assert ostrz == []
+
+
 def test_juz_zajete():
-    prz, _ = przydziel([potrzeba('A', date(2026, 12, 18), 2000)], K, DZIS, 8000, 9000, {SR: 7000})
-    assert suma(prz) == {SR: 1000, WT: 1000}
+    prz, _ = przydziel([potrzeba('A', date(2026, 12, 18), 2000)], K, DZIS, 8000, 9000, {DZIS: 7000})
+    assert suma(prz) == {DZIS: 1000, WT: 1000}
 
 
 def test_ponad_cel_gdy_inaczej_nie_zdazy():

@@ -9,7 +9,7 @@ from app.services import mixing_plan_service, planowanie_service as svc
 from app.services import material_requirements_service as mrs
 from app.services.mixing_service import zatwierdz_szkic
 
-DZIS = date(2026, 12, 14)
+DZIS = date(2026, 12, 16)   # śr: masowanie dziś, produkcja czw, wyjazd pt (PILNE)
 SR = date(2026, 12, 16)
 
 

@@ -1,5 +1,7 @@
-"""Przydział masowania do dni: najpierw do celu (8000 kg), wstecz po dniach
-masowni; dopiero gdy inaczej zamówienie nie zdąży — do maksimum (9000 kg)."""
+"""Przydział masowania do dni: od dziś do celu (8000 kg) po dniach masowni,
+zamówienia od najbliższego wyjazdu — masownia nie stoi, gdy jest co robić
+(właściciel 20.12.2026). Dopiero gdy inaczej zamówienie nie zdąży — do
+maksimum (9000 kg)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -78,7 +80,7 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
                 ostrz.append(_ostrzezenie('nie_zdazy', p, p.kg_miesa,
                                           f'{p.order_no} {p.recipe_name}: nie zdąży na wyjazd {p.wyjazd:%d.%m}'))
             continue
-        dni = _dni_wstecz(kal, t.masowanie, dzis)
+        dni = list(reversed(_dni_wstecz(kal, t.masowanie, dzis)))   # od dziś do ostatniego terminu
         reszta = p.kg_miesa
         for limit, ponad in ((cel, False), (maks, True)):
             for d in dni:

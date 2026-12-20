@@ -35,8 +35,10 @@ def _dzien(w, iso):
 def test_przydzial_na_wlasciwy_dzien(db, dzis):
     seed()
     w = svc.widok(DZIS, 5)
-    assert _dzien(w, '2026-12-16')['masowanieDoZaplanowaniaKg'] == 1000.0
-    assert _dzien(w, '2026-12-17')['produkcjaDoZaplanowaniaKg'] == 1500.0
+    # masownia nie stoi: od dziś (pon), produkcja wt; wyjazd pt
+    assert _dzien(w, '2026-12-14')['masowanieDoZaplanowaniaKg'] == 1000.0
+    assert _dzien(w, '2026-12-15')['produkcjaDoZaplanowaniaKg'] == 1500.0
+    assert _dzien(w, '2026-12-16')['masowanieDoZaplanowaniaKg'] == 0.0
     assert _dzien(w, '2026-12-18')['wyjazdy'][0]['orderNo'] == 'Z/1'
     assert w['ustawienia'] == {'celKg': 8000.0, 'maxKg': 9000.0}
 
@@ -46,7 +48,7 @@ def test_wolny_polprodukt_zmniejsza_potrzebe(db, dzis):
     execute("INSERT INTO seasoned_meat(id, batch_no, recipe_id, kg_produced, kg_available) "
             "VALUES ('sm1','PP/1','rb',600,600)")
     w = svc.widok(DZIS, 5)
-    assert _dzien(w, '2026-12-16')['masowanieDoZaplanowaniaKg'] == 600.0
+    assert _dzien(w, '2026-12-14')['masowanieDoZaplanowaniaKg'] == 600.0
 
 
 def test_stare_mieso_przyprawione_nie_pokrywa(db, dzis):
@@ -54,9 +56,9 @@ def test_stare_mieso_przyprawione_nie_pokrywa(db, dzis):
     seed()
     execute("INSERT INTO seasoned_meat(id, batch_no, recipe_id, kg_produced, kg_available, production_day) "
             "VALUES ('sm-stare','PP/S','rb',600,600,'2026-12-10')")
-    assert _dzien(svc.widok(DZIS, 5), '2026-12-16')['masowanieDoZaplanowaniaKg'] == 1000.0
+    assert _dzien(svc.widok(DZIS, 5), '2026-12-14')['masowanieDoZaplanowaniaKg'] == 1000.0
     execute("UPDATE seasoned_meat SET production_day='2026-12-11' WHERE id='sm-stare'")
-    assert _dzien(svc.widok(DZIS, 5), '2026-12-16')['masowanieDoZaplanowaniaKg'] == 600.0
+    assert _dzien(svc.widok(DZIS, 5), '2026-12-14')['masowanieDoZaplanowaniaKg'] == 600.0
 
 
 def test_wyjazd_wczoraj_nie_zdazy(db, dzis):
@@ -69,7 +71,7 @@ def test_pracujaca_sobota_i_ustawienia(db, dzis):
     seed(wyjazd='2026-12-21', qty=1000)        # 15 000 kg wyrobu = 10 000 kg mięsa
     svc.zapisz_ustawienia(4000, 4500)
     w = svc.widok(DZIS, 7)
-    assert _dzien(w, '2026-12-18')['masowanieDoZaplanowaniaKg'] == 4000.0
+    assert [_dzien(w, d)['masowanieDoZaplanowaniaKg'] for d in ('2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17')] == [4000.0, 4000.0, 2000.0, 0.0]
     assert _dzien(w, '2026-12-19')['masowanieDoZaplanowaniaKg'] == 0.0
     svc.zapisz_dzien(date(2026, 12, 19), 'masownia', True)
     w = svc.widok(DZIS, 7)
@@ -89,13 +91,13 @@ def test_zle_ustawienia(db):
 
 
 def test_bilans_miesa_brak_pierwszego_dnia(db, dzis):
-    seed()       # 1000 kg mięsa z/s na śr 16.12, w chłodni nic
+    seed()       # 1000 kg mięsa z/s na dziś (pon 14.12), w chłodni nic
     execute("INSERT INTO recipes(id, name) VALUES ('rpusta','BEZ SKLADU')")
     execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l2','o1',10,10,'rpusta')")
     w = svc.widok(DZIS, 5)
-    sr = _dzien(w, '2026-12-16')['mieso']
+    sr = _dzien(w, '2026-12-14')['mieso']
     assert sr['rodzaje'][0]['potrzeba'] == 1000 and sr['rodzaje'][0]['brak'] == 1000
     typy = [o['typ'] for o in w['ostrzezenia']]
     assert 'brak_receptury' in typy
-    # pon/wt bez potrzeb → najbliższy dzień z potrzebą (śr) jest „twardy”
+    # najbliższy dzień z potrzebą (dziś) jest „twardy”
     assert sr['twarde'] is True and 'brak_miesa' in typy

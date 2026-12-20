@@ -1714,6 +1714,8 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 
 /* ── Planowanie (19.12.2026) ─────────────────────────────────────────── */
 .pl-wrap { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--pad-x, 18px) 16px; overflow: auto; min-height: 0; flex: 1; }
+/* Sekcje nie kurczą się — przy długiej liście zagrożeń przewija się cały ekran (siatka dni z overflow:hidden znikała). */
+.pl-wrap > * { flex-shrink: 0; }
 .pl-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 1.3fr; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .pl-kpi .kpi { border-bottom: 0 !important; }
 .pl-slupki { display: flex; align-items: flex-end; gap: 3px; height: 38px; margin-top: 4px; }

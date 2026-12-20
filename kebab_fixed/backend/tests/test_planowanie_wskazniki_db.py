@@ -55,7 +55,7 @@ def test_szkic_nieaktualny_i_zmiana_zamowienia(dzis):
     execute("INSERT INTO client_orders(id, order_no, client_id, client_name, status, delivery_date) "
             "VALUES ('o3','Z/3','c1','TEST KLIENT A','confirmed','2026-12-18')")
     execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l3','o3',100,15,'rk')")
-    svc.utworz_szkic(date(2026, 12, 16))
+    svc.utworz_szkic(DZIS)
     assert 'szkic_nieaktualny' not in _typy(svc.wskazniki(datetime(2026, 12, 14, 7, 0)))
     execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l4','o3',20,40,'rk')")
     assert 'szkic_nieaktualny' in _typy(svc.wskazniki(datetime(2026, 12, 14, 7, 0)))
