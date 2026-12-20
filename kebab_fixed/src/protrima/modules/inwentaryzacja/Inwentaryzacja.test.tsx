@@ -76,6 +76,26 @@ describe('Inwentaryzacja — przepisywanie', () => {
   })
 })
 
+describe('Inwentaryzacja — powłoka', () => {
+  it('otwarty spis nie wpada w pętlę ustawiania poleceń (rodzic trzyma polecenia w stanie)', async () => {
+    const bledy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let renderow = 0
+    function Host() {
+      const [, setCmds] = React.useState<unknown[]>([])
+      const [, setCtx] = React.useState<React.ReactNode>(null)
+      renderow++
+      return <InwentaryzacjaModule active setCtx={setCtx} setCmds={setCmds as never} />
+    }
+    render(<AppCtx.Provider value={app}><Host /></AppCtx.Provider>)
+    fireEvent.click(await screen.findByText('INW/1/12/26'))
+    await screen.findByRole('tablist', { name: 'Sekcje spisu' })
+    await new Promise(r => setTimeout(r, 300))
+    expect(bledy.mock.calls.some(c => String(c[0]).includes('Maximum update depth'))).toBe(false)
+    expect(renderow).toBeLessThan(30)
+    bledy.mockRestore()
+  })
+})
+
 describe('Inwentaryzacja — wydruki', () => {
   it('arkusz spisu nie pokazuje stanu z systemu', () => {
     render(<ArkuszSpisu spis={SPIS} sekcja="mieso" />)

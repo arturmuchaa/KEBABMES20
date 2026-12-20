@@ -79,20 +79,16 @@ def _pozycje_cx(conn) -> List[Dict[str, Any]]:
             WHERE kg_available > %s ORDER BY type, name, created_at""", (EPS,)),
           'packaging', lambda r: r['id'], lambda r: r['name'], lambda r: r['code'], lambda r: r['expiry_date'],
           lambda r: r['unit'] or 'szt', lambda r: r['kg_available'], lambda r: {'type': r['type']})
-    dodaj('wyrob', cx_query_all(conn, """SELECT id, carton_no, recipe_name, product_type_name, kg_per_unit, packed_qty, created_at
-            FROM stock_cartons WHERE status='open' AND packed_qty > 0 ORDER BY carton_no""", ()),
-          'carton', lambda r: r['id'],
-          lambda r: f"{r['recipe_name'] or ''} {r['product_type_name'] or ''} {_kg(r['kg_per_unit'])} kg".strip(),
-          lambda r: f"K/{r['carton_no']}", lambda r: r['created_at'], lambda r: 'szt', lambda r: r['packed_qty'])
-    dodaj('wyrob', cx_query_all(conn, """SELECT fu.recipe_id, fu.product_type_id, fu.weight_kg, COUNT(*) AS szt,
-                   MAX(r.name) AS recipe_name, MAX(pt.name) AS pt_name
-            FROM finished_units fu LEFT JOIN recipes r ON r.id = fu.recipe_id
-            LEFT JOIN product_types pt ON pt.id = fu.product_type_id
-            WHERE fu.status IN ('produced','packed') AND fu.carton_id IS NULL
-            GROUP BY fu.recipe_id, fu.product_type_id, fu.weight_kg ORDER BY 5, 6, 3""", ()),
-          'units_group', lambda r: f"{r['recipe_id'] or ''}|{r['product_type_id'] or ''}|{_kg(r['weight_kg'])}",
-          lambda r: f"{r['recipe_name'] or ''} {r['pt_name'] or ''} {_kg(r['weight_kg'])} kg — luzem".strip(),
-          lambda r: '', lambda r: None, lambda r: 'szt', lambda r: r['szt'])
+    # Wyrób gotowy = partie z modułu „Wyrób gotowy” (finished_goods). Kartony i sztuki
+    # z etykiet to ten sam towar (source_finished_goods_id) — liczenie ich osobno dubluje stan.
+    dodaj('wyrob', cx_query_all(conn, """SELECT id, batch_no, recipe_id, recipe_name, product_type_name, kg_per_unit,
+                   qty_available, produced_date, client_order_no FROM finished_goods
+            WHERE qty_available > 0 ORDER BY recipe_name NULLS LAST, kg_per_unit, produced_date NULLS LAST, batch_no""", ()),
+          'goods', lambda r: r['id'],
+          lambda r: (f"{r['recipe_name'] or ''} {r['product_type_name'] or ''} {_kg(r['kg_per_unit'])} kg".strip()
+                     + (f" — {r['client_order_no']}" if r['client_order_no'] else '')),
+          lambda r: r['batch_no'], lambda r: r['produced_date'], lambda r: 'szt', lambda r: r['qty_available'],
+          lambda r: {'recipeId': r['recipe_id']})
     return out
 
 
@@ -220,16 +216,10 @@ def _stan_biezacy_cx(conn, w: Dict[str, Any]) -> float:
         'byproduct_kind': "SELECT COALESCE(SUM(kg),0) AS v FROM byproduct_lots WHERE status='open' AND kind=%s",
         'ingredient': "SELECT qty_available AS v FROM ingredient_stock WHERE id=%s",
         'packaging': "SELECT kg_available AS v FROM packaging WHERE id=%s",
-        'carton': "SELECT packed_qty AS v FROM stock_cartons WHERE id=%s",
+        'goods': "SELECT qty_available AS v FROM finished_goods WHERE id=%s",
     }.get(t)
     if t == 'nowy':
         return 0.0
-    if t == 'units_group':
-        rec, pt, kg = (rid or '||').split('|')
-        r = cx_query_one(conn, """SELECT count(*) AS v FROM finished_units WHERE status IN ('produced','packed')
-               AND carton_id IS NULL AND COALESCE(recipe_id,'')=%s AND COALESCE(product_type_id,'')=%s AND weight_kg=%s""",
-                         (rec, pt, float(kg or 0)))
-        return float(r['v'] or 0)
     r = cx_query_one(conn, q, (rid,)) if q else None
     return float((r or {}).get('v') or 0)
 
@@ -333,37 +323,20 @@ def _uboczne_cx(conn, kind: str, kg: float, spis: Dict[str, Any], numer_partii: 
     return 1
 
 
-def _odpisz_sztuki_cx(conn, ids: List[str]) -> None:
-    # Odpięte od kartonu i palety: reszta programu (załadunek, przenoszenie
-    # kartonów) zakłada, że każda sztuka przypięta do kartonu w nim leży.
-    cx_execute(conn, """UPDATE finished_units SET status='odpisany', carton_id=NULL, pallet_id=NULL
-                        WHERE id = ANY(%s)""", (ids,))
-
-
-def _wyrob_cx(conn, w: Dict[str, Any]) -> int:
+def _wyrob_cx(conn, w: Dict[str, Any], spis: Dict[str, Any]) -> bool:
+    """Partia wyrobu: qty_available = spis; qty i total_kg idą za różnicą (jak przy dzieleniu wiersza)."""
+    fg = cx_query_one(conn, "SELECT * FROM finished_goods WHERE id=%s FOR UPDATE", (w['ref_id'],))
+    if not fg:
+        return False
     nowy = int(round(float(w['policzono'])))
-    if w['ref_typ'] == 'carton':
-        k = cx_query_one(conn, "SELECT packed_qty FROM stock_cartons WHERE id=%s FOR UPDATE", (w['ref_id'],))
-        if not k:
-            return 0
-        n = int(k['packed_qty'] or 0) - nowy
-        if n <= 0:
-            return 0
-        ids = [r['id'] for r in cx_query_all(conn, """SELECT id FROM finished_units WHERE carton_id=%s
-                     AND status IN ('produced','packed') ORDER BY produced_at DESC NULLS LAST, id DESC LIMIT %s FOR UPDATE""",
-                                             (w['ref_id'], n))]
-        _odpisz_sztuki_cx(conn, ids)
-        cx_execute(conn, "UPDATE stock_cartons SET packed_qty = GREATEST(0, packed_qty - %s) WHERE id=%s", (n, w['ref_id']))
-        return n
-    rec, pt, kg = (w['ref_id'] or '||').split('|')
-    ids = [r['id'] for r in cx_query_all(conn, """SELECT id FROM finished_units WHERE status IN ('produced','packed')
-               AND carton_id IS NULL AND COALESCE(recipe_id,'')=%s AND COALESCE(product_type_id,'')=%s AND weight_kg=%s
-               ORDER BY produced_at DESC NULLS LAST, id DESC FOR UPDATE""", (rec, pt, float(kg or 0)))]
-    n = len(ids) - nowy
-    if n <= 0:
-        return 0
-    _odpisz_sztuki_cx(conn, ids[:n])
-    return n
+    delta = nowy - int(fg['qty_available'] or 0)
+    if delta == 0:
+        return False
+    _ruch_cx(conn, 'finished_goods', fg['id'], float(delta), spis['id'])
+    cx_execute(conn, """UPDATE finished_goods SET qty_available=%s, qty=GREATEST(0, COALESCE(qty,0) + %s),
+                        total_kg=GREATEST(0, COALESCE(total_kg,0) + %s) WHERE id=%s""",
+               (nowy, delta, round(delta * float(fg['kg_per_unit'] or 0), 3), fg['id']))
+    return True
 
 
 def _dopisany_cx(conn, w: Dict[str, Any], spis: Dict[str, Any]) -> bool:
@@ -412,7 +385,7 @@ def _dopisany_cx(conn, w: Dict[str, Any], spis: Dict[str, Any]) -> bool:
 
 
 def zatwierdz(spis_id: str, kto: str) -> Dict[str, Any]:
-    korekt = nowych = odpisanych = 0
+    korekt = nowych = 0
     with transaction() as conn:
         spis = _szkic_cx(conn, spis_id)
         rows = cx_query_all(conn, "SELECT * FROM inwentaryzacja_wiersze WHERE spis_id=%s", (spis_id,))
@@ -431,10 +404,8 @@ def zatwierdz(spis_id: str, kto: str) -> Dict[str, Any]:
                 korekt += 1 if _ustaw_partie_cx(conn, w, spis) else 0
             elif t == 'byproduct_kind':
                 korekt += _uboczne_cx(conn, w['ref_id'], float(w['policzono']), spis, f"{spis['numer']}/{w['lp']}")
-            elif t in ('carton', 'units_group'):
-                n = _wyrob_cx(conn, w)
-                odpisanych += n
-                korekt += 1 if n else 0
+            elif t == 'goods':
+                korekt += 1 if _wyrob_cx(conn, w, spis) else 0
         cx_execute(conn, "UPDATE inwentaryzacje SET status='zatwierdzony', zatwierdzono=now(), zatwierdzil=%s WHERE id=%s",
                    ((kto or '').strip() or None, spis_id))
-    return {'numer': spis['numer'], 'korekt': korekt, 'nowychPartii': nowych, 'odpisanychSztuk': odpisanych}
+    return {'numer': spis['numer'], 'korekt': korekt, 'nowychPartii': nowych}

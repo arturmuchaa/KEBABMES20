@@ -91,19 +91,15 @@ def test_uboczne_grupa(db):
     assert len(nowe) == 1 and float(nowe[0]['kg']) == 6 and nowe[0]['kind'] == 'kosci'
 
 
-def test_karton_odpisuje_najnowsze(db):
+def test_wyrob_ustawia_partie(db):
     stany()
-    for i in range(5):
-        execute("INSERT INTO finished_units(id, qr_code, status, carton_id, pallet_id, produced_at) "
-                "VALUES (%s,%s,'packed','sc1','pal1', timestamp '2026-12-20 06:00' + %s * interval '1 minute')",
-                (f'u{i}', f'Q{i}', i))
     s = inw.utworz_spis('2026-12-31', 'Jan T.')
     _wpisz_wszystko(s, {('wyrob', 1): 3})
     wynik = inw.zatwierdz(s['id'], 'biuro')
-    assert wynik['odpisanychSztuk'] == 2
-    odp = query_all("SELECT id, carton_id, pallet_id FROM finished_units WHERE status='odpisany' ORDER BY id")
-    assert [(r['id'], r['carton_id'], r['pallet_id']) for r in odp] == [('u3', None, None), ('u4', None, None)]
-    assert query_one("SELECT packed_qty FROM stock_cartons WHERE id='sc1'")['packed_qty'] == 3
+    assert wynik['korekt'] == 1
+    fg = query_one("SELECT qty, qty_available, qty_shipped, total_kg FROM finished_goods WHERE id='fg1'")
+    assert (fg['qty'], fg['qty_available'], fg['qty_shipped'], float(fg['total_kg'])) == (6, 3, 3, 120.0)
+    assert _ruchy('finished_goods') == [('OUT', -2.0)]
 
 
 def test_dopisane_tworza_partie(db):

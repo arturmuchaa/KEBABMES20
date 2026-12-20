@@ -21,8 +21,10 @@ def stany():
             "VALUES ('is1','ing1','Sól',5,25,'S/1')")
     execute("INSERT INTO packaging(id, code, name, type, unit, kg_initial, kg_available) "
             "VALUES ('pk1','T1','Tuleja 50','tuleja','szt',100,80)")
-    execute("INSERT INTO stock_cartons(id, carton_no, recipe_name, product_type_name, kg_per_unit, target_qty, packed_qty, status) "
-            "VALUES ('sc1',101,'BEYAZ TEST','Kebab',20,8,5,'open')")
+    execute("INSERT INTO finished_goods(id, batch_no, recipe_id, recipe_name, product_type_name, kg_per_unit, qty, qty_available, "
+            "qty_shipped, total_kg, produced_date, client_order_no) "
+            "VALUES ('fg1','191226 783','r1','BEYAZ TEST','Kebab',20,8,5,3,160,'2026-12-19','TEST/Z/1/12/26'), "
+            "('fg0','181226 780','r1','BEYAZ TEST','Kebab',20,4,0,4,80,'2026-12-18','')")
 
 
 def _sekcja(s, nazwa):
@@ -44,7 +46,9 @@ def test_utworz_spis_zbiera_sekcje(db):
     assert _sekcja(s, 'przyprawy')[0]['ref'] == {'ingredientId': 'ing1'}
     assert _sekcja(s, 'przyprawione')[0]['ref'] == {'recipeId': 'r1'}
     assert _sekcja(s, 'uboczne')[0]['ref'] == {'kind': 'kosci'}
-    assert _sekcja(s, 'wyrob')[0]['stanSystemu'] == 5 and _sekcja(s, 'wyrob')[0]['jednostka'] == 'szt'
+    wy = _sekcja(s, 'wyrob')
+    assert len(wy) == 1 and wy[0]['refTyp'] == 'goods' and wy[0]['partia'] == '191226 783'
+    assert wy[0]['stanSystemu'] == 5 and wy[0]['jednostka'] == 'szt' and 'TEST/Z/1/12/26' in wy[0]['nazwa']
     assert all(w['policzono'] is None for w in s['wiersze'])
     assert inw.utworz_spis('2026-12-31', 'Jan T.')['numer'] == 'INW/2/12/26'
     assert [x['numer'] for x in inw.lista_spisow()] == ['INW/2/12/26', 'INW/1/12/26']

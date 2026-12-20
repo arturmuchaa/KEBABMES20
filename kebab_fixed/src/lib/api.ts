@@ -5617,5 +5617,5 @@ export const inwentaryzacjaApi = {
     post<SpisWiersz>(`/inwentaryzacja/${id}/wiersze`, body),
   zero:      (id: string, sekcja: SekcjaSpisu) => post<{ ustawiono: number }>(`/inwentaryzacja/${id}/sekcje/${sekcja}/zero`, {}),
   roznice:   (id: string) => get<SpisRoznice>(`/inwentaryzacja/${id}/roznice`),
-  zatwierdz: (id: string) => post<{ numer: string; korekt: number; nowychPartii: number; odpisanychSztuk: number }>(`/inwentaryzacja/${id}/zatwierdz`, {}),
+  zatwierdz: (id: string) => post<{ numer: string; korekt: number; nowychPartii: number }>(`/inwentaryzacja/${id}/zatwierdz`, {}),
 }

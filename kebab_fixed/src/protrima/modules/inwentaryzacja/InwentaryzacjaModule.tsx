@@ -20,7 +20,9 @@ const blad = (e: unknown) => (e instanceof Error ? e.message : String(e ?? ''))
  */
 export function InwentaryzacjaModule({ active, setCtx, setCmds }: Props) {
   const [spisId, setSpisId] = useState<string | null>(null)
-  if (spisId) return <WidokSpisu id={spisId} active={active} setCtx={setCtx} setCmds={setCmds} onWstecz={() => setSpisId(null)} />
+  // Stała funkcja: nowa przy każdym renderze zmieniała polecenia paska, a ich ustawienie renderowało rodzica — pętla.
+  const wstecz = useCallback(() => setSpisId(null), [])
+  if (spisId) return <WidokSpisu id={spisId} active={active} setCtx={setCtx} setCmds={setCmds} onWstecz={wstecz} />
   return <ListaSpisowView active={active} setCtx={setCtx} setCmds={setCmds} onOtworz={setSpisId} />
 }
 
@@ -154,7 +156,7 @@ function WidokSpisu({ id, active, setCtx, setCmds, onWstecz }: Props & { id: str
       {dialog === 'dopisz' && <DopiszDialog spis={spis} sekcja={sekcja} onClose={() => setDialog(null)} onZapis={w => { podmien(w); setDialog(null) }} />}
       {dialog === 'zero' && <ZeroDialog spis={spis} sekcja={sekcja} onClose={() => setDialog(null)} onZapis={() => { setDialog(null); wczytaj() }} />}
       {dialog === 'zatwierdz' && <ZatwierdzDialog spis={spis} onClose={() => setDialog(null)}
-        onZapis={r => { setDialog(null); app.toast({ kind: 'ok', title: `Zatwierdzono ${r.numer}`, detail: `Korekt: ${r.korekt}, nowych partii: ${r.nowychPartii}, odpisanych sztuk: ${r.odpisanychSztuk}` }); wczytaj() }} />}
+        onZapis={r => { setDialog(null); app.toast({ kind: 'ok', title: `Zatwierdzono ${r.numer}`, detail: `Poprawiono pozycji: ${r.korekt}, nowych partii: ${r.nowychPartii}` }); wczytaj() }} />}
       {(dialog === 'arkusze' || dialog === 'protokol') && <WydrukDialog spis={spis} rodzaj={dialog} sekcja={sekcja} onClose={() => setDialog(null)} />}
     </>
   )
@@ -295,7 +297,7 @@ function ZeroDialog({ spis, sekcja, onClose, onZapis }: { spis: Spis; sekcja: Se
   )
 }
 
-function ZatwierdzDialog({ spis, onClose, onZapis }: { spis: Spis; onClose: () => void; onZapis: (r: { numer: string; korekt: number; nowychPartii: number; odpisanychSztuk: number }) => void }) {
+function ZatwierdzDialog({ spis, onClose, onZapis }: { spis: Spis; onClose: () => void; onZapis: (r: { numer: string; korekt: number; nowychPartii: number }) => void }) {
   const app = useApp()
   const [r, setR] = useState<SpisRoznice | null>(null)
   const [busy, setBusy] = useState(false)
@@ -328,7 +330,7 @@ function ZatwierdzDialog({ spis, onClose, onZapis }: { spis: Spis; onClose: () =
             <td className="num">{s.plus}</td><td className="num">{s.minus}</td><td className="num tnum">{fmtRoznica(s.roznicaSuma)} {SEKCJE.find(x => x.key === s.sekcja)?.jednostka}</td></tr>
         ))}</tbody>
       </table>}
-      {r && puste.length === 0 && <p className="muted">Stany w programie zostaną ustawione na wartości ze spisu, liczone od stanu w chwili zatwierdzenia. Brakujące sztuki wyrobu zostaną odpisane (najnowsze), dopisane pozycje staną się nowymi partiami.</p>}
+      {r && puste.length === 0 && <p className="muted">Stany w programie zostaną ustawione na wartości ze spisu, liczone od stanu w chwili zatwierdzenia. Wyrób gotowy: ilość sztuk partii zostanie ustawiona jak w spisie. Dopisane pozycje staną się nowymi partiami.</p>}
     </Dialog>
   )
 }

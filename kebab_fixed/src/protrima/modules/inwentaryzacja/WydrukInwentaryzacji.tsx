@@ -6,12 +6,12 @@ import { SEKCJE, dataPl, fmtIlosc, fmtRoznica, nazwaSekcji, roznica } from './mo
 const PUSTE_WIERSZE = 10
 
 /** Arkusz spisu z natury dla jednej sekcji — bez stanu z systemu (spis „na ślepo”). */
-export function ArkuszSpisu({ spis, sekcja }: { spis: Spis; sekcja: SekcjaSpisu }) {
+export function ArkuszSpisu({ spis, sekcja, nr }: { spis: Spis; sekcja: SekcjaSpisu; nr?: [number, number] }) {
   const ws = spis.wiersze.filter(w => w.sekcja === sekcja && !w.dopisany)
   const jedn = SEKCJE.find(s => s.key === sekcja)?.jednostka ?? 'kg'
   return (
     <DokumentNadzorowany aria={`Arkusz ${nazwaSekcji(sekcja)}`} tytul="Arkusz spisu z natury" podtytul={`Inwentaryzacja ${spis.numer} — ${nazwaSekcji(sekcja)}`}
-      symbol="INW" stopka={`Arkusz spisu ${spis.numer}, sekcja ${nazwaSekcji(sekcja)}. Wpisz policzoną ilość; pozycje spoza listy dopisz na dole.`}>
+      symbol="INW" strona={nr ? `arkusz ${nr[0]} z ${nr[1]}` : 'arkusz 1 z 1'} stopka={`Arkusz spisu ${spis.numer}, sekcja ${nazwaSekcji(sekcja)}. Wpisz policzoną ilość; pozycje spoza listy dopisz na dole.`}>
       <PolaDokumentu pola={[
         { opis: 'Numer spisu', wartosc: spis.numer, szer: 22 }, { opis: 'Data spisu', wartosc: dataPl(spis.dataSpisu), szer: 18 },
         { opis: 'Sekcja', wartosc: nazwaSekcji(sekcja) }, { opis: 'Liczący', wartosc: spis.liczacy || '' },
@@ -39,7 +39,7 @@ export function ArkuszSpisu({ spis, sekcja }: { spis: Spis; sekcja: SekcjaSpisu 
 }
 
 export function ArkuszeSpisu({ spis, sekcje }: { spis: Spis; sekcje: SekcjaSpisu[] }) {
-  return <>{sekcje.map(s => <ArkuszSpisu key={s} spis={spis} sekcja={s} />)}</>
+  return <>{sekcje.map((s, i) => <ArkuszSpisu key={s} spis={spis} sekcja={s} nr={[i + 1, sekcje.length]} />)}</>
 }
 
 /** Protokół — tylko pozycje z różnicą, ze stanem z systemu z chwili utworzenia spisu. */
