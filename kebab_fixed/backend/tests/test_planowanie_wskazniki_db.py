@@ -87,3 +87,46 @@ def test_wyjazd_kg_z_pozycji_gdy_brak_sumy(dzis):
     execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES ('l1','o1',10,30,'rk')")
     d = next(x for x in svc.widok(DZIS, 5)['dni'] if x['data'] == '2026-12-17')
     assert d['wyjazdy'][0]['kg'] == 300.0
+
+
+def _zamowienie_rk(oid='o9', kg_szt=15, szt=100, wyjazd='2026-12-18'):
+    execute("INSERT INTO client_orders(id, order_no, client_id, client_name, status, delivery_date) "
+            "VALUES (%s,%s,'c1','TEST KLIENT A','confirmed',%s)", (oid, f'Z/{oid}', wyjazd))
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id) VALUES (%s,%s,%s,%s,'rk')",
+            (f'l-{oid}', oid, szt, kg_szt))
+
+
+def _plan_aktywny(pid, dzien, szt=200, kg_szt=15):
+    execute("INSERT INTO production_plans(id, plan_no, plan_date, status) VALUES (%s,%s,%s,'active')",
+            (pid, f'PROD/{pid}', dzien))
+    execute("INSERT INTO production_plan_lines(id, plan_id, qty, qty_done, kg_per_unit, recipe_id) "
+            "VALUES (%s,%s,%s,0,%s,'rk')", (f'pl-{pid}', pid, szt, kg_szt))
+
+
+def _kg_do_planu(order_id):
+    _, prz, _, _, _ = svc.oblicz(DZIS)
+    return sum(p.kg_wyrobu for p in prz if p.potrzeba.order_id == order_id)
+
+
+def test_stary_aktywny_plan_nie_pokrywa_zamowien(dzis):
+    _zamowienie_rk()
+    _plan_aktywny('pstary', '2026-11-10')
+    assert _kg_do_planu('o9') == pytest.approx(1500)
+    stare = [z for z in svc.wskazniki(datetime(2026, 12, 14, 7, 0))['zagrozenia'] if z['typ'] == 'stary_plan']
+    assert [z['planId'] for z in stare] == ['pstary']
+    assert 'zamknij' in stare[0]['tekst']
+
+
+def test_swiezy_aktywny_plan_nadal_pokrywa(dzis):
+    _zamowienie_rk()
+    _plan_aktywny('pwczoraj', '2026-12-13')
+    assert _kg_do_planu('o9') == 0
+
+
+def test_stare_zlecenie_masowania_nie_pokrywa_zamowien(dzis):
+    _zamowienie_rk()
+    execute("INSERT INTO mixing_orders(id, order_no, recipe_id, recipe_name, meat_kg, planned_output_kg, kg_done, status, plan_date) "
+            "VALUES ('mstare','MAS/S','rk','KIRMIZI TEST',3000,4500,800,'in_progress','2026-11-10')")
+    assert _kg_do_planu('o9') == pytest.approx(1500)
+    stare = [z for z in svc.wskazniki(datetime(2026, 12, 14, 7, 0))['zagrozenia'] if z['typ'] == 'stare_masowanie']
+    assert [z['mixingOrderId'] for z in stare] == ['mstare']

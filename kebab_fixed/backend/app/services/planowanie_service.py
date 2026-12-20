@@ -148,8 +148,8 @@ def _masowanie_otwarte(dzis: date) -> Tuple[Dict[str, float], Dict[date, float]]
         """SELECT recipe_id, plan_date, planned_output_kg, meat_kg, COALESCE(kg_done,0) AS kg_done, status
            FROM mixing_orders
            WHERE status IN ('planned','confirmed','in_progress')
-             AND (plan_date IS NULL OR plan_date >= %s OR status = 'in_progress')""",
-        (dzis,),
+             AND (plan_date IS NULL OR plan_date >= %s OR (status = 'in_progress' AND plan_date >= %s))""",
+        (dzis, dzis - timedelta(days=STARY_PO_DNIACH)),
     ):
         meat = float(r['meat_kg'] or 0)
         if meat <= 0:
@@ -170,6 +170,42 @@ def _szkice_masowania(od: date, do: date) -> Dict[date, float]:
     return dict(out)
 
 
+# Otwarty plan/zlecenie starsze niż tyle dni to porzucony zapis, nie produkcja w toku:
+# nie pokrywa zamówień, tylko trafia do zagrożeń „zamknij”.
+STARY_PO_DNIACH = 2
+
+
+# Mięso przyprawione czeka na produkcję najwyżej kilka dni; starszy stan to zapis bez pokrycia.
+PRZYPRAWIONE_WAZNE_DNI = 3
+
+
+def _przyprawione_wolne(dzis: date) -> Dict[str, float]:
+    """Wolne mięso przyprawione z ostatnich dni, per receptura."""
+    out: Dict[str, float] = defaultdict(float)
+    for r in query_all(
+        """SELECT recipe_id, COALESCE(SUM(kg_available - COALESCE(kg_reserved,0)),0) AS kg
+           FROM seasoned_meat
+           WHERE COALESCE(status,'') <> 'closed' AND (production_day IS NULL OR production_day >= %s)
+           GROUP BY recipe_id""", (dzis - timedelta(days=PRZYPRAWIONE_WAZNE_DNI),)):
+        if r.get('recipe_id'):
+            out[r['recipe_id']] += float(r['kg'] or 0)
+    return dict(out)
+
+
+def _plany_aktywne_wyrob(dzis: date) -> Dict[str, float]:
+    """Niewykonany wyrób z AKTYWNYCH planów produkcji z ostatnich dni, per receptura."""
+    out: Dict[str, float] = defaultdict(float)
+    for r in query_all(
+        """SELECT pl.recipe_id, COALESCE(SUM((pl.qty - pl.qty_done) * pl.kg_per_unit), 0) AS kg
+           FROM production_plan_lines pl JOIN production_plans pp ON pp.id = pl.plan_id
+           WHERE pp.status = 'active' AND pl.qty > pl.qty_done
+             AND (pp.plan_date IS NULL OR pp.plan_date >= %s)
+           GROUP BY pl.recipe_id""", (dzis - timedelta(days=STARY_PO_DNIACH),)):
+        if r.get('recipe_id'):
+            out[r['recipe_id']] += float(r['kg'] or 0)
+    return dict(out)
+
+
 def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] = None
              ) -> Tuple[List[Potrzeba], List[dict], Dict[date, float]]:
     """Potrzeby (po pokryciu) + ostrzeżenia + kg mięsa już zajęte per dzień.
@@ -179,7 +215,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
 
     wyrob_mas, zajete = _masowanie_otwarte(dzis)
     pula: Dict[str, float] = defaultdict(float)
-    for zrodlo in (mrs.seasoned_free_by_recipe(), mrs.active_plan_output_by_recipe(), wyrob_mas):
+    for zrodlo in (_przyprawione_wolne(dzis), _plany_aktywne_wyrob(dzis), wyrob_mas):
         for rid, kg in zrodlo.items():
             pula[rid] += max(0.0, float(kg or 0))
 
@@ -698,8 +734,17 @@ def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
                           FROM production_plans pp JOIN production_plan_lines pl ON pl.plan_id = pp.id
                           WHERE pp.status = 'active' AND pp.plan_date < %s AND pl.qty > pl.qty_done
                           GROUP BY pp.id, pp.plan_no, pp.plan_date""", (dzis,)):
+        if _d(r['plan_date']) < dzis - timedelta(days=STARY_PO_DNIACH):
+            dodaj('stary_plan', 2, f"{r['plan_no']} ({_d(r['plan_date']):%d.%m}): stary otwarty plan, {int(r['szt'])} szt. "
+                  f"nieodhaczone — zamknij (nie liczy się do planowania)", planId=r['id'])
+            continue
         dodaj('reszta_produkcji', 2, f"{r['plan_no']} ({_d(r['plan_date']):%d.%m}): {int(r['szt'])} szt. niezrobione — "
               f"przenieś na kolejny dzień", planId=r['id'])
+    for r in query_all("""SELECT id, order_no, plan_date, recipe_name FROM mixing_orders
+                          WHERE status IN ('planned','confirmed','in_progress') AND plan_date < %s
+                          ORDER BY plan_date, order_no""", (dzis - timedelta(days=STARY_PO_DNIACH),)):
+        dodaj('stare_masowanie', 2, f"{r['order_no']} ({_d(r['plan_date']):%d.%m}, {r['recipe_name'] or ''}): "
+              f"stare otwarte zlecenie masowania — zamknij (nie liczy się do planowania)", mixingOrderId=r['id'])
     # 5. masownia na bieżąco: zamiana receptur / nadwyżka półproduktu
     pozostale: Dict[str, float] = {}
     potrzeby(dzis, kal, pozostale)

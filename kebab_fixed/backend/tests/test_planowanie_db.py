@@ -49,6 +49,16 @@ def test_wolny_polprodukt_zmniejsza_potrzebe(db, dzis):
     assert _dzien(w, '2026-12-16')['masowanieDoZaplanowaniaKg'] == 600.0
 
 
+def test_stare_mieso_przyprawione_nie_pokrywa(db, dzis):
+    """Przyprawione starsze niż 3 dni to nieaktualny zapis, nie zapas."""
+    seed()
+    execute("INSERT INTO seasoned_meat(id, batch_no, recipe_id, kg_produced, kg_available, production_day) "
+            "VALUES ('sm-stare','PP/S','rb',600,600,'2026-12-10')")
+    assert _dzien(svc.widok(DZIS, 5), '2026-12-16')['masowanieDoZaplanowaniaKg'] == 1000.0
+    execute("UPDATE seasoned_meat SET production_day='2026-12-11' WHERE id='sm-stare'")
+    assert _dzien(svc.widok(DZIS, 5), '2026-12-16')['masowanieDoZaplanowaniaKg'] == 600.0
+
+
 def test_wyjazd_wczoraj_nie_zdazy(db, dzis):
     seed(wyjazd='2026-12-13')
     w = svc.widok(DZIS, 5)
