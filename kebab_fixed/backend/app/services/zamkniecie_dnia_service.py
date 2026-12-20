@@ -255,3 +255,117 @@ def zapisz_reszte(dzien: date, seasoned_id: str, skonczona: bool, kg: Optional[f
                              f"AND fu.batch_no=%s AND {_DZIEN_SQL} <= %s", (sm["batch_no"], dzien))
         sm = cx_query_one(conn, "SELECT * FROM seasoned_meat WHERE id=%s", (seasoned_id,))
         return _wiersz(conn, dzien, sm, zuz, _braki(conn, dzien).get(sm.get("batch_no") or "", 0.0))
+
+
+# ── Przegląd dnia (sekcje b–f) ───────────────────────────────────────────
+
+OTWARTE_MASOWANIE = ("planned", "confirmed", "in_progress")
+TYPY_OSTRZEZEN = ("stary_plan", "reszta_produkcji", "stare_masowanie", "szkic_zalegly", "brak_przyprawionego")
+
+
+def _plany_cx(conn, dzien: date) -> List[Dict[str, Any]]:
+    out = []
+    for r in cx_query_all(
+            conn, """SELECT pp.id, pp.plan_no, pp.plan_date,
+                            SUM(pl.qty) AS razem, SUM(COALESCE(pl.qty_done,0)) AS zrobione,
+                            STRING_AGG(DISTINCT COALESCE(pl.recipe_name,''), ', ') AS receptury,
+                            (SELECT COUNT(*) FROM finished_units fu JOIN production_plan_lines l2 ON l2.id = fu.plan_line_id
+                              WHERE l2.plan_id = pp.id AND fu.status <> 'planned') AS skany
+                     FROM production_plans pp JOIN production_plan_lines pl ON pl.plan_id = pp.id
+                     WHERE pp.status = 'active' AND pp.plan_date <= %s
+                     GROUP BY pp.id, pp.plan_no, pp.plan_date
+                     HAVING SUM(pl.qty) > SUM(COALESCE(pl.qty_done,0))
+                     ORDER BY pp.plan_date, pp.plan_no""", (dzien,)):
+        zrobione = int(r["zrobione"] or 0)
+        out.append({"planId": r["id"], "planNo": r["plan_no"], "dzien": r["plan_date"].isoformat(),
+                    "receptury": r["receptury"] or "", "zrobione": zrobione, "razem": int(r["razem"] or 0),
+                    "moznaUsunac": zrobione == 0 and int(r["skany"] or 0) == 0})
+    return out
+
+
+def _masowanie_cx(conn, dzien: date) -> List[Dict[str, Any]]:
+    return [{"orderId": r["id"], "orderNo": r["order_no"], "dzien": r["plan_date"].isoformat() if r["plan_date"] else None,
+             "receptura": r["recipe_name"] or "", "status": r["status"], "masownica": r["machine_id"] or ""}
+            for r in cx_query_all(
+                conn, "SELECT id, order_no, plan_date, recipe_name, status, machine_id FROM mixing_orders "
+                      "WHERE status = ANY(%s) AND plan_date <= %s ORDER BY plan_date, order_no",
+                (list(OTWARTE_MASOWANIE), dzien))]
+
+
+def _rozbior_cx(conn, dzien: date) -> List[Dict[str, Any]]:
+    return [{"id": r["id"], "opis": f"Rozbiór partii {r['raw_batch_no'] or '?'}"
+                                    + (f" ({r['worker_name']})" if r.get("worker_name") else ""),
+             "od": r["created_at"].isoformat() if r.get("created_at") else None}
+            for r in cx_query_all(
+                conn, "SELECT id, raw_batch_no, worker_name, created_at FROM deboning_entries "
+                      "WHERE status <> 'complete' AND (created_at AT TIME ZONE 'Europe/Warsaw')::date <= %s "
+                      "ORDER BY created_at", (dzien,))]
+
+
+def _zaladunki_cx(conn, dzien: date) -> List[Dict[str, Any]]:
+    return [{"vehicleId": r["vehicle_id"], "opis": f"{r['nazwa']}: {r['zamowienia']}",
+             "od": r["od"].isoformat() if r.get("od") else None}
+            for r in cx_query_all(
+                conn, """SELECT vlo.vehicle_id, COALESCE(v.name,'') || COALESCE(' ' || v.plate, '') AS nazwa,
+                                STRING_AGG(co.order_no, ', ' ORDER BY vlo.position) AS zamowienia, MIN(vlo.created_at) AS od
+                         FROM vehicle_loading_orders vlo
+                         JOIN client_orders co ON co.id = vlo.order_id
+                         LEFT JOIN vehicles v ON v.id = vlo.vehicle_id
+                         WHERE COALESCE(co.status,'') NOT IN ('done','cancelled')
+                           AND (vlo.created_at AT TIME ZONE 'Europe/Warsaw')::date <= %s
+                         GROUP BY vlo.vehicle_id, v.name, v.plate ORDER BY MIN(vlo.created_at)""", (dzien,))]
+
+
+def _ostrzezenia_planowania() -> List[Dict[str, Any]]:
+    from app.services import planowanie_service
+    try:
+        z = planowanie_service.wskazniki().get("zagrozenia") or []
+    except Exception:   # ostrzeżenia to dodatek — przegląd dnia musi się otworzyć
+        return []
+    return [{"typ": x.get("typ"), "tekst": x.get("tekst")} for x in z if x.get("typ") in TYPY_OSTRZEZEN]
+
+
+def _zamkniety(conn, dzien: date) -> Optional[Dict[str, Any]]:
+    r = cx_query_one(conn, "SELECT * FROM zamkniecie_dnia WHERE dzien=%s", (dzien,))
+    if not r:
+        return None
+    return {"kto": r["kto"], "kiedy": r["kiedy"].isoformat(), "otwarte": int(r["otwarte"] or 0)}
+
+
+def przeglad_dnia(dzien: date) -> Dict[str, Any]:
+    with transaction() as conn:
+        p = {
+            "dzien": dzien.isoformat(),
+            "zamkniety": _zamkniety(conn, dzien),
+            "przyprawione": _przyprawione_cx(conn, dzien),
+            "plany": _plany_cx(conn, dzien),
+            "masowanie": _masowanie_cx(conn, dzien),
+            "rozbior": _rozbior_cx(conn, dzien),
+            "zaladunki": _zaladunki_cx(conn, dzien),
+        }
+    p["ostrzezenia"] = _ostrzezenia_planowania()
+    p["doZrobienia"] = (sum(1 for r in p["przyprawione"] if r["wpis"] is None)
+                        + len(p["plany"]) + len(p["masowanie"]) + len(p["rozbior"]) + len(p["zaladunki"]))
+    return p
+
+
+def przenies_wszystkie_plany(dzien: date) -> Dict[str, Any]:
+    from app.services import planowanie_service
+    with transaction() as conn:
+        plany = _plany_cx(conn, dzien)
+    bledy = []
+    for pl in plany:
+        try:
+            planowanie_service.przenies_reszte(pl["planId"], None)
+        except HTTPException as e:
+            bledy.append(f"{pl['planNo']}: {e.detail}")
+    return {"przeniesiono": len(plany) - len(bledy), "bledy": bledy}
+
+
+def zamknij_dzien(dzien: date, kto: str) -> Dict[str, Any]:
+    otwarte = przeglad_dnia(dzien)["doZrobienia"]
+    with transaction() as conn:
+        cx_execute(conn, """INSERT INTO zamkniecie_dnia (dzien, kto, kiedy, otwarte) VALUES (%s,%s,now(),%s)
+                            ON CONFLICT (dzien) DO UPDATE SET kto=EXCLUDED.kto, kiedy=now(), otwarte=EXCLUDED.otwarte""",
+                   (dzien, kto or "", otwarte))
+        return {"dzien": dzien.isoformat(), **_zamkniety(conn, dzien)}

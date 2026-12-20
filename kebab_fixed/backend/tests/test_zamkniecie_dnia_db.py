@@ -195,3 +195,96 @@ def test_ostatni_dzien_ze_skanem(db):
     _dzien_z_dwoma_skanami()
     assert svc.ostatni_dzien_ze_skanem(DZIEN + timedelta(days=2)) == DZIEN
     assert svc.ostatni_dzien_ze_skanem(DZIEN + timedelta(days=20)) == DZIEN + timedelta(days=20)
+
+
+# ── Task 2: przegląd dnia, akcje, „Dzień zamknięty” ──────────────────────
+
+PUSTY = DZIEN + timedelta(days=30)
+
+
+def test_przeglad_pustego_dnia(db):
+    p = svc.przeglad_dnia(PUSTY)
+    assert p['doZrobienia'] == 0 and p['zamkniety'] is None
+    assert all(p[k] == [] for k in ('przyprawione', 'plany', 'masowanie', 'rozbior', 'zaladunki'))
+
+
+def test_plan_z_niezrobionymi(db):
+    _dzien_z_dwoma_skanami()
+    execute("UPDATE production_plan_lines SET qty_done=2 WHERE id='l1'")
+    p = svc.przeglad_dnia(DZIEN)
+    assert [(x['planNo'], x['zrobione'], x['razem'], x['moznaUsunac']) for x in p['plany']] == [('PP/1', 2, 4, False)]
+    assert p['doZrobienia'] >= 2                  # plan + partia bez wpisu
+
+
+def test_plan_bez_zrobionych_mozna_usunac(db):
+    _partia()
+    _plan()
+    assert svc.przeglad_dnia(DZIEN)['plany'][0]['moznaUsunac'] is True
+
+
+def test_masowanie_otwarte_do_dnia(db):
+    execute("INSERT INTO mixing_orders (id, order_no, plan_date, status, recipe_name, machine_id) "
+            "VALUES ('mo1','MO/1',%s,'in_progress','TEST',3), ('mo2','MO/2',%s,'done','TEST',NULL), "
+            "('mo3','MO/3',%s,'planned','TEST',NULL)",
+            (DZIEN, DZIEN, DZIEN + timedelta(days=1)))
+    m = svc.przeglad_dnia(DZIEN)['masowanie']
+    assert [(x['orderNo'], x['status']) for x in m] == [('MO/1', 'in_progress')]
+
+
+def test_rozbior_otwarty(db):
+    execute("INSERT INTO deboning_entries (id, raw_batch_no, status, worker_name, created_at) "
+            "VALUES ('de1','R/1','pending','Jan',now()), ('de2','R/2','complete','Jan',now())")
+    assert [x['id'] for x in svc.przeglad_dnia(DZIEN)['rozbior']] == ['de1']
+
+
+def test_zaladunek_otwarty(db):
+    execute("INSERT INTO vehicles (id, name, plate) VALUES ('zd-v1','Auto 1','XX 12345') ON CONFLICT (id) DO NOTHING")
+    execute("INSERT INTO client_orders (id, order_no, status) VALUES ('o1','Z/1','active'), ('o2','Z/2','done')")
+    execute("INSERT INTO vehicle_loading_orders (id, vehicle_id, order_id, position, color_index) "
+            "VALUES ('vl1','zd-v1','o1',0,0), ('vl2','zd-v1','o2',1,1)")
+    z = svc.przeglad_dnia(DZIEN)['zaladunki']
+    assert len(z) == 1 and z[0]['vehicleId'] == 'zd-v1' and 'Z/1' in z[0]['opis'] and 'Z/2' not in z[0]['opis']
+
+
+def test_przenies_wszystkie_plany(db):
+    _dzien_z_dwoma_skanami()
+    execute("UPDATE production_plan_lines SET qty_done=2 WHERE id='l1'")
+    wynik = svc.przenies_wszystkie_plany(DZIEN)
+    assert wynik['przeniesiono'] == 1
+    assert svc.przeglad_dnia(DZIEN)['plany'] == []
+
+
+def test_zamknij_dzien_zapisuje_i_nie_blokuje(db):
+    _dzien_z_dwoma_skanami()
+    z = svc.zamknij_dzien(DZIEN, 'biuro')
+    assert z['otwarte'] == svc.przeglad_dnia(DZIEN)['doZrobienia'] and z['kto'] == 'biuro'
+    scan_produced(_kody()[3])                     # skan po zamknięciu działa
+    assert svc.przeglad_dnia(DZIEN)['zamkniety']['kto'] == 'biuro'
+    z2 = svc.zamknij_dzien(DZIEN, 'kierownik')    # ponowne zamknięcie nadpisuje
+    assert z2['kto'] == 'kierownik'
+
+
+def test_ostrzezenia_dnia_z_planowania(db):
+    _partia(avail=10, reserved=0)
+    _plan()
+    generate_units_from_plan_line("l1")
+    scan_produced(_kody()[0])
+    o = svc.przeglad_dnia(DZIEN)['ostrzezenia']
+    assert any(x['typ'] == 'brak_przyprawionego' for x in o)
+
+
+def test_route_funkcje(db):
+    from app.routes import zamkniecie_dnia as route
+    p = route.przeglad(dzien=PUSTY.isoformat())
+    assert p['dzien'] == PUSTY.isoformat()
+    z = route.zamknij(route.Dzien(dzien=PUSTY.isoformat()), _Req())
+    assert z['otwarte'] == 0
+    import pytest
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException):
+        route.przeglad(dzien='zła-data')
+
+
+class _Req:
+    class state:
+        subject = {"name": "biuro"}
