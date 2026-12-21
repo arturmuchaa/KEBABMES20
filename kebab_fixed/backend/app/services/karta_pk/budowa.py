@@ -57,19 +57,19 @@ def _receptura(recipe_id: str) -> Dict[str, Any]:
     return {"id": r["id"], "name": r["name"], "shelf": int(r.get("shelf_life_days") or 0), "skladniki": skl}
 
 
-_DZIEN_FU = "(fu.produced_at AT TIME ZONE 'Europe/Warsaw')::date"
-
-
 def _sztuki(dzien: date, recipe_id: str) -> List[Dict[str, Any]]:
-    """Zeskanowane sztuki dnia tej receptury (nowa droga: skan kebaba)."""
+    """Zeskanowane sztuki zaksięgowane w wyrobach tego dnia i receptury.
+
+    Skan księguje sztukę w `finished_goods` (unit_stock_service), a potwierdzenie
+    dnia dopisuje tam resztę niezeskanowaną. Wyroby na karcie zawsze idą więc
+    z `finished_goods`; sztuki służą tylko do mięsa z faktów.
+    """
     return query_all(
-        f"""
-        SELECT fu.id, fu.batch_no, fu.weight_kg, fu.seasoned_alloc, fu.client_name AS fu_client,
-               pl.product_type_name, pl.kg_per_unit, pl.client_name, pl.packaging_id, pl.packaging_name
+        """
+        SELECT fu.id, fu.seasoned_alloc
           FROM finished_units fu
-          LEFT JOIN production_plan_lines pl ON pl.id = fu.plan_line_id
-         WHERE fu.produced_at IS NOT NULL AND {_DZIEN_FU} = %s
-           AND COALESCE(fu.recipe_id, pl.recipe_id) = %s
+          JOIN finished_goods fg ON fg.id = fu.source_finished_goods_id
+         WHERE fg.produced_date = %s AND fg.recipe_id = %s
         """,
         (dzien, recipe_id),
     )
@@ -80,23 +80,7 @@ def _ma_alokacje(u: Dict[str, Any]) -> bool:
     return any(k != "_" and float(v or 0) > 0 for k, v in a.items())
 
 
-def _wyroby_ze_sztuk(sztuki: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    grupy: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
-    for u in sorted(sztuki, key=lambda u: (u["batch_no"] or "", u["product_type_name"] or "")):
-        klucz = (u["batch_no"] or "", u["product_type_name"], u["kg_per_unit"], u["client_name"] or u["fu_client"],
-                 u["packaging_id"], u["packaging_name"])
-        g = grupy.setdefault(klucz, dict(zip(
-            ("batch_no", "product_type_name", "kg_per_unit", "client_name", "packaging_id", "packaging_name"), klucz),
-            szt=0, kg=0.0))
-        g["szt"] += 1
-        g["kg"] += float(u["weight_kg"] or 0)
-    return list(grupy.values())
-
-
 def _wyroby(dzien: date, recipe_id: str) -> List[Dict[str, Any]]:
-    sztuki = _sztuki(dzien, recipe_id)
-    if sztuki:
-        return _wyroby_ze_sztuk(sztuki)
     return query_all(
         """
         SELECT batch_no, product_type_name, kg_per_unit, client_name, packaging_id, packaging_name,
@@ -213,8 +197,10 @@ def _policz(dzien: date, rec: Dict[str, Any], karta: Dict[str, Any]) -> Dict[str
     kg_wyrobu = round(sum(float(w["kg"] or 0) for w in wyroby_db), 3)
     kg_miesa = round(kg_wyrobu * udzial, 1)
     sztuki = _sztuki(dzien, rec["id"])
-    fakty = bool(sztuki) and all(_ma_alokacje(u) for u in sztuki)
-    czesc_bez_skanu = bool(sztuki) and not fakty and any(_ma_alokacje(u) for u in sztuki)
+    szt_wyrobu = sum(int(w["szt"] or 0) for w in wyroby_db)
+    # Z faktów tylko, gdy każda sztuka dnia jest zeskanowana z partią (brak reszty z potwierdzenia dnia).
+    fakty = bool(sztuki) and len(sztuki) == szt_wyrobu and all(_ma_alokacje(u) for u in sztuki)
+    czesc_bez_skanu = not fakty and any(_ma_alokacje(u) for u in sztuki)
     if fakty:
         # Z faktów: kg mięsa i partie z alokacji skanów; ręczny podział mięsa nie obowiązuje.
         kg_miesa, mieso, ostrz = _mieso_z_faktow(sztuki, udzial)
@@ -293,7 +279,8 @@ def zbuduj_karte(dzien: date, recipe_id: str) -> Dict[str, Any]:
     snap = _json(karta.get("snapshot"))
     if naglowek["status"] == "zatwierdzona" and snap:
         out = {**snap, **naglowek}
-        out["zmiany_od_zatwierdzenia"] = _sygnatura(swieza) != _sygnatura(snap)
+        out["zmiany_od_zatwierdzenia"] = (_sygnatura(swieza) if "zrodlo" in snap
+            else _sygnatura({"wyroby": swieza["wyroby"]})) != _sygnatura(snap if "zrodlo" in snap else {"wyroby": snap.get("wyroby", [])})
         return out
     out = {**swieza, **naglowek, "zmiany_od_zatwierdzenia": False, "blokuja": []}
     if karta.get("id"):

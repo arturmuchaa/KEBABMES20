@@ -31,16 +31,19 @@ def _partia(id_='sm1', nr='778', rid='r1', name='A', dzien=D, kg=500):
             (id_, nr, rid, name, kg, kg, dzien))
 
 
-def _sesja(id_, nr, meat, out, kiedy='2026-03-10 11:00+01', rid='r1', oid='mo1'):
-    execute("INSERT INTO mixing_orders (id, order_no, recipe_id, recipe_name, meat_kg, status) "
-            "VALUES (%s,%s,%s,'A',%s,'completed') ON CONFLICT DO NOTHING", (oid, 'ZM/' + oid, rid, meat))
+def _sesja(id_, nr, meat, out, kiedy='2026-03-10 11:00+01', rid='r1', oid='mo1', plan=None):
+    execute("INSERT INTO mixing_orders (id, order_no, recipe_id, recipe_name, meat_kg, status, plan_date) "
+            "VALUES (%s,%s,%s,'A',%s,'completed',%s) ON CONFLICT DO NOTHING", (oid, 'ZM/' + oid, rid, meat, plan))
     execute("INSERT INTO mixing_sessions (id, order_id, kg_meat, kg_output, batch_no, started_at, completed_at) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s)", (id_, oid, meat, out, nr, kiedy, kiedy))
 
 
-def _sztuka(id_, kg, kiedy='2026-03-10 12:00+01', rid='r1'):
-    execute("INSERT INTO finished_units (id, qr_code, recipe_id, weight_kg, status, produced_at) "
-            "VALUES (%s,%s,%s,%s,'produced',%s)", (id_, 'Q' + id_, rid, kg, kiedy))
+def _sztuka(id_, kg, kiedy='2026-03-10 12:00+01', rid='r1', dzien=D):
+    """Skan księguje sztukę w wyrobach gotowych (unit_stock_service) — tu jeden wiersz na sztukę."""
+    execute("INSERT INTO finished_goods (id, batch_no, recipe_id, qty, total_kg, produced_date) "
+            "VALUES (%s,'100326 778',%s,1,%s,%s)", ('fg-' + id_, rid, kg, dzien))
+    execute("INSERT INTO finished_units (id, qr_code, recipe_id, weight_kg, status, produced_at, source_finished_goods_id) "
+            "VALUES (%s,%s,%s,%s,'produced',%s,%s)", (id_, 'Q' + id_, rid, kg, kiedy, 'fg-' + id_))
 
 
 def _ruch(id_, sid, kg, zrodlo, source_id, kiedy='2026-03-10 12:00+01'):
@@ -81,7 +84,7 @@ def test_rozbior_pomija_niezakonczone(db):
 def test_masowanie_po_production_day_nie_po_dacie_sesji(db):
     _receptura()
     _partia()
-    _sesja('s1', '778', 400, 490, kiedy='2026-03-11 02:00+01')
+    _sesja('s1', '778', 400, 490, kiedy='2026-03-11 02:00+01', plan=D)  # biuro potwierdziło po północy
     assert svc.masowanie(D)['wejscieKg'] == 400
     assert svc.masowanie(D + timedelta(days=1))['brakDanych'] is True
 
@@ -182,3 +185,22 @@ def test_trasa_zla_data_400(db):
         trasa.pobierz(dzien='2026-13-40')
     assert e.value.status_code == 400
     assert trasa.pobierz(dzien=D.isoformat())['dzien'] == D.isoformat()
+
+
+def test_masowanie_tej_samej_partii_w_dwa_dni_bez_podwojenia(db):
+    _receptura()
+    _partia('sm0', '778', dzien=D - timedelta(days=1))
+    _partia('sm1', '778', dzien=D)
+    _sesja('s0', '778', 300, 370, kiedy='2026-03-09 11:00+01', oid='mo0', plan=D - timedelta(days=1))
+    _sesja('s1', '778', 400, 490, oid='mo1', plan=D)
+    assert svc.masowanie(D)['wejscieKg'] == 400
+    assert svc.masowanie(D - timedelta(days=1))['wejscieKg'] == 300
+
+
+def test_produkcja_wyjscie_z_reszta_z_potwierdzenia_dnia(db):
+    _partia()
+    _sztuka('u1', 20)
+    execute("INSERT INTO finished_goods (id, batch_no, recipe_id, qty, total_kg, produced_date) "
+            "VALUES ('fg-reszta','100326 778','r1',5,100,%s)", (D,))
+    e = svc.produkcja(D)
+    assert e['wyjscieKg'] == 120 and e['staraDroga'] is False

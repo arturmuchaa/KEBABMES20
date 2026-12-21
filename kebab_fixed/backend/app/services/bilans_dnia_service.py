@@ -71,15 +71,17 @@ def _udzialy() -> Dict[str, float]:
 
 
 def masowanie(dzien: date) -> Dict[str, Any]:
+    # Dzień sesji liczony jak dzień partii w mixing_service._production_day: data planu zlecenia,
+    # chyba że leży po dniu zakończenia sesji; bez planu — dzień zakończenia (czas PL).
+    # Bez złączenia z seasoned_meat: ta sama partia masowana w dwa dni ma dwa wiersze i podwajała sesje.
     rows = query_all(
-        """
-        SELECT s.batch_no AS nr, COALESCE(sm.recipe_id, mo.recipe_id) AS rid,
-               SUM(s.kg_meat) AS we, SUM(s.kg_output) AS wy
+        f"""
+        SELECT s.batch_no AS nr, mo.recipe_id AS rid, SUM(s.kg_meat) AS we, SUM(s.kg_output) AS wy
           FROM mixing_sessions s
           JOIN mixing_orders mo ON mo.id = s.order_id
-          JOIN seasoned_meat sm ON sm.batch_no = s.batch_no
-                               AND sm.recipe_id IS NOT DISTINCT FROM mo.recipe_id
-         WHERE sm.production_day = %s
+         WHERE s.completed_at IS NOT NULL
+           AND (CASE WHEN mo.plan_date IS NOT NULL AND mo.plan_date <= (s.completed_at {_PL}
+                     THEN mo.plan_date ELSE (s.completed_at {_PL} END) = %s
          GROUP BY 1, 2 ORDER BY 1
         """, (dzien,))
     udz = _udzialy()
@@ -106,10 +108,11 @@ def _zuzycie_dnia(dzien: date) -> List[Dict[str, Any]]:
           FROM stock_movements m
           JOIN seasoned_meat sm ON sm.id = m.batch_id
           LEFT JOIN finished_units fu ON m.source_type = 'produkcja' AND fu.id = m.source_id
+          LEFT JOIN finished_goods fg ON fg.id = fu.source_finished_goods_id
           LEFT JOIN production_plans pp ON m.source_type = 'plan' AND pp.id = m.source_id
          WHERE m.product_type = 'seasoned' AND m.movement_type = 'OUT'
            AND m.source_type IN ('produkcja', 'plan')
-           AND COALESCE(CASE WHEN m.source_type = 'plan' THEN pp.plan_date END,
+           AND COALESCE(CASE WHEN m.source_type = 'plan' THEN pp.plan_date END, fg.produced_date,
                         (COALESCE(fu.produced_at, m.created_at) {_PL}) = %s
          GROUP BY 1, 2 ORDER BY 2
         """, (dzien,))
@@ -120,16 +123,13 @@ def produkcja(dzien: date) -> Dict[str, Any]:
     ubytki = {r["sid"]: float(r["ub"] or 0) for r in query_all(
         """SELECT seasoned_id AS sid, SUM(ubytek_kg) AS ub FROM zamkniecie_dnia_wpisy
             WHERE dzien = %s AND anulowany_at IS NULL GROUP BY 1""", (dzien,))}
-    kg_szt = query_all(
-        f"""SELECT COUNT(*) AS n, SUM(weight_kg) AS kg FROM finished_units
-             WHERE produced_at IS NOT NULL AND (produced_at {_PL} = %s""", (dzien,))[0]
-    stara = False
-    wyjscie = float(kg_szt["kg"] or 0)
-    if not int(kg_szt["n"] or 0):
-        fg = query_all("SELECT COUNT(*) AS n, SUM(total_kg) AS kg FROM finished_goods WHERE produced_date = %s",
-                       (dzien,))[0]
-        if int(fg["n"] or 0):
-            stara, wyjscie = True, float(fg["kg"] or 0)
+    wyr = query_all(
+        """SELECT COUNT(*) AS n, SUM(fg.total_kg) AS kg,
+                  BOOL_OR(EXISTS (SELECT 1 FROM finished_units fu WHERE fu.source_finished_goods_id = fg.id)) AS skany
+             FROM finished_goods fg WHERE fg.produced_date = %s""", (dzien,))[0]
+    # Skan i potwierdzenie dnia księgują w finished_goods, więc stąd pełne kg wyrobu dnia.
+    wyjscie = float(wyr["kg"] or 0)
+    stara = bool(int(wyr["n"] or 0)) and not wyr["skany"] and not zuz
     # Kg kebabów nie da się rzetelnie przypisać do partii, więc wyjście jest tylko sumą etapu.
     partie = [dict(_wiersz(r["nr"], float(r["kg"] or 0), 0.0, ubytki.get(r["id"], 0.0)), wyjscieKg=None)
               for r in zuz]
