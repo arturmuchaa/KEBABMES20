@@ -18,7 +18,7 @@ from app.services import material_requirements_service as mrs
 from app.services.planowanie.mieso import bilans_miesa
 from app.services.planowanie.kalendarz import DZIALY, Kalendarz, domyslna_grupa, domyslnie_pracuje
 from app.services.planowanie.przydzial import (Potrzeba, Przydzial, bloki_z_rozpisu, przydziel,
-                                               zaokraglij_wsady, zdejmij_pokryte)
+                                               przytnij_do_wsadu, zaokraglij_wsady, zdejmij_pokryte)
 from app.services.planowanie.terminy import termin
 
 USTAWIENIA_KEY = 'planowanie'
@@ -277,6 +277,8 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
         kg_miesa = round(mrs.kg_meat_from_output(kg, skladniki[rid]), 1)
         for b in bloki:
             b.kg_miesa = round(kg_miesa * b.kg_wyrobu / kg, 1)
+        if bloki:   # reszta zaokrągleń na ostatnią paletę — suma = kg mięsa potrzeby
+            bloki[-1].kg_miesa = round(bloki[-1].kg_miesa + kg_miesa - sum(b.kg_miesa for b in bloki), 1)
         sztuki: Dict[str, dict] = {}
         for b in bloki:
             for l in b.linie:
@@ -480,7 +482,7 @@ def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
                        (dzien_prod, ZNACZNIK + '%')):
         pps.delete_plan(r['id'])
 
-    wsady, _ow = zaokraglij_wsady(prz)
+    wsady, _braki = zaokraglij_wsady(prz)
     per_rec: Dict[str, Dict[str, Any]] = {}
     for p in dzienne:
         w = per_rec.setdefault(p.potrzeba.recipe_id, {'kg': wsady.get((dzien_masowania, p.potrzeba.recipe_id), 0.0),
@@ -504,21 +506,43 @@ def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
 
     # Produkcja: białe, potem żółte; w kolorze klient po kliencie (priorytet,
     # wyjazd); u klienta palety po kolei — całe, jak z przydziału.
+    # Klient w kolorze: jego najwyższy priorytet i najbliższy wyjazd — wszystkie
+    # jego zamówienia razem, potem następny klient.
+    klient_kl: Dict[Tuple[int, str], tuple] = {}
+    for p in dzienne:
+        pz = p.potrzeba
+        k = (pz.grupa, pz.klient)
+        klient_kl[k] = min(klient_kl.get(k, (0, date.max)), (-pz.priorytet, pz.wyjazd)) if k in klient_kl \
+            else (-pz.priorytet, pz.wyjazd)
     wiersze = []
     for p in dzienne:
+        pz = p.potrzeba
+        mieso_na_kg = (pz.kg_miesa / pz.kg_wyrobu) if pz.kg_wyrobu else 0.0
         if p.bloki:
-            sztuki = [(b.pallet_no, l, int(l['qty'])) for b in p.bloki for l in b.linie]
+            jednostki = [(b.pallet_no, [(l, int(l['qty'])) for l in b.linie]) for b in p.bloki]
         else:
-            udzial = p.kg_wyrobu / p.potrzeba.kg_wyrobu if p.potrzeba.kg_wyrobu else 0
-            sztuki = [(None, l, math.ceil(l['qty'] * udzial - 1e-6)) for l in p.potrzeba.linie]
-        for nr, l, qty in sztuki:
-            if qty <= 0:
+            udzial = p.kg_wyrobu / pz.kg_wyrobu if pz.kg_wyrobu else 0
+            jednostki = [(None, [(l, math.ceil(l['qty'] * udzial - 1e-6))]) for l in pz.linie]
+        for nr, linie_j in jednostki:
+            linie_j = [(l, q) for l, q in linie_j if q > 0]
+            if not linie_j:
                 continue
-            pz = p.potrzeba
-            klucz = (pz.grupa, -pz.priorytet, pz.wyjazd, pz.klient, pz.order_no,
-                     nr if nr is not None else 10 ** 6, int(l.get('position') or 0))
-            wiersze.append((klucz, czy_pilne(pz.wyjazd, dzien_prod), p, l, qty))
+            kg_m = sum(q * float(l['kg_per_unit']) for l, q in linie_j) * mieso_na_kg
+            klucz = (pz.grupa, klient_kl[(pz.grupa, pz.klient)], pz.klient, -pz.priorytet, pz.wyjazd, pz.order_no,
+                     nr if nr is not None else 10 ** 6, int(linie_j[0][0].get('position') or 0))
+            wiersze.append((klucz, czy_pilne(pz.wyjazd, dzien_prod), p, linie_j, kg_m))
     wiersze.sort(key=lambda x: x[0])
+    # Masowanie zaokrąglone w dół: palety bez przyprawionego czekają na następne
+    # masowanie — nie trafiają do planu dnia (karton musi dać się zamknąć).
+    budzet = {rid: sum(x[4] for x in wiersze if x[2].potrzeba.recipe_id == rid) - _braki.get((dzien_masowania, rid), 0.0)
+              for rid in per_rec}
+    zostaw: List[bool] = [True] * len(wiersze)
+    for rid in budzet:
+        idx = [i for i, x in enumerate(wiersze) if x[2].potrzeba.recipe_id == rid]
+        for i, ok in zip(idx, przytnij_do_wsadu([wiersze[i][4] for i in idx], budzet[rid])):
+            zostaw[i] = ok
+    wiersze = [(k, pil, p, l, q) for x, ok in zip(wiersze, zostaw) if ok
+               for (k, pil, p, _lj, _kg) in [x] for (l, q) in x[3]]
     scalone: list = []
     for klucz, pil, p, l, qty in wiersze:      # sąsiednie palety tej samej pozycji → jedna linia
         if scalone and scalone[-1][3].get('line_id') == l.get('line_id') and scalone[-1][2] is p:

@@ -105,3 +105,18 @@ def test_szkic_kolejnosc_kolorow_klientow_palet_i_pelne_wsady(dzis):
     # białe: klient B (priorytet) przed A; potem żółte: B (palety P1+P2) przed A
     assert [(l['client_order_line_id'], l['qty']) for l in linie] == [
         ('l4', 10), ('l2', 20), ('l3', 40), ('l1', 100)]
+
+
+def test_szkic_caly_klient_naraz_nawet_przy_dwoch_zamowieniach(dzis):
+    seed()   # klient A: o1 wyjazd 18.12
+    execute("INSERT INTO clients(id, code, name) VALUES ('c2','TB','TEST KLIENT B')")
+    execute("INSERT INTO client_orders(id, order_no, client_id, client_name, status, order_date, delivery_date) VALUES "
+            "('o2','Z/2','c2','TEST KLIENT B','confirmed','2026-12-10','2026-12-21'),"
+            "('o3','Z/3','c1','TEST KLIENT A','confirmed','2026-12-10','2026-12-23')")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id, position) VALUES "
+            "('l5','o2',10,20,'rk',0), ('l6','o3',10,20,'rk',0)")
+    r = svc.utworz_szkic(SR)
+    linie = query_all("SELECT client_order_line_id FROM production_plan_lines WHERE plan_id=%s ORDER BY position",
+                      (r['productionPlanId'],))
+    zolte = [l['client_order_line_id'] for l in linie if l['client_order_line_id'] in ('l1', 'l5', 'l6')]
+    assert zolte == ['l1', 'l6', 'l5']      # cały klient A (18.12 i 23.12), potem B

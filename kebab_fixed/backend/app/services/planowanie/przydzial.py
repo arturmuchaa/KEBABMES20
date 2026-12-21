@@ -177,7 +177,9 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
                 zajete[d] -= kg
             return out
 
-        reszta = p.kg_miesa
+        # Z blokami liczy się to, co jest w paletach — zaokrąglenia kg mięsa
+        # palet nie mogą udawać „nie zdąży”.
+        reszta = sum(b.kg_miesa for b in p.bloki) if p.bloki else p.kg_miesa
         if not p.bloki:
             for d, kg, ponad in ciagle(reszta):
                 wez(d, kg, ponad, [])
@@ -276,7 +278,8 @@ def _podziel_blok(blok: Blok, kgs: List[float]) -> List[Blok]:
 WSAD_KG = 200.0          # najmniejsza masownica; 600 = 3 × 200 (wsad = kg mięsa)
 
 
-def zaokraglij_wsady(prz: List[Przydzial], waznosc: int = 3) -> Tuple[Dict[Tuple[date, str], float], List[dict]]:
+def zaokraglij_wsady(prz: List[Przydzial], waznosc: int = 3
+                     ) -> Tuple[Dict[Tuple[date, str], float], Dict[Tuple[date, str], float]]:
     """Kg mięsa do zamasowania per (dzień, receptura) — zawsze pełne 200 kg.
 
     W górę, a nadwyżka przyprawionego pokrywa następne masowanie tej receptury,
@@ -294,27 +297,47 @@ def zaokraglij_wsady(prz: List[Przydzial], waznosc: int = 3) -> Tuple[Dict[Tuple
         k = (x.dzien_masowania, rid)
         termin_dnia[k] = min(termin_dnia.get(k, ost), ost)
     wynik: Dict[Tuple[date, str], float] = {}
+    braki: Dict[Tuple[date, str], float] = {}     # kg mięsa dnia przeniesione (w dół) na następne masowanie
     for rid, dni in surowe.items():
         kolejne = sorted(dni)
         nadwyzka, z_dnia, brak = 0.0, None, 0.0
+        brak_termin: Optional[date] = None      # brak niesie termin zamówień, z których powstał
         for i, d in enumerate(kolejne):
             if z_dnia is not None and (d - z_dnia).days > waznosc:
                 nadwyzka = 0.0
             potrzeba = max(0.0, dni[d] + brak - nadwyzka)
             nadwyzka = max(0.0, nadwyzka - (dni[d] + brak))
-            brak = 0.0
+            termin_d = min(termin_dnia[(d, rid)], brak_termin) if brak > EPS and brak_termin else termin_dnia[(d, rid)]
+            brak, brak_termin = 0.0, None
             w_gore = math.ceil(potrzeba / WSAD_KG - 1e-6) * WSAD_KG
             w_dol = math.floor(potrzeba / WSAD_KG + 1e-6) * WSAD_KG
             nast = kolejne[i + 1] if i + 1 < len(kolejne) else None
             kg = w_gore
             if w_gore - potrzeba > EPS and not (nast and (nast - d).days <= waznosc) \
-                    and nast and nast <= termin_dnia[(d, rid)]:
-                kg, brak = w_dol, potrzeba - w_dol
+                    and nast and nast <= termin_d:
+                kg, brak, brak_termin = w_dol, potrzeba - w_dol, termin_d
+                braki[(d, rid)] = round(brak, 1)
             if kg > potrzeba:
                 nadwyzka, z_dnia = nadwyzka + kg - potrzeba, d
             if kg > EPS:
                 wynik[(d, rid)] = kg
-    return wynik, []
+    return wynik, braki
+
+
+def przytnij_do_wsadu(kg_miesa: List[float], budzet: float) -> List[bool]:
+    """Które palety dnia (w kolejności planu) mają mięso, gdy masowanie
+    zaokrąglono w dół: od pierwszej, dopóki starcza; reszta czeka na następne
+    masowanie — w planie produkcji nie ma palety bez przyprawionego."""
+    out: List[bool] = []
+    suma, stop = 0.0, False
+    for kg in kg_miesa:
+        if not stop and suma + kg <= budzet + EPS:
+            suma += kg
+            out.append(True)
+        else:
+            stop = True
+            out.append(False)
+    return out
 
 
 def _scal(prz: List[Przydzial]) -> List[Przydzial]:

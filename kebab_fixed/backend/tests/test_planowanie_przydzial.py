@@ -202,15 +202,16 @@ def prz_na(dzien, kg, wyjazd, recipe='rk'):
 
 
 def test_611_w_gore_do_800_gdy_nadwyzka_ma_zamowienie():
-    kg, ostrz = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(WT, 300, date(2026, 12, 23))])
+    kg, braki = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(WT, 300, date(2026, 12, 23))])
     assert kg == {(DZIS, 'rk'): 800, (WT, 'rk'): 200}
-    assert ostrz == []
+    assert braki == {}          # wtorek ma 189 kg z poniedziałku — palety wtorku mają mięso
 
 
 def test_w_dol_gdy_nadwyzka_bez_zamowienia_a_nastepne_masowanie_zdazy():
     # Nadwyżka z pon nie dożyje piątku (3 dni); piątek jest przed terminem zamówienia (pon 21).
-    kg, _ = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(PT, 300, date(2026, 12, 23))])
+    kg, braki = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(PT, 300, date(2026, 12, 23))])
     assert kg == {(DZIS, 'rk'): 600, (PT, 'rk'): 400}
+    assert braki == {(DZIS, 'rk'): 11}
 
 
 def test_w_gore_gdy_w_dol_zabraloby_mieso():
@@ -221,3 +222,34 @@ def test_w_gore_gdy_w_dol_zabraloby_mieso():
 def test_rowne_wsady_bez_zmian_i_receptury_osobno():
     kg, _ = zaokraglij_wsady([prz_na(DZIS, 6000, date(2026, 12, 16)), prz_na(DZIS, 2000, date(2026, 12, 16), 'rb')])
     assert kg == {(DZIS, 'rk'): 6000, (DZIS, 'rb'): 2000}
+
+
+# ── Poprawki po przeglądzie (21.12.2026) ──────────────────────────────────
+
+from app.services.planowanie.przydzial import przytnij_do_wsadu  # noqa: E402
+
+
+def test_zaokraglenie_palet_nie_daje_falszywego_nie_zdazy():
+    p = z_paleta('A', date(2026, 12, 23), *[(n, 22.2) for n in range(1, 31)])
+    p.kg_miesa = 666.6                     # suma palet po zaokrągleniu 666.0
+    prz, ostrz = przydziel([p], K, DZIS, 8000, 9000, {})
+    assert ostrz == []
+
+
+def test_brak_z_zaokraglenia_w_dol_niesie_swoj_termin():
+    # A: dzień 21.12, termin 26.12 → w dół tylko, jeśli kolejne masowanie zdąży przed 26.12.
+    pa = prz_na(date(2026, 12, 21), 100, date(2026, 12, 29))     # ostatnie masowanie A: 25.12? sprawdzamy niżej
+    pb = prz_na(date(2026, 12, 25), 50, date(2027, 1, 12))
+    pc = prz_na(date(2026, 12, 29), 30, date(2027, 1, 12))
+    kg, _ = zaokraglij_wsady([pa, pb, pc])
+    # mięso A musi być zamasowane najpóźniej w dniu swojego terminu
+    ost_a = pa.potrzeba.termin.masowanie
+    zamasowane_do_terminu = sum(v for (d, _r), v in kg.items() if d <= ost_a)
+    assert zamasowane_do_terminu >= 100
+
+
+def test_przytnij_do_wsadu_zdejmuje_ostatnie_palety():
+    # 611 kg mięsa w paletach, zamasowane 600 → ostatnia paleta wypada z planu dnia
+    assert przytnij_do_wsadu([300, 300, 11], 600) == [True, True, False]
+    assert przytnij_do_wsadu([300, 300], 800) == [True, True]
+    assert przytnij_do_wsadu([700], 600) == [False]
