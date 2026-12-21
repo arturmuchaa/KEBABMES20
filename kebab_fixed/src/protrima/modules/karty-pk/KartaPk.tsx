@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ZrodloKarty } from './ZrodloKarty'
+import { ZrodloKarty, opisMiesa } from './ZrodloKarty'
 import { AlertTriangle, CheckCircle2, Lock, PackagePlus, Pencil, Printer, Save, X } from 'lucide-react'
 import { Dialog, useApp, type Cmd } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
@@ -218,7 +218,7 @@ export function KartaPkEdytor({ karta, active, setCmds, onZmiana, onOtworzKarte,
             ))}
           </tbody>
         </table>
-        <div className="kp-przypis faint">Mięso odtworzone z numeru partii wyrobu (wsad = partia surowca), kg wyliczone z receptury.</div>
+        <div className="kp-przypis faint">{opisMiesa(k.zrodlo)}</div>
       </section>
 
       {wierszeTabeli(k.skladniki, 'Przyprawy i dodatki', 'Ilość')}

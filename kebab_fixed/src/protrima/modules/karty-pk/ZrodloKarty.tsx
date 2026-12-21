@@ -14,3 +14,10 @@ export function ZrodloKarty({ zrodlo, czescBezSkanu, ubytekProdukcjiKg }: {
     </span>
   )
 }
+
+/** Przypis pod tabelą mięsa — mówi, skąd są partie i kg. */
+export function opisMiesa(zrodlo?: 'fakty' | 'receptura'): string {
+  return zrodlo === 'fakty'
+    ? 'Mięso z partii przyprawionego zeskanowanych na hali (partie surowca z rozbioru), kg ze skanów.'
+    : 'Mięso odtworzone z numeru partii wyrobu (wsad = partia surowca), kg wyliczone z receptury.'
+}

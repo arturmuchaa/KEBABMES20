@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 import React from 'react'
-import { ZrodloKarty } from './ZrodloKarty'
+import { ZrodloKarty, opisMiesa } from './ZrodloKarty'
 
 afterEach(cleanup)
 
@@ -25,5 +25,15 @@ describe('ZrodloKarty — skąd karta wzięła kg mięsa', () => {
   it('stara karta bez pola zrodlo — nic nie pokazuje', () => {
     const { container } = render(<ZrodloKarty />)
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('opisMiesa — przypis pod tabelą mięsa', () => {
+  it('karta z faktów: partie z rozbioru, kg ze skanów', () => {
+    expect(opisMiesa('fakty')).toBe('Mięso z partii przyprawionego zeskanowanych na hali (partie surowca z rozbioru), kg ze skanów.')
+  })
+  it('karta z receptury lub stara: jak dotąd', () => {
+    expect(opisMiesa('receptura')).toBe('Mięso odtworzone z numeru partii wyrobu (wsad = partia surowca), kg wyliczone z receptury.')
+    expect(opisMiesa(undefined)).toBe(opisMiesa('receptura'))
   })
 })
