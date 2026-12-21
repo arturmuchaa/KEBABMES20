@@ -41,8 +41,9 @@ import {
   BRAK_PRZERW, breakEnded, breakStarted, breaksFromServer, canSave, onBreak, pausedMs, type BreakState,
 } from '@/features/production-hmi/breakState'
 import { PlanList, type PlanLineView } from '@/features/production-hmi/components/PlanList'
+import { PracownikDnia } from '@/features/production-hmi/components/PracownikDnia'
 import {
-  LineCounter, LineCounterEmpty, tulei, type BiezacaPraca, type OstatniWpis, type SaveFeedback, type SaveRequest,
+  LineCounter, LineCounterEmpty, szt, type OstatniWpis, type SaveFeedback, type SaveRequest,
 } from '@/features/production-hmi/components/LineCounter'
 import { LineDetails } from '@/features/production-hmi/components/LineDetails'
 import '@/features/production-hmi/production-hmi.css'
@@ -183,6 +184,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   const [przepisywany, setPrzepisywany] = useState<{ lineId: string; workerId: string } | null>(null)
   const [pracownik, setPracownik] = useState('')
   /** Udane wpisy z TEGO stanowiska, najnowszy pierwszy — lista „Cofnij”. */
+  const [dzienOsoby, setDzienOsoby] = useState<string | null>(null)
   const [ostatnie, setOstatnie] = useState<OstatniWpis[]>([])
   const wpisSeq = useRef(0)
   const [wynikZapisu, setWynikZapisu] = useState<SaveFeedback | null>(null)
@@ -215,6 +217,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   const linie: PlanLineView[] = useMemo(() => (plan?.lines ?? []).map((l: any) => ({
     id: l.id, qty: l.qty, kgPerUnit: l.kgPerUnit, totalKg: l.totalKg,
     recipeName: l.recipeName || l.productTypeName || '',
+    productTypeName: l.recipeName ? l.productTypeName || '' : '',
     packagingId: l.packagingId ?? '', packagingName: l.packagingName ?? '',
     packagingUsed: l.packagingUsed ?? 0,
     seasonedBatchNos: l.seasonedBatchNos ?? (l.seasonedBatchNo ? [l.seasonedBatchNo] : []),
@@ -425,25 +428,13 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   const pozycja = linie.find(l => l.id === wybranaPozycja) ?? null
   const pozycjaTulei = linie.find(l => l.id === tulejaPozycji) ?? null
   const lpPozycji = (id: string) => linie.findIndex(l => l.id === id) + 1
-  /** Kilogramy każdej osoby dziś (tuleje × waga), ze wszystkich pozycji. */
+  /** Kilogramy każdej osoby dziś (sztuki × waga), ze wszystkich pozycji. */
   const dzisiaj = useMemo(() => {
     const m = new Map<string, number>()
     for (const l of linie) for (const e of l.workerEntries ?? []) {
       m.set(e.workerId, (m.get(e.workerId) ?? 0) + (e.pieces ?? 0) * (l.kgPerUnit ?? 0))
     }
     return m
-  }, [linie])
-  /** Na czym kto teraz pracuje — jego najpóźniejsze wydanie tulei. */
-  const biezace = useMemo(() => {
-    const m = new Map<string, BiezacaPraca & { at: string }>()
-    linie.forEach((l, i) => {
-      for (const e of l.workerEntries ?? []) {
-        if (!(e.pieces > 0)) continue
-        const byl = m.get(e.workerId)
-        if (!byl || (e.addedAt ?? '') >= byl.at) m.set(e.workerId, { lineId: l.id, lp: i + 1, pieces: e.pieces, at: e.addedAt ?? '' })
-      }
-    })
-    return m as Map<string, BiezacaPraca>
   }, [linie])
 
   // Zmiana pozycji zdejmuje wybór osoby — sztuki idą do wypłaty, więc osoba
@@ -530,9 +521,9 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
   // Wynik zapisu stoi w panelu pozycji; gdy operator zdążył przejść na inną
   // pozycję, mówi o nim też dymek — żeby błąd nie przepadł po cichu.
   const seqWyniku = useRef(0)
-  const pokazWynik = (lineId: string, ok: boolean, text: string) => {
+  const pokazWynik = (lineId: string, ok: boolean, text: string, wpisId?: number) => {
     seqWyniku.current += 1
-    setWynikZapisu({ seq: seqWyniku.current, lineId, ok, text })
+    setWynikZapisu({ seq: seqWyniku.current, lineId, ok, text, wpisId })
     if (lineId !== wybranaRef.current) pokazToast(`Poz. ${lpPozycji(lineId)}: ${text}`)
   }
 
@@ -608,15 +599,19 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
       } else if (zmiana > 0) {
         const teraz = new Date()
         const lp = lpPozycji(lineId)
+        // Numer nadajemy TU, nie w aktualizatorze stanu — ten rusza dopiero
+        // przy renderze, a komunikat niżej musi wskazać już ten wpis.
+        const id = ++wpisSeq.current
         setOstatnie(l => [{
-          id: ++wpisSeq.current, lineId, workerId: kto.id, imie, pieces: zmiana,
+          id, lineId, workerId: kto.id, imie, pieces: zmiana,
           godzina: `${String(teraz.getHours()).padStart(2, '0')}:${String(teraz.getMinutes()).padStart(2, '0')}`,
           pozycja: `poz. ${lp ?? '?'} · ${linia.qty} × ${linia.kgPerUnit} kg`,
         }, ...l].slice(0, 20))
       }
-      pokazWynik(lineId, true, cofanyId != null ? `Cofnięto ${tulei(-zmiana)} · ${imie} — wydane ${zrobione}/${linia.qty}` : zmiana > 0
-        ? `Wydano ${tulei(zmiana)} · ${imie} — wydane ${zrobione}/${linia.qty}`
-        : `Zdjęto ${tulei(-zmiana)} · ${imie} — wydane ${zrobione}/${linia.qty}`)
+      pokazWynik(lineId, true, cofanyId != null ? `Cofnięto: ${imie} ${szt(-zmiana)}, razem ${zrobione} z ${linia.qty}` : zmiana > 0
+        ? `Zapisano: ${imie} ${szt(zmiana)}, razem ${zrobione} z ${linia.qty}`
+        : `Odjęto: ${imie} ${szt(-zmiana)}, razem ${zrobione} z ${linia.qty}`,
+        cofanyId == null && zmiana > 0 ? wpisSeq.current : undefined)
     } finally {
       odblokuj()
       void planData.refetch()
@@ -807,7 +802,7 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
     : plan.tabletFinishedAt || plan.officeConfirmedAt ? 'dzień wysłany do biura'
     : onBreak(przerwy) ? 'przerwa'
     : podsumowanie ? 'zakończenie dnia'
-    : (szczegoly || przepisywany || tulejaPozycji || statystykiOtwarte || prognozaOtwarta || foliowanieOtwarte)
+    : (szczegoly || dzienOsoby || przepisywany || tulejaPozycji || statystykiOtwarte || prognozaOtwarta || foliowanieOtwarte)
       ? 'otwarte okno'
     : zapisuje || zajety ? 'zapis sztuk w toku'
     // Przerwy tego planu jeszcze nie wczytane — trwająca przerwa z serwera
@@ -1011,8 +1006,8 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
                 detailsDisabled={skanyCzekaja}
                 feedback={wynikZapisu}
                 dzisiaj={dzisiaj}
-                biezace={biezace}
                 ostatnie={ostatnie}
+                onWorkerDay={id => otworzOkno(() => setDzienOsoby(id))}
                 onCofnij={w => { void zapisz({ lineId: w.lineId, workerId: w.workerId, pieces: -w.pieces }, w.id) }}
               />
             ) : (
@@ -1027,22 +1022,17 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
           czas na oku, a nie chować się w oknach. */}
       <div className="phmi-bar phmi-dzien flex-shrink-0 grid grid-cols-8" style={{ background: 'var(--barBg)', borderTop: '1px solid var(--line)' }}>
         {([
-          { label: 'Wydane kg',  val: `${totals.kgDone} kg` },
-          { label: 'Postęp',     val: `${totals.pct}%`, color: 'var(--accent)' },
+          { label: `Zrobione kg (${totals.pct}%)`, val: `${totals.kgDone} kg` },
+          { label: 'Zrobione szt.', val: `${totals.sztDone} / ${totals.sztPlan}` },
+          { label: 'Zeskanowane', val: `${zeskanowaneRazem} / ${totals.sztPlan}`, testId: 'kafel-skanowanie' },
           { label: 'Tempo',      val: `${stats.total.kgPerHour} kg/h` },
-          { label: 'Tuleje',     val: `${totals.sztDone} / ${totals.sztPlan}`, testId: 'kafel-tuleje',
-            onTap: () => otworzOkno(() => setTulejeOtwarte(true)) },
+          { label: 'Koniec ok.', testId: 'kafel-prognoza',
+            val: prognoza.kind === 'eta' ? prognoza.hhmm : prognoza.kind === 'ready' ? 'Zrobione' : '—',
+            onTap: () => otworzOkno(() => setPrognozaOtwarta(true)) },
           { label: 'Foliowanie', val: `${zafoliowane} kg`, testId: 'kafel-foliowanie',
             onTap: () => otworzOkno(() => setFoliowanieOtwarte(true)) },
-          // Sam licznik — skan idzie z głównego ekranu (pasek skanera), bez
-          // wyboru pozycji. Suma z potwierdzonych liczników pozycji.
-          { label: 'Wyprodukowane', val: `${zeskanowaneRazem} / ${totals.sztPlan}`, testId: 'kafel-skanowanie' },
-          // Godzina, nie procent: kierownik podejmuje po niej decyzje (drugi
-          // kurs auta, nadgodziny). Kreska, gdy prognoza byłaby zgadywaniem.
-          { label: 'Koniec ok.', testId: 'kafel-prognoza',
-            val: prognoza.kind === 'eta' ? prognoza.hhmm
-               : prognoza.kind === 'ready' ? 'Zrobione' : '—',
-            onTap: () => otworzOkno(() => setPrognozaOtwarta(true)) },
+          { label: 'Tuleje potrzebne', val: String(Math.max(0, totals.sztPlan - totals.sztDone)), testId: 'kafel-tuleje',
+            onTap: () => otworzOkno(() => setTulejeOtwarte(true)) },
         ] as { label: string; val: string; color?: string; testId?: string; onTap?: () => void }[]).map(c => c.onTap ? (
           <button key={c.label} type="button" onClick={c.onTap} data-testid={c.testId} disabled={skanyCzekaja}
             className="flex flex-col items-center justify-center px-1 text-center active:scale-95 transition-transform"
@@ -1078,6 +1068,10 @@ export function ProductionHmiPage({ buildLabel = `Produkcja · ${__PRODUKCJA_VER
         <WrappingModal workers={foliowczycy as any} saved={foliowanie} kgToday={totals.kgDone}
           material={folia} onTakeMaterial={pobierzFolie}
           busy={zajety} onSave={zapiszFoliowanie} onClose={() => setFoliowanieOtwarte(false)} />
+      )}
+
+      {dzienOsoby && (
+        <PracownikDnia workerId={dzienOsoby} name={operatorzy.find(o => o.id === dzienOsoby)?.name ?? ''} lines={linie} onClose={() => setDzienOsoby(null)} />
       )}
 
       {liniaSzczegolow && (

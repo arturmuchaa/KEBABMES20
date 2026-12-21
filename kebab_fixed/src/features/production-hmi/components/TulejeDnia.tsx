@@ -1,6 +1,6 @@
 /**
  * Okno „Tuleje” z paska dnia (19.12.2026, właściciel): suma tulei z planu na
- * cały dzień per rodzaj — „150 × METAL 65CM” — ile wydano i ile zostało.
+ * cały dzień per rodzaj — „150 × METAL 65CM” — ile zużyto i ile zostało.
  * Postęp pozycji jest na głównym ekranie (lista planu), nie tutaj.
  */
 import type { ScanMap } from '../scanProgress'
@@ -51,9 +51,9 @@ export function TulejeDnia({ lines, onClose }: {
                 <span className="text-[26px] font-bold" style={{ color: 'var(--mut)' }}>×</span>
                 <b className="text-[30px] font-extrabold truncate">{r.rodzaj}</b>
                 <span className="ml-auto flex items-baseline gap-5 hmi-v10-mono">
-                  <span className="text-[17px] font-bold" style={{ color: 'var(--accent)' }}>wydane <b className="text-[24px]">{r.wydane}</b></span>
+                  <span className="text-[17px] font-bold" style={{ color: 'var(--accent)' }}>zużyte <b className="text-[24px]">{r.wydane}</b></span>
                   <span className="text-[17px] font-bold" style={{ color: r.zostalo ? 'var(--amb)' : 'var(--success)' }}>
-                    {r.zostalo ? <>zostało <b className="text-[24px]">{r.zostalo}</b></> : 'wszystkie wydane ✓'}
+                    {r.zostalo ? <>zostało <b className="text-[24px]">{r.zostalo}</b></> : 'wszystkie zużyte ✓'}
                   </span>
                 </span>
               </div>
@@ -70,7 +70,7 @@ export function TulejeDnia({ lines, onClose }: {
           style={{ borderRadius: 12, background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <span className="text-[18px] font-extrabold" style={{ fontFamily: 'inherit' }}>Razem</span>
           <span className="text-[17px] font-bold">przygotować <b data-testid="tuleje-plan" className="text-[26px]">{plan}</b></span>
-          <span className="text-[17px] font-bold" style={{ color: 'var(--accent)' }}>wydane <b data-testid="tuleje-wydane" className="text-[26px]">{wydane}</b></span>
+          <span className="text-[17px] font-bold" style={{ color: 'var(--accent)' }}>zużyte <b data-testid="tuleje-wydane" className="text-[26px]">{wydane}</b></span>
           <span className="ml-auto text-[17px] font-bold" style={{ color: zostalo ? 'var(--amb)' : 'var(--success)' }}>
             zostało <b data-testid="tuleje-zostalo" className="text-[26px]">{zostalo}</b>
           </span>

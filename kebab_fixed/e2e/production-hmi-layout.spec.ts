@@ -136,7 +136,7 @@ async function bezPrzewijania(page: Page) {
   if (m.scroll !== undefined) expect(m.scroll).toBe('0')
 }
 
-/** Każdy wiersz w ekranie, a w nim widać „15 × 50 kg", rodzaj, zrobione/plan i skan. */
+/** Każdy wiersz w ekranie, a w nim widać „15 × 50 kg", recepturę, partię, tuleję, zrobione/plan i stan. */
 async function wierszeWidoczne(page: Page, n: number) {
   const vp = page.viewportSize()!
   const wyniki = await page.evaluate((ile) => {
@@ -145,21 +145,23 @@ async function wierszeWidoczne(page: Page, n: number) {
       const w = document.querySelector(`[data-testid="pozycja-planu-l${i}"]`) as HTMLElement | null
       if (!w) { out.push({ i, brak: true }); continue }
       const r = w.getBoundingClientRect()
-      const spany = Array.from(w.querySelectorAll('span'))
-      const glowny = spany.find(s => /×/.test(s.textContent ?? '') && s.children.length === 0) as HTMLElement | undefined
-      const rodzaj = glowny?.nextElementSibling as HTMLElement | null
+      const glowny = w.querySelector('.phmi-w__glowny') as HTMLElement | null
+      const rodzaj = w.querySelector('.phmi-w__rec') as HTMLElement | null   // receptura
+      const partia = w.querySelector(`[data-testid="partia-l${i}"]`) as HTMLElement
+      const tuleja = w.querySelector(`[data-testid="tuleja-l${i}"]`) as HTMLElement
       const postep = w.querySelector(`[data-testid="postep-l${i}"]`) as HTMLElement
-      const skan = w.querySelector(`[data-testid="skan-l${i}"]`) as HTMLElement
+      const skan = w.querySelector(`[data-testid="stan-l${i}"]`) as HTMLElement
       const box = (e: HTMLElement | null | undefined) => {
         if (!e) return null
         const b = e.getBoundingClientRect()
         return { x: b.x, y: b.y, w: b.width, h: b.height, fs: parseFloat(getComputedStyle(e).fontSize) }
       }
-      out.push({ i, row: { x: r.x, y: r.y, w: r.width, h: r.height },
+      out.push({ i, gestosc: w.dataset.gestosc, partiaPelna: partia.scrollWidth <= partia.clientWidth + 1,
+        tulejaPelna: tuleja.scrollWidth <= tuleja.clientWidth + 1, row: { x: r.x, y: r.y, w: r.width, h: r.height },
         glowny: box(glowny), glownyPelny: glowny ? glowny.scrollWidth <= glowny.clientWidth + 1 : false,
         rodzaj: box(rodzaj), rodzajTekst: rodzaj?.textContent,
         rodzajPelny: rodzaj ? rodzaj.scrollWidth <= rodzaj.clientWidth + 1 : false,
-        postep: box(postep), skan: box(skan) })
+        postep: box(postep), skan: box(skan), partia: box(partia), tuleja: box(tuleja) })
     }
     return out
   }, n)
@@ -169,7 +171,8 @@ async function wierszeWidoczne(page: Page, n: number) {
     expect(w.row.y + w.row.h, `wiersz ${w.i} mieści się w pionie`).toBeLessThanOrEqual(vp.height)
     expect(w.row.x + w.row.w, `wiersz ${w.i} mieści się w poziomie`).toBeLessThanOrEqual(vp.width)
     expect(w.row.h, `wiersz ${w.i} jest celem dotykowym`).toBeGreaterThanOrEqual(30)
-    for (const k of ['glowny', 'rodzaj', 'postep', 'skan'] as const) {
+    for (const k of ['glowny', 'rodzaj', 'postep', 'skan', 'partia', 'tuleja'] as const) {
+      if (k === 'skan' && w.gestosc === 'S') continue   // niski wiersz: „zostało N” stoi w panelu
       const b = w[k]
       expect(b, `wiersz ${w.i}: ${k}`).toBeTruthy()
       expect(b.w, `wiersz ${w.i}: ${k} ma szerokość`).toBeGreaterThan(k === 'rodzaj' ? 40 : 10)
@@ -177,6 +180,8 @@ async function wierszeWidoczne(page: Page, n: number) {
       expect(b.fs, `wiersz ${w.i}: ${k} czytelna czcionka`).toBeGreaterThanOrEqual(13)
     }
     expect(w.glownyPelny, `wiersz ${w.i}: „ilość × waga" nieucięte`).toBe(true)
+    expect(w.partiaPelna, `wiersz ${w.i}: partia w ramce`).toBe(true)
+    expect(w.tulejaPelna, `wiersz ${w.i}: tuleja nieucięta`).toBe(true)
     // Zwykłe nazwy rodzaju mieszczą się w całości — klient ustępuje pierwszy.
     if (ZWYKLE_RODZAJE.includes(w.rodzajTekst)) {
       expect(w.rodzajPelny, `wiersz ${w.i}: rodzaj „${w.rodzajTekst}" nieucięty`).toBe(true)
@@ -185,16 +190,6 @@ async function wierszeWidoczne(page: Page, n: number) {
 }
 
 const ZWYKLE_RODZAJE = ['WROCŁAW', 'KIRMIZI', 'CHICKEN MIX', 'BULLI', 'KEBAB XXL']
-
-/** Wskazówka gestu stoi na ekranie cały czas, czytelna i nad planem. */
-async function wskazowkaWidoczna(page: Page) {
-  const h = page.getByTestId('plan-wskazowka-widoczna')
-  await expect(h).toBeVisible()
-  await expect(h).toContainText('Przytrzymaj → szczegóły')
-  const m = await h.evaluate(e => ({ fs: parseFloat(getComputedStyle(e).fontSize), pelny: e.scrollWidth <= e.clientWidth + 1 }))
-  expect(m.fs).toBeGreaterThanOrEqual(13)
-  expect(m.pelny, 'wskazówka nieucięta').toBe(true)
-}
 
 /**
  * Panel pozycji: teksty (nagłówek, „wykonano", licznik) i cele dotykowe
@@ -221,17 +216,17 @@ async function panelWidoczny(page: Page) {
     const teksty = Object.fromEntries(['pozycja-naglowek', 'wykonano', 'licznik', 'skan-pozycji', 'wynik-zapisu']
       .map(id => [id, opis(q(`[data-testid="${id}"]`, panel))]))
     const przyciski = Object.fromEntries([
-      ...['ile-1', 'ile-3', 'ile-5', 'zapisz', 'korekta', 'szczegoly']
+      ...['dodaj-2', 'dodaj-5', 'dodaj-10', 'zapisz', 'korekta', 'szczegoly']
         .map(id => [id, q(`[data-testid="${id}"]`, panel)] as const),
       ['mniej', q('button[aria-label="mniej"]', panel)] as const,
       ['więcej', q('button[aria-label="więcej"]', panel)] as const,
     ].map(([id, e]) => [id, opis(e)]))
     const kafle = Array.from({ length: ileOsob }, (_, i) => {
       const e = q(`[data-testid="pracownik-w${i + 1}"]`, siatka)
-      const imie = e?.querySelector('span') as HTMLElement | null
-      return { id: `pracownik-w${i + 1}`, ...(opis(e) ?? { brak: true }), imie: imie ? opis(imie) : null }
+      const imie = e?.querySelector('.phmi-o__gora b') as HTMLElement | null
+      return { id: `pracownik-w${i + 1}`, ...(opis(e) ?? { brak: true }), imie: imie ? opis(imie) : null, dzis: opis(q('.phmi-o__gora small', e ?? undefined)) }
     })
-    const ile = q('[data-testid="ile-1"]', panel)!.parentElement!
+    const ile = q('[data-testid="dodaj-1"]', panel)!.parentElement!
     return {
       panel: box(panel), siatka: { ...box(siatka), sh: siatka.scrollHeight, ch: siatka.clientHeight },
       rzadIlosci: box(ile), teksty, przyciski, kafle,
@@ -276,6 +271,10 @@ async function panelWidoczny(page: Page) {
     expect(k.h, `${k.id}: cel dotykowy`).toBeGreaterThanOrEqual(36)
     // Imię na kafelku widać (nie ucięte do zera) i ma 16 px.
     expect(k.imie?.w, `imię ${k.id}`).toBeGreaterThan(30)
+    expect(k.imie?.pelny, `imię ${k.id} nieucięte`).toBe(true)
+    // Suma dnia w rogu kafelka — cała, na kafelku.
+    wewnatrz(`suma dnia ${k.id}`, k.dzis, k, 'kafelku')
+    expect(k.dzis.pelny, `suma dnia ${k.id} nieucięta`).toBe(true)
     expect(k.imie?.fs, `imię ${k.id}: 16 px`).toBeGreaterThanOrEqual(16)
   }
   // Kafle i przyciski nie nachodzą na siebie.
@@ -290,9 +289,10 @@ async function panelWidoczny(page: Page) {
 }
 
 const EKRANY = [
-  { width: 1280, height: 720 },
-  { width: 1366, height: 768 },
-  { width: 1920, height: 1080 },
+  // Pasek receptur (19.12) zabiera 50 px: na 1280×720 bez przewijania staje 24, nie 30.
+  { width: 1280, height: 720, pozycji: 24 },
+  { width: 1366, height: 768, pozycji: 30 },
+  { width: 1920, height: 1080, pozycji: 30 },
 ]
 
 // Przypadki są NIEZALEŻNE (każdy stawia własny stan) — bez `serial`, żeby
@@ -301,13 +301,13 @@ test.describe('Produkcja HMI — układ plan + panel', () => {
   test.setTimeout(90_000)
 
   for (const vp of EKRANY) {
-    test(`${vp.width}×${vp.height}: 30 pozycji i 15 osób bez przewijania, z panelem i paskiem zmian`, async ({ page }) => {
-      await page.setViewportSize(vp)
-      const stan = nowyStan(30)
+    test(`${vp.width}×${vp.height}: ${vp.pozycji} pozycji i 15 osób bez przewijania, z panelem i paskiem zmian`, async ({ page }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+      const stan = nowyStan(vp.pozycji)
       await wejdz(page, stan)
 
       await bezPrzewijania(page)
-      await wierszeWidoczne(page, 30)
+      await wierszeWidoczne(page, vp.pozycji)
       await expect(page.getByTestId('plan-lista')).toHaveAttribute('data-cols', '2')
       // Stały pasek skanera: cały w oknie, gotowy bez klikania.
       await expect(page.getByTestId('pasek-skanera')).toBeInViewport({ ratio: 1 })
@@ -318,11 +318,9 @@ test.describe('Produkcja HMI — układ plan + panel', () => {
       await expect(page.getByTestId('panel-pozycji')).toBeVisible()
       await page.getByTestId('pracownik-w2').click()
       await bezPrzewijania(page)
-      await wierszeWidoczne(page, 30)
+      await wierszeWidoczne(page, vp.pozycji)
       await panelWidoczny(page)
-      await wskazowkaWidoczna(page)   // nie znika po zaznaczeniu
-      // Partie NIE stoją na pierwszym ekranie.
-      await expect(page.getByText('PP13')).toHaveCount(0)
+      await expect(page.getByTestId('panel-partia')).toContainText('PP13')
 
       fs.mkdirSync('/tmp/opencode', { recursive: true })
       await page.screenshot({ path: `/tmp/opencode/production-hmi-${vp.width}x${vp.height}.png` })
@@ -332,14 +330,22 @@ test.describe('Produkcja HMI — układ plan + panel', () => {
       await expect(page.getByTestId('pasek-zmian')).toBeVisible({ timeout: 30_000 })
       await expect(page.getByTestId('pasek-skanera')).toBeInViewport({ ratio: 1 })
       await bezPrzewijania(page)
-      await wierszeWidoczne(page, 30)
+      await wierszeWidoczne(page, vp.pozycji)
       await panelWidoczny(page)
-      await wskazowkaWidoczna(page)
       await page.getByTestId('zmiany-rozwin').click()
       await expect(page.getByTestId('zmiany-lista')).toContainText('32')
       await page.screenshot({ path: `/tmp/opencode/production-hmi-${vp.width}x${vp.height}-pasek.png` })
     })
   }
+
+  test('1280×720: 30 pozycji — lista mówi wprost, że trzeba przewinąć, i dojeżdża do ostatniej', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await wejdz(page, nowyStan(30))
+    await expect(page.getByTestId('plan-lista')).toHaveAttribute('data-scroll', '1')
+    await expect(page.getByText(/Na liście 30 pozycji/)).toBeVisible()
+    await page.getByTestId('pozycja-planu-l30').scrollIntoViewIfNeeded()
+    await expect(page.getByTestId('pozycja-planu-l30')).toBeInViewport({ ratio: 1 })
+  })
 
   for (const n of [1, 10, 15, 20]) {
     test(`1280×720: ${n} pozycji mieści się bez przewijania`, async ({ page }) => {
@@ -381,17 +387,17 @@ test.describe('Produkcja HMI — układ plan + panel', () => {
 
   test('StrictMode: zapis sztuk, potem seria skanów PROSTO z głównego ekranu', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 })
-    const stan = nowyStan(30)
+    const stan = nowyStan(20)
     const A = 'a'.repeat(20), B = 'b'.repeat(20), C = 'c'.repeat(20), D = 'd'.repeat(20)
     stan.sztuki = { [A]: 'l5', [B]: 'l2', [C]: 'l5', [D]: 'l9' }
     await wejdz(page, stan)
 
     await page.getByTestId('pozycja-planu-l2').click()
     await page.getByTestId('pracownik-w3').click()
-    await page.getByTestId('ile-3').click()
+    for (let i = 0; i < 3; i++) await page.getByTestId('dodaj-1').click()
     await page.getByTestId('zapisz').click()
-    await expect(page.getByTestId('wynik-zapisu')).toContainText('Dodano 3 szt.')
-    await expect(page.getByTestId('wykonano')).toHaveText('3/20')
+    await expect(page.getByTestId('wynik-zapisu')).toContainText('Zapisano: ANAR K. 3 szt., razem 3 z 20')
+    await expect(page.getByTestId('wykonano')).toHaveAttribute('aria-label', 'Zrobione 3 z 20')
     expect(stan.patch).toHaveLength(1)
 
     // Skaner gotowy bez klikania; fokus stoi na „Zakończ dzień". Skaner
@@ -414,8 +420,9 @@ test.describe('Produkcja HMI — układ plan + panel', () => {
     // Nic nie kliknięte, nic nie przestawione: bez podsumowania, ten sam wybór i osoba, zero PATCH.
     await expect(page.getByTestId('zakoncz')).toHaveCount(0)
     await expect(page.getByTestId('pozycja-planu-l2')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('pracownik-w3')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('wykonano')).toHaveText('3/20')
+    // Po zapisie osoba jest odznaczona i skan jej nie przywraca.
+    await expect(page.getByTestId('pracownik-w3')).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByTestId('wykonano')).toHaveAttribute('aria-label', 'Zrobione 3 z 20')
     expect(stan.patch).toHaveLength(1)
 
     // Sufiks Tab przy fokusie na „Wyloguj" — sesja zostaje.

@@ -351,7 +351,7 @@ describe('ProductionHmiPage — okablowanie', () => {
     ekran()
     expect(await screen.findByText('1100 kg')).toBeTruthy()
     expect(screen.getByText('350 kg')).toBeTruthy()
-    expect(screen.getByText('32%')).toBeTruthy()
+    expect(screen.getByText(/32%/)).toBeTruthy()
   })
 
   it('zapis sztuk trafia do WŁAŚCIWEJ pozycji i właściwego pracownika', async () => {
@@ -385,7 +385,7 @@ describe('ProductionHmiPage — okablowanie', () => {
     osoba('w2'); ilosc(2); dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
     const wpisy = await screen.findByTestId('ostatnie-wpisy')
-    expect(wpisy.textContent).toContain('DENYS 2 tuleje')
+    expect(wpisy.textContent).toContain('DENYS 2 szt.')
     await poZapisie()
     await waitFor(() => expect(within(wpisy).getByRole('button', { name: 'Cofnij' })).toHaveProperty('disabled', false))
     fireEvent.click(within(wpisy).getByRole('button', { name: 'Cofnij' }))
@@ -395,7 +395,7 @@ describe('ProductionHmiPage — okablowanie', () => {
     expect(w.body.qtyDone).toBe(0)
     const denys = w.body.workerEntries.filter((e: any) => e.workerId === 'w2').reduce((a: number, e: any) => a + e.pieces, 0)
     expect(denys).toBe(0)
-    await waitFor(() => expect(screen.getByTestId('ostatnie-wpisy').textContent).toContain('cofnięte'))
+    await waitFor(() => expect(screen.getByTestId('ostatnie-wpisy').textContent).toContain('Cofnięto: DENYS 2 szt.'))
   })
 
   it('licznik pozycji rośnie po zapisie — bierze stan z serwera, nie z kopii', async () => {
@@ -403,7 +403,7 @@ describe('ProductionHmiPage — okablowanie', () => {
     await wiersz('l1')
     osoba('w1')
     dodaj()
-    await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('1/20'))
+    await waitFor(() => expect(screen.getByTestId('wykonano').getAttribute('aria-label')).toBe('Zrobione 1 z 20'))
   })
 
   it('PRZERWA blokuje zapis sztuk, dopóki operator jej nie wyłączy', async () => {
@@ -519,7 +519,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     expect(drugi.lineId).toBe('l2')
     expect(drugi.body.qtyDone).toBe(8)
     expect(drugi.body.workerEntries.map((e: any) => [e.workerId, e.pieces])).toEqual([['w1', 3], ['w2', 5]])
-    await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('8/10'))
+    await waitFor(() => expect(screen.getByTestId('wykonano').getAttribute('aria-label')).toBe('Zrobione 8 z 10'))
     // Plan po lewej ani na moment nie zniknął.
     expect(screen.getByTestId('pozycja-planu-l1')).toBeTruthy()
   })
@@ -530,10 +530,10 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     ekran()
     await wiersz('l2')
     osoba('w2'); ilosc(1); fireEvent.click(screen.getByRole('button', { name: 'więcej' })); dodaj()
-    await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('10/10'))
+    await waitFor(() => expect(screen.getByTestId('wykonano').getAttribute('aria-label')).toBe('Zrobione 10 z 10'))
     expect(screen.getByTestId('panel-pozycji')).toBeTruthy()
     expect(screen.getByTestId('plan-lista')).toBeTruthy()
-    expect(przycisk('zapisz').textContent).toMatch(/Wszystkie tuleje wydane/)
+    expect(przycisk('zapisz').textContent).toMatch(/Wszystko zrobione/)
     // Starej drogi „Skanuj tę pozycję" nie ma — skaner stoi gotowy na pasku.
     expect(screen.queryByTestId('skanuj-pozycje')).toBeNull()
     expect(screen.getByTestId('skaner-stan').dataset.gotowy).toBe('true')
@@ -580,7 +580,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
       { workerId: 'w1', workerName: 'DAWID NOWAK', pieces: 9, addedAt: '10:00' },
       expect.objectContaining({ workerId: 'w2', pieces: 1 }),
     ])
-    expect(await screen.findByText(/Wydano 1 tuleję/)).toBeTruthy()
+    expect(await screen.findByText(/Zapisano: .* 1 szt\./)).toBeTruthy()
   })
 
   it('stary poll po pierwszym zapisie NIE nadpisuje go w kolejnym', async () => {
@@ -612,7 +612,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     wolania.puscPatch()
     await poZapisie()
     expect(wolania.postep).toHaveLength(1)
-    await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('1/20'))
+    await waitFor(() => expect(screen.getByTestId('wykonano').getAttribute('aria-label')).toBe('Zrobione 1 z 20'))
   })
 
   it('zapis w locie wstrzymuje skaner, blokuje zmianę tulei i przepisanie tej pozycji', async () => {
@@ -655,7 +655,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     await wiersz('l1')
     wolania.puscPatch()
 
-    expect(await screen.findByText(/Poz\. 2: Wydano 1 tuleję/)).toBeTruthy()
+    expect(await screen.findByText(/Poz\. 2: Zapisano: .* 1 szt\./)).toBeTruthy()
     expect(wolania.postep[0].lineId).toBe('l2')
     expect(stan.plany[0].lines[0].qtyDone).toBe(0)
     expect(stan.plany[0].lines[1].qtyDone).toBe(1)
@@ -673,7 +673,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     await poZapisie()
     dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(1))
-    expect(await screen.findByText(/Wydano 1 tuleję/)).toBeTruthy()
+    expect(await screen.findByText(/Zapisano: .* 1 szt\./)).toBeTruthy()
   })
 
   it('błąd PATCH nie udaje sukcesu; ponowienie liczy od stanu serwera', async () => {
@@ -689,7 +689,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
     dodaj()
     await waitFor(() => expect(wolania.postep).toHaveLength(2))
     expect(wolania.postep[1].body.qtyDone).toBe(1)
-    await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('1/20'))
+    await waitFor(() => expect(screen.getByTestId('wykonano').getAttribute('aria-label')).toBe('Zrobione 1 z 20'))
   })
 
   it('pozycja zdjęta z planu przez biuro: zapis odmówiony, bez PATCH', async () => {
@@ -704,7 +704,7 @@ describe('ProductionHmiPage — plan obok panelu, seria zapisów', () => {
   it('zapis, potem zakończenie dnia przez tabletFinish niesie zapisane sztuki', async () => {
     ekran()
     await wiersz('l1'); osoba('w1'); ilosc(3); dodaj()
-    await waitFor(() => expect(screen.getByTestId('wykonano').textContent).toBe('3/20'))
+    await waitFor(() => expect(screen.getByTestId('wykonano').getAttribute('aria-label')).toBe('Zrobione 3 z 20'))
     fireEvent.click(screen.getByRole('button', { name: /Zakończ dzień/i }))
     fireEvent.click(await screen.findByTestId('zakoncz'))
 
@@ -836,9 +836,9 @@ describe('ProductionHmiPage — pasek dnia i foliowanie', () => {
     ekran()
     await screen.findByText('WROCŁAW')
 
-    expect(screen.getByText('Wydane kg')).toBeTruthy()
+    expect(screen.getByText(/Zrobione kg/)).toBeTruthy()
     expect(screen.getByText('350 kg')).toBeTruthy()
-    expect(screen.getByText('32%')).toBeTruthy()
+    expect(screen.getByText(/32%/)).toBeTruthy()
     expect(screen.getByText(/Foliowanie/)).toBeTruthy()
   })
 
@@ -884,10 +884,24 @@ describe('ProductionHmiPage — pasek dnia i foliowanie', () => {
 })
 
 describe('ProductionHmiPage — szczegóły pozycji: partie i tuleja', () => {
-  it('partie NIE stoją na pierwszym ekranie — dopiero w szczegółach', async () => {
+  it('przytrzymanie osoby otwiera jej dzień i wstrzymuje skaner', async () => {
+    stan.plany[0].lines[0].qtyDone = 4
+    stan.plany[0].lines[0].workerEntries = [{ workerId: 'w1', workerName: 'DAWID NOWAK', pieces: 4, addedAt: '09:05' }]
     ekran()
     await wiersz('l1')
-    expect(screen.queryByText('PP13')).toBeNull()
+    fireEvent.pointerDown(screen.getByTestId('pracownik-w1'), { button: 0, clientX: 5, clientY: 5 })
+    const okno = await screen.findByTestId('dzien-pracownika', {}, { timeout: 2000 })
+    expect(within(okno).getByTestId('dzien-l1').textContent).toContain('4 szt.')
+    expect(screen.getByText(/Skaner wstrzymany/)).toBeTruthy()
+    fireEvent.click(within(okno).getByRole('button', { name: 'Zamknij' }))
+    expect(screen.queryByTestId('dzien-pracownika')).toBeNull()
+  })
+
+  it('partia stoi na wierszu i w panelu, pełna lista w szczegółach', async () => {
+    ekran()
+    await wiersz('l1')
+    expect(screen.getByTestId('partia-l1').textContent).toBe('PP13')
+    expect(screen.getByTestId('panel-partia').textContent).toContain('PP13')
     szczegoly()
     expect(within(await screen.findByTestId('partie')).getByText('PP13')).toBeTruthy()
   })
@@ -910,7 +924,7 @@ describe('ProductionHmiPage — szczegóły pozycji: partie i tuleja', () => {
     await waitFor(() => expect(wolania.tuleja).toHaveLength(1))
     expect(wolania.tuleja[0]).toMatchObject({ planId: 'p1', lineId: 'l2', packagingId: 'pk2' })
     // plan pokazuje nową tuleję bez odświeżania ekranu przez operatora
-    await waitFor(() => expect(within(screen.getByTestId('pozycja-planu-l2')).getByText(/KARTON 65/)).toBeTruthy())
+    await waitFor(() => expect(within(screen.getByTestId('pozycja-planu-l2')).getByText(/Karton 65/)).toBeTruthy())
   })
 
   it('okno mówi, ile tulei wróci na magazyn', async () => {
@@ -955,8 +969,8 @@ describe('ProductionHmiPage — poprawka „nie ta osoba"', () => {
       body: { fromWorkerId: 'w2', toWorkerId: 'w1', toWorkerName: 'DAWID NOWAK', pieces: 2 },
     })
     // ekran pokazuje nowy podział, a licznik pozycji stoi w miejscu
-    await waitFor(() => expect(screen.getByTestId('pracownik-w1').textContent).toContain('ta poz. 5'))
-    expect(screen.getByTestId('wykonano').textContent).toBe('12/20')
+    await waitFor(() => expect(screen.getByTestId('pracownik-w1').textContent).toContain('5szt.175 kg'))
+    expect(screen.getByTestId('wykonano').getAttribute('aria-label')).toBe('Zrobione 12 z 20')
   })
 
   it('„Przepisz na…" z korekty w panelu otwiera to samo okno dla wybranej osoby', async () => {
@@ -1296,7 +1310,7 @@ describe('ProductionHmiPage — skan prosto z głównego ekranu', () => {
     stan.skanPozycji = { l1: { total: 20, scanned: 20 }, l2: { total: 10, scanned: 0 } }
     ekran()
 
-    expect(await screen.findByText('Potwierdzone')).toBeTruthy()
+    expect(await screen.findByText(/Potwierdzone/)).toBeTruthy()
   })
 })
 
@@ -1349,7 +1363,7 @@ describe('ProductionHmiPage — korekta (odejmowanie przed skanem)', () => {
     osoba('w1')
     expect(screen.queryByTestId('odejmij')).toBeNull()
     ilosc(1)
-    expect(przycisk('zapisz').textContent).toMatch(/Wydaj 1 tuleję · DAWID/)
+    expect(przycisk('zapisz').textContent).toMatch(/Zapisz: DAWID 1 szt\./)
   })
 
   it('odejmowanie liczy z AKTUALNEGO serwera: dorobek osoby zmalał w międzyczasie', async () => {

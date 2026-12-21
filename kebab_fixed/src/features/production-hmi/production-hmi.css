@@ -13,31 +13,25 @@
 .phmi-skaner { height: 44px; }
 .phmi-main { padding: 16px; gap: 12px; }
 .phmi-split { gap: 14px; }
-.phmi-side { width: clamp(380px, 31vw, 560px); container-type: size; container-name: phmi-side; }
+.phmi-side { width: clamp(400px, 31.5vw, 610px); container-type: size; container-name: phmi-side; }
 
 /* Panel liczenia. Wymiary tu, a nie inline, bo wariant kompaktowy zależy
  * od wysokości PANELU (container query), nie od okna: na 1280×720 z paskiem
  * zmian siatka załogi dostawała ~202 px, a 15 osób (5 rzędów × 40 + odstępy)
  * potrzebuje 224 px. */
 .phmi-panel { padding: 12px; gap: 8px; }
-.phmi-panel__big { font-size: 25px; }
 .phmi-panel__zaloga { gap: 6px; }
 .phmi-panel__ile { height: 52px; }
-.phmi-panel__wynik { height: 32px; }
 .phmi-panel__glowny { height: 58px; }
-.phmi-panel__akcje { height: 46px; }
 
 /* Niski panel (1280×720, także z paskiem zmian): ciaśniejsze odstępy
  * i kontrolki, ~40 px więcej dla załogi. Imiona zostają 16 px, przyciski
  * dalej ≥ 44 px. Na 1080 p panel jest wysoki i ta reguła nie działa. */
 @container phmi-side (max-height: 600px) {
   .phmi-panel { padding: 8px 10px; gap: 5px; }
-  .phmi-panel__big { font-size: 23px; }
   .phmi-panel__zaloga { gap: 5px; }
   .phmi-panel__ile { height: 48px; }
-  .phmi-panel__wynik { height: 28px; }
   .phmi-panel__glowny { height: 52px; }
-  .phmi-panel__akcje { height: 44px; }
 }
 
 @media (max-height: 820px) {
@@ -66,23 +60,8 @@
   .phmi-side { width: 100%; height: 620px; }
 }
 
-/* Wiersz planu: przy małej szerokości pierwszeństwo mają „15 × 50 kg",
- * rodzaj, zrobione/plan i skan. Klient chowa się pierwszy — na 1280×720
- * (kolumna ~420 px) klient obok ucinał rodzaj do „WROCŁA…", więc w gęstym
- * wierszu poniżej 520 px klienta nie ma wcale (pełny w szczegółach). */
+/* Rozmiary wiersza zależą od szerokości KOLUMNY, nie ekranu (niżej). */
 .phmi-cell { container-type: inline-size; }
-@container (max-width: 520px) {
-  .phmi-row__client { display: none; }
-  /* Duży wiersz (M/L, ≥ 48 px) w wąskiej kolumnie — 15–20 pozycji na
-   * 1280×720: font 20–24 px nie mieści „15 × 50 kg" i rodzaju w jednej
-   * linii („15×50 kg WR…"). Rodzaj schodzi do drugiej linii na całą
-   * szerokość, klient/tuleja ustępują (pełne w szczegółach). */
-  .phmi-row--big .phmi-row__head { flex-direction: column; align-items: stretch; gap: 1px; }
-  .phmi-row--big .phmi-row__sub { display: none; }
-}
-
-/* Stała wskazówka gestu nad planem — czytelna, ale nie krzyczy. */
-.phmi-plan-hint { height: 18px; margin-bottom: 4px; font-size: 13px; line-height: 18px; }
 
 /* Wiersz planu i kafel pracownika: bez menu przeglądarki, bez zaznaczania
  * tekstu i bez opóźnienia „double-tap zoom" na dotyku. */
@@ -114,4 +93,116 @@
 @media (prefers-reduced-motion: reduce) {
   .phmi-row--pressing .phmi-row__hold { animation: none; transform: scaleX(1); }
   .phmi-flash { animation: none; }
+}
+
+/* Wiersz planu (21.12.2026): kolumny z nagłówkiem — sztuki × kg i klient,
+ * receptura i rodzaj, partia mięsa, zrobione. Rozmiary z szerokości kolumny. */
+.phmi-w { display: grid; align-items: center; column-gap: 10px; padding: 0 14px 0 0; text-align: left;
+  grid-template-columns: 34px 176px minmax(0, 1fr) 70px 108px; font-variant-numeric: tabular-nums; }
+.phmi-w i { font-style: normal; }
+.phmi-w--glowka { font-size: 13px; font-weight: 600; color: var(--mut); white-space: nowrap; }
+.phmi-w--glowka i:nth-child(4) { text-align: center; } .phmi-w--glowka i:nth-child(5) { text-align: right; }
+.phmi-w--wiersz { position: relative; width: 100%; height: 100%; overflow: hidden; padding-bottom: 5px; border-radius: 8px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
+.phmi-w__lp { text-align: center; font-size: 17px; font-weight: 700; color: var(--mut); }
+.phmi-w__pole, .phmi-w__stan { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.phmi-w__stan { align-items: flex-end; }
+.phmi-w__pole > *, .phmi-w__stan > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; }
+.phmi-w__glowny { font-size: 26px; font-weight: 800; letter-spacing: -.015em; } .phmi-w__glowny i { color: var(--mut); font-weight: 600; font-size: .8em; }
+.phmi-w__rec { font-size: 22px; font-weight: 800; }
+.phmi-w__pod { font-size: 16px; font-weight: 600; color: var(--mut); }
+.phmi-w__pilne { background: var(--red); color: #fff; border-radius: 5px; padding: 0 6px; margin-right: 6px; }
+.phmi-w__partia { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 7px; min-height: 60%;
+  background: var(--accentSoft); border: 1px solid var(--accentLine); line-height: 1.1; }
+.phmi-w__partia b { font-size: 24px; font-weight: 800; } .phmi-w__partia b:nth-last-child(n+2), .phmi-w__partia b + b { font-size: 20px; }
+.phmi-w__partia--brak { background: var(--redSoft); border-color: var(--redLine); color: var(--red); } .phmi-w__partia--brak b { font-size: 17px; }
+.phmi-w__rodzaj { color: var(--ink); font-weight: 700; }
+.phmi-w--zrobiona { background: #F3F5F7; } .phmi-w--zrobiona .phmi-w__rodzaj { color: var(--mut); }
+.phmi-w--zrobiona .phmi-w__glowny, .phmi-w--zrobiona .phmi-w__rec, .phmi-w--zrobiona .phmi-w__partia { color: var(--mut); }
+.phmi-w--zrobiona .phmi-w__partia { background: transparent; border-color: var(--line); }
+.phmi-w--wybrana { background: var(--accentSoft); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.phmi-w--wybrana .phmi-w__lp { color: var(--accent); } .phmi-w--wybrana .phmi-w__partia { background: #fff; }
+.phmi-w--wiersz[data-gestosc="M"] .phmi-w__glowny { font-size: 20px; } .phmi-w--wiersz[data-gestosc="M"] .phmi-w__rec { font-size: 16px; letter-spacing: -.02em; }
+.phmi-w--wiersz[data-gestosc="M"] .phmi-w__pod { font-size: 13px; } .phmi-w--wiersz[data-gestosc="M"] .phmi-w__partia b { font-size: 18px; }
+.phmi-w--wiersz[data-gestosc="M"] .phmi-w__partia b + b, .phmi-w--wiersz[data-gestosc="M"] .phmi-w__partia b:nth-last-child(n+2) { font-size: 15px; }
+.phmi-w--wiersz[data-gestosc="S"] .phmi-w__glowny { font-size: 18px; } .phmi-w--wiersz[data-gestosc="S"] .phmi-w__rec { font-size: 15px; }
+/* Najgęstsza lista: klient, rodzaj i stan są w panelu; tuleja zostaje. */
+.phmi-w--wiersz[data-gestosc="S"] .phmi-w__pod:not(.phmi-w__tuleja) { display: none; } .phmi-w--wiersz[data-gestosc="S"] .phmi-w__tuleja { font-size: 13px; }
+.phmi-w--wiersz[data-gestosc="S"] .phmi-w__pole--rec { gap: 0; } .phmi-w--wiersz[data-gestosc="S"] .phmi-w__pole--rec > * { line-height: 1; } .phmi-w--wiersz[data-gestosc="S"] { padding-bottom: 4px; }
+ .phmi-w--wiersz[data-gestosc="S"] .phmi-w__partia { flex-direction: row; gap: 4px; }
+.phmi-w--wiersz[data-gestosc="S"] .phmi-w__partia b { font-size: 13px; }
+
+/* Panel pozycji: tożsamość kebaba i wpis „kto ile zrobił". */
+.phmi-k { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; font-variant-numeric: tabular-nums; }
+.phmi-k__co { font-size: 36px; font-weight: 800; letter-spacing: -.02em; line-height: 1; white-space: nowrap; }
+.phmi-k__rec { font-size: 23px; font-weight: 800; line-height: 1.15; margin-top: 7px; } .phmi-k__pod { font-size: 17px; font-weight: 600; color: var(--mut); line-height: 1.25; }
+.phmi-k__partia { min-width: 128px; border-radius: 9px; background: var(--accentSoft); border: 1px solid var(--accentLine); padding: 8px 14px; text-align: center; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+.phmi-k__partia span { font-size: 14px; font-weight: 600; color: var(--mut); } .phmi-k__partia b { font-size: 34px; font-weight: 800; line-height: 1.05; } .phmi-k__partia b + b, .phmi-k__partia b:nth-last-child(n+2) { font-size: 24px; }
+.phmi-k__partia small { font-size: 14px; font-weight: 600; color: var(--mut); }
+.phmi-k__liczby { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--line); }
+.phmi-k__liczby div { padding: 8px 0; font-size: 15px; font-weight: 600; color: var(--mut); } .phmi-k__liczby div + div { border-left: 1px solid var(--line); padding-left: 14px; }
+.phmi-k__liczby b { font-size: 26px; font-weight: 800; margin-right: 6px; color: var(--ink); }
+.phmi-k__rec span, .phmi-k__pod span { font-size: 17px; font-weight: 600; margin-left: 12px; } .phmi-k__rec span { font-weight: 700; }
+.phmi-k__pod span { padding-left: 12px; border-left: 2px solid var(--line); }
+.phmi-tyt { display: flex; align-items: center; gap: 8px; } .phmi-tyt > span { flex: 1; min-width: 0; } .phmi-tyt b { display: block; font-size: 19px; font-weight: 800; line-height: 1.2; }
+.phmi-tyt small { display: block; font-size: 13px; color: var(--mut); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phmi-tyt button { height: 44px; padding: 0 14px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--panel); font-size: 15px; font-weight: 700; }
+.phmi-panel__zaloga { gap: 8px; }
+.phmi-o { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 9px 13px 8px; border-radius: 10px; min-width: 0; text-align: left;
+  background: #F6F7F9; border: 1.5px solid transparent; color: var(--ink); font-variant-numeric: tabular-nums; }
+.phmi-o__gora, .phmi-o__dol { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; white-space: nowrap; }
+.phmi-o b { font-size: 20px; font-weight: 800; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; } .phmi-o small { font-size: 15px; font-weight: 600; color: var(--mut); flex-shrink: 0; }
+.phmi-o strong { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: -.02em; color: #A9B1BD; } .phmi-o em { font-style: normal; font-size: 15px; font-weight: 600; letter-spacing: 0; margin-left: 5px; }
+.phmi-o { container: phmi-o / size; } .phmi-o u, .phmi-panel__ile i { text-decoration: none; font-style: normal; } .phmi-o i { font-style: normal; margin-left: 6px; opacity: .85; }
+.phmi-o--ma { background: var(--accentSoft); border-color: var(--accentLine); } .phmi-o--ma strong, .phmi-o--ma .phmi-o__dol small { color: var(--accent); }
+.phmi-o--akt { background: var(--accent); border-color: var(--accent); } .phmi-o--minus { background: var(--red); border-color: var(--red); }
+.phmi-o--akt *, .phmi-o--minus * { color: #fff !important; } .phmi-o .phmi-row__hold { background: var(--ink); }
+.phmi-pas { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 5px 0 13px; border-radius: 9px; background: var(--bg); color: var(--mut); font-size: 16px; font-weight: 700; }
+.phmi-pas span { flex: 1; min-width: 0; } .phmi-pas button { height: 36px; padding: 0 16px; border-radius: 7px; border: 1.5px solid var(--red); background: var(--panel); color: var(--red); font-size: 15px; font-weight: 700; }
+.phmi-w__pole--rec { flex-direction: row; flex-wrap: wrap; gap: 2px 10px; } .phmi-w__pole--rec .phmi-w__rec { flex-basis: 100%; }
+/* Dzień pracownika */
+.phmi-d { width: 1180px; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; border-radius: 14px; background: var(--panel); color: var(--ink); overflow: hidden; font-variant-numeric: tabular-nums; }
+.phmi-d__glowa { display: flex; align-items: center; gap: 32px; padding: 20px 24px; background: var(--accentSoft); } .phmi-d__glowa h3 { flex: 1; margin: 0; font-size: 30px; font-weight: 800; } .phmi-d__glowa div { font-size: 17px; font-weight: 600; color: var(--mut); white-space: nowrap; } .phmi-d__glowa div b { font-size: 32px; font-weight: 800; color: var(--ink); }
+.phmi-d__glowa button { height: 54px; padding: 0 24px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel); font-size: 17px; font-weight: 700; }
+.phmi-d__lista { overflow-y: auto; padding: 6px 24px 18px; } .phmi-d table { width: 100%; border-collapse: collapse; font-size: 17px; font-weight: 600; } .phmi-d th { text-align: left; padding: 10px 14px 8px 0; font-size: 14px; font-weight: 600; color: var(--mut); position: sticky; top: 0; background: var(--panel); }
+.phmi-d td { padding: 9px 14px 9px 0; border-top: 1px solid var(--line); white-space: nowrap; } .phmi-d td b { font-size: 20px; font-weight: 800; } .phmi-d td b.phmi-d__szt { font-size: 28px; color: var(--accent); } .phmi-d td span { display: block; font-size: 15px; color: var(--mut); }
+.phmi-d__pusto { padding: 40px 24px; font-size: 19px; font-weight: 600; color: var(--mut); }
+@container phmi-side (max-height: 760px) { .phmi-k { gap: 6px 10px; } .phmi-k__co { font-size: 26px; } .phmi-k__rec { font-size: 17px; margin-top: 3px; } .phmi-k__pod { font-size: 14px; } .phmi-k__rec span, .phmi-k__pod span { font-size: 14px; margin-left: 8px; } .phmi-k__pod span { padding-left: 8px; }
+  .phmi-k__partia { min-width: 90px; padding: 3px 8px; } .phmi-k__partia b { font-size: 23px; } .phmi-k__partia b + b, .phmi-k__partia b:nth-last-child(n+2) { font-size: 17px; } .phmi-k__partia span { font-size: 12px; }
+  .phmi-k__liczby div { padding: 2px 0; font-size: 13px; } .phmi-k__liczby b { font-size: 19px; } .phmi-tyt small { display: none; } .phmi-tyt b { font-size: 17px; } .phmi-tyt button { padding: 0 11px; font-size: 14px; }
+  .phmi-panel__zaloga { gap: 5px; } .phmi-o { padding: 5px 9px 4px; } .phmi-o b { font-size: 16px; } .phmi-o strong { font-size: 25px; } .phmi-o small { font-size: 13px; } .phmi-o em { font-size: 12px; margin-left: 3px; } .phmi-o i { margin-left: 3px; } .phmi-pas { height: 40px; font-size: 14px; } .phmi-pas button { height: 32px; } }
+@media (max-width: 1300px) {
+  [data-testid="plan-filtr"] button { padding: 0 9px !important; font-size: 14px; } }
+/* Wąski panel: suma dnia zostaje w górnym rogu; tylko przy długim imieniu schodzi na dół, żeby imię się nie ucięło. */
+@container phmi-side (max-width: 480px) {
+  .phmi-o { padding-inline: 6px !important; } .phmi-o b { font-size: 16px; letter-spacing: -.02em; } .phmi-o__gora { gap: 3px; } .phmi-o__gora small { font-size: 13px; letter-spacing: -.02em; } .phmi-o__gora u { font-size: 10px; } .phmi-o strong { font-size: 23px; }
+  .phmi-o--dop em, .phmi-o--dop .phmi-o__dol small { display: none; }
+  .phmi-o--dlugie .phmi-o__gora small { position: absolute; right: 6px; bottom: 3px; } .phmi-o--dlugie .phmi-o__dol small { display: none; }
+}
+@container phmi-side (max-width: 480px) {
+  .phmi-panel__ile { gap: 4px; } .phmi-panel__ile > button { width: 48px !important; flex-shrink: 0; padding: 0; } .phmi-panel__ile > [data-testid^="dodaj-"]:not([data-testid="dodaj-1"]) { font-size: 18px; width: 41px !important; }
+  .phmi-panel__ile > [data-testid="dodaj-10"] { width: 48px !important; } .phmi-panel__ile > [data-testid="zeruj"] { width: 46px !important; font-size: 13px; }
+  .phmi-panel__ile > div { min-width: 68px !important; flex-shrink: 0; } .phmi-panel__ile > div i { display: none; }
+}
+@container phmi-side (max-height: 560px) { .phmi-tyt button { height: 38px; } .phmi-pas { height: 36px; } .phmi-pas button { height: 30px; } .phmi-o { padding: 3px 9px 2px; } .phmi-o strong { font-size: 21px; } .phmi-o b { line-height: 1.05; } }
+/* Bardzo niski kafelek (13–15 osób na 1280×720): te same dane, ciaśniej. */
+@container phmi-o (max-height: 36px) { .phmi-o__gora b, .phmi-o__gora small { line-height: 1; } .phmi-o__dol strong { font-size: 16px; } .phmi-o__dol small { line-height: 1; } }
+/* Ostatnio zeskanowana pozycja — samo tło licznika, bez zmiany wymiarów. */
+.phmi-w__stan[data-ostatni-skan] { background: var(--successSoft); box-shadow: 0 0 0 5px var(--successSoft), 0 0 0 7px var(--successLine); border-radius: 3px; }
+/* Wąska kolumna planu (dwie kolumny na 1280–1366): wszystko całe, tylko mniejsze. */
+@container (max-width: 520px) {
+  .phmi-w { grid-template-columns: 24px 116px minmax(0, 1fr) 54px 82px; column-gap: 6px; padding-right: 8px; } .phmi-w__stan .phmi-w__pod { letter-spacing: -.04em; }
+  .phmi-w--glowka { font-size: 12px; } .phmi-w--glowka i > span { display: none; } .phmi-w__lp { font-size: 14px; }
+  .phmi-w--wiersz[data-gestosc] .phmi-w__glowny { font-size: 17px; letter-spacing: -.025em; }
+  .phmi-w--wiersz[data-gestosc] .phmi-w__rec { font-size: 14px; letter-spacing: -.02em; } .phmi-w--wiersz[data-gestosc] .phmi-w__pod { font-size: 13px; }
+  .phmi-w__pole--rec { gap: 0 8px; } .phmi-w__pole--rec > * { line-height: 1.08; }
+  .phmi-w--wiersz[data-gestosc] .phmi-w__partia b { font-size: 16px; letter-spacing: -.02em; }
+  .phmi-w--wiersz[data-gestosc] .phmi-w__partia b + b, .phmi-w--wiersz[data-gestosc] .phmi-w__partia b:nth-last-child(n+2), .phmi-w--wiersz[data-gestosc] .phmi-w__partia--brak b { font-size: 14px; }
+  .phmi-w--wiersz[data-gestosc="S"] .phmi-w__partia { gap: 2px; } .phmi-w--wiersz[data-gestosc="S"] .phmi-w__partia b { font-size: 12.5px !important; } .phmi-w--wiersz[data-gestosc="S"] .phmi-w__partia i { font-size: 11px; font-weight: 700; }
+}
+/* Okno szerokości telefonu (poza HMI): sztuki × kg i zrobione, reszta w panelu. */
+@container (max-width: 300px) {
+  .phmi-w { grid-template-columns: 18px minmax(0, 1fr) 60px; column-gap: 4px; padding-right: 5px; }
+  .phmi-w__pole--rec, .phmi-w__partia, .phmi-w--glowka i:nth-child(3), .phmi-w--glowka i:nth-child(4) { display: none; }
+  .phmi-w--wiersz[data-gestosc] .phmi-w__glowny { font-size: 14px; } .phmi-w__stan .phmi-w__pod { display: none; }
 }

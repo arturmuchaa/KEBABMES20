@@ -20,6 +20,7 @@ import { lineScanState, scanOf, type LineScanState, type ScanMap } from '../scan
 import { planLayout, ROW_GAP, type Density } from '../planLayout'
 import { kgPl, recepturyDnia } from '../tulejeDnia'
 import { useLongPress } from '../useLongPress'
+import { batchParts } from '../batchLabel'
 
 export interface PlanLineView {
   id: string
@@ -27,6 +28,8 @@ export interface PlanLineView {
   kgPerUnit: number
   totalKg: number
   recipeName: string
+  /** Rodzaj wyrobu, np. „KEBAB UDO 100%”. */
+  productTypeName?: string
   packagingName: string
   clientName: string
   qtyDone: number
@@ -53,9 +56,14 @@ export const ETYKIETA_STANU: Record<LineScanState, { text: string; stripe: strin
   CONFIRMED:   { text: 'Potwierdzone', stripe: 'var(--success)', bg: 'var(--successSoft)', fg: 'var(--success)' },
 }
 
-/** Od tylu pozycji nad listą stoi pasek zawężania (przyprawa, ukryj wydane). */
+/** Od tylu pozycji nad listą stoi pasek zawężania (przyprawa, ukryj zrobione). */
 export const FILTR_OD = 8
 
+/** „KARTON 60CM” → „Karton 60 cm”. */
+export const tulejaTxt = (n?: string) => {
+  const t = (n ?? '').trim().replace(/(\d)\s*cm$/i, '$1 cm')
+  return t ? t[0].toUpperCase() + t.slice(1).toLowerCase() : ''
+}
 export const kgTxt = (n: number) => `${Math.round(n * 100) / 100} kg`
 /** „15 × 50 kg" — tak hala mówi o pozycji. */
 export const sztukiRazyWaga = (l: { qty: number; kgPerUnit: number }) => `${l.qty} × ${kgTxt(l.kgPerUnit)}`
@@ -89,10 +97,10 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
   lastScannedId?: string | null
 }) {
   const [ref, wysokosc] = useWysokosc<HTMLDivElement>()
-  // Zawężanie dużego planu (19.12.2026): przyprawa i „ukryj wydane”.
+  // Zawężanie dużego planu (19.12.2026): przyprawa i „ukryj zrobione”.
   // Numer pozycji zostaje numerem z planu; wybrana pozycja zawsze widoczna.
   const [przyprawa, setPrzyprawa] = useState<string | null>(null)
-  const [ukryjWydane, setUkryjWydane] = useState(false)
+  const [ukryjZrobione, setUkryjZrobione] = useState(false)
 
   if (!lines.length) {
     return (
@@ -112,11 +120,11 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
   const receptury = recepturyDnia(lines, scans)
   const wybrana = receptury.find(r => r.nazwa === przyprawa) ?? null
   const pokazPasek = lines.length >= FILTR_OD
-  const wydana = (l: PlanLineView) => l.qty > 0 && l.qtyDone >= l.qty
+  const zrobionaLinia = (l: PlanLineView) => l.qty > 0 && l.qtyDone >= l.qty
   const widoczne = pokazPasek ? ponumerowane.filter(({ l }) =>
-    l.id === selectedId || ((!przyprawa || (l.recipeName || '—') === przyprawa) && !(ukryjWydane && wydana(l))),
+    l.id === selectedId || ((!przyprawa || (l.recipeName || '—') === przyprawa) && !(ukryjZrobione && zrobionaLinia(l))),
   ) : ponumerowane
-  const ileWydanych = lines.filter(wydana).length
+  const ileZrobionych = lines.filter(zrobionaLinia).length
   const uklad = planLayout(Math.max(1, widoczne.length), wysokosc)
   const chip = (aktywny: boolean) => ({
     height: 44, padding: '0 14px', borderRadius: 10, whiteSpace: 'nowrap' as const,
@@ -127,37 +135,31 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col" data-testid="plan-lista"
       data-cols={uklad.cols} data-density={uklad.density} data-scroll={uklad.scroll ? '1' : '0'}>
-      {/* Widoczna CAŁY czas, także po zaznaczeniu pozycji — przytrzymanie nie
-          jest gestem, który ktoś odgadnie sam. Czytnik dostaje pełne zdanie. */}
-      <div data-testid="plan-wskazowka-widoczna" aria-hidden="true"
-        className="phmi-plan-hint flex-shrink-0 px-1 font-semibold truncate" style={{ color: 'var(--mut)' }}>
-        Dotknij — wybierz · <b style={{ color: 'var(--ink)' }}>Przytrzymaj → szczegóły</b> (partie, tuleja, klient)
-      </div>
       {pokazPasek && (
         <div data-testid="plan-filtr" role="group" aria-label="Zawęź plan"
           className="flex-shrink-0 flex items-center gap-1.5 mb-1.5 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
           <button type="button" data-testid="filtr-wszystkie" aria-pressed={!przyprawa}
             onClick={() => setPrzyprawa(null)} className="phmi-touch text-[15px] font-bold" style={chip(!przyprawa)}>
             Wszystkie <span className="hmi-v10-mono text-[12px]" style={{ opacity: .8 }}>
-              {kgPl(receptury.reduce((a, x) => a + x.doWyprodukowaniaKg, 0))}
+              {kgPl(receptury.reduce((a, x) => a + x.zostaloKg, 0))}
             </span>
           </button>
           {receptury.map(r => (
             <button key={r.nazwa} type="button" data-testid={`filtr-${r.nazwa}`} aria-pressed={przyprawa === r.nazwa}
-              aria-label={`${r.nazwa}: ${r.pozycji} pozycji, do wyprodukowania ${kgPl(r.doWyprodukowaniaKg)}`}
+              aria-label={`${r.nazwa}: ${r.pozycji} pozycji, zostało ${kgPl(r.zostaloKg)}`}
               onClick={() => setPrzyprawa(p => (p === r.nazwa ? null : r.nazwa))}
               className="phmi-touch flex items-baseline gap-2" style={{ ...chip(przyprawa === r.nazwa), alignItems: 'center' }}>
               <span className="text-[15px] font-bold">{r.nazwa}</span>
               <span className="hmi-v10-mono text-[12px] font-bold" style={{ opacity: .8 }}>
-                {r.doWyprodukowaniaKg > 0 ? kgPl(r.doWyprodukowaniaKg) : '✓'}
+                {r.zostaloKg > 0 ? kgPl(r.zostaloKg) : '✓'}
               </span>
             </button>
           ))}
           <span className="flex-1" />
-          <button type="button" data-testid="filtr-ukryj-wydane" aria-pressed={ukryjWydane}
-            onClick={() => setUkryjWydane(u => !u)} className="phmi-touch text-[15px] font-bold flex-shrink-0"
-            style={{ ...chip(ukryjWydane), ...(ukryjWydane ? { background: 'var(--success)', borderColor: 'var(--success)' } : {}) }}>
-            {ukryjWydane ? `Pokaż wydane (${ileWydanych})` : `Ukryj wydane ✓ ${ileWydanych}`}
+          <button type="button" data-testid="filtr-ukryj-zrobione" aria-pressed={ukryjZrobione}
+            onClick={() => setUkryjZrobione(u => !u)} className="phmi-touch text-[15px] font-bold flex-shrink-0"
+            style={{ ...chip(ukryjZrobione), ...(ukryjZrobione ? { background: 'var(--success)', borderColor: 'var(--success)' } : {}) }}>
+            {ukryjZrobione ? `Pokaż zrobione (${ileZrobionych})` : `Ukryj zrobione ✓ ${ileZrobionych}`}
           </button>
         </div>
       )}
@@ -166,10 +168,10 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
           style={{ borderRadius: 10, background: 'var(--accentSoft)', border: '1px solid var(--accentLine)' }}>
           <b className="text-[18px] font-extrabold" style={{ fontFamily: 'inherit' }}>{wybrana.nazwa}</b>
           <span className="text-[15px] font-bold">plan <b className="text-[20px]">{kgPl(wybrana.planKg)}</b></span>
-          <span className="text-[15px] font-bold" style={{ color: 'var(--accent)' }}>wydane <b className="text-[20px]">{kgPl(wybrana.wydaneKg)}</b></span>
-          <span className="text-[15px] font-bold" style={{ color: 'var(--success)' }}>wyprodukowane <b className="text-[20px]">{kgPl(wybrana.wyprodukowaneKg)}</b></span>
-          <span className="ml-auto text-[15px] font-bold" style={{ color: wybrana.doWyprodukowaniaKg ? 'var(--amb)' : 'var(--success)' }}>
-            do wyprodukowania <b data-testid="receptura-zostalo" className="text-[22px]">{kgPl(wybrana.doWyprodukowaniaKg)}</b>
+          <span className="text-[15px] font-bold" style={{ color: 'var(--accent)' }}>zrobione <b className="text-[20px]">{kgPl(wybrana.zrobioneKg)}</b></span>
+          <span className="text-[15px] font-bold" style={{ color: 'var(--success)' }}>zeskanowane <b className="text-[20px]">{kgPl(wybrana.zeskanowaneKg)}</b></span>
+          <span className="ml-auto text-[15px] font-bold" style={{ color: wybrana.zostaloKg ? 'var(--amb)' : 'var(--success)' }}>
+            zostało <b data-testid="receptura-zostalo" className="text-[22px]">{kgPl(wybrana.zostaloKg)}</b>
           </span>
         </div>
       )}
@@ -182,6 +184,11 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
           Na liście {widoczne.length} pozycji — nie mieści się na tym ekranie, przewiń listę ↓
         </div>
       )}
+      <div aria-hidden="true" className="flex-shrink-0 grid mb-1" style={{ gridTemplateColumns: `repeat(${uklad.cols}, minmax(0, 1fr))`, columnGap: 10 }}>
+        {Array.from({ length: uklad.cols }, (_, i) => (
+          <div key={i} className="phmi-cell min-w-0"><span className="phmi-w phmi-w--glowka"><i /><i>Sztuki × kg</i><i>Receptura<span>, rodzaj, tuleja</span></i><i>Partia</i><i>Zrobione</i></span></div>
+        ))}
+      </div>
       <div ref={ref} className="flex-1 min-h-0" data-testid="plan-przewijanie"
         style={{ overflowY: uklad.scroll ? 'auto' : 'hidden', overflowX: 'hidden' }}>
         <ol aria-label="Plan dnia" className="m-0 p-0 list-none grid" style={{
@@ -192,12 +199,12 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
         }}>
           {widoczne.length === 0 && (
             <li data-testid="plan-pusty-filtr" className="text-[17px] font-bold px-2 py-6" style={{ color: 'var(--mut)' }}>
-              Nic tu nie zostało do wydania — dotknij „Wszystkie” albo „Pokaż wydane”.
+              Nic tu nie zostało do zrobienia — dotknij „Wszystkie” albo „Pokaż zrobione”.
             </li>
           )}
           {widoczne.map(({ l, lp }) => (
             <li key={l.id} className="phmi-cell min-w-0">
-              <PlanRow line={l} lp={lp} density={uklad.density} szeroki={uklad.cols === 1} selected={l.id === selectedId}
+              <PlanRow line={l} lp={lp} density={uklad.density} selected={l.id === selectedId}
                 scans={scans} onPick={onPick} onDetails={onDetails} lastScanned={l.id === lastScannedId} />
             </li>
           ))}
@@ -207,138 +214,63 @@ export function PlanList({ lines, selectedId, onPick, onDetails, scans, lastScan
   )
 }
 
-/** Pasek drogi kebaba: wyprodukowane (zielony, zeskanowane) → w toku (niebieski, wydane tuleje) → do wydania (tło). */
-function PasekPozycji({ plan, skan, robota, h }: { plan: number; skan: number; robota: number; h: number }) {
-  const m = Math.max(plan, skan + robota, 1)
+/** Pasek postępu: zeskanowane (zielony) → zrobione (niebieski) → reszta planu (tło). */
+function PasekPozycji({ plan, skan, zrobione }: { plan: number; skan: number; zrobione: number }) {
+  const m = Math.max(plan, zrobione, 1)
   return (
-    <span aria-hidden="true" className="flex w-full overflow-hidden" style={{ height: h, borderRadius: h / 2, background: 'var(--barBg)' }}>
-      {skan > 0 && <span style={{ width: `${(skan / m) * 100}%`, background: 'var(--success)' }} />}
-      {robota > 0 && <span style={{ width: `${(robota / m) * 100}%`, background: 'var(--accent)' }} />}
+    <span aria-hidden="true" className="absolute left-0 right-0 bottom-0 flex overflow-hidden" style={{ height: 5, background: 'var(--lineSoft)' }}>
+      {skan > 0 && <span style={{ width: `${(Math.min(skan, m) / m) * 100}%`, background: 'var(--success)' }} />}
+      {zrobione > skan && <span style={{ width: `${((zrobione - skan) / m) * 100}%`, background: 'var(--accent)' }} />}
     </span>
   )
 }
 
-function PlanRow({ line: l, lp, density, szeroki = false, selected, scans, onPick, onDetails, lastScanned = false }: {
-  line: PlanLineView; lp: number; density: Density; szeroki?: boolean; selected: boolean; scans?: ScanMap
+function PlanRow({ line: l, lp, density, selected, scans, onPick, onDetails, lastScanned = false }: {
+  line: PlanLineView; lp: number; density: Density; selected: boolean; scans?: ScanMap
   onPick: (id: string) => void; onDetails?: (id: string) => void; lastScanned?: boolean
 }) {
-  const { pressing, handlers } = useLongPress(
-    () => onDetails?.(l.id),
-    () => onPick(l.id),
-  )
+  const { pressing, handlers } = useLongPress(() => onDetails?.(l.id), () => onPick(l.id))
   const stan = lineScanState(l, scans)
-  const s = ETYKIETA_STANU[stan]
   const skan = scanOf(scans, l.id)
-  const zeskanowane = Math.min(skan.scanned, Math.max(l.qty, l.qtyDone))
-  // Duży pasek w środku wiersza tylko w jednej kolumnie — w dwóch kolumnach
-  // wiersz jest za wąski, zostaje cienki pasek na dole.
-  const pasekWSrodku = szeroki && density !== 'S'
-  const duzy = density !== 'S'
-  // Tuleje (19.12.2026): qtyDone = WYDANE tuleje; skan = zafoliowane i oklejone.
-  const doWydania = Math.max(0, l.qty - l.qtyDone)
-  const wRobocie = Math.max(0, l.qtyDone - Math.min(skan.scanned, Math.max(l.qty, l.qtyDone)))
-  const wszystkoWydane = doWydania === 0 && l.qty > 0
-  const podpis = [l.packagingName ? `tuleja ${l.packagingName}` : '', l.clientName || 'na magazyn'].filter(Boolean).join(' · ')
-  const fs = density === 'L' ? { main: 24, sub: 15, lp: 18 } : density === 'M' ? { main: 20, sub: 13, lp: 16 } : { main: 17, sub: 13, lp: 14 }
-
+  const zostalo = Math.max(0, l.qty - l.qtyDone)
+  const zrobiona = zostalo === 0 && l.qty > 0
+  const partie = batchParts(l)
+  const ilePartii = density === 'S' ? 1 : 2   // w niskim wierszu druga partia → „+1”
   return (
-    <button type="button" data-testid={`pozycja-planu-${l.id}`} data-state={stan}
+    <button type="button" data-testid={`pozycja-planu-${l.id}`} data-state={stan} data-gestosc={density}
       aria-pressed={selected} aria-describedby="plan-wskazowka"
       {...(onDetails ? handlers : { onClick: () => onPick(l.id) })}
-      className={`phmi-row phmi-touch w-full h-full text-left flex items-stretch ${duzy ? 'phmi-row--big' : ''} ${pressing ? 'phmi-row--pressing' : ''}`}
-      style={{
-        borderRadius: 10,
-        background: selected ? 'var(--accentSoft)' : s.bg,
-        opacity: wszystkoWydane && !selected && stan !== 'CONFIRMED' ? .62 : 1,
-        border: selected ? '3px solid var(--accent)' : '1px solid var(--line)',
-        boxShadow: selected ? '0 4px 14px -6px rgba(79,70,229,.55)' : undefined,
-        color: 'var(--ink)',
-      }}>
+      className={`phmi-w phmi-w--wiersz phmi-touch ${zrobiona ? 'phmi-w--zrobiona' : ''} ${selected ? 'phmi-w--wybrana' : ''} ${pressing ? 'phmi-row--pressing' : ''}`}>
       <span aria-hidden="true" className="phmi-row__hold" />
-      <span aria-hidden="true" className="flex-shrink-0" style={{ width: selected ? 4 : 6, background: s.stripe }} />
-      <span className="hmi-v10-mono flex-shrink-0 flex items-center justify-center font-extrabold"
-        style={{ width: fs.lp * 2.4, fontSize: fs.lp, color: selected ? 'var(--accent)' : 'var(--mut)' }}>
-        <span style={selected ? { background: 'var(--accent)', color: '#fff', borderRadius: 7, padding: '1px 7px' } : undefined}>{lp}</span>
-      </span>
-      <span className="min-w-0 flex-1 flex flex-col justify-center pr-2">
-        {/* Wąska kolumna (< 520 px) i duży wiersz: „15 × 50 kg" w pierwszej
-            linii, rodzaj w drugiej, klient/tuleja się chowa — CSS. */}
-        <span className="phmi-row__head flex items-baseline gap-2.5 min-w-0">
-          <span className="hmi-v10-mono font-extrabold whitespace-nowrap flex-shrink-0" style={{ fontSize: fs.main, lineHeight: 1.1 }}>
-            {sztukiRazyWaga(l)}
-          </span>
-          {/* Rodzaj bierze całą resztę wiersza; klient ustępuje pierwszy
-              (flex-shrink 50, a w gęstym wierszu < 520 px znika — CSS). */}
-          {l.priorytet && (
-            <span data-testid={`pilne-${l.id}`} className="font-extrabold flex-shrink-0 self-center"
-              style={{ fontSize: Math.max(11, fs.sub - 1), background: 'var(--red)', color: '#fff', borderRadius: 6, padding: '1px 7px', letterSpacing: '.04em' }}>PILNE</span>
-          )}
-          {l.przeniesionoZ && (
-            <span className="font-bold flex-shrink-0 whitespace-nowrap" style={{ fontSize: fs.sub, color: 'var(--amb)' }}>{zDnia(l.przeniesionoZ)}</span>
-          )}
-          <span className="font-bold truncate" title={l.recipeName}
-            style={{ fontSize: fs.main - 3, lineHeight: 1.15, flex: '1 1 auto', minWidth: 0 }}>{l.recipeName}</span>
-          {!duzy && (
-            <span className="phmi-row__client truncate font-semibold"
-              style={{ fontSize: fs.sub, color: 'var(--mut)', flexShrink: 50, minWidth: 0 }}>{l.clientName || 'na magazyn'}</span>
-          )}
-        </span>
-        {duzy && (
-          <span className="phmi-row__sub truncate font-semibold" style={{ fontSize: fs.sub, color: 'var(--mut)', marginTop: 2 }}>{podpis}</span>
-        )}
-      </span>
-      {pasekWSrodku && (
-        <span className="flex-shrink-0 flex flex-col justify-center gap-1 pr-4" style={{ width: density === 'L' ? 300 : 220 }}>
-          <PasekPozycji plan={l.qty} skan={zeskanowane} robota={wRobocie} h={density === 'L' ? 14 : 10} />
-          {density === 'L' && (
-            <span className="flex justify-between text-[12px] font-bold" style={{ color: 'var(--mut)' }}>
-              <span style={{ color: zeskanowane ? 'var(--success)' : undefined }}>wyprodukowane {zeskanowane}</span>
-              {wRobocie > 0 && <span style={{ color: 'var(--accent)' }}>w toku {wRobocie}</span>}
-            </span>
-          )}
-        </span>
-      )}
-      <span className="flex-shrink-0 flex flex-col items-end justify-center pr-2.5" style={{ minWidth: density === 'S' ? 58 : 76 }}>
-        <span data-testid={`postep-${l.id}`} className="hmi-v10-mono font-extrabold whitespace-nowrap"
-          style={{ fontSize: fs.main - 2, lineHeight: 1.1, color: stan === 'PLANNED' ? 'var(--mut)' : 'var(--ink)' }}>
-          {l.qtyDone}<span style={{ color: 'var(--mut)', fontWeight: 700 }}>/{l.qty}</span>
-        </span>
-        <span className={duzy ? 'text-[11px] font-bold whitespace-nowrap' : 'sr-only'} style={{ color: 'var(--mut)', marginTop: 2 }}>
-          wydane
+      <span className="phmi-w__lp">{lp}</span>
+      <span className="phmi-w__pole">
+        <b className="phmi-w__glowny">{l.qty} × {kgTxt(l.kgPerUnit)}</b>
+        <span className="phmi-w__pod">
+          {l.priorytet && <b data-testid={`pilne-${l.id}`} className="phmi-w__pilne">PILNE</b>}
+          {l.przeniesionoZ && <b style={{ color: 'var(--amb)' }}>{zDnia(l.przeniesionoZ)} </b>}
+          {l.clientName || 'na magazyn'}
         </span>
       </span>
-      {/* Do wydania — osobna, duża liczba: to kierownik rozdaje. */}
-      <span data-testid={`do-wydania-${l.id}`} className="hmi-v10-mono flex-shrink-0 flex flex-col items-end justify-center pr-3"
-        style={{ width: density === 'S' ? 52 : 92, borderLeft: '1px solid var(--lineSoft)' }}>
-        <b className="font-extrabold whitespace-nowrap" style={{ fontSize: fs.main - 2, lineHeight: 1.1, color: wszystkoWydane ? 'var(--success)' : 'var(--amb)' }}>
-          {wszystkoWydane ? '✓' : doWydania}
-        </b>
-        <span className={duzy ? 'text-[11px] font-bold whitespace-nowrap' : 'sr-only'} style={{ color: 'var(--mut)', marginTop: 2 }}>
-          do wydania
-        </span>
-        <span className="sr-only">{s.text}</span>
+      <span className="phmi-w__pole phmi-w__pole--rec">
+        <b className="phmi-w__rec" title={l.recipeName}>{l.recipeName}</b>
+        <span className="phmi-w__pod phmi-w__rodzaj" title={l.productTypeName}>{(l.productTypeName ?? '').replace(/^KEBAB\s+/i, '')}</span>
+        {l.packagingName && <span className="phmi-w__pod phmi-w__tuleja" data-testid={`tuleja-${l.id}`}>{tulejaTxt(l.packagingName)}</span>}
       </span>
-      {/* Skan osobno: „—", gdy biuro nie wydrukowało etykiet (nie ma czego
-          skanować), a nie „0 / 20" — to dwie różne sytuacje. */}
-      <span data-testid={`skan-${l.id}`} title="Zeskanowane na magazyn / plan"
-        data-ostatni-skan={lastScanned ? 'true' : undefined}
-        className="hmi-v10-mono flex-shrink-0 flex items-center justify-center font-bold whitespace-nowrap"
-        style={{
-          minWidth: density === 'S' ? 62 : 74, fontSize: density === 'S' ? 13 : 15,
-          borderLeft: '1px solid var(--lineSoft)', padding: '0 8px',
-          // Ostatni skan: samo tło licznika — bez zmiany wymiarów wiersza.
-          background: lastScanned ? 'var(--successSoft)' : undefined,
-          boxShadow: lastScanned ? 'inset 0 0 0 2px var(--successLine)' : undefined,
-          color: stan === 'CONFIRMED' ? 'var(--success)' : skan.total === 0 ? 'var(--mut)' : 'var(--ink)',
-        }}>
-        <span aria-hidden="true" style={{ marginRight: 4, opacity: .7 }}>▥</span>
-        {skan.total === 0 ? '—' : `${skan.scanned}/${l.qty}`}
+      <span className={`phmi-w__partia ${partie.length ? '' : 'phmi-w__partia--brak'}`} data-testid={`partia-${l.id}`}>
+        {partie.length ? partie.slice(0, ilePartii).map(p => <b key={p.batchNo}>{p.batchNo}</b>) : <b>brak</b>}
+        {partie.length > ilePartii && <i>+{partie.length - ilePartii}</i>}
       </span>
-      {!pasekWSrodku && (
-        <span aria-hidden="true" className="absolute left-0 right-0 bottom-0">
-          <PasekPozycji plan={l.qty} skan={zeskanowane} robota={wRobocie} h={4} />
+      <span className="phmi-w__stan" data-ostatni-skan={lastScanned ? 'true' : undefined}>
+        <b className="phmi-w__glowny" data-testid={`postep-${l.id}`}>{l.qtyDone}<i>/{l.qty}</i></b>
+        <span className="phmi-w__pod" data-testid={`stan-${l.id}`}>
+          {!zrobiona ? <b style={{ color: 'var(--amb)' }}>zostało {zostalo}</b>
+            : stan === 'CONFIRMED' ? <b style={{ color: 'var(--success)' }}>✓ gotowe</b>
+            : skan.total ? <b style={{ color: 'var(--accent)' }}>skan {skan.scanned}</b> : 'bez etykiet'}
         </span>
-      )}
+        {/* Czytnik: skan osobno; „—”, gdy biuro nie wydrukowało etykiet. */}
+        <span className="sr-only">zeskanowane <span data-testid={`skan-${l.id}`} data-ostatni-skan={lastScanned ? 'true' : undefined}>{skan.total === 0 ? '—' : `${skan.scanned}/${l.qty}`}</span>, {ETYKIETA_STANU[stan].text}</span>
+      </span>
+      <PasekPozycji plan={l.qty} skan={skan.scanned} zrobione={l.qtyDone} />
     </button>
   )
 }
