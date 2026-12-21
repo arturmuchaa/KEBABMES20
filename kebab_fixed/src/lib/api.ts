@@ -5624,6 +5624,22 @@ export interface PrzegladDnia {
   ostrzezenia: Array<{ typ: string; tekst: string }>
   doZrobienia: number
 }
+// ── Bilans dnia (spec 2026-12-21-bilans-dnia) ──
+export type PartiaBilansu = { batchNo: string; wejscieKg: number; wyjscieKg: number | null; ubytekKg: number; ubytekProc: number | null; oczekiwaneKg?: number }
+export type EtapBilansu = {
+  klucz: 'rozbior' | 'masowanie' | 'produkcja'; wejscieKg: number; wyjscieKg: number; ubytekKg: number; ubytekProc: number | null
+  czerwony: boolean; brakDanych: boolean; staraDroga: boolean; partie: PartiaBilansu[]; oczekiwaneKg?: number; miesoZsKg?: number | null
+}
+export type StrataReceptury = { recipeId: string; recipeName: string; dni: number; ubytekKg: number; zuzycieKg: number; proc: number | null; zaMaloDanych: boolean }
+export type BilansDnia = {
+  dzien: string; etapy: EtapBilansu[]
+  stany: { doMagazynuZs: number | null; przyprawioneZostalo: number | null }
+  stratyReceptur: StrataReceptury[]
+}
+export const bilansDniaApi = {
+  pobierz: (dzien?: string) => get<BilansDnia>(`/bilans-dnia${dzien ? `?dzien=${dzien}` : ''}`),
+}
+
 export const zamkniecieDniaApi = {
   przeglad:        (dzien?: string) => get<PrzegladDnia>(`/zamkniecie-dnia${dzien ? `?dzien=${dzien}` : ''}`),
   zapiszReszte:    (dzien: string, seasonedId: string, skonczona: boolean, kg: number | null) =>
