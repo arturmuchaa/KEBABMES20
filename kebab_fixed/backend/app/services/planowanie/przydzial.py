@@ -29,6 +29,7 @@ class Potrzeba:
     # Pozycje zamówienia za tą potrzebą: {line_id, qty, kg_per_unit, packaging_*,
     # product_type_*} — szkic planu produkcji robi z nich linie (Task 6).
     linie: List[dict] = field(default_factory=list)
+    priorytet: int = 0          # 0 Normalny, 1 Wysoki, 2 Najwyższy (zamówienie)
 
 
 @dataclass

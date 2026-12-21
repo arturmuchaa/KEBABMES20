@@ -8,6 +8,7 @@ from app.db import (
     cx_execute_returning,
     cx_query_all,
     cx_query_one,
+    execute_returning,
     query_all,
     query_one,
     transaction,
@@ -592,6 +593,19 @@ def get_order(order_id: str) -> Dict[str, Any]:
     if not order:
         raise HTTPException(404, "Zamówienie nie znalezione")
     return _hydrate_order(order)
+
+
+PRIORYTETY = (0, 1, 2)   # Normalny, Wysoki, Najwyższy
+
+
+def ustaw_priorytet(order_id: str, priorytet: int) -> Dict[str, Any]:
+    """Priorytet dla planowania — osobno od edycji zamówienia."""
+    if priorytet not in PRIORYTETY:
+        raise HTTPException(400, "Priorytet: 0 (Normalny), 1 (Wysoki) albo 2 (Najwyższy)")
+    r = execute_returning("UPDATE client_orders SET priorytet=%s WHERE id=%s RETURNING id", (priorytet, order_id))
+    if not r:
+        raise HTTPException(404, "Zamówienie nie znalezione")
+    return {"ok": True, "priorytet": priorytet}
 
 
 def create_order(dto: ClientOrderCreate) -> Dict:

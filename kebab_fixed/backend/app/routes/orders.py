@@ -1,5 +1,5 @@
 """Client orders endpoints."""
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.auth.audit import _subject_label
 from app.models.orders import (
@@ -57,6 +57,15 @@ def create_order(dto: ClientOrderCreate):
 @router.patch("/{order_id}/status")
 def update_order_status(order_id: str, body: dict):
     return svc.update_order_status(order_id, body["status"])
+
+
+@router.patch("/{order_id}/priorytet")
+def ustaw_priorytet(order_id: str, body: dict):
+    try:
+        wartosc = int(body.get("priorytet"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Priorytet: 0, 1 albo 2")
+    return svc.ustaw_priorytet(order_id, wartosc)
 
 
 @router.post("/{order_id}/cofnij-realizacje")

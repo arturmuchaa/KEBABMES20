@@ -271,6 +271,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
             kg_wyrobu=round(kg, 1), kg_miesa=round(mrs.kg_meat_from_output(kg, skladniki[rid]), 1),
             termin=termin(w['wyjazd'], kal, dzis),
             linie=[{**l, 'qty': l['qty'] * skala} for l in w['linie']],
+            priorytet=int(o.get('priorytet') or 0),
         ))
     if pozostale is not None:
         pozostale.update({rid: kg for rid, kg in pula.items() if kg > 0.5})

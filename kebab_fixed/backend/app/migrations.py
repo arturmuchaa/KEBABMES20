@@ -1707,6 +1707,8 @@ _DDL: list[str] = [
     # nigdy na WZ klienta ani na fakturę. Decyzja per zamówienie, nie per
     # receptura. False = zwykła sprzedaż, czyli zachowanie sprzed zmiany.
     "ALTER TABLE client_order_lines ADD COLUMN IF NOT EXISTS usluga BOOLEAN NOT NULL DEFAULT false",
+    # Priorytet zamówienia dla planowania (21.12.2026): 0 Normalny, 1 Wysoki, 2 Najwyższy.
+    "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS priorytet SMALLINT NOT NULL DEFAULT 0",
 
     # Seria dokumentu wydania: 'WZ' wychodzi do klienta, 'WM' zostaje w biurze
     # (WZ wewnętrzny na całość dostawy, gdy klient bierze część na fakturę).
