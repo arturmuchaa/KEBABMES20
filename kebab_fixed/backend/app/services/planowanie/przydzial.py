@@ -273,6 +273,50 @@ def _podziel_blok(blok: Blok, kgs: List[float]) -> List[Blok]:
     return out
 
 
+WSAD_KG = 200.0          # najmniejsza masownica; 600 = 3 × 200 (wsad = kg mięsa)
+
+
+def zaokraglij_wsady(prz: List[Przydzial], waznosc: int = 3) -> Tuple[Dict[Tuple[date, str], float], List[dict]]:
+    """Kg mięsa do zamasowania per (dzień, receptura) — zawsze pełne 200 kg.
+
+    W górę, a nadwyżka przyprawionego pokrywa następne masowanie tej receptury,
+    jeśli to w ciągu `waznosc` dni. Gdy nadwyżka nie miałaby zamówienia —
+    w dół, a brak dorabia następne masowanie tej receptury, ale tylko gdy ono
+    jest przed terminem zamówień tego dnia; inaczej zostaje w górę."""
+    import math
+    surowe: Dict[str, Dict[date, float]] = {}
+    termin_dnia: Dict[Tuple[date, str], date] = {}
+    for x in prz:
+        rid = x.potrzeba.recipe_id
+        surowe.setdefault(rid, {})
+        surowe[rid][x.dzien_masowania] = surowe[rid].get(x.dzien_masowania, 0.0) + x.kg_miesa
+        ost = x.potrzeba.termin.masowanie or x.dzien_masowania
+        k = (x.dzien_masowania, rid)
+        termin_dnia[k] = min(termin_dnia.get(k, ost), ost)
+    wynik: Dict[Tuple[date, str], float] = {}
+    for rid, dni in surowe.items():
+        kolejne = sorted(dni)
+        nadwyzka, z_dnia, brak = 0.0, None, 0.0
+        for i, d in enumerate(kolejne):
+            if z_dnia is not None and (d - z_dnia).days > waznosc:
+                nadwyzka = 0.0
+            potrzeba = max(0.0, dni[d] + brak - nadwyzka)
+            nadwyzka = max(0.0, nadwyzka - (dni[d] + brak))
+            brak = 0.0
+            w_gore = math.ceil(potrzeba / WSAD_KG - 1e-6) * WSAD_KG
+            w_dol = math.floor(potrzeba / WSAD_KG + 1e-6) * WSAD_KG
+            nast = kolejne[i + 1] if i + 1 < len(kolejne) else None
+            kg = w_gore
+            if w_gore - potrzeba > EPS and not (nast and (nast - d).days <= waznosc) \
+                    and nast and nast <= termin_dnia[(d, rid)]:
+                kg, brak = w_dol, potrzeba - w_dol
+            if kg > potrzeba:
+                nadwyzka, z_dnia = nadwyzka + kg - potrzeba, d
+            if kg > EPS:
+                wynik[(d, rid)] = kg
+    return wynik, []
+
+
 def _scal(prz: List[Przydzial]) -> List[Przydzial]:
     """Te same (dzień, potrzeba) z dwóch przebiegów → jeden wiersz."""
     out: Dict[Tuple[date, int], Przydzial] = {}

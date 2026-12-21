@@ -186,3 +186,38 @@ def test_pokrycie_zdejmuje_od_pierwszej_palety():
     b = bloki_z_rozpisu([L('l1', 40, 20)], [(1, 'l1', 20), (2, 'l1', 20)])
     zostaje = zdejmij_pokryte(b, 500)
     assert [(x.etykieta, x.kg_wyrobu, x.linie[0]['qty']) for x in zostaje] == [('P2', 300, 15)]
+
+
+# ── Pełne wsady po 200 kg mięsa (21.12.2026) ──────────────────────────────
+
+from app.services.planowanie.przydzial import Przydzial, zaokraglij_wsady  # noqa: E402
+
+PT = date(2026, 12, 18)
+
+
+def prz_na(dzien, kg, wyjazd, recipe='rk'):
+    p = potrzeba('Z', wyjazd, kg)
+    p.recipe_id = recipe
+    return Przydzial(dzien, dzien, p, kg, kg * 1.5)
+
+
+def test_611_w_gore_do_800_gdy_nadwyzka_ma_zamowienie():
+    kg, ostrz = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(WT, 300, date(2026, 12, 23))])
+    assert kg == {(DZIS, 'rk'): 800, (WT, 'rk'): 200}
+    assert ostrz == []
+
+
+def test_w_dol_gdy_nadwyzka_bez_zamowienia_a_nastepne_masowanie_zdazy():
+    # Nadwyżka z pon nie dożyje piątku (3 dni); piątek jest przed terminem zamówienia (pon 21).
+    kg, _ = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(PT, 300, date(2026, 12, 23))])
+    assert kg == {(DZIS, 'rk'): 600, (PT, 'rk'): 400}
+
+
+def test_w_gore_gdy_w_dol_zabraloby_mieso():
+    kg, _ = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 16))])
+    assert kg == {(DZIS, 'rk'): 800}
+
+
+def test_rowne_wsady_bez_zmian_i_receptury_osobno():
+    kg, _ = zaokraglij_wsady([prz_na(DZIS, 6000, date(2026, 12, 16)), prz_na(DZIS, 2000, date(2026, 12, 16), 'rb')])
+    assert kg == {(DZIS, 'rk'): 6000, (DZIS, 'rb'): 2000}

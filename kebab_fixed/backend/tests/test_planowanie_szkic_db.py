@@ -85,3 +85,23 @@ def test_dzienny_plan_hali_bez_szkicow(dzis):
     assert len(szkice) == 2 and all(s['status'] == 'draft' for s in szkice)
     usun_szkic(szkice[0]['id'])
     assert len(list_szkice(SR.isoformat())) == 1
+
+
+def test_szkic_kolejnosc_kolorow_klientow_palet_i_pelne_wsady(dzis):
+    seed()
+    execute("INSERT INTO clients(id, code, name) VALUES ('c2','TB','TEST KLIENT B')")
+    execute("INSERT INTO client_orders(id, order_no, client_id, client_name, status, order_date, delivery_date, priorytet) "
+            "VALUES ('o2','Z/2','c2','TEST KLIENT B','confirmed','2026-12-10','2026-12-18',2)")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id, position) VALUES "
+            "('l3','o2',40,20,'rk',0), ('l4','o2',10,20,'rb',1)")
+    execute("INSERT INTO order_pallets(id, order_id, pallet_no) VALUES ('p1','o2',1), ('p2','o2',2)")
+    execute("INSERT INTO order_pallet_items(id, pallet_id, order_line_id, qty) VALUES ('i1','p1','l3',20), ('i2','p2','l3',20)")
+    r = svc.utworz_szkic(SR)
+    mas = query_all("SELECT recipe_name, meat_kg, day_seq FROM mixing_orders WHERE status='draft' ORDER BY day_seq")
+    assert [(m['recipe_name'], float(m['meat_kg']), m['day_seq']) for m in mas] == [
+        ('BEYAZ TEST', 600.0, 1), ('KIRMIZI TEST', 1600.0, 2)]
+    linie = query_all("SELECT client_order_line_id, qty FROM production_plan_lines WHERE plan_id=%s ORDER BY position",
+                      (r['productionPlanId'],))
+    # białe: klient B (priorytet) przed A; potem żółte: B (palety P1+P2) przed A
+    assert [(l['client_order_line_id'], l['qty']) for l in linie] == [
+        ('l4', 10), ('l2', 20), ('l3', 40), ('l1', 100)]

@@ -17,7 +17,8 @@ from app.db import execute, query_all, query_one
 from app.services import material_requirements_service as mrs
 from app.services.planowanie.mieso import bilans_miesa
 from app.services.planowanie.kalendarz import DZIALY, Kalendarz, domyslna_grupa, domyslnie_pracuje
-from app.services.planowanie.przydzial import Potrzeba, Przydzial, bloki_z_rozpisu, przydziel, zdejmij_pokryte
+from app.services.planowanie.przydzial import (Potrzeba, Przydzial, bloki_z_rozpisu, przydziel,
+                                               zaokraglij_wsady, zdejmij_pokryte)
 from app.services.planowanie.terminy import termin
 
 USTAWIENIA_KEY = 'planowanie'
@@ -240,7 +241,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
             w['kg'] += zostalo * kpu
             w['linie'].append({
                 'line_id': ln.get('id'), 'qty': float(ln.get('qty') or 0), 'qty_done': float(ln.get('qty_done') or 0),
-                'kg_per_unit': kpu,
+                'kg_per_unit': kpu, 'position': int(ln.get('position') or 0),
                 'packaging_id': ln.get('packaging_id'), 'packaging_name': ln.get('packaging_name') or '',
                 'product_type_id': ln.get('product_type_id'), 'product_type_name': ln.get('product_type_name') or '',
             })
@@ -408,8 +409,15 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
     mas_plan: Dict[date, float] = defaultdict(float)
     prod_plan: Dict[date, float] = defaultdict(float)
     ponad: Dict[date, bool] = defaultdict(bool)
+    wsady, _ow = zaokraglij_wsady(prz)
+    for (dzien, _rid), kg in wsady.items():
+        mas_plan[dzien] += kg
+    rec = {p.potrzeba.recipe_id: (p.potrzeba.recipe_name, p.potrzeba.grupa) for p in prz}
+    masowanie_dnia = [{'dzien': d.isoformat(), 'recipeId': rid, 'recipeName': rec[rid][0], 'grupa': rec[rid][1],
+                       'kgMiesa': kg}
+                      for (d, rid), kg in sorted(wsady.items(), key=lambda x: (x[0][0], rec[x[0][1]][1], rec[x[0][1]][0]))
+                      if od <= d <= do]
     for p in prz:
-        mas_plan[p.dzien_masowania] += p.kg_miesa
         prod_plan[p.dzien_produkcji] += p.kg_wyrobu
         ponad[p.dzien_masowania] |= p.ponad_cel
 
@@ -434,7 +442,7 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
     return {
         'dzis': dzis.isoformat(), 'od': od.isoformat(), 'dni': out_dni,
         'przydzialy': [_przydzial_json(p) for p in prz if od <= p.dzien_masowania <= do or od <= p.dzien_produkcji <= do],
-        'ostrzezenia': ostrz, 'ustawienia': u,
+        'ostrzezenia': ostrz, 'ustawienia': u, 'masowanieDnia': masowanie_dnia,
     }
 
 
@@ -472,33 +480,52 @@ def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
                        (dzien_prod, ZNACZNIK + '%')):
         pps.delete_plan(r['id'])
 
+    wsady, _ow = zaokraglij_wsady(prz)
     per_rec: Dict[str, Dict[str, Any]] = {}
     for p in dzienne:
-        w = per_rec.setdefault(p.potrzeba.recipe_id, {'kg': 0.0, 'nazwa': p.potrzeba.recipe_name,
+        w = per_rec.setdefault(p.potrzeba.recipe_id, {'kg': wsady.get((dzien_masowania, p.potrzeba.recipe_id), 0.0),
+                                                     'nazwa': p.potrzeba.recipe_name, 'grupa': p.potrzeba.grupa,
                                                      'pt': (p.potrzeba.linie[0].get('product_type_id') if p.potrzeba.linie else None)})
-        w['kg'] += p.kg_miesa
     ids: List[str] = []
     with transaction() as conn:
-        for rid, w in sorted(per_rec.items(), key=lambda x: x[1]['nazwa']):
+        # Masownia: najpierw białe, potem żółte (właściciel 21.12.2026).
+        kolejne = sorted(((rid, w) for rid, w in per_rec.items() if w['kg'] > 0.05),
+                         key=lambda x: (x[1]['grupa'], x[1]['nazwa']))
+        for seq, (rid, w) in enumerate(kolejne, start=1):
             oid = cuid()
             pt = cx_query_one(conn, "SELECT name FROM product_types WHERE id=%s", (w['pt'],)) if w['pt'] else None
             cx_execute(conn, """
                 INSERT INTO mixing_orders (id, order_no, recipe_id, recipe_name, product_type_id, product_type_name,
-                    meat_kg, planned_output_kg, kg_done, status, notes, created_at, plan_date)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,'draft',%s,%s,%s)""",
+                    meat_kg, planned_output_kg, kg_done, status, notes, created_at, plan_date, day_seq)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,'draft',%s,%s,%s,%s)""",
                 (oid, next_dated_no(conn, 'MAS'), rid, w['nazwa'], w['pt'] if pt else None, (pt or {}).get('name'),
-                 round(w['kg'], 1), calc_kg_output(rid, round(w['kg'], 1)), ZNACZNIK, now_iso(), dzien_masowania))
+                 round(w['kg'], 1), calc_kg_output(rid, round(w['kg'], 1)), ZNACZNIK, now_iso(), dzien_masowania, seq))
             ids.append(oid)
 
+    # Produkcja: białe, potem żółte; w kolorze klient po kliencie (priorytet,
+    # wyjazd); u klienta palety po kolei — całe, jak z przydziału.
     wiersze = []
     for p in dzienne:
-        udzial = p.kg_wyrobu / p.potrzeba.kg_wyrobu if p.potrzeba.kg_wyrobu else 0
-        for l in p.potrzeba.linie:
-            qty = math.ceil(l['qty'] * udzial - 1e-6)
+        if p.bloki:
+            sztuki = [(b.pallet_no, l, int(l['qty'])) for b in p.bloki for l in b.linie]
+        else:
+            udzial = p.kg_wyrobu / p.potrzeba.kg_wyrobu if p.potrzeba.kg_wyrobu else 0
+            sztuki = [(None, l, math.ceil(l['qty'] * udzial - 1e-6)) for l in p.potrzeba.linie]
+        for nr, l, qty in sztuki:
             if qty <= 0:
                 continue
-            wiersze.append((czy_pilne(p.potrzeba.wyjazd, dzien_prod), p.potrzeba.grupa, -qty * l['kg_per_unit'], p, l, qty))
-    wiersze.sort(key=lambda x: (not x[0], x[1], x[2]))
+            pz = p.potrzeba
+            klucz = (pz.grupa, -pz.priorytet, pz.wyjazd, pz.klient, pz.order_no,
+                     nr if nr is not None else 10 ** 6, int(l.get('position') or 0))
+            wiersze.append((klucz, czy_pilne(pz.wyjazd, dzien_prod), p, l, qty))
+    wiersze.sort(key=lambda x: x[0])
+    scalone: list = []
+    for klucz, pil, p, l, qty in wiersze:      # sąsiednie palety tej samej pozycji → jedna linia
+        if scalone and scalone[-1][3].get('line_id') == l.get('line_id') and scalone[-1][2] is p:
+            scalone[-1][4] += qty
+        else:
+            scalone.append([klucz, pil, p, l, qty])
+    wiersze = [tuple(x) for x in scalone]
     dto = ProductionPlanCreate(planDate=dzien_prod.isoformat(),
                                notes=f'{ZNACZNIK} szkic z planowania — masowanie {dzien_masowania:%d.%m}',
                                lines=[PlanLineCreate(
@@ -508,10 +535,10 @@ def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
                                    packagingName=l.get('packaging_name') or '', clientOrderId=p.potrzeba.order_id,
                                    clientOrderNo=p.potrzeba.order_no, clientOrderLineId=l.get('line_id') or '',
                                    clientName=p.potrzeba.klient)
-                                   for (_pil, _g, _kg, p, l, qty) in wiersze])
+                                   for (_k, _pil, p, l, qty) in wiersze])
     plan = pps.create_plan(dto)
     plan_id = plan.get('id') if isinstance(plan, dict) else None
-    pilne_linie = [l.get('line_id') for (pil, _g, _kg, _p, l, _q) in wiersze if pil]
+    pilne_linie = [l.get('line_id') for (_k, pil, _p, l, _q) in wiersze if pil]
     if plan_id and pilne_linie:
         execute("UPDATE production_plan_lines SET priorytet = true WHERE plan_id=%s AND client_order_line_id = ANY(%s)",
                 (plan_id, pilne_linie))
@@ -718,9 +745,9 @@ def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
         dodaj(o['typ'], waga, o['tekst'])
     per_dzien: Dict[date, float] = defaultdict(float)
     per_dzien_rec: Dict[Tuple[date, str], float] = defaultdict(float)
-    for p in prz:
-        per_dzien[p.dzien_masowania] += p.kg_miesa
-        per_dzien_rec[(p.dzien_masowania, p.potrzeba.recipe_id)] += p.kg_miesa
+    for (dzien, rid), kg in zaokraglij_wsady(prz)[0].items():   # szkic masuje pełne wsady
+        per_dzien[dzien] += kg
+        per_dzien_rec[(dzien, rid)] += kg
     for d, kg in sorted(per_dzien.items()):
         if kg + zajete.get(d, 0) > u['celKg'] + 0.5:
             dodaj('ponad_cel', 2, f"{d:%d.%m}: masowanie {round(kg + zajete.get(d, 0)):,} kg — ponad cel {round(u['celKg']):,} kg"
