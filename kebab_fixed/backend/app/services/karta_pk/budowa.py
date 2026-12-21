@@ -57,7 +57,46 @@ def _receptura(recipe_id: str) -> Dict[str, Any]:
     return {"id": r["id"], "name": r["name"], "shelf": int(r.get("shelf_life_days") or 0), "skladniki": skl}
 
 
+_DZIEN_FU = "(fu.produced_at AT TIME ZONE 'Europe/Warsaw')::date"
+
+
+def _sztuki(dzien: date, recipe_id: str) -> List[Dict[str, Any]]:
+    """Zeskanowane sztuki dnia tej receptury (nowa droga: skan kebaba)."""
+    return query_all(
+        f"""
+        SELECT fu.id, fu.batch_no, fu.weight_kg, fu.seasoned_alloc, fu.client_name AS fu_client,
+               pl.product_type_name, pl.kg_per_unit, pl.client_name, pl.packaging_id, pl.packaging_name
+          FROM finished_units fu
+          LEFT JOIN production_plan_lines pl ON pl.id = fu.plan_line_id
+         WHERE fu.produced_at IS NOT NULL AND {_DZIEN_FU} = %s
+           AND COALESCE(fu.recipe_id, pl.recipe_id) = %s
+        """,
+        (dzien, recipe_id),
+    )
+
+
+def _ma_alokacje(u: Dict[str, Any]) -> bool:
+    a = _json(u.get("seasoned_alloc")) or {}
+    return any(k != "_" and float(v or 0) > 0 for k, v in a.items())
+
+
+def _wyroby_ze_sztuk(sztuki: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    grupy: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+    for u in sorted(sztuki, key=lambda u: (u["batch_no"] or "", u["product_type_name"] or "")):
+        klucz = (u["batch_no"] or "", u["product_type_name"], u["kg_per_unit"], u["client_name"] or u["fu_client"],
+                 u["packaging_id"], u["packaging_name"])
+        g = grupy.setdefault(klucz, dict(zip(
+            ("batch_no", "product_type_name", "kg_per_unit", "client_name", "packaging_id", "packaging_name"), klucz),
+            szt=0, kg=0.0))
+        g["szt"] += 1
+        g["kg"] += float(u["weight_kg"] or 0)
+    return list(grupy.values())
+
+
 def _wyroby(dzien: date, recipe_id: str) -> List[Dict[str, Any]]:
+    sztuki = _sztuki(dzien, recipe_id)
+    if sztuki:
+        return _wyroby_ze_sztuk(sztuki)
     return query_all(
         """
         SELECT batch_no, product_type_name, kg_per_unit, client_name, packaging_id, packaging_name,
@@ -124,13 +163,64 @@ def _mieso(wyroby: List[Dict[str, Any]], udzial: float, meat_split: Dict[str, Di
     return wiersze, ostrz
 
 
+def _mieso_z_faktow(sztuki: List[Dict[str, Any]], udzial: float):
+    """Sztuka → partia przyprawionego → wpisy rozbioru (source_deboning_ids) → wsad."""
+    kg_sm: "OrderedDict[str, float]" = OrderedDict()
+    for u in sztuki:
+        for sid, kg in (_json(u.get("seasoned_alloc")) or {}).items():
+            if sid != "_":
+                kg_sm[sid] = kg_sm.get(sid, 0.0) + float(kg or 0)
+    wiersze, ostrz = [], []
+    for sid, kg in kg_sm.items():
+        sm = query_one("SELECT batch_no, source_deboning_ids FROM seasoned_meat WHERE id=%s", (sid,)) or {}
+        ids = list(sm.get("source_deboning_ids") or [])
+        wsady = sorted({r["raw_batch_no"] for r in query_all(
+            "SELECT raw_batch_no FROM deboning_entries WHERE id = ANY(%s) AND COALESCE(raw_batch_no,'') <> ''",
+            (ids,))}) if ids else []
+        kg_grupy = round(kg * udzial, 1)
+        if not wsady:
+            ostrz.append(f"partia przyprawionego {sm.get('batch_no') or sid} bez powiązania z rozbiorem")
+            continue
+        podzial = podzial_po_rowno(kg_grupy, wsady)
+        for wsad in wsady:
+            rb = _partia_surowca(wsad)
+            if not rb:
+                ostrz.append(f"partia {wsad} nie istnieje w przyjęciach")
+            wiersze.append({
+                "grupa": sm.get("batch_no") or sid, "wsad": wsad, "kg_grupy": kg_grupy,
+                "kg": _f(podzial.get(wsad, 0), 1), "znaleziona": bool(rb),
+                "material_name": (rb or {}).get("material_name"),
+                "reception_no": (rb or {}).get("reception_no"),
+                "received_date": _iso((rb or {}).get("received_date")),
+                "supplier_name": (rb or {}).get("supplier_name") or (rb or {}).get("rb_supplier"),
+                "document_no": (rb or {}).get("document_no"),
+                "supplier_batches": (rb or {}).get("supplier_batches", []),
+            })
+    return round(sum(kg_sm.values()) * udzial, 1), wiersze, ostrz
+
+
+def _ubytek_produkcji(dzien: date, recipe_id: str) -> float:
+    r = query_one(
+        """SELECT COALESCE(SUM(w.ubytek_kg), 0) AS ub FROM zamkniecie_dnia_wpisy w
+             JOIN seasoned_meat sm ON sm.id = w.seasoned_id
+            WHERE w.dzien = %s AND w.anulowany_at IS NULL AND sm.recipe_id = %s""", (dzien, recipe_id))
+    return _f(r["ub"], 3)
+
+
 def _policz(dzien: date, rec: Dict[str, Any], karta: Dict[str, Any]) -> Dict[str, Any]:
     wyroby_db = _wyroby(dzien, rec["id"])
     udzial = udzial_miesa([float(s.get("qty_per_100kg") or 0) for s in rec["skladniki"]])
     kg_wyrobu = round(sum(float(w["kg"] or 0) for w in wyroby_db), 3)
     kg_miesa = round(kg_wyrobu * udzial, 1)
-    meat_split = _json(karta.get("meat_split")) or {}
-    mieso, ostrz = _mieso(wyroby_db, udzial, meat_split)
+    sztuki = _sztuki(dzien, rec["id"])
+    fakty = bool(sztuki) and all(_ma_alokacje(u) for u in sztuki)
+    czesc_bez_skanu = bool(sztuki) and not fakty and any(_ma_alokacje(u) for u in sztuki)
+    if fakty:
+        # Z faktów: kg mięsa i partie z alokacji skanów; ręczny podział mięsa nie obowiązuje.
+        kg_miesa, mieso, ostrz = _mieso_z_faktow(sztuki, udzial)
+    else:
+        meat_split = _json(karta.get("meat_split")) or {}
+        mieso, ostrz = _mieso(wyroby_db, udzial, meat_split)
     tps = best_before(dzien.isoformat(), rec["shelf"])
     wyroby = [{
         "batch_no": w["batch_no"], "product_type_name": w["product_type_name"],
@@ -158,6 +248,8 @@ def _policz(dzien: date, rec: Dict[str, Any], karta: Dict[str, Any]) -> Dict[str
         "kg_wyrobu": kg_wyrobu, "kg_miesa": kg_miesa, "udzial_miesa": round(udzial, 4),
         "wyroby": wyroby, "mieso": mieso, "skladniki": skladniki,
         "opakowania": list(opak.values()), "ostrzezenia": ostrz,
+        "zrodlo": "fakty" if fakty else "receptura", "czesc_bez_skanu": czesc_bez_skanu,
+        "ubytek_produkcji_kg": _ubytek_produkcji(dzien, rec["id"]),
     }
 
 
@@ -175,8 +267,11 @@ def _pola(k: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _sygnatura(wyroby: List[Dict[str, Any]]) -> List[tuple]:
-    return sorted((w["batch_no"], w["product_type_name"] or "", w["client_name"] or "", w["szt"], w["kg"]) for w in wyroby)
+def _sygnatura(k: Dict[str, Any]) -> List[tuple]:
+    wyr = [("w", w["batch_no"], w["product_type_name"] or "", w["client_name"] or "", w["szt"], w["kg"])
+           for w in k.get("wyroby", [])]
+    mie = [("m", m["grupa"] or "", m["wsad"] or "", "", 0, m["kg"]) for m in k.get("mieso", [])]
+    return sorted(wyr + mie)
 
 
 def zbuduj_karte(dzien: date, recipe_id: str) -> Dict[str, Any]:
@@ -198,7 +293,7 @@ def zbuduj_karte(dzien: date, recipe_id: str) -> Dict[str, Any]:
     snap = _json(karta.get("snapshot"))
     if naglowek["status"] == "zatwierdzona" and snap:
         out = {**snap, **naglowek}
-        out["zmiany_od_zatwierdzenia"] = _sygnatura(swieza["wyroby"]) != _sygnatura(snap.get("wyroby", []))
+        out["zmiany_od_zatwierdzenia"] = _sygnatura(swieza) != _sygnatura(snap)
         return out
     out = {**swieza, **naglowek, "zmiany_od_zatwierdzenia": False, "blokuja": []}
     if karta.get("id"):
