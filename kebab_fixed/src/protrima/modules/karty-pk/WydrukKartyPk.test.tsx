@@ -70,4 +70,9 @@ describe('Wydruk karty PK', () => {
     await waitFor(() => expect(druk.drukuj).toHaveBeenCalled())
     expect(druk.drukuj.mock.calls[0][0]).toMatchObject({ rodzaj: 'karta-pk' })
   })
+  it('druk karty z receptury ma dopisek „szacunek z receptury”', () => {
+    render(<WydrukKartyPk karty={[{ ...K, zrodlo: 'receptura', czescBezSkanu: true, ubytekProdukcjiKg: 0 }]} />)
+    expect(screen.getAllByText(/szacunek z receptury/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/część sztuk bez skanu partii/).length).toBeGreaterThan(0)
+  })
 })

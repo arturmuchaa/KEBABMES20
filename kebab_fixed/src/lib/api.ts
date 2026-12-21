@@ -5362,6 +5362,7 @@ export interface KartaPk {
   confirmNote: string | null; kgWyrobu: number; kgMiesa: number; udzialMiesa: number
   wyroby: WyrobKarty[]; mieso: MiesoKarty[]; skladniki: WierszKarty[]; opakowania: WierszKarty[]
   ostrzezenia: string[]; blokuja: string[]; zmianyOdZatwierdzenia: boolean; pola: PolaKarty
+  zrodlo?: 'fakty' | 'receptura'; czescBezSkanu?: boolean; ubytekProdukcjiKg?: number
 }
 export interface KartaNaLiscie {
   cardId: string | null; cardNo: string | null; recipeId: string; recipeName: string

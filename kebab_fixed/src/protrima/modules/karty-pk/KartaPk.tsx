@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ZrodloKarty } from './ZrodloKarty'
 import { AlertTriangle, CheckCircle2, Lock, PackagePlus, Pencil, Printer, Save, X } from 'lucide-react'
 import { Dialog, useApp, type Cmd } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
@@ -177,7 +178,8 @@ export function KartaPkEdytor({ karta, active, setCmds, onZmiana, onOtworzKarte,
           <div className="kp-form">oPRP 2.5.1 · Karta realizacji produkcji</div>
           <h2>{k.cardNo} <span className="kp-receptura">{k.recipe.name}</span></h2>
           <div className="kp-meta">Data produkcji <b>{dataPl(k.date)}</b> · realizowana ilość <b>{fmtKg(k.kgWyrobu)} kg</b> wyrobu · mięsa <b>{fmtKg(k.kgMiesa)} kg</b>
-            <span className="faint" data-tip="Udział mięsa w wyrobie wyliczony z receptury: 100 / (100 + dodatki na 100 kg mięsa)"> ({fmtIle(Math.round(k.udzialMiesa * 1000) / 10)} % mięsa)</span></div>
+            <span className="faint" data-tip="Udział mięsa w wyrobie wyliczony z receptury: 100 / (100 + dodatki na 100 kg mięsa)"> ({fmtIle(Math.round(k.udzialMiesa * 1000) / 10)} % mięsa)</span>
+            {' '}<ZrodloKarty zrodlo={k.zrodlo} czescBezSkanu={k.czescBezSkanu} ubytekProdukcjiKg={k.ubytekProdukcjiKg} /></div>
         </div>
         <div className="kp-stan">
           {zatwierdzona

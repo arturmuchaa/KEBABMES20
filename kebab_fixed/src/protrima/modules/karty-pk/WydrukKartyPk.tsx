@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { ZrodloKarty } from './ZrodloKarty'
 import { createPortal } from 'react-dom'
 import { Printer } from 'lucide-react'
 import { Dialog } from '../../shell/context'
@@ -47,7 +48,7 @@ function JednaKarta({ k }: { k: KartaPk }) {
           <td>{m.receptionNo ?? 'brak w przyjęciach'}{m.receivedDate ? ` z ${dataPl(m.receivedDate)}` : ''}</td>
           <td>{m.supplierName ?? '—'}{m.supplierBatches.length > 0 ? `, ${m.supplierBatches.length > 1 ? 'partie' : 'partia'} ${m.supplierBatches.map(b => b.no).join(', ')}` : ''}</td>
           <td className="r">{fmtKg(m.kg)}</td></tr>)}</tbody>
-        <tfoot><tr><td colSpan={3}>Razem surowiec mięsny</td><td className="r">{fmtKg(k.kgMiesa)}</td></tr></tfoot>
+        <tfoot><tr><td colSpan={3}>Razem surowiec mięsny <ZrodloKarty zrodlo={k.zrodlo} czescBezSkanu={k.czescBezSkanu} ubytekProdukcjiKg={k.ubytekProdukcjiKg} /></td><td className="r">{fmtKg(k.kgMiesa)}</td></tr></tfoot>
       </table>
 
       <Sekcja tytul="Składniki i opakowania" uwaga="numer dostawy z dokumentu przyjęcia (DF)" />
