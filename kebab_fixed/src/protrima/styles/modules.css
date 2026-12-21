@@ -1811,6 +1811,8 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 
 /* ── Planowanie: masowanie dnia pełnymi wsadami ── */
 .pl-wsady { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
-.pl-wsady li { padding-left: 8px; border-left: 3px solid #cfd4dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-wsady li { padding-left: 8px; border-left: 3px solid #cfd4dc; line-height: 1.3; }
+.pl-wsady li .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-wsady li .w { font-size: 11.5px; }
 .pl-wsady li.biale { border-left-color: #c9ccd2; }
 .pl-wsady li.zolte { border-left-color: #e3b505; }

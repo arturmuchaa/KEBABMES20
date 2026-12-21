@@ -122,7 +122,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                           <ul className="pl-wsady" data-testid={`wsady-${d.data}`}>
                             {(dane.masowanieDnia ?? []).filter(x => x.dzien === d.data).map(x => (
                               <li key={x.recipeId} className={x.grupa === 1 ? 'biale' : x.grupa === 2 ? 'zolte' : ''}>
-                                <b>{x.recipeName}</b> <span className="tnum">{kg(x.kgMiesa)}</span> <span className="muted">· {opisWsadow(x.kgMiesa)}</span>
+                                <div className="n"><b>{x.recipeName}</b> <span className="tnum">{kg(x.kgMiesa)}</span></div><div className="w muted tnum">wsady {opisWsadow(x.kgMiesa)}</div>
                               </li>))}
                           </ul>)}
                         {d.masowanieDoZaplanowaniaKg > 0 && !przeszly && (
