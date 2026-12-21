@@ -15,6 +15,18 @@ EPS = 0.05
 
 
 @dataclass
+class Blok:
+    """Paleta z rozpisu biura (albo pozycja zamówienia bez rozpisu) — w planie
+    produkcji jednego dnia w całości, żeby magazyn mógł od razu zamknąć i zważyć
+    karton (właściciel 21.12.2026). `linie`: {line_id, qty (całe sztuki), kg_per_unit, …}."""
+    etykieta: str
+    pallet_no: Optional[int]
+    kg_wyrobu: float
+    kg_miesa: float
+    linie: List[dict] = field(default_factory=list)
+
+
+@dataclass
 class Potrzeba:
     order_id: str
     order_no: str
@@ -30,6 +42,8 @@ class Potrzeba:
     # product_type_*} — szkic planu produkcji robi z nich linie (Task 6).
     linie: List[dict] = field(default_factory=list)
     priorytet: int = 0          # 0 Normalny, 1 Wysoki, 2 Najwyższy (zamówienie)
+    # Palety/pozycje w kolejności robienia; puste = potrzeba podzielna (stare wywołania).
+    bloki: List[Blok] = field(default_factory=list)
 
 
 @dataclass
@@ -40,6 +54,7 @@ class Przydzial:
     kg_miesa: float
     kg_wyrobu: float
     ponad_cel: bool = False
+    bloki: List[Blok] = field(default_factory=list)
 
 
 def _nastepna_produkcja(kal: Kalendarz, po: date) -> date:
@@ -136,25 +151,126 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
         inni = [(q.termin.masowanie, pozostalo[id(q)]) for q in terminowe
                 if id(q) in pozostalo and q.wyjazd < p.wyjazd]
         dni = list(reversed(_dni_wstecz(kal, t.masowanie, dzis)))   # od dziś do ostatniego terminu
+
+        def wez(d: date, kg: float, ponad: bool, bloki: List[Blok]) -> None:
+            zajete[d] = zajete.get(d, 0.0) + kg
+            wynik.append(Przydzial(d, _nastepna_produkcja(kal, d), p, round(kg, 1),
+                                   round(kg / p.kg_miesa * p.kg_wyrobu, 1), ponad, list(bloki)))
+
+        def ciagle(kg_do: float) -> List[Tuple[date, float, bool]]:
+            """Wypełnianie od dziś: do celu, potem do maksimum (podzielnie)."""
+            out: List[Tuple[date, float, bool]] = []
+            for limit, ponad in ((cel, False), (maks, True)):
+                for d in dni:
+                    if kg_do <= EPS:
+                        break
+                    wolne = limit - zajete.get(d, 0.0)
+                    if wolne <= EPS:
+                        continue
+                    kg = _luz(d, min(wolne, kg_do), inni, zajete, maks, wszystkie_dni)
+                    if kg <= EPS:
+                        continue
+                    zajete[d] = zajete.get(d, 0.0) + kg
+                    kg_do -= kg
+                    out.append((d, kg, ponad))
+            for d, kg, _p in out:          # oddaj — wez() zajmie je jeszcze raz
+                zajete[d] -= kg
+            return out
+
         reszta = p.kg_miesa
-        for limit, ponad in ((cel, False), (maks, True)):
-            for d in dni:
-                if reszta <= EPS:
-                    break
-                wolne = limit - zajete.get(d, 0.0)
-                if wolne <= EPS:
-                    continue
-                kg = _luz(d, min(wolne, reszta), inni, zajete, maks, wszystkie_dni)
-                if kg <= EPS:
-                    continue
-                zajete[d] = zajete.get(d, 0.0) + kg
+        if not p.bloki:
+            for d, kg, ponad in ciagle(reszta):
+                wez(d, kg, ponad, [])
                 reszta -= kg
-                wynik.append(Przydzial(d, _nastepna_produkcja(kal, d), p, round(kg, 1),
-                                       round(kg / p.kg_miesa * p.kg_wyrobu, 1), ponad))
+        for blok in p.bloki:
+            kg_b = blok.kg_miesa
+            miejsce = None
+            for limit, ponad in ((cel, False), (maks, True)):
+                miejsce = next((d for d in dni if zajete.get(d, 0.0) + kg_b <= limit + EPS
+                                and _luz(d, kg_b, inni, zajete, maks, wszystkie_dni) >= kg_b - EPS), None)
+                if miejsce is not None:
+                    wez(miejsce, kg_b, ponad, [blok])
+                    reszta -= kg_b
+                    break
+            if miejsce is not None:
+                continue
+            kawalki = ciagle(kg_b)
+            for (d, kg, ponad), czesc in zip(kawalki, _podziel_blok(blok, [k for _d, k, _p in kawalki])):
+                wez(d, kg, ponad, [czesc])
+                reszta -= kg
+            if len(kawalki) > 1:
+                ostrz.append(_ostrzezenie('podzial_palety', p, kg_b,
+                                          f'{p.order_no} {p.recipe_name}: paleta {blok.etykieta} podzielona na {len(kawalki)} dni — inaczej nie zdąży'))
         if reszta > EPS:
             ostrz.append(_ostrzezenie('nie_zdazy', p, reszta,
                                       f'{p.order_no} {p.recipe_name}: {round(reszta):,} kg mięsa nie mieści się przed wyjazdem {p.wyjazd:%d.%m}'.replace(',', ' ')))
     return _scal(wynik), ostrz
+
+
+def bloki_z_rozpisu(linie: List[dict], palety: List[Tuple[int, str, int]]) -> List[Blok]:
+    """Bloki do zrobienia z pozycji (`line_id`, `qty`, `qty_done`, `kg_per_unit`, …)
+    i rozpisu palet [(pallet_no, line_id, qty)]. Zrobione sztuki zapełniają palety
+    od najniższego numeru; sztuki spoza rozpisu → blok „bez palety” na pozycję.
+    `kg_miesa` uzupełnia wołający (zależy od receptury)."""
+    po_linii = {l['line_id']: l for l in linie}
+    zrobione = {lid: int(l.get('qty_done') or 0) for lid, l in po_linii.items()}
+    na_paletach: Dict[str, int] = {}
+    palety_out: Dict[int, List[dict]] = {}
+    for nr, lid, qty in sorted(palety, key=lambda x: x[0]):
+        if lid not in po_linii:
+            continue
+        na_paletach[lid] = na_paletach.get(lid, 0) + int(qty)
+        z = min(zrobione[lid], int(qty))
+        zrobione[lid] -= z
+        if int(qty) - z > 0:
+            palety_out.setdefault(nr, []).append({**po_linii[lid], 'qty': int(qty) - z})
+    out = [Blok(f'P{nr}', nr, round(sum(l['qty'] * float(l['kg_per_unit']) for l in ls), 3), 0.0, ls)
+           for nr, ls in sorted(palety_out.items())]
+    for lid, l in po_linii.items():
+        poza = int(l['qty']) - na_paletach.get(lid, 0) - zrobione[lid]
+        if poza > 0:
+            out.append(Blok('bez palety', None, round(poza * float(l['kg_per_unit']), 3), 0.0,
+                            [{**l, 'qty': poza}]))
+    return out
+
+
+def zdejmij_pokryte(bloki: List[Blok], kg_wyrobu: float) -> List[Blok]:
+    """Wyrób już pokryty (przyprawione, plany, masowanie w toku) zdejmuje palety
+    od pierwszej — one wejdą do produkcji najpierw. Ostatnia zdejmowana częściowo
+    (sztuki w górę)."""
+    import math
+    out: List[Blok] = []
+    zostalo = kg_wyrobu
+    for b in bloki:
+        if zostalo >= b.kg_wyrobu - EPS:
+            zostalo -= b.kg_wyrobu
+            continue
+        if zostalo > EPS:
+            frac = (b.kg_wyrobu - zostalo) / b.kg_wyrobu
+            linie = [{**l, 'qty': math.ceil(l['qty'] * frac - 1e-9)} for l in b.linie]
+            linie = [l for l in linie if l['qty'] > 0]
+            b = Blok(b.etykieta, b.pallet_no, round(sum(l['qty'] * float(l['kg_per_unit']) for l in linie), 3),
+                     0.0, linie)
+            zostalo = 0.0
+        out.append(b)
+    return out
+
+
+def _podziel_blok(blok: Blok, kgs: List[float]) -> List[Blok]:
+    """Część palety na każdy dzień — całe sztuki, suma sztuk = sztuki palety."""
+    out: List[Blok] = []
+    zostalo = {i: int(round(l['qty'])) for i, l in enumerate(blok.linie)}
+    for j, kg in enumerate(kgs):
+        ost = j == len(kgs) - 1
+        udzial = kg / blok.kg_miesa if blok.kg_miesa else 0
+        linie = []
+        for i, l in enumerate(blok.linie):
+            q = zostalo[i] if ost else min(zostalo[i], int(round(l['qty'] * udzial)))
+            zostalo[i] -= q
+            if q > 0:
+                linie.append({**l, 'qty': q})
+        out.append(Blok(blok.etykieta, blok.pallet_no, round(blok.kg_wyrobu * udzial, 1), round(kg, 1), linie))
+    return out
 
 
 def _scal(prz: List[Przydzial]) -> List[Przydzial]:
@@ -167,6 +283,7 @@ def _scal(prz: List[Przydzial]) -> List[Przydzial]:
             y.kg_miesa = round(y.kg_miesa + x.kg_miesa, 1)
             y.kg_wyrobu = round(y.kg_wyrobu + x.kg_wyrobu, 1)
             y.ponad_cel = y.ponad_cel or x.ponad_cel
+            y.bloki = y.bloki + x.bloki
         else:
             out[k] = x
     return list(out.values())

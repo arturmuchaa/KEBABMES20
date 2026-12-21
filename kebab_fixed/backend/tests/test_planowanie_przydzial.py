@@ -111,3 +111,78 @@ def test_remis_zolte_przed_bialym():
     prz, _ = przydziel([biale, zolte], K, DZIS, 8000, 9000, {})
     assert kg_wg(prz, 'B') == {DZIS: 6000}
     assert kg_wg(prz, 'A') == {DZIS: 3000}
+
+
+# ── Całe palety w jednym dniu (21.12.2026) ────────────────────────────────
+
+from app.services.planowanie.przydzial import Blok  # noqa: E402
+
+
+def z_paleta(no, wyjazd, *palety):
+    """Potrzeba z blokami palet: palety = [(pallet_no, kg_miesa)]."""
+    kg = sum(k for _n, k in palety)
+    p = potrzeba(no, wyjazd, kg)
+    p.bloki = [Blok(etykieta=f'P{n}', pallet_no=n, kg_wyrobu=k * 1.5, kg_miesa=k,
+                    linie=[{'line_id': 'l1', 'qty': int(k * 1.5 / 20), 'kg_per_unit': 20.0}]) for n, k in palety]
+    return p
+
+
+def test_paleta_nie_dzieli_sie_przez_cel():
+    # Do celu we wtorek zostało 500 kg — paleta 800 kg idzie w całości na środę.
+    p = z_paleta('A', date(2026, 12, 18), (1, 800))
+    prz, ostrz = przydziel([p], K, DZIS, 8000, 9000, {DZIS: 7500})
+    assert [(x.dzien_masowania, x.kg_miesa, x.ponad_cel) for x in prz] == [(WT, 800, False)]
+    assert [b.etykieta for b in prz[0].bloki] == ['P1']
+    assert ostrz == []
+
+
+def test_paleta_ponad_cel_gdy_nastepny_dzien_za_pozno():
+    p = z_paleta('A', date(2026, 12, 16), (1, 800))     # masowanie tylko dziś
+    prz, ostrz = przydziel([p], K, DZIS, 8000, 9000, {DZIS: 7500})
+    assert [(x.dzien_masowania, x.kg_miesa, x.ponad_cel) for x in prz] == [(DZIS, 800, True)]
+    assert ostrz == []
+
+
+def test_paleta_dzielona_tylko_gdy_inaczej_nie_zdazy():
+    p = z_paleta('A', date(2026, 12, 17), (3, 800))     # pon i wt, po 500 kg wolnego do maks
+    prz, ostrz = przydziel([p], K, DZIS, 8000, 9000, {DZIS: 8500, WT: 8500})
+    assert suma(prz) == {DZIS: 500, WT: 300}
+    assert sum(l['qty'] for x in prz for b in x.bloki for l in b.linie) == 60
+    assert [o['typ'] for o in ostrz] == ['podzial_palety']
+    assert 'P3' in ostrz[0]['tekst']
+
+
+def test_kolejne_palety_wypelniaja_dzien_po_kolei():
+    p = z_paleta('A', date(2026, 12, 18), (1, 3000), (2, 3000), (3, 3000))
+    prz, _ = przydziel([p], K, DZIS, 8000, 9000, {})
+    dni = {x.dzien_masowania: [b.etykieta for b in x.bloki] for x in prz}
+    assert dni == {DZIS: ['P1', 'P2'], WT: ['P3']}
+
+
+from app.services.planowanie.przydzial import bloki_z_rozpisu, zdejmij_pokryte  # noqa: E402
+
+
+def L(lid, qty, kpu, done=0):
+    return {'line_id': lid, 'qty': qty, 'qty_done': done, 'kg_per_unit': kpu}
+
+
+def test_bloki_zrobione_sztuki_zapelniaja_palety_od_najnizszej():
+    b = bloki_z_rozpisu([L('l1', 40, 20, done=20)], [(1, 'l1', 20), (2, 'l1', 20)])
+    assert [(x.etykieta, x.pallet_no, x.kg_wyrobu, [l['qty'] for l in x.linie]) for x in b] == [('P2', 2, 400, [20])]
+
+
+def test_bloki_reszta_poza_rozpisem_i_bez_rozpisu():
+    b = bloki_z_rozpisu([L('l1', 30, 10), L('l2', 5, 40)], [(1, 'l1', 10)])
+    assert [(x.etykieta, x.pallet_no, [(l['line_id'], l['qty']) for l in x.linie]) for x in b] == [
+        ('P1', 1, [('l1', 10)]), ('bez palety', None, [('l1', 20)]), ('bez palety', None, [('l2', 5)])]
+
+
+def test_paleta_z_dwiema_pozycjami_to_jeden_blok():
+    b = bloki_z_rozpisu([L('l1', 10, 20), L('l2', 10, 30)], [(1, 'l1', 10), (1, 'l2', 10)])
+    assert [(x.etykieta, x.kg_wyrobu) for x in b] == [('P1', 500)]
+
+
+def test_pokrycie_zdejmuje_od_pierwszej_palety():
+    b = bloki_z_rozpisu([L('l1', 40, 20)], [(1, 'l1', 20), (2, 'l1', 20)])
+    zostaje = zdejmij_pokryte(b, 500)
+    assert [(x.etykieta, x.kg_wyrobu, x.linie[0]['qty']) for x in zostaje] == [('P2', 300, 15)]

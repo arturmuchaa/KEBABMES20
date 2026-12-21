@@ -17,7 +17,7 @@ from app.db import execute, query_all, query_one
 from app.services import material_requirements_service as mrs
 from app.services.planowanie.mieso import bilans_miesa
 from app.services.planowanie.kalendarz import DZIALY, Kalendarz, domyslna_grupa, domyslnie_pracuje
-from app.services.planowanie.przydzial import Potrzeba, Przydzial, przydziel
+from app.services.planowanie.przydzial import Potrzeba, Przydzial, bloki_z_rozpisu, przydziel, zdejmij_pokryte
 from app.services.planowanie.terminy import termin
 
 USTAWIENIA_KEY = 'planowanie'
@@ -227,7 +227,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
         wyjazd = _d(o.get('delivery_date'))
         if wyjazd is None:
             continue
-        for ln in o.get('lines', []):
+        for ln in sorted(o.get('lines', []), key=lambda x: (int(x.get('position') or 0), str(x.get('id') or ''))):
             rid = ln.get('recipe_id') or ''
             if not rid or ln.get('usluga'):
                 continue
@@ -239,10 +239,19 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
                 'order': o, 'wyjazd': wyjazd, 'rid': rid, 'kg': 0.0, 'linie': []})
             w['kg'] += zostalo * kpu
             w['linie'].append({
-                'line_id': ln.get('id'), 'qty': zostalo, 'kg_per_unit': kpu,
+                'line_id': ln.get('id'), 'qty': float(ln.get('qty') or 0), 'qty_done': float(ln.get('qty_done') or 0),
+                'kg_per_unit': kpu,
                 'packaging_id': ln.get('packaging_id'), 'packaging_name': ln.get('packaging_name') or '',
                 'product_type_id': ln.get('product_type_id'), 'product_type_name': ln.get('product_type_name') or '',
             })
+
+    palety: Dict[str, List[Tuple[int, str, int]]] = defaultdict(list)
+    if surowe:
+        for r in query_all(
+                """SELECT p.order_id, p.pallet_no, i.order_line_id, i.qty
+                     FROM order_pallets p JOIN order_pallet_items i ON i.pallet_id = p.id
+                    WHERE p.order_id = ANY(%s)""", (list({k[0] for k in surowe}),)):
+            palety[r['order_id']].append((int(r['pallet_no']), r['order_line_id'], int(r['qty'])))
 
     wynik: List[Potrzeba] = []
     ostrz: List[dict] = []
@@ -251,7 +260,8 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
         rid = w['rid']
         pokryte = min(pula[rid], w['kg'])
         pula[rid] -= pokryte
-        kg = w['kg'] - pokryte
+        bloki = zdejmij_pokryte(bloki_z_rozpisu(w['linie'], palety.get(w['order']['id'], [])), pokryte)
+        kg = sum(b.kg_wyrobu for b in bloki)
         if kg <= 0.05:
             continue
         o = w['order']
@@ -263,14 +273,20 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
                           'klient': o.get('client_name') or '', 'wyjazd': w['wyjazd'].isoformat(),
                           'kg': round(kg, 1), 'tekst': f'{nazwa}: receptura bez składu — nie da się policzyć mięsa'})
             continue
-        # Skala linii do tego, co zostało po pokryciu (kolejność: od najmniejszej).
-        skala = kg / w['kg']
+        kg_miesa = round(mrs.kg_meat_from_output(kg, skladniki[rid]), 1)
+        for b in bloki:
+            b.kg_miesa = round(kg_miesa * b.kg_wyrobu / kg, 1)
+        sztuki: Dict[str, dict] = {}
+        for b in bloki:
+            for l in b.linie:
+                x = sztuki.setdefault(l['line_id'], {**l, 'qty': 0})
+                x['qty'] += l['qty']
         wynik.append(Potrzeba(
             order_id=o['id'], order_no=o.get('order_no') or '', klient=o.get('client_name') or '',
             recipe_id=rid, recipe_name=nazwa, grupa=grupa, wyjazd=w['wyjazd'],
-            kg_wyrobu=round(kg, 1), kg_miesa=round(mrs.kg_meat_from_output(kg, skladniki[rid]), 1),
+            kg_wyrobu=round(kg, 1), kg_miesa=kg_miesa,
             termin=termin(w['wyjazd'], kal, dzis),
-            linie=[{**l, 'qty': l['qty'] * skala} for l in w['linie']],
+            linie=list(sztuki.values()), bloki=bloki,
             priorytet=int(o.get('priorytet') or 0),
         ))
     if pozostale is not None:

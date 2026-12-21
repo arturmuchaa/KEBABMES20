@@ -101,3 +101,15 @@ def test_bilans_miesa_brak_pierwszego_dnia(db, dzis):
     assert 'brak_receptury' in typy
     # najbliższy dzień z potrzebą (dziś) jest „twardy”
     assert sr['twarde'] is True and 'brak_miesa' in typy
+
+
+def test_potrzeby_z_paletami_z_rozpisu(db, dzis):
+    from app.services.planowanie.kalendarz import Kalendarz
+    seed(qty=100)                       # 100 × 15 kg
+    execute("INSERT INTO order_pallets(id, order_id, pallet_no) VALUES ('p1','o1',1), ('p2','o1',2)")
+    execute("INSERT INTO order_pallet_items(id, pallet_id, order_line_id, qty) VALUES "
+            "('i1','p1','l1',40), ('i2','p2','l1',40)")
+    pot, _o, _z = svc.potrzeby(DZIS, Kalendarz())
+    assert [(b.etykieta, b.kg_wyrobu, b.kg_miesa) for b in pot[0].bloki] == [
+        ('P1', 600, 400), ('P2', 600, 400), ('bez palety', 300, 200)]
+    assert pot[0].kg_wyrobu == 1500 and pot[0].kg_miesa == 1000
