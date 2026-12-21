@@ -29,7 +29,9 @@ def _proc(ubytek: float, baza: float) -> Optional[float]:
 
 
 def _czerwony(klucz: str, proc: Optional[float]) -> bool:
-    return proc is not None and (proc > PROGI[klucz] or proc < PROG_NADWYZKI)
+    # Porównanie z procentem zaokrąglonym jak na ekranie (1 miejsce), żeby „2%” nie było czerwone przy progu 2%.
+    p = None if proc is None else round(proc, 1)
+    return p is not None and (p > PROGI[klucz] or p < PROG_NADWYZKI)
 
 
 def _wiersz(batch_no: str, we: float, wy: float, ub: float) -> Dict[str, Any]:

@@ -204,3 +204,10 @@ def test_produkcja_wyjscie_z_reszta_z_potwierdzenia_dnia(db):
             "VALUES ('fg-reszta','100326 778','r1',5,100,%s)", (D,))
     e = svc.produkcja(D)
     assert e['wyjscieKg'] == 120 and e['staraDroga'] is False
+
+
+def test_czerwony_zgodny_z_procentem_na_ekranie(db):
+    _rozbior('d1', '901', 3590, 3517, 0, 0, 0)   # 2,03% → na ekranie „2%”, próg > 2% — nie czerwony
+    assert svc.rozbior(D)['czerwony'] is False
+    _rozbior('d2', '902', 1000, 970, 0, 0, 0)    # razem 103/4590 = 2,24% → „2,2%” — czerwony
+    assert svc.rozbior(D)['czerwony'] is True
