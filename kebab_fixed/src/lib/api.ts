@@ -2123,7 +2123,9 @@ export interface SplitCoverage {
 
 export interface SplitDocuments {
   order_id?: string
-  wm?: SplitDocRef
+  /** Papiery przed załadunkiem (bez skanu): bez WM, stan zejdzie po skanie, numery przejmie kurs. */
+  przedZaladunkiem?: boolean
+  wm?: SplitDocRef | null
   wz?: SplitDocRef
   cmr?: SplitDocRef[]
   hdi_calosc?: SplitDocRef

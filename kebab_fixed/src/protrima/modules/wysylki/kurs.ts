@@ -33,6 +33,8 @@ export interface PozycjaKursu {
   wz: DokKursu[]
   hdi: DokKursu[]
   cmr: DokKursu[]
+  /** Zapisany w biurze podział: kg na fakturę (podpowiedź startowa). */
+  kg_fv_podzial?: number | null
   /** Druk „WZ na PALETY” — palety zwrotne, które wyjechały tym kursem do klienta. */
   palety?: DrukPalet[]
 }
@@ -208,4 +210,10 @@ export async function drukujZaznaczone(papiery: PapierKursu[], nazwa: string): P
     return
   }
   await openDocumentBlob(await polaczPdf(papiery), papiery.length === 1 ? papiery[0].plik : plik)
+}
+
+/** Decyzja startowa: zapisany w biurze podział (kg na FV), inaczej całość na fakturę. */
+export function startowaDecyzja(p: PozycjaKursu): Decyzja {
+  if (p.kg_fv_podzial == null || tylkoUsluga(p)) return { ...PUSTA_DECYZJA }
+  return wpiszKg(p, { ...PUSTA_DECYZJA }, 'fv', doPola(Math.min(p.kg_fv_podzial, kgSprzedazy(p))))
 }

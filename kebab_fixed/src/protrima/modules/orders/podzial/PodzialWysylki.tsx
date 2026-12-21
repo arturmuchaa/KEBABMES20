@@ -273,7 +273,10 @@ export function PodzialWysylki({ orderId, orderNo, clientName, kgCalosc, active,
           {info && <div className="note info"><div>{info}</div></div>}
 
           {documents && <div className="box" style={{ padding: 12 }}>
-            <div className="sect-h"><h3>Komplet dokumentów wystawiony</h3><div className="tools"><button className="btn sm danger" disabled={cancelling} onClick={() => setPytanie('cancel')}><Ban size={14} />Anuluj dokumenty podziału</button></div></div>
+            <div className="sect-h"><h3>{documents.przedZaladunkiem ? 'Papiery przed załadunkiem wystawione' : 'Komplet dokumentów wystawiony'}</h3><div className="tools"><button className="btn sm danger" disabled={cancelling} onClick={() => setPytanie('cancel')}><Ban size={14} />Anuluj dokumenty podziału</button></div></div>
+            {documents.przedZaladunkiem && <div className="note info"><FlagIcon level="info" size={15} /><div>
+              <b>Z rozpisu zamówienia, bez skanu.</b> Stan magazynu się nie zmienił — magazyn skanuje normalnie. WZ wewnętrzny (WM) i zdjęcie ze stanu powstaną po skanie magazynu, w Papierach kursu; WZ dla klienta, HDI i CMR zachowają te same numery i przeliczą się ze skanów.
+            </div></div>}
             {documents.pokrycie && !documents.pokrycie.pelne && <div className="note warn"><FlagIcon level="warn" size={15} /><div>
               <b>Papiery opisują o {kgT(documents.pokrycie.kg_braku)} kg więcej, niż wyjechało.</b> WM obejmuje {kgT(documents.pokrycie.kg_wydane)} kg (tyle było w magazynie), a WZ dla klienta i CMR do faktury liczą się z zamówienia ({kgT(documents.pokrycie.kg_zamowienia)} kg). Sprawdź dostawę, zanim faktura pójdzie do Subiekta.
             </div></div>}
@@ -281,7 +284,7 @@ export function PodzialWysylki({ orderId, orderNo, clientName, kgCalosc, active,
               {([['WZ wewnętrzny (WM)', documents.wm, 'wz'], ['WZ dla klienta', documents.wz, 'wz'],
                 ...(documents.cmr ?? []).map((c, i) => [i === 0 ? 'CMR — całość' : 'CMR — do faktury', c, 'cmr']),
                 ['HDI — całość', documents.hdi_calosc, 'hdi'], ...(documents.hdi_fv ? [['HDI — do faktury', documents.hdi_fv, 'hdi']] : [])] as Array<[string, { id: string; number: string } | undefined | null, 'wz' | 'hdi' | 'cmr']>)
-                .map(([label, d, typ]) => <React.Fragment key={label}><dt>{label}</dt><dd><b className="num">{d?.number ?? '—'}</b>{d?.id && <button className="btn sm ghost" style={{ marginLeft: 8 }} onClick={() => void pdf(typ, d)}><FileDown size={13} />PDF</button>}</dd></React.Fragment>)}
+                .map(([label, d, typ]) => <React.Fragment key={label}><dt>{label}</dt><dd><b className="num">{d?.number ?? (documents.przedZaladunkiem && label.startsWith('WZ wewnętrzny') ? 'po skanie magazynu' : '—')}</b>{d?.id && <button className="btn sm ghost" style={{ marginLeft: 8 }} onClick={() => void pdf(typ, d)}><FileDown size={13} />PDF</button>}</dd></React.Fragment>)}
             </dl>
           </div>}
 
@@ -296,7 +299,7 @@ export function PodzialWysylki({ orderId, orderNo, clientName, kgCalosc, active,
             <label className="fld" style={{ gridColumn: '1 / -1' }}><span className="label">Instrukcje (pole 13)</span><input className="field" value={transport.instructions} disabled={issuing} onChange={e => setTransport(t => ({ ...t, instructions: e.target.value }))} /></label>
           </div>
           <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><input type="checkbox" className="cbx" checked={hdiFv} onChange={e => setHdiFv(e.target.checked)} />także HDI do faktury</label>
-          {zaladowane && zaladowane.loaded === 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div><b>Auto nie jest jeszcze załadowane.</b> Dokumenty opiszą plan, nie zawartość auta. Jeśli czegoś zabraknie, skan magazyniera pokaże rozjazd i papiery trzeba będzie poprawić.</div></div>}
+          {zaladowane && zaladowane.loaded === 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div><b>Auto nie jest jeszcze załadowane.</b> Papiery powstaną z rozpisu zamówienia, bez zdejmowania stanu (WM po skanie). Magazyn skanuje normalnie, a Papiery kursu przejmą te same numery i przeliczą je ze skanów.</div></div>}
           {!issuing && !matchesSaved && <div className="note"><div>{bladOdczytu ? 'Najpierw odczytaj podział z bazy („Spróbuj ponownie”) — dopóki nie wiadomo, co w niej leży, nie wolno ani zapisać, ani wystawić.'
             : !preview ? 'Wpisz kilogramy na fakturę, żeby zobaczyć podział przed wystawieniem.'
             : 'Zapisz podział, żeby wystawić komplet dokumentów — powstają one z tego, co zapisane w bazie, nie z tego, co widać na ekranie.'}</div></div>}
@@ -309,10 +312,12 @@ export function PodzialWysylki({ orderId, orderNo, clientName, kgCalosc, active,
 
       {pytanie === 'issue' && <Dialog title="Wystawić komplet dokumentów?" icon={<FileText size={20} color="var(--accent)" />} onClose={() => setPytanie(null)}
         footer={<><button className="btn" onClick={() => setPytanie(null)} data-autofocus>Wróć</button><button className="btn primary" onClick={() => void wystaw()}>Wystaw komplet</button></>}>
-        <p>Powstaną: {listaDok}.</p>
-        {zaladowane && zaladowane.loaded === 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div>Auto nie jest jeszcze załadowane — papiery opiszą PLAN, nie zawartość auta.</div></div>}
+        {zaladowane && zaladowane.loaded === 0
+          ? <><p>Powstaną papiery przed załadunkiem: {listaDok.replace(/^WZ wewnętrzny \(WM\), /, '')}.</p>
+            <div className="note warn"><FlagIcon level="warn" size={15} /><div>Auto nie jest jeszcze załadowane — papiery opiszą rozpis zamówienia, <b>bez zdejmowania ze stanu</b>. WZ wewnętrzny (WM) powstanie po skanie magazynu, a te same numery przeliczą się ze skanów.</div></div></>
+          : <p>Powstaną: {listaDok}.</p>}
         {brakujeDanychPrzewoznika(transport) && <div className="note warn"><FlagIcon level="warn" size={15} /><div>CMR-y pojadą BEZ danych przewoźnika i numeru auta. Kierowca z takim listem nie ruszy — uzupełnisz je potem w Dokumentach CMR.</div></div>}
-        <div className="note crit"><FlagIcon level="crit" size={15} /><div>WZ wewnętrzny <b>zdejmie towar ze stanu</b> wyrobów gotowych — cofniesz to tylko anulując cały komplet.</div></div>
+        {!(zaladowane && zaladowane.loaded === 0) && <div className="note crit"><FlagIcon level="crit" size={15} /><div>WZ wewnętrzny <b>zdejmie towar ze stanu</b> wyrobów gotowych — cofniesz to tylko anulując cały komplet.</div></div>}
       </Dialog>}
       {pytanie === 'cancel' && <Dialog title="Anulować dokumenty podziału?" icon={<Ban size={20} color="var(--crit)" />} onClose={() => setPytanie(null)}
         footer={<><button className="btn" onClick={() => setPytanie(null)} data-autofocus>Wróć</button><button className="btn primary" style={{ background: 'var(--crit)', borderColor: 'var(--crit)' }} onClick={() => void anuluj()}>Anuluj dokumenty</button></>}>

@@ -347,7 +347,7 @@ from app.services import shipment_documents as shipment
 
 @shipment.shipment_operation
 def generate_cmr(order_id: str, form: Dict[str, Any],
-                 scope: str = ZAKRES_CALOSC) -> Dict[str, Any]:
+                 scope: str = ZAKRES_CALOSC, *, preliminary: bool = False) -> Dict[str, Any]:
     """CMR dla zamówienia w podanym wariancie. Idempotentny per
     (`order_id`, `scope`): powtórne wywołanie odświeża TEN SAM dokument, ale
     drugi wariant dostaje własny numer i istnieje obok pierwszego.
@@ -361,27 +361,41 @@ def generate_cmr(order_id: str, form: Dict[str, Any],
     # `scope IS NULL`, a `scope = NULL` nigdy nie pasuje — stary CMR na całość
     # byłby niewidzialny i powstałby jego duplikat.
     existing = query_one(
-        "SELECT id, number, payload FROM cmr_documents WHERE order_id=%s "
+        "SELECT id, number, payload, przed_zaladunkiem FROM cmr_documents WHERE order_id=%s "
         "AND COALESCE(scope, %s)=%s AND loading_id IS NOT DISTINCT FROM %s ORDER BY created_at LIMIT 1",
         (order_id, ZAKRES_CALOSC, scope, shipment.scope_id()))
     actual = shipment.current(order_id)
     if actual and form.get("goods_manual"):
         raise HTTPException(409, "Dokument z załadunku nie może zawierać dopisanego, niezeskanowanego towaru.")
-    if existing and (not actual or actual.get("loading_id")):
+    # Papiery przed załadunkiem (21.12.2026): CMR z rozpisu, bez kursu. Pierwszy
+    # zakończony kurs przejmuje jego numer i przelicza treść ze skanów.
+    wstepny = existing if (existing and existing.get("przed_zaladunkiem")) else None
+    if preliminary:
+        if actual:
+            raise HTTPException(409, "Załadunek już trwa — wystaw CMR z Papierów kursu")
+    elif actual and actual.get("loading_id") and not existing:
+        wstepny = existing = query_one(
+            "SELECT id, number, payload, przed_zaladunkiem FROM cmr_documents WHERE order_id=%s "
+            "AND COALESCE(scope, %s)=%s AND loading_id IS NULL AND przed_zaladunkiem "
+            "AND NOT EXISTS (SELECT 1 FROM loading_orders WHERE order_id=%s AND loading_id<>%s) "
+            "ORDER BY created_at LIMIT 1",
+            (order_id, ZAKRES_CALOSC, scope, order_id, actual["loading_id"]))
+    if existing and not wstepny and (not actual or actual.get("loading_id")):
         # Reprinting/retrying a departed course must not refresh addresses,
         # dates, attachments or the truck from today's form/master data.
         return {**existing, "status": "wystawiony", "scope": scope, "frozen": True}
-    shipment.require_current(order_id)
+    if not preliminary:
+        shipment.require_current(order_id)
     data = build_cmr(order_id, form, scope)
     today = datetime.now()
     if existing:
         with transaction() as conn:
             cx_execute(conn,
                 """UPDATE cmr_documents SET client_name=%s, carrier_id=%s, payload=%s::jsonb,
-                          scope=%s
+                          scope=%s, loading_id=%s, przed_zaladunkiem=%s
                    WHERE id=%s""",
                 (data["client_name"], data["carrier_id"], json.dumps(data["payload"]),
-                 scope, existing["id"]))
+                 scope, shipment.scope_id(), bool(preliminary), existing["id"]))
         logger.info("cmr.reused", extra={"cmr_id": existing["id"], "number": existing["number"],
                                          "scope": scope})
         return {"id": existing["id"], "number": existing["number"], "status": "wystawiony",
@@ -414,7 +428,8 @@ def generate_cmr(order_id: str, form: Dict[str, Any],
                VALUES (%s,%s,%s,%s,%s,%s,%s,'wystawiony',%s::jsonb,%s,%s,%s)""",
             (cid, number, seq, ym, order_id, data["client_name"], data["carrier_id"],
               json.dumps(data["payload"]), today.strftime("%d.%m.%Y"), now_iso(), scope))
-        cx_execute(conn, "UPDATE cmr_documents SET loading_id=%s WHERE id=%s", (shipment.scope_id(), cid))
+        cx_execute(conn, "UPDATE cmr_documents SET loading_id=%s, przed_zaladunkiem=%s WHERE id=%s",
+                   (shipment.scope_id(), bool(preliminary), cid))
     logger.info("cmr.generated", extra={"cmr_id": cid, "number": number, "scope": scope})
     return {"id": cid, "number": number, "status": "wystawiony", "scope": scope,
             "payload": data["payload"]}

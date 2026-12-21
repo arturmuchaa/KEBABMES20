@@ -81,7 +81,7 @@ def wystaw_komplet(order_id: str, body: KompletDokumentow = KompletDokumentow())
     Walidacja wstępna, kolejność i idempotencja siedzą w serwisie — ta
     kolejność jest nośna dla poprawności stanu magazynu i dla treści papierów,
     więc nie ma prawa mieszkać w warstwie HTTP."""
-    return dokumenty.wystaw_komplet(order_id, body.cmr.model_dump(), body.hdi_fv)
+    return dokumenty.wystaw_komplet_z_podzialu(order_id, body.cmr.model_dump(), body.hdi_fv)
 
 
 @router.delete("/{order_id}/split/documents")

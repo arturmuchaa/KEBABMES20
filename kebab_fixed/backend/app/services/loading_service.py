@@ -770,6 +770,12 @@ def zaladunki_do_wydruku() -> List[Dict[str, Any]]:
             ORDER BY l.finished_at DESC""")
 
 
+def _kg_fv_podzialu(order_id: str) -> Optional[float]:
+    r = query_one("SELECT invoice_kg_target FROM client_orders WHERE id=%s", (order_id,))
+    v = (r or {}).get("invoice_kg_target")
+    return float(v) if v is not None else None
+
+
 def zaladunek(loading_id: str) -> Dict[str, Any]:
     """Kurs z papierami do wydruku — per odbiorca.
 
@@ -823,6 +829,9 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "wz_status": r.get("wz_status"),
             "zaladowano": zapisane,
             "kg_zaladowane": kg_kursu,
+            # Zapisany w biurze podział (kg na fakturę) — Papiery kursu go podpowiadają,
+            # także po papierach wystawionych przed załadunkiem (21.12.2026).
+            "kg_fv_podzial": _kg_fv_podzialu(oid),
             # Ile z tego to towar usługobiorcy (pozycje usługowe) — biuro dzieli
             # na fakturę/WZ tylko resztę, usługa idzie na WM i HDI „usługa".
             "kg_usluga": _kg_uslugi_w_kursie(oid, zapisane, r.get("document_snapshot")),
