@@ -312,10 +312,12 @@ export function PodzialWysylki({ orderId, orderNo, clientName, kgCalosc, active,
 
       {pytanie === 'issue' && <Dialog title="Wystawić komplet dokumentów?" icon={<FileText size={20} color="var(--accent)" />} onClose={() => setPytanie(null)}
         footer={<><button className="btn" onClick={() => setPytanie(null)} data-autofocus>Wróć</button><button className="btn primary" onClick={() => void wystaw()}>Wystaw komplet</button></>}>
-        <p>Powstaną: {listaDok}.</p>
-        {zaladowane && zaladowane.loaded === 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div>Auto nie jest jeszcze załadowane — papiery opiszą PLAN, nie zawartość auta.</div></div>}
+        {zaladowane && zaladowane.loaded === 0
+          ? <><p>Powstaną papiery przed załadunkiem: {listaDok.replace(/^WZ wewnętrzny \(WM\), /, '')}.</p>
+            <div className="note warn"><FlagIcon level="warn" size={15} /><div>Auto nie jest jeszcze załadowane — papiery opiszą rozpis zamówienia, <b>bez zdejmowania ze stanu</b>. WZ wewnętrzny (WM) powstanie po skanie magazynu, a te same numery przeliczą się ze skanów.</div></div></>
+          : <p>Powstaną: {listaDok}.</p>}
         {brakujeDanychPrzewoznika(transport) && <div className="note warn"><FlagIcon level="warn" size={15} /><div>CMR-y pojadą BEZ danych przewoźnika i numeru auta. Kierowca z takim listem nie ruszy — uzupełnisz je potem w Dokumentach CMR.</div></div>}
-        <div className="note crit"><FlagIcon level="crit" size={15} /><div>WZ wewnętrzny <b>zdejmie towar ze stanu</b> wyrobów gotowych — cofniesz to tylko anulując cały komplet.</div></div>
+        {!(zaladowane && zaladowane.loaded === 0) && <div className="note crit"><FlagIcon level="crit" size={15} /><div>WZ wewnętrzny <b>zdejmie towar ze stanu</b> wyrobów gotowych — cofniesz to tylko anulując cały komplet.</div></div>}
       </Dialog>}
       {pytanie === 'cancel' && <Dialog title="Anulować dokumenty podziału?" icon={<Ban size={20} color="var(--crit)" />} onClose={() => setPytanie(null)}
         footer={<><button className="btn" onClick={() => setPytanie(null)} data-autofocus>Wróć</button><button className="btn primary" style={{ background: 'var(--crit)', borderColor: 'var(--crit)' }} onClick={() => void anuluj()}>Anuluj dokumenty</button></>}>
