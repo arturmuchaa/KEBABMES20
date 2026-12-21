@@ -24,6 +24,8 @@ const WIDOK = {
   ],
   przydzialy: [{ dzienMasowania: '2026-12-15', dzienProdukcji: '2026-12-16', orderId: 'o1', orderNo: 'Z/1', klient: 'TEST KLIENT A',
     recipeId: 'rk', recipeName: 'KIRMIZI', grupa: 2, wyjazd: '2026-12-17', kgMiesa: 8600, kgWyrobu: 12900, ponadCel: true }],
+  masowanieDnia: [{ dzien: '2026-12-15', recipeId: 'rb', recipeName: 'BEYAZ AFIYET', grupa: 1, kgMiesa: 2000 },
+    { dzien: '2026-12-15', recipeId: 'rk', recipeName: 'KIRMIZI', grupa: 2, kgMiesa: 6000 }],
 }
 const WSK = {
   dzis: { masowanie: { planKg: 8000, wykonaneKg: 2000, tempo: 'zagrożone' }, produkcja: { planKg: 0, wykonaneKg: 0, tempo: null } },
@@ -48,6 +50,16 @@ describe('Planowanie', () => {
     expect(screen.getByTestId('masowanie-2026-12-16').textContent).toContain('wolne')
     expect(screen.getByText('TEST KLIENT A')).toBeTruthy()
     expect(screen.queryByTestId('szkic-2026-12-14')).toBeNull()      // nic do zaplanowania
+  })
+
+  it('masowanie dnia pełnymi wsadami: białe, potem żółte, rozkład na masownice', async () => {
+    mount()
+    await waitFor(() => expect(screen.getByTestId('wsady-2026-12-15')).toBeTruthy())
+    const t = screen.getByTestId('wsady-2026-12-15').textContent ?? ''
+    expect(t.indexOf('BEYAZ AFIYET')).toBeLessThan(t.indexOf('KIRMIZI'))
+    expect(t).toContain('6 000 kg')
+    expect(t).toContain('10×600')
+    expect(t).toContain('3×600 + 200')
   })
 
   it('wskaźniki i zagrożenia od najpilniejszych', async () => {

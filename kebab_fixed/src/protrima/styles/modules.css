@@ -1800,3 +1800,17 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .inw-form .fld > span { font-size: 12px; color: var(--ink-2); }
 .inw-puste { background: var(--warn-tint); color: var(--warn-ink); border-radius: 6px; padding: 10px 14px; margin-bottom: var(--sp-3); }
 .inw-puste ul { margin: 6px 0; padding-left: 18px; }
+
+/* ── Priorytet zamówienia (planowanie, 21.12.2026) ── */
+.prio-znak { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 11.5px; font-weight: 600; vertical-align: 1px; }
+.prio-znak.prio-1 { background: #fff4d6; color: #8a5a00; }
+.prio-znak.prio-2 { background: #fde2e1; color: #a1261f; }
+.prio-wybor { font: inherit; padding: 2px 6px; border: 1px solid var(--line, #d0d5dd); border-radius: 6px; background: #fff; }
+.prio-wybor.prio-1 { border-color: #e0b44a; }
+.prio-wybor.prio-2 { border-color: #d9534f; font-weight: 600; }
+
+/* ── Planowanie: masowanie dnia pełnymi wsadami ── */
+.pl-wsady { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.pl-wsady li { padding-left: 8px; border-left: 3px solid #cfd4dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-wsady li.biale { border-left-color: #c9ccd2; }
+.pl-wsady li.zolte { border-left-color: #e3b505; }

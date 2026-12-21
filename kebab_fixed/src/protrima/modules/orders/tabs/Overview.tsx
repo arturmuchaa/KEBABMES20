@@ -4,6 +4,7 @@ import type { DetailTab } from '../../../shell/context'
 import { computeMetrics, kg, num, fmtDate, dueText, type Order } from '../../../data/model'
 import { etapyZamowienia } from '../../../data/krok'
 import { StageNode, FlagIcon } from '../../../ui/Glyphs'
+import { PriorytetWybor } from '../priorytet'
 
 /** Ta sama linia procesu co na Pulpicie — tylko w skali jednego zamówienia. */
 export function OverviewTab({ order, onTab }: { order: Order; onTab: (t: DetailTab) => void }) {
@@ -43,6 +44,7 @@ export function OverviewTab({ order, onTab }: { order: Order; onTab: (t: DetailT
           <dl className="kv">
             <dt>Data zamówienia</dt><dd className="num">{fmtDate(order.orderDate)}</dd>
             <dt>Termin wyjazdu</dt><dd className={m.dueDays !== null && m.dueDays < 0 && !closed ? 'crit-ink strong' : 'strong'}>{dueText(order)}</dd>
+            <dt>Priorytet</dt><dd><PriorytetWybor orderId={order.id} n={order.priorytet ?? 0} /></dd>
             <dt>Ilość</dt><dd className="num">{order.lines.length} poz. · {num(m.orderedQty)} szt. · {kg(m.orderedKg)}</dd>
           </dl>
         </div>

@@ -2343,6 +2343,8 @@ export interface ClientOrder {
   createdAt:   string
   fulfillment?: OrderFulfillment | null
   coverageBasis?: 'closed_order' | 'stock_and_documents'
+  /** Priorytet w planowaniu: 0 Normalny, 1 Wysoki, 2 Najwyższy. */
+  priorytet?: number
 }
 
 export interface CreateOrderLineDto {

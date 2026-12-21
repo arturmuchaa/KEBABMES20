@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal, FilePlus2, AlertTriangle, CalendarRange, Truck, Beef, Factory, Layers } from 'lucide-react'
+import { opisWsadow } from '../plan-masowania/model'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { useNaZywo } from '@/hooks/useNaZywo'
@@ -117,6 +118,13 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                         </div>
                         <div className="pl-sub">{d.ponadCel ? <b className="pl-alarm" data-testid="ponad-cel">ponad cel</b> : p.razem > 0 ? `${Math.round((p.razem / dane.ustawienia.celKg) * 100)}% celu` : 'nic do masowania'}
                           {d.masowanieSzkicKg > 0 && <> · szkic {kg(d.masowanieSzkicKg)}</>}</div>
+                        {(dane.masowanieDnia ?? []).some(x => x.dzien === d.data) && (
+                          <ul className="pl-wsady" data-testid={`wsady-${d.data}`}>
+                            {(dane.masowanieDnia ?? []).filter(x => x.dzien === d.data).map(x => (
+                              <li key={x.recipeId} className={x.grupa === 1 ? 'biale' : x.grupa === 2 ? 'zolte' : ''}>
+                                <b>{x.recipeName}</b> <span className="tnum">{kg(x.kgMiesa)}</span> <span className="muted">· {opisWsadow(x.kgMiesa)}</span>
+                              </li>))}
+                          </ul>)}
                         {d.masowanieDoZaplanowaniaKg > 0 && !przeszly && (
                           <button className="btn sm primary pl-szkic" onClick={() => setSzkicDla(d)} data-testid={`szkic-${d.data}`}>
                             <FilePlus2 size={14} />{d.masowanieSzkicKg > 0 ? 'Utwórz szkic ponownie' : 'Utwórz szkic'}</button>

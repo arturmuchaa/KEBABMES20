@@ -1966,6 +1966,7 @@ export function mapClientOrder(raw: any): ClientOrder {
     createdAt:    raw.created_at   ?? raw.createdAt   ?? '',
     fulfillment:  mapOrderFulfillment(raw.fulfillment),
     coverageBasis: raw.coverage_basis ?? raw.coverageBasis,
+    priorytet:    Number(raw.priorytet ?? 0),
     linkedCartons: Array.isArray(raw.linkedCartons) ? raw.linkedCartons : undefined,
   } as ClientOrder
 }
@@ -2047,6 +2048,8 @@ export const clientOrdersApi = {
   })),
   update:       (id: string, dto: CreateClientOrderDto) => put<any>(`/client-orders/${id}`, toSnakeOrderDto(dto)).then(mapClientOrder),
   updateStatus: (id: string, status: string) => patch<any>(`/client-orders/${id}/status`, { status }).then(mapClientOrder),
+  /** Priorytet dla planowania: 0 Normalny, 1 Wysoki, 2 Najwyższy. */
+  ustawPriorytet: (id: string, priorytet: number) => patch<{ ok: boolean; priorytet: number }>(`/client-orders/${id}/priorytet`, { priorytet }),
   /** Zrealizowane → potwierdzone. Serwer odmawia, gdy trzyma je aktywny WZ/WM,
    *  i podaje numery tych dokumentów. */
   cofnijRealizacje: (id: string) => post<any>(`/client-orders/${id}/cofnij-realizacje`, {}),
@@ -5565,6 +5568,8 @@ export interface PlanPrzydzial {
 export interface PlanOstrzezenie { typ: string; tekst: string; kg?: number; order_no?: string; dzien?: string }
 export interface PlanWidok {
   dzis: string; od: string; dni: PlanDzien[]; przydzialy: PlanPrzydzial[]; ostrzezenia: PlanOstrzezenie[]
+  /** Masowanie dnia pełnymi wsadami (kg mięsa, wielokrotność 200) — białe, potem żółte. */
+  masowanieDnia?: Array<{ dzien: string; recipeId: string; recipeName: string; grupa: number; kgMiesa: number }>
   ustawienia: { celKg: number; maxKg: number }
 }
 export interface PlanZagrozenie { typ: string; waga: number; tekst: string; mixingOrderId?: string; orderId?: string; planId?: string; dzien?: string }

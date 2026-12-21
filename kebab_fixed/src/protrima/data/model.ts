@@ -129,6 +129,8 @@ export interface Order {
   docs: OrderDoc[]
   /** Auto, którym zamówienie wyjechało: kurs załadunku czekający na biuro albo dokument wydania z numerem rejestracyjnym. */
   zaladunek?: AutoZamowienia
+  /** Priorytet w planowaniu: 0 Normalny, 1 Wysoki, 2 Najwyższy. */
+  priorytet?: number
 }
 
 /**

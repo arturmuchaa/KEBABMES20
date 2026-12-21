@@ -155,6 +155,7 @@ export function mapujZamowienie(o: ClientOrder, ctx: KontekstZamowien): Order {
     pallets: (palety ?? []).filter(p => (p.items ?? []).some(it => Number(it.qty) > 0))
       .map(mapujPalete).sort((a, b) => a.no - b.no),
     retiredPalletNos: [],
+    priorytet: o.priorytet ?? 0,
     history: o.createdAt ? [{ at: godzina(o.createdAt) ?? '', who: '', text: 'Zamówienie utworzone', kind: 'create' }] : [],
     docs: dokumentyZamowienia(o.id, ctx.wz),
     zaladunek: ctx.zaladunki?.[o.id] ?? autoZDokumentow(o.id, ctx.wz),
