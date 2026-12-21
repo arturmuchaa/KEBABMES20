@@ -1707,6 +1707,10 @@ _DDL: list[str] = [
     # nigdy na WZ klienta ani na fakturę. Decyzja per zamówienie, nie per
     # receptura. False = zwykła sprzedaż, czyli zachowanie sprzed zmiany.
     "ALTER TABLE client_order_lines ADD COLUMN IF NOT EXISTS usluga BOOLEAN NOT NULL DEFAULT false",
+    # Papiery z podziału przed załadunkiem (21.12.2026): WZ klienta i CMR wystawione
+    # z rozpisu, zanim magazyn zeskanuje — pierwszy zakończony kurs przejmuje numer.
+    "ALTER TABLE wz_documents ADD COLUMN IF NOT EXISTS przed_zaladunkiem BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE cmr_documents ADD COLUMN IF NOT EXISTS przed_zaladunkiem BOOLEAN NOT NULL DEFAULT false",
 
     # Seria dokumentu wydania: 'WZ' wychodzi do klienta, 'WM' zostaje w biurze
     # (WZ wewnętrzny na całość dostawy, gdy klient bierze część na fakturę).

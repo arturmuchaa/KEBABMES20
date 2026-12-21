@@ -386,6 +386,21 @@ def wystaw_wz_klienta(order_id: str) -> Dict[str, Any]:
         if raced:
             return {"id": raced["id"], "number": raced["number"],
                     "kg": _kg_z_linii(_linie_z_dokumentu(raced))}
+        # Papiery przed załadunkiem: pierwszy zakończony kurs przejmuje numer
+        # wstępnego WZ klienta i przelicza jego pozycje ze skanów (21.12.2026).
+        wstepny = cx_query_one(
+            conn, "SELECT id, number FROM wz_documents WHERE doc_series='WZ' AND source_id=%s "
+                  "AND split_scope=%s AND przed_zaladunkiem AND loading_id IS NULL "
+                  "AND COALESCE(status,'')<>'anulowany' "
+                  "AND NOT EXISTS (SELECT 1 FROM loading_orders WHERE order_id=%s AND loading_id<>%s) "
+                  "ORDER BY created_at LIMIT 1 FOR UPDATE",
+            (order_id, _SCOPE_WZ_KLIENTA, order_id, shipment.scope_id())) if shipment.scope_id() else None
+        if wstepny:
+            cx_execute(conn, "UPDATE wz_documents SET lines=%s::jsonb, total_value=%s, loading_id=%s, "
+                             "przed_zaladunkiem=false WHERE id=%s",
+                       (json.dumps(lines), total, shipment.scope_id(), wstepny["id"]))
+            logger.info("podzial.wz_klienta.przejety", extra={"order_id": order_id, "wz_id": wstepny["id"]})
+            return {"id": wstepny["id"], "number": wstepny["number"], "kg": _kg_z_linii(lines)}
 
         wid = _insert_wz(
             conn, source_type="order", source_id=order_id, seller=_seller_block(),
@@ -700,3 +715,91 @@ def wystaw_komplet(order_id: str, forma_cmr: Dict[str, Any],
     return {"order_id": order_id, "wm": wm, "wz": wz, "cmr": cmr,
              "hdi_calosc": hdi_calosc, "hdi_fv": hdi_do_faktury, "hdi_usluga": hdi_usluga,
             "pokrycie": pokrycie, "invoice_data": shipment.invoice_data(shipment.current(order_id))}
+
+
+# ── Papiery z podziału przed załadunkiem (właściciel 21.12.2026) ──────────
+
+def _bez_zaladunku(order_id: str) -> bool:
+    """Zamówienie bez kursu, bez palety na aucie i bez dokumentu, który ruszył stan."""
+    return not query_one(
+        "SELECT 1 AS x FROM loading_orders WHERE order_id=%s "
+        "UNION ALL SELECT 1 FROM order_pallets WHERE order_id=%s AND status IN ('loaded','shipped') "
+        "UNION ALL SELECT 1 FROM stock_cartons WHERE linked_order_id=%s AND loaded_vehicle_id IS NOT NULL "
+        "UNION ALL SELECT 1 FROM wz_documents WHERE source_type='order' AND source_id=%s "
+        "  AND COALESCE(status,'')<>'anulowany' AND NOT przed_zaladunkiem LIMIT 1",
+        (order_id, order_id, order_id, order_id))
+
+
+def _wz_klienta_przed_zaladunkiem(order_id: str) -> Dict[str, Any]:
+    """WZ klienta z rozpisu zamówienia — numer od razu, bez rozchodu (rozchód
+    zrobi WM po skanie). Powtórne wystawienie odświeża ten sam dokument."""
+    order = _zamowienie(order_id)
+    linie = query_all(
+        "SELECT qty, qty_invoice, kg_per_unit, product_type_id, product_type_name, "
+        "recipe_id, recipe_name, packaging_name, position, usluga "
+        "FROM client_order_lines WHERE order_id=%s ORDER BY position", (order_id,))
+    items = _scal_pozycje_cennikowe(_pozycje_niefakturowane(order, linie))
+    if not items:
+        raise HTTPException(400, "Cały towar poszedł na fakturę — nie ma nic do WZ dla klienta")
+    lines, total = build_wz_lines(items, valued=False)
+    issued = date.today().isoformat()
+    with transaction() as conn:
+        jest = cx_query_one(
+            conn, "SELECT id, number FROM wz_documents WHERE doc_series='WZ' AND source_id=%s "
+                  "AND split_scope=%s AND przed_zaladunkiem AND loading_id IS NULL "
+                  "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at LIMIT 1 FOR UPDATE",
+            (order_id, _SCOPE_WZ_KLIENTA))
+        if jest:
+            cx_execute(conn, "UPDATE wz_documents SET lines=%s::jsonb, total_value=%s WHERE id=%s",
+                       (json.dumps(lines), total, jest["id"]))
+            return {"id": jest["id"], "number": jest["number"], "kg": _kg_z_linii(lines)}
+        wid = _insert_wz(
+            conn, source_type="order", source_id=order_id, seller=_seller_block(),
+            buyer=_order_buyer(conn, order), valued=False, lines=lines, total=total,
+            place=get_company().get("city") or "", issued=issued, released=issued,
+            notes="Część niefakturowana — dokument dla odbiorcy.", series="WZ",
+            split_scope=_SCOPE_WZ_KLIENTA)
+        cx_execute(conn, "UPDATE wz_documents SET przed_zaladunkiem=true WHERE id=%s", (wid,))
+        number = cx_query_one(conn, "SELECT number FROM wz_documents WHERE id=%s", (wid,))["number"]
+    logger.info("podzial.wz_klienta.przed_zaladunkiem", extra={"order_id": order_id, "wz_id": wid})
+    return {"id": wid, "number": number, "kg": _kg_z_linii(lines)}
+
+
+def wystaw_przed_zaladunkiem(order_id: str, forma_cmr: Dict[str, Any],
+                             hdi_fv: bool = False) -> Dict[str, Any]:
+    """Komplet papierów z zapisanego podziału, zanim magazyn zeskanuje: WZ
+    klienta, HDI (całość, do faktury, usługa) i CMR-y. BEZ WM — stan magazynu
+    i status zamówienia zostają; magazyn skanuje normalnie, a Papiery kursu
+    przejmują te same numery i przeliczają je ze skanów."""
+    order = _zamowienie(order_id)
+    if (order.get("status") or "") in ("done", "cancelled"):
+        raise HTTPException(409, "Zamówienie jest zamknięte — papierów przed załadunkiem nie wystawiamy")
+    linie = query_all("SELECT qty, qty_invoice, usluga FROM client_order_lines WHERE order_id=%s", (order_id,))
+    if not linie or any(l.get("qty_invoice") is None for l in linie if not l.get("usluga")):
+        raise HTTPException(400, "Najpierw zapisz podział na fakturę i WZ")
+    sprzedaz = any(not l.get("usluga") for l in linie)
+    usluga = any(l.get("usluga") for l in linie)
+    ma_fv = _ma_czesc_fakturowana(order_id)
+    hdi_calosc = hdi_service.generate_hdi(order_id, preliminary=True) if sprzedaz else None
+    hdi_usluga = (hdi_service.generate_hdi(order_id, scope=hdi_service.ZAKRES_USLUGA, preliminary=True)
+                  if usluga else None)
+    hdi_do_faktury = (hdi_service.generate_hdi(order_id, scope=hdi_service.ZAKRES_FV, preliminary=True)
+                      if hdi_fv and ma_fv and sprzedaz else None)
+    wz = _wz_klienta_przed_zaladunkiem(order_id) if _ma_czesc_niefakturowana(order_id) else None
+    cmr: List[Dict[str, Any]] = [
+        cmr_service.generate_cmr(order_id, forma_cmr, scope=cmr_service.ZAKRES_CALOSC, preliminary=True)]
+    if ma_fv:
+        cmr.append(cmr_service.generate_cmr(order_id, forma_cmr, scope=cmr_service.ZAKRES_FV, preliminary=True))
+    logger.info("podzial.przed_zaladunkiem", extra={"order_id": order_id, "z_hdi_fv": bool(hdi_fv)})
+    return {"order_id": order_id, "przedZaladunkiem": True, "wm": None, "wz": wz, "cmr": cmr,
+            "hdi_calosc": hdi_calosc, "hdi_fv": hdi_do_faktury, "hdi_usluga": hdi_usluga,
+            "pokrycie": None, "invoice_data": None}
+
+
+def wystaw_komplet_z_podzialu(order_id: str, forma_cmr: Dict[str, Any],
+                              hdi_fv: bool = False) -> Dict[str, Any]:
+    """Przycisk „Wystaw komplet dokumentów”: bez załadunku — papiery przed
+    załadunkiem; gdy auto jest ładowane albo kurs zakończony — jak dotąd."""
+    if _bez_zaladunku(order_id):
+        return wystaw_przed_zaladunkiem(order_id, forma_cmr, hdi_fv)
+    return wystaw_komplet(order_id, forma_cmr, hdi_fv)

@@ -660,7 +660,7 @@ def generate_hdi(order_id: str, scope: str = ZAKRES_CALOSC, *,
     # Wyjątek dotyczy WYŁĄCZNIE jawnie wybranego HDI wstępnego. WM/WZ/CMR
     # i komplet dokumentów nadal wymagają skanów. Bez migracji: znacznik jest
     # częścią zapisanego nagłówka, więc trafia także na wydruk i PDF.
-    if preliminary and scope not in (ZAKRES_CALOSC, ZAKRES_USLUGA):
+    if preliminary and scope not in (ZAKRES_CALOSC, ZAKRES_USLUGA, ZAKRES_FV):
         raise HTTPException(400, "HDI wstępne przed załadunkiem wystawiamy na całość")
     actual = shipment.current(order_id)
     # Numer HDI jest STAŁY per zamówienie/wydanie. Jeśli dokument dla tego
@@ -708,7 +708,7 @@ def generate_hdi(order_id: str, scope: str = ZAKRES_CALOSC, *,
         if actual or query_one(
                 "SELECT loading_id AS id FROM loading_orders WHERE order_id=%s "
                 "UNION ALL SELECT id FROM wz_documents WHERE source_type='order' AND source_id=%s "
-                "AND COALESCE(status,'')<>'anulowany' LIMIT 1", (order_id, order_id)):
+                "AND COALESCE(status,'')<>'anulowany' AND NOT przed_zaladunkiem LIMIT 1", (order_id, order_id)):
             raise HTTPException(409, "Załadunek lub wydanie już istnieje — wybierz HDI z załadunku")
         if existing and (existing["status"] != "wstepny" or not was_preliminary):
             raise HTTPException(409, "Istniejącego HDI nie można zastąpić dokumentem wstępnym")

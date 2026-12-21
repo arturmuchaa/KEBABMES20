@@ -9,7 +9,7 @@ import { VatUeBadge } from '../kontrahenci/VatUeBadge'
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import { INSTRUKCJE_DOMYSLNE } from '../orders/dokumenty/Cmr'
 import {
-  PUSTA_DECYZJA, calosc, doWystawienia, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
+  PUSTA_DECYZJA, startowaDecyzja, calosc, doWystawienia, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
   type Decyzja, type Kurs, type PozycjaKursu, type Transport,
 } from './kurs'
 import { PapierChip, useZaznaczonePapiery, zapiszPapiery } from './Papiery'
@@ -75,7 +75,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
       // Numer rejestracyjny z potwierdzenia załadunku — nie nadpisujemy tego, co biuro już wpisało.
       if (k?.plate) setTransport(t => (t.plate.trim() ? t : { ...t, plate: String(k.plate) }))
       // Domyślnie CAŁOŚĆ na fakturę; decyzje już wpisane zostają.
-      setDecyzje(d => Object.fromEntries((k?.pozycje ?? []).map(p => [p.order_id, d[p.order_id] ?? { ...PUSTA_DECYZJA }])))
+      setDecyzje(d => Object.fromEntries((k?.pozycje ?? []).map(p => [p.order_id, d[p.order_id] ?? startowaDecyzja(p)])))
     } catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się wczytać kursu') }
   }, [kursId])
   useEffect(() => { void wczytaj() }, [wczytaj])
