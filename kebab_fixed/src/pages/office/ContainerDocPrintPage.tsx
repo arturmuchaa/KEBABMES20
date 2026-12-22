@@ -18,6 +18,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { containersApi, type ContainerDoc } from '@/lib/api'
 import { ASSET_SHORT, ASSET_TYPES } from '@/lib/containers'
 import { drukuj } from '@/lib/print'
+import { useTytulPdf } from '@/lib/tytulPdf'
 import { PrintToolbar } from '@/components/print/PrintToolbar'
 import { Dw, TEKSTY, jezykKlienta, pl, obcy, DRUGI_JEZYK, type Klucz } from '@/features/rozliczenia/jezykDruku'
 
@@ -269,6 +270,8 @@ export function ContainerDocPrintPage() {
     // ?pdf=1 → renderer headless robi zrzut sam, bez dialogu drukowania.
     if (doc && params.get('pdf') !== '1') setTimeout(() => void drukuj({ rodzaj: 'wz-pojemniki' }), 300)
   }, [doc, params])
+
+  useTytulPdf(params.get('pdf') === '1', doc?.number)
 
   if (err) return <div style={{ padding: 24, fontFamily: 'Arial' }}>Błąd: {err}</div>
   if (!doc) return <div style={{ padding: 24, fontFamily: 'Arial' }}>Ładowanie…</div>

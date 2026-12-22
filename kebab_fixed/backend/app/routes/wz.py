@@ -4,10 +4,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
-from app.config import settings
 from app.db import query_one
 from app.services import wz_service as svc
-from app.services.pdf_render import render_url_to_pdf
+from app.services.pdf_zapas import pdf_dokumentu
 from app.utils.doc_pdf import doc_pdf_filename, full_client_name
 
 router = APIRouter(prefix="/api/wz", tags=["wz"])
@@ -48,9 +47,8 @@ def next_number(when: str = ""):
 @router.get("/{wz_id}/pdf")
 def pdf(wz_id: str):
     doc = svc.get_wz(wz_id)  # 404, gdy nie istnieje
-    url = f"{settings.self_base_url}/office/wz/{wz_id}/druk?pdf=1"
     try:
-        data = render_url_to_pdf(url)
+        data = pdf_dokumentu("wz", wz_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
     # WZ_<PEŁNA nazwa klienta>_<nr>.pdf — jak HDI/CMR. WZ ręczny nie ma

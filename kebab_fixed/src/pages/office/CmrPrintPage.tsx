@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, Printer, Download } from 'lucide-react'
 import { cmrApi, downloadDocPdf } from '@/lib/api'
 import { drukuj } from '@/lib/print'
+import { useTytulPdf } from '@/lib/tytulPdf'
 import { PrintToolbar } from '@/components/print/PrintToolbar'
 import { mergeCmrPositions, CMR_LINE_GAP, getGoodsRowH, fontCss, customFieldKeys,
          type CmrPositions, type FieldPos } from '@/lib/cmrLayout'
@@ -133,12 +134,13 @@ export function CmrPrintPage() {
   const { id = '' } = useParams<{ id: string }>()
   const [doc, setDoc] = useState<any>(null)
   const [pos, setPos] = useState<CmrPositions | null>(null)
+  const [uklad, setUklad] = useState(false) // układ z serwera, nie zastępczy
   const [err, setErr] = useState('')
   const isPdf = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('pdf')
 
   useEffect(() => {
     cmrApi.get(id).then(setDoc).catch(e => setErr(e instanceof Error ? e.message : 'Błąd'))
-    cmrApi.getLayout().then(l => setPos(mergeCmrPositions(l))).catch(() => setPos(mergeCmrPositions(null)))
+    cmrApi.getLayout().then(l => { setPos(mergeCmrPositions(l)); setUklad(true) }).catch(() => setPos(mergeCmrPositions(null)))
   }, [id])
 
   useEffect(() => {
@@ -149,6 +151,7 @@ export function CmrPrintPage() {
     }
   }, [doc, pos, isPdf])
 
+  useTytulPdf(isPdf, uklad ? doc?.number : null)
   if (err) return <div className="p-8 text-red-700">{err}</div>
   if (!doc || !pos) return <div className="p-8 text-slate-500">Ładowanie CMR…</div>
 

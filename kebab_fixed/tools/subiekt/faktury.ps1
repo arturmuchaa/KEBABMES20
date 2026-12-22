@@ -339,11 +339,24 @@ function Odloz-Wynik([string]$id, [string]$rodzaj, $dane, [string]$opis) {
     @{ sciezka = "$id/$rodzaj"; dane = $dane; opis = $opis } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $folderWynikow "$id.json") -Encoding UTF8
 }
 
+function Procesy-Subiekta { Get-Process -Name 'subiekt*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id } }
+
+function Zamknij-Wlasnego {
+    if ($script:wlasny) { try { $script:wlasny.Zakoncz() } catch { }; $script:wlasny = $null }
+}
+
 function Uruchom-Subiekta {
     Write-Host 'Uruchamiam Subiekta. Jesli pokaze sie okno logowania, zaloguj sie jak zwykle.'
     $gt = New-Object -ComObject 'InsERT.GT'
     $gt.Produkt = 1
+    $przed = @(Procesy-Subiekta)
     $sub = $gt.Uruchom(0, 0)
+    # Chowamy i zamykamy TYLKO Subiekta, ktorego sami uruchomilismy. Okna biura nie ruszamy.
+    $script:wlasny = $null
+    if (@(Procesy-Subiekta | Where-Object { $przed -notcontains $_ }).Count -gt 0) {
+        $script:wlasny = $sub
+        try { $sub.Okno.Widoczne = $false } catch { }
+    }
     $baza = ''; try { $baza = [string]$gt.Baza } catch { }
     return @{ sub = $sub; podmiot = $baza }
 }
@@ -439,8 +452,8 @@ function Praca {
         }
         $obieg++
         if ($MaksObiegow -gt 0 -and $obieg -ge $MaksObiegow) { return }
-        Start-Sleep -Seconds 4
+        Start-Sleep -Seconds 2
     }
 }
 
-try { Praca } catch { Zapisz-Dziennik "BLAD: $($_.Exception.Message)" }
+try { Praca } catch { Zapisz-Dziennik "BLAD: $($_.Exception.Message)" } finally { Zamknij-Wlasnego }

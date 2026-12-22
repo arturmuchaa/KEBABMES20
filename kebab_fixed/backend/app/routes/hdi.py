@@ -4,9 +4,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
-from app.config import settings
 from app.services import hdi_service as svc
-from app.services.pdf_render import render_url_to_pdf
+from app.services.pdf_zapas import pdf_dokumentu
 from app.utils.doc_pdf import doc_pdf_filename, full_client_name
 
 router = APIRouter(prefix="/api/hdi", tags=["hdi"])
@@ -41,9 +40,8 @@ def anuluj(hdi_id: str):
 @router.get("/{hdi_id}/pdf")
 def pdf(hdi_id: str):
     doc = svc.get_hdi(hdi_id)  # 404, gdy nie istnieje
-    url = f"{settings.self_base_url}/office/hdi/{hdi_id}/druk?pdf=1"
     try:
-        data = render_url_to_pdf(url)
+        data = pdf_dokumentu("hdi", hdi_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
     # HDI_<PEŁNA nazwa klienta>_<nr>.pdf (wielkimi — feedback 2026-07-17).

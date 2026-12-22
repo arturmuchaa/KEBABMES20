@@ -3,6 +3,7 @@ import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Printer, Download } from 'lucide-react'
 import { hdiApi, downloadDocPdf, type HdiDoc } from '@/lib/api'
 import { drukuj } from '@/lib/print'
+import { useTytulPdf } from '@/lib/tytulPdf'
 import { PrintToolbar } from '@/components/print/PrintToolbar'
 import { MAX_ROWS, SHEET_WIDTH_MM, bodyRowsFor, baseHeight, fitFor, fitChanged,
          sheetWidthPct, shouldApplyFit, type FitState } from './hdiFit'
@@ -165,6 +166,7 @@ export function HdiPrintPage() {
       return () => clearTimeout(t)
     }
   }, [doc, isPdf, assetsReady, fit])
+  useTytulPdf(isPdf, assetsReady ? doc?.number : null)
   if (err) return <div className="p-8 text-red-700">{err}</div>
   if (!doc) return <div className="p-8 text-slate-500">Ładowanie HDI…</div>
 

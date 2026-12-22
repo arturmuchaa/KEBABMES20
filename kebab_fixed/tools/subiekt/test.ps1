@@ -28,10 +28,13 @@ class Men { [bool] Istnieje($n) { return $n -eq 'FS 74/12/2026' } [object] Wczyt
 class Kh { [int]$Identyfikator = 20; [string]$NIP; [string]$Nazwa = 'TESTOWY'; [void] Zamknij() { } }
 class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
 class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
-class Sub { [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
+class Okno { [bool]$Widoczne = $true }
+class Sub { [object]$Okno = [Okno]::new(); [void] Zakoncz() { $global:zakonczone++ } [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
 class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { return [Sub]::new() } }
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
 function Start-Sleep { }
+$global:proc = @(); $global:procPo = @(500)
+function Get-Process { $global:proc | ForEach-Object { [pscustomobject]@{ Id = $_ } }; $global:proc = @($global:proc) + @($global:procPo) }
 function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers, $TimeoutSec)
   if ($Uri -match 'api.nbp.pl') {
     $global:nbp = $Uri; if ($global:kurs -eq 0) { throw 'brak sieci' }
@@ -100,6 +103,10 @@ $global:polZle = 2; Remove-Item "$global:prac/wzorzec-opis.txt"; $global:odp = @
 Sprawdz 'baza nie odpowiada: opis powstaje i mowi dlaczego' ((Get-Content "$global:prac/wzorzec-opis.txt" -Raw) -match 'sposob 1: .*zle argumenty.*sposob 3')
 Remove-Item "$global:prac/wzorzec-opis.txt"; Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '', 'TAK')
 Sprawdz 'reczna: gdy PDF zawiedzie, opis powstaje od razu' ($global:zapisane.Count -eq 1 -and $global:ekran -match 'nie udalo sie zrobic PDF: odczyt bazy' -and (Test-Path "$global:prac/wzorzec-opis.txt")); $global:polZle = 0
+$global:proc = @(); $global:procPo = @(500); $global:zakonczone = 0; $global:odp = @('FS 74/12/2026', 't'); . "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-Null
+Sprawdz 'zamyka Subiekta, ktorego sam uruchomil' ($global:zakonczone -eq 1)
+$global:proc = @(400); $global:procPo = @(); $global:zakonczone = 0; $global:odp = @('FS 74/12/2026', 't'); . "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-Null
+Sprawdz 'nie zamyka Subiekta biura' ($global:zakonczone -eq 0)
 Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length -eq 64 -and -not [ProtrimaCert]::Sprawdz($null, $null, $null, 'None'))
 $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))
 $przed = [ProtrimaCert]::Sprawdz($null, $c, $null, 'None'); [ProtrimaCert]::Odcisk = $c.GetCertHashString('SHA256')

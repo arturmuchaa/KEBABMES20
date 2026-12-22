@@ -122,11 +122,11 @@ def get_doc(doc_id: str):
 @router.get("/docs/{doc_id}/pdf")
 def doc_pdf(doc_id: str):
     """PDF druku pojemników/palet — ta sama strona co wydruk z biura."""
-    from app.services.pdf_render import render_url_to_pdf
+    from app.services.pdf_zapas import pdf_dokumentu
     from app.utils.doc_pdf import doc_pdf_filename
     doc = docs.get_doc(doc_id)  # 404, gdy nie istnieje
     try:
-        data = render_url_to_pdf(f"{settings.self_base_url}/office/pojemniki/{doc_id}/druk?pdf=1")
+        data = pdf_dokumentu("palety", doc_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
     prefix = "PALETY" if doc.get("kind") == "palety_kursu" else "POJEMNIKI"

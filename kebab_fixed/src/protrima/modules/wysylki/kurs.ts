@@ -185,8 +185,13 @@ export function saldoPozycji(p: ZrodloPapierow, dzis: string): SaldoKursu | null
 export async function polaczPdfBajty(papiery: PapierKursu[], pobierz: (url: string) => Promise<Pick<Blob, 'arrayBuffer'>> = fetchBlob): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib')
   const calosc = await PDFDocument.create()
-  for (const p of papiery) {
-    const zrodlo = await PDFDocument.load(await (await pobierz(p.url)).arrayBuffer())
+  // Po trzy naraz (serwer rysuje brakujące PDF-y sam, więcej by go zapchało), strony w kolejności listy.
+  const pliki: ArrayBuffer[] = new Array(papiery.length)
+  let nastepny = 0
+  const pobieraj = async () => { while (nastepny < papiery.length) { const i = nastepny++; pliki[i] = await (await pobierz(papiery[i].url)).arrayBuffer() } }
+  await Promise.all([pobieraj(), pobieraj(), pobieraj()])
+  for (const plik of pliki) {
+    const zrodlo = await PDFDocument.load(plik)
     for (const strona of await calosc.copyPages(zrodlo, zrodlo.getPageIndices())) calosc.addPage(strona)
   }
   return calosc.save()

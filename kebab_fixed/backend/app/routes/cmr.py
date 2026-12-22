@@ -4,10 +4,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
-from app.config import settings
 from app.models.cmr import CmrForm
 from app.services import cmr_service as svc
-from app.services.pdf_render import render_url_to_pdf
+from app.services.pdf_zapas import pdf_dokumentu
 from app.utils.doc_pdf import doc_pdf_filename, full_client_name
 
 router = APIRouter(prefix="/api/cmr", tags=["cmr"])
@@ -40,9 +39,8 @@ def put_layout(positions: dict):
 @router.get("/{cmr_id}/pdf")
 def pdf(cmr_id: str):
     doc = svc.get_cmr(cmr_id)
-    url = f"{settings.self_base_url}/office/cmr/{cmr_id}/druk?pdf=1"
     try:
-        data = render_url_to_pdf(url)
+        data = pdf_dokumentu("cmr", cmr_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
     # CMR_<PEŁNA nazwa klienta>_<nr>.pdf — jak HDI (feedback 2026-07-17).

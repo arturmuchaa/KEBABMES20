@@ -38,7 +38,10 @@ async def _lifespan(app: FastAPI):
     run_migrations()
     from app.services.app_users_service import ensure_bootstrap_admin
     ensure_bootstrap_admin()
+    from app.services.pdf_zapas import uruchom
+    zapas_pdf = uruchom()
     yield
+    zapas_pdf.set()
     logger.info("app.shutdown")
     close_pool()
 
