@@ -58,9 +58,9 @@ function PolaczenieDialog({ stan, onClose }: { stan: StanSubiekta; onClose: () =
 }
 
 /** Przy odbiorcy: przycisk „Wystaw w Subiekcie” albo stan jego faktury. */
-export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktury }: { kursId: string; orderId: string; klient: string; celKg: number; faktura?: FakturaSubiekt; faktury: Faktury }) {
+export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktury, onOdlaczona }: { kursId: string; orderId: string; klient: string; celKg: number; faktura?: FakturaSubiekt; faktury: Faktury; /** Tylko przed załadunkiem: pozwala odłączyć fakturę usuniętą w Subiekcie. */ onOdlaczona?: () => void }) {
   const app = useApp()
-  const [okno, setOkno] = useState<'wystaw' | 'sprawdz' | null>(null)
+  const [okno, setOkno] = useState<'wystaw' | 'sprawdz' | 'odlacz' | null>(null)
   if (!(faktury.stan?.wlaczone && faktury.stan.skonfigurowany) && !faktura) return null
   const zamknij = () => { setOkno(null); void faktury.odswiez() }
   const wycofaj = () => { fakturySubiektApi.anuluj(faktura!.id).then(() => faktury.odswiez()).catch(e => { app.toast({ kind: 'warn', title: 'Nie wycofano faktury', detail: komunikat(e, '') }); void faktury.odswiez() }) }
@@ -72,11 +72,13 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktu
       {st === 'czeka' && <><span className="tag info">czeka na Subiekta</span><button type="button" className="btn sm ghost" onClick={wycofaj}>Wycofaj</button></>}
       {st === 'w_toku' && <span className="tag info">Subiekt wystawia…</span>}
       {st === 'wystawiona' && <span className="tag ok">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (wydrukuj z Subiekta)'}</span>}
+      {st === 'wystawiona' && onOdlaczona && <button type="button" className="btn sm ghost" onClick={() => setOkno('odlacz')} data-tip="gdy fakturę trzeba wystawić od nowa, np. zmieniło się zamówienie">Odłącz fakturę…</button>}
       {st === 'do_sprawdzenia' && <button type="button" className="btn" onClick={() => setOkno('sprawdz')}><FlagIcon level="warn" size={15} />Sprawdź fakturę w Subiekcie</button>}
     </span>
     {st === 'wystawiona' && faktura!.error && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>{faktura!.error}</div></div>}
     {st === 'blad' && <div className="note crit" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="crit" size={15} /><div><b>Faktura nie powstała.</b> {faktura!.error}</div></div>}
     {okno === 'wystaw' && <WystawDialog kursId={kursId} orderId={orderId} klient={klient} celKg={celKg} onClose={zamknij} />}
+    {okno === 'odlacz' && faktura && <OdlaczDialog f={faktura} onOdlaczona={() => { onOdlaczona?.(); zamknij() }} onClose={zamknij} />}
     {okno === 'sprawdz' && faktura && <SprawdzDialog f={faktura} onClose={zamknij} />}
   </>
 }
@@ -135,6 +137,20 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
         {inne && <label className="ko-chk"><input type="checkbox" className="cbx" checked={zapisz} onChange={e => setZapisz(e.target.checked)} /> Zapisz te ceny w cenniku klienta</label>}
         {!komplet && <p className="muted">Wpisz cenę przy każdej pozycji.</p>}
       </>}
+    </Dialog>
+  )
+}
+
+/** Przed załadunkiem: zamówienie się zmieniło, fakturę usunięto w Subiekcie i trzeba wystawić nową. */
+function OdlaczDialog({ f, onOdlaczona, onClose }: { f: FakturaSubiekt; onOdlaczona: () => void; onClose: () => void }) {
+  const [blad, setBlad] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const odlacz = () => { setBusy(true); setBlad(null); fakturySubiektApi.odlacz(f.id).then(onOdlaczona).catch(e => { setBlad(komunikat(e, 'Nie odłączono faktury')); setBusy(false) }) }
+  return (
+    <Dialog title={`Odłączyć fakturę ${f.invoiceNo}?`} icon={<FlagIcon level="warn" size={20} />} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose} data-autofocus>Wróć</button><button className="btn primary" disabled={busy} onClick={odlacz}>Usunięta w Subiekcie, odłącz</button></>}>
+      <p>Najpierw usuń fakturę <b>{f.invoiceNo}</b> w Subiekcie. PROTRIMA tego nie zrobi za Ciebie.</p>
+      <p>Po odłączeniu można zmienić kilogramy i wystawić nową fakturę.</p>
+      {blad && <div className="note crit" role="alert">{blad}</div>}
     </Dialog>
   )
 }

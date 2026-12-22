@@ -750,6 +750,8 @@ def _zapisz_kurs(conn, vehicle_id: str, plate: str, operator: str,
             " pozycje) VALUES (%s,%s,%s,%s,%s::jsonb)",
             (kurs_id, r.get("order_id"), r.get("wz_id"), r.get("wz_status"),
               json.dumps(r.get("pozycje") or [], default=str)))
+    from app.services.faktury_subiekt_service import przejmij_do_kursu_cx
+    przejmij_do_kursu_cx(conn, kurs_id, [r["order_id"] for r in wzięte if r.get("order_id")])
     return kurs_id
 
 
@@ -776,6 +778,27 @@ def _kg_fv_podzialu(order_id: str) -> Optional[float]:
     return float(v) if v is not None else None
 
 
+#: Rozliczenia „otwarte” (biuro wprowadziło saldo otwarcia) — dopiero wtedy zestawienie
+#: należności może iść do klienta w papierach. Klient wyłączony z rozrachunków nigdy go nie
+#: dostaje; zaległe dokumenty sprzed startu też „otwierają” rozliczenia. Alias zamówienia: `o`.
+POLA_KLIENTA = (
+    "(EXISTS (SELECT 1 FROM clients rc WHERE rc.id = o.client_id AND NOT rc.rozl_wylaczony) "
+    " AND (EXISTS (SELECT 1 FROM rozl_otwarcia ro WHERE ro.client_id = o.client_id) "
+    "      OR EXISTS (SELECT 1 FROM rozl_dokumenty rd WHERE rd.client_id = o.client_id "
+    "                 AND rd.zrodlo='otwarcie' AND rd.usuniety_at IS NULL))) AS rozliczenia_otwarte, "
+    "COALESCE((SELECT rc.rozl_saldo_na_wz FROM clients rc WHERE rc.id = o.client_id), true) AS saldo_na_wz")
+
+
+def wstepne_dane_cmr(order_id: str) -> Dict[str, Any]:
+    """Przewoźnik i numer faktury wpisane przed załadunkiem — kurs je podpowiada, zamiast pytać drugi raz."""
+    r = query_one("SELECT carrier_id, payload FROM cmr_documents WHERE order_id=%s AND przed_zaladunkiem "
+                  "AND loading_id IS NULL ORDER BY COALESCE(scope,'calosc')<>'calosc', created_at LIMIT 1", (order_id,))
+    p = (r or {}).get("payload") or {}
+    return {"transport": {"carrier_id": r["carrier_id"] or "", "plate": (p.get("carrier") or {}).get("plate") or "",
+                          "instructions": p.get("instructions") or ""} if r else None,
+            "faktura_nr": (p.get("attachments") or {}).get("invoice_no") or ""}
+
+
 def zaladunek(loading_id: str) -> Dict[str, Any]:
     """Kurs z papierami do wydruku — per odbiorca.
 
@@ -783,23 +806,17 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
     podziale wysyłki), HDI i CMR. Biuro drukuje komplet, a nie sam WZ —
     kierowca bez CMR nie ruszy, a odbiorca bez HDI nie przyjmie towaru.
     """
+    from app.services import faktury_subiekt_service
     kurs = query_one(
         "SELECT id, plate, finished_at, printed_at, response FROM loadings WHERE id=%s",
         (loading_id,))
     if not kurs:
         raise HTTPException(404, "Kurs nie znaleziony")
     pozycje = []
+    transport = None
     for r in query_all(
             "SELECT lo.order_id, lo.wz_id, lo.wz_status, lo.pozycje, lo.document_snapshot, o.order_no, o.client_name, o.client_id, "
-            # Rozliczenia „otwarte” (biuro wprowadziło saldo otwarcia) — dopiero
-            # wtedy zestawienie należności może iść do klienta w papierach kursu.
-            # Klient wyłączony z rozrachunków nigdy go nie dostaje.
-            # Zaległe dokumenty sprzed startu też „otwierają” rozliczenia.
-            "       (EXISTS (SELECT 1 FROM clients rc WHERE rc.id = o.client_id AND NOT rc.rozl_wylaczony) "
-            "        AND (EXISTS (SELECT 1 FROM rozl_otwarcia ro WHERE ro.client_id = o.client_id) "
-            "             OR EXISTS (SELECT 1 FROM rozl_dokumenty rd WHERE rd.client_id = o.client_id "
-            "                        AND rd.zrodlo='otwarcie' AND rd.usuniety_at IS NULL))) AS rozliczenia_otwarte, "
-            "       COALESCE((SELECT rc.rozl_saldo_na_wz FROM clients rc WHERE rc.id = o.client_id), true) AS saldo_na_wz "
+            f"{POLA_KLIENTA} "
             "FROM loading_orders lo LEFT JOIN client_orders o ON o.id = lo.order_id "
             "WHERE lo.loading_id=%s ORDER BY o.client_name", (loading_id,)):
         oid = r["order_id"]
@@ -819,7 +836,10 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
                 LEFT JOIN wz_documents w ON w.id=lo.wz_id
                 WHERE lo.order_id=%s AND lo.loading_id<>%s
                   AND lo.wz_id IS NOT NULL AND w.loading_id IS NULL LIMIT 1""", (oid, loading_id)))
+        wstepne = wstepne_dane_cmr(oid) if r.get("wz_status") == "do_wystawienia" else {}
+        transport = transport or wstepne.get("transport")
         pozycje.append({
+            "faktura_nr": wstepne.get("faktura_nr") or "",
             "order_id": oid,
             "order_no": r.get("order_no"),
             "client_name": r.get("client_name"),
@@ -849,11 +869,9 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
                 "AND (loading_id=%s OR (loading_id IS NULL AND %s)) ORDER BY created_at", (oid, loading_id, legacy_scope)),
             "palety": palety_kursu_service.druki_palet(oid, loading_id),
             # Faktura z Subiekta do druku razem z kompletem (22.12.2026).
-            "faktura": query_one(
-                "SELECT id, invoice_no AS number FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s "
-                "AND status='wystawiona' AND pdf IS NOT NULL", (loading_id, oid)),
+            "faktura": faktury_subiekt_service.do_druku(loading_id, oid),
         })
-    return {**kurs, "pozycje": pozycje}
+    return {**kurs, "transport": transport, "pozycje": pozycje}
 
 
 def _kg_uslugi_w_kursie(order_id: str, zapisane: List[Dict[str, Any]], snapshot: Any) -> float:

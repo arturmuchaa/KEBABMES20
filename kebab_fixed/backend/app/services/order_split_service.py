@@ -70,6 +70,12 @@ def odmow_edycji_gdy_dokumenty_wystawione(order_id: str) -> None:
     if dokument:
         raise HTTPException(
             400, _KOMUNIKAT_EDYCJA_PO_WYSTAWIENIU.format(numer=dokument["number"]))
+    from app.services.faktury_subiekt_service import faktura_przed
+    faktura = faktura_przed(order_id)
+    if faktura:
+        raise HTTPException(
+            400, f"Zamówienie ma już wystawiony dokument: {faktura}. Żeby je zmienić, usuń fakturę w Subiekcie "
+                 "i odłącz ją w oknie „Wystaw dokumenty przed załadunkiem”.")
 
 
 def _odmow_gdy_dokumenty_wystawione(order_id: str) -> None:
@@ -153,11 +159,15 @@ def podglad_podzialu(order_id: str, cel_kg: float) -> Dict[str, Any]:
 
 
 def zapisz_podzial(order_id: str, cel_kg: float,
-                   per_line: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
-    """Utrwala podział na pozycjach. `per_line` nadpisuje wyliczenie."""
+                   per_line: Optional[Dict[str, int]] = None, *,
+                   przed_zaladunkiem: bool = False) -> Dict[str, Any]:
+    """Utrwala podział na pozycjach. `per_line` nadpisuje wyliczenie.
+
+    `przed_zaladunkiem`: wywołujący zaraz odświeży cały komplet papierów
+    wystawionych przed załadunkiem, więc nic się nie rozjedzie."""
     from app.services.shipment_documents import current
     shipment = current(order_id)
-    if not shipment:
+    if not shipment and not przed_zaladunkiem:
         _odmow_gdy_dokumenty_wystawione(order_id)
     podglad = podglad_podzialu(order_id, cel_kg)
     korekty = per_line or {}

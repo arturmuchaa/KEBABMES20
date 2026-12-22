@@ -14,6 +14,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.models.cmr import CmrForm
+from app.services import dokumenty_przed_zaladunkiem_service as przed
 from app.services import order_split_service as svc
 from app.services import split_documents_service as dokumenty
 
@@ -41,6 +42,24 @@ class KompletDokumentow(BaseModel):
     #: Ten sam formularz, co `/api/cmr/generate`. Oba listy przewozowe idą
     #: z niego: ten sam kierowca i to samo auto, różni je WYŁĄCZNIE zakres.
     cmr: CmrForm = CmrForm()
+
+
+class DokumentyPrzed(BaseModel):
+    cel_kg: float
+    invoice_no: str = ""
+    hdi_fv: bool = False
+    cmr: CmrForm = CmrForm()
+
+
+@router.get("/{order_id}/przed-zaladunkiem")
+def dokumenty_przed(order_id: str):
+    """Okno „Wystaw dokumenty przed załadunkiem” — ten sam kształt co kurs."""
+    return przed.widok(order_id)
+
+
+@router.post("/{order_id}/przed-zaladunkiem")
+def wystaw_przed(order_id: str, body: DokumentyPrzed):
+    return przed.wystaw(order_id, body.cel_kg, body.invoice_no, body.hdi_fv, body.cmr.model_dump())
 
 
 @router.post("/{order_id}/split/preview")

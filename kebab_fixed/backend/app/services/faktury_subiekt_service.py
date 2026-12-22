@@ -42,8 +42,38 @@ SEKUNDY_POLACZENIA = 60
 _MAX_PDF = 10 * 1024 * 1024
 _ZAJMUJE = ("czeka", "w_toku", "wystawiona", "do_sprawdzenia")
 _POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, lines, net_value, status, "
-         "invoice_no, invoice_net, invoice_vat, invoice_gross, due_date, error, (pdf IS NOT NULL) AS has_pdf, "
+         "invoice_no, invoice_net, invoice_vat, invoice_gross, due_date, error, (pdf IS NOT NULL) AS has_pdf, przed_zaladunkiem, "
          "created_at, created_by, issued_at")
+
+
+# ── Faktura przed załadunkiem ───────────────────────────────────────────
+# Kursu jeszcze nie ma, więc zlecenie wisi na zamówieniu pod kluczem zastępczym;
+# pierwszy zakończony kurs przejmuje je w tej samej transakcji, w której powstaje.
+
+_PRZED = "przed:"
+
+
+def klucz_przed(order_id: str) -> str:
+    return _PRZED + order_id
+
+
+def przejmij_do_kursu_cx(conn, loading_id: str, order_ids: List[str]) -> None:
+    for oid in sorted(order_ids):
+        # Ta sama blokada co w `zlec` — faktura nie może powstać „obok” zamykanego kursu.
+        cx_query_one(conn, "SELECT id FROM client_orders WHERE id=%s FOR UPDATE", (oid,))
+        cx_execute(conn, "UPDATE faktury_subiekt SET loading_id=%s WHERE loading_id=%s", (loading_id, klucz_przed(oid)))
+
+
+def faktura_przed(order_id: str) -> Optional[str]:
+    """Opis faktury wystawionej (albo właśnie wystawianej) przed załadunkiem tego zamówienia."""
+    r = query_one("SELECT invoice_no FROM faktury_subiekt WHERE loading_id=%s AND status = ANY(%s)",
+                  (klucz_przed(order_id), list(_ZAJMUJE)))
+    return f"faktura {r['invoice_no'] or 'w trakcie wystawiania'}" if r else None
+
+
+def do_druku(loading_id: str, order_id: str) -> Optional[Dict[str, Any]]:
+    return query_one("SELECT id, invoice_no AS number FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s "
+                     "AND status='wystawiona' AND pdf IS NOT NULL", (loading_id, order_id))
 
 
 # ── Połączenie z programem przy Subiekcie ──────────────────────────────
@@ -78,11 +108,17 @@ def stan() -> Dict[str, Any]:
 # ── Propozycja: co i po ile na fakturze ────────────────────────────────
 
 def _pozycja_kursu(loading_id: str, order_id: str) -> Dict[str, Any]:
-    r = query_one("""SELECT lo.pozycje, lo.document_snapshot, lo.wz_status, o.client_id, o.client_name, o.order_no,
-                            c.country, c.nip, c.vat_ue_status, c.invoice_currency, c.rozl_termin_fv
-                       FROM loading_orders lo JOIN client_orders o ON o.id=lo.order_id
-                       LEFT JOIN clients c ON c.id=o.client_id
-                      WHERE lo.loading_id=%s AND lo.order_id=%s""", (loading_id, order_id))
+    klient = """o.client_id, o.client_name, o.order_no, c.country, c.nip, c.vat_ue_status, c.invoice_currency, c.rozl_termin_fv
+                       FROM client_orders o LEFT JOIN clients c ON c.id=o.client_id"""
+    if loading_id == klucz_przed(order_id):
+        r = query_one(f"SELECT {klient} WHERE o.id=%s", (order_id,))
+        if r:
+            r = {**r, "document_snapshot": {"lines": query_all(
+                "SELECT * FROM client_order_lines WHERE order_id=%s ORDER BY position, id", (order_id,))}}
+    else:
+        r = query_one(f"""SELECT lo.pozycje, lo.document_snapshot, lo.wz_status, {klient}
+                            JOIN loading_orders lo ON lo.order_id=o.id
+                           WHERE lo.loading_id=%s AND o.id=%s""", (loading_id, order_id))
     if not r:
         raise HTTPException(404, "Zamówienie nie należy do tego kursu")
     if not r["client_id"]:
@@ -203,8 +239,23 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
     fid = cuid()
     with transaction() as conn:
         # Blokada odbiorcy kursu: dwa kliknięcia albo dwa komputery = jedna faktura.
-        poz = cx_query_one(conn, "SELECT wz_status FROM loading_orders WHERE loading_id=%s AND order_id=%s FOR UPDATE",
-                           (loading_id, order_id))
+        przed = loading_id == klucz_przed(order_id)
+        if przed:
+            cx_query_one(conn, "SELECT id FROM client_orders WHERE id=%s FOR UPDATE", (order_id,))
+            from app.services.dokumenty_przed_zaladunkiem_service import przeszkoda
+            powod, _ = przeszkoda(order_id)
+            if powod:
+                raise HTTPException(409, powod)
+            poz = None
+        else:
+            poz = cx_query_one(conn, "SELECT wz_status FROM loading_orders WHERE loading_id=%s AND order_id=%s FOR UPDATE",
+                               (loading_id, order_id))
+            # Faktura sprzed załadunku obejmuje całe zamówienie, także to, co pojedzie następnym autem.
+            wczesniej = cx_query_one(conn, "SELECT invoice_no FROM faktury_subiekt WHERE order_id=%s AND loading_id<>%s "
+                                           "AND przed_zaladunkiem AND status = ANY(%s)", (order_id, loading_id, list(_ZAJMUJE)))
+            if wczesniej:
+                raise HTTPException(409, f"To zamówienie ma już fakturę {wczesniej['invoice_no'] or 'w trakcie wystawiania'} "
+                                         "wystawioną na całość przed załadunkiem")
         jest = cx_query_one(conn, "SELECT invoice_no FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s AND status = ANY(%s)",
                             (loading_id, order_id, list(_ZAJMUJE)))
         if jest:
@@ -212,10 +263,10 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         if (poz or {}).get("wz_status") == "wystawiony":
             raise HTTPException(409, "Dokumenty tego odbiorcy są już wystawione — fakturę wystaw w Subiekcie")
         cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg,
-                                lines, net_value, status, created_by)
-                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s)""",
+                                lines, net_value, status, created_by, przed_zaladunkiem)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s)""",
                    (fid, loading_id, order_id, p["client_id"], p["client_name"], currency, p["wdt"], cel_kg, p["kg"],
-                    json.dumps(pozycje), netto, operator))
+                    json.dumps(pozycje), netto, operator, przed))
     do_cennika = [{**l, "price": l["price"]} for l in pozycje
                   if (ceny[(l["product_type_id"], l["recipe_id"])]).get("zapisz")]
     if do_cennika:
@@ -246,6 +297,17 @@ def rozstrzygnij(faktura_id: str, numer: Optional[str], brutto: Any = None) -> D
     if not r:
         _faktura(faktura_id)
         raise HTTPException(409, "To zlecenie nie wymaga sprawdzenia")
+    return _faktura(faktura_id)
+
+
+def odlacz(faktura_id: str) -> Dict[str, Any]:
+    """Biuro usunęło w Subiekcie fakturę wystawioną przed załadunkiem (np. zmieniło się zamówienie)."""
+    r = query_one("UPDATE faktury_subiekt SET status='anulowana' WHERE id=%s AND status='wystawiona' AND loading_id LIKE %s RETURNING id",
+                  (faktura_id, _PRZED + "%"))
+    if not r:
+        _faktura(faktura_id)
+        raise HTTPException(409, "Tej faktury nie można odłączyć — auto jest już załadowane albo faktura jeszcze powstaje")
+    logger.info("faktura_subiekt.odlaczona", extra={"faktura_id": faktura_id})
     return _faktura(faktura_id)
 
 
@@ -338,7 +400,14 @@ def sprawdz_decyzje(loading_id: str, decyzje: List[Dict[str, Any]]) -> None:
         kto = f["client_name"] or "odbiorca"
         if f["status"] != "wystawiona":
             raise HTTPException(409, f"{kto}: faktura jest w trakcie wystawiania w Subiekcie — poczekaj na numer")
-        if abs(float(d.get("cel_kg") or 0) - float(f["cel_kg"])) > 1e-6 or str(d.get("invoice_no") or "").strip() != f["invoice_no"]:
+        cel = float(f["cel_kg"])
+        if f["przed_zaladunkiem"] and loading_id != klucz_przed(f["order_id"]):
+            # Faktura powstała z zamówienia. Gdy na auto weszło mniej, papiery opisują to, co wyjechało,
+            # a fakturę koryguje biuro w Subiekcie (okno o tym mówi).
+            r = _pozycja_kursu(loading_id, f["order_id"])
+            cel = min(cel, round(sum(int(l["qty"] or 0) * float(l["kg_per_unit"] or 0)
+                                     for l in _linie_wysylki(r, f["order_id"]) if not l.get("usluga")), 3))
+        if abs(float(d.get("cel_kg") or 0) - cel) > 1e-3 or str(d.get("invoice_no") or "").strip() != f["invoice_no"]:
             raise HTTPException(409, f"{kto}: faktura {f['invoice_no']} jest na {float(f['kg']):g} kg — papiery muszą mieć ten sam numer i te same kilogramy")
 
 

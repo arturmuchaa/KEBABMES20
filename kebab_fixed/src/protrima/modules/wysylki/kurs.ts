@@ -35,12 +35,30 @@ export interface PozycjaKursu {
   cmr: DokKursu[]
   /** Zapisany w biurze podział: kg na fakturę (podpowiedź startowa). */
   kg_fv_podzial?: number | null
+  /** Numer faktury wpisany w dokumentach wystawionych przed załadunkiem. */
+  faktura_nr?: string
   /** Druk „WZ na PALETY” — palety zwrotne, które wyjechały tym kursem do klienta. */
   palety?: DrukPalet[]
   /** Faktura wystawiona w Subiekcie z tego kursu — tylko gdy jest jej PDF. */
   faktura?: { id: string; number: string } | null
 }
-export interface Kurs { id: string; plate: string; finished_at: string | null; printed_at: string | null; pozycje: PozycjaKursu[] }
+export interface Kurs {
+  id: string; plate: string; finished_at: string | null; printed_at: string | null; pozycje: PozycjaKursu[]
+  /** Przewoźnik wpisany w dokumentach wystawionych przed załadunkiem. */
+  transport?: { carrier_id: string; plate: string; instructions: string } | null
+  /** Tylko przed załadunkiem: dlaczego nie można już tu wystawić i który kurs otworzyć. */
+  przeszkoda?: string | null
+  kurs_id?: string | null
+}
+/**
+ * „Wystaw dokumenty przed załadunkiem” (22.12.2026) to ten sam ekran co papiery kursu:
+ * zamówienie udaje kurs z jednym odbiorcą, a kurs po załadunku przejmuje numery i fakturę.
+ */
+const PRZED = 'przed:'
+export const NAZWA_PRZED = 'Wystaw dokumenty przed załadunkiem'
+export const kluczPrzed = (orderId: string) => PRZED + orderId
+export const czyPrzed = (kursId: string) => kursId.startsWith(PRZED)
+export const zamowieniePrzed = (kursId: string) => kursId.slice(PRZED.length)
 
 /**
  * Decyzja biura dla jednego odbiorcy: dwa POŁĄCZONE pola — kg na fakturę i kg na WZ.
@@ -102,6 +120,7 @@ export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, 
   const czekajace = doWystawienia(k)
   if (!czekajace.length) return { blad: 'W tym kursie nic nie czeka na wystawienie.' }
   const orders = []
+  const wiecej = czyPrzed(k?.id ?? '') ? 'jest w zamówieniu' : 'wyjechało'
   for (const p of czekajace) {
     const d = decyzje[p.order_id] ?? PUSTA_DECYZJA
     const kg = kgNaFakture(p, d)
@@ -110,8 +129,8 @@ export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, 
     if ((fvTekst || wzTekst) && (!fvTekst || !Number.isFinite(parseFloat(fvTekst.replace(/\s/g, '').replace(',', '.')))))
       return { blad: `${kto}: wpisz kilogramy na fakturę albo na WZ.` }
     if (kg < -1e-6 || liczba(d.kgWz) < -1e-6) return { blad: `${kto}: kilogramy nie mogą być ujemne.` }
-    if (kg > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na fakturę nie może iść więcej niż wyjechało${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
-    if (wzTekst && liczba(d.kgWz) > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na WZ nie może iść więcej niż wyjechało${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
+    if (kg > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na fakturę nie może iść więcej niż ${wiecej}${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
+    if (wzTekst && liczba(d.kgWz) > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na WZ nie może iść więcej niż ${wiecej}${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
     // Całość na WZ: dokumentów do faktury nie ma, więc HDI do faktury też nie.
     const zero = kg <= 1e-6
     orders.push({ order_id: p.order_id, cel_kg: zero ? 0 : Math.round(kg * 1000) / 1000, invoice_no: zero ? '' : d.fakturaNr.trim(), hdi_fv: zero ? false : d.hdiFv })
@@ -224,6 +243,7 @@ export async function drukujZaznaczone(papiery: PapierKursu[], nazwa: string): P
 
 /** Decyzja startowa: zapisany w biurze podział (kg na FV), inaczej całość na fakturę. */
 export function startowaDecyzja(p: PozycjaKursu): Decyzja {
-  if (p.kg_fv_podzial == null || tylkoUsluga(p)) return { ...PUSTA_DECYZJA }
-  return wpiszKg(p, { ...PUSTA_DECYZJA }, 'fv', doPola(Math.min(p.kg_fv_podzial, kgSprzedazy(p))))
+  const pusta = { ...PUSTA_DECYZJA, fakturaNr: p.faktura_nr ?? '' }
+  if (p.kg_fv_podzial == null || tylkoUsluga(p)) return pusta
+  return wpiszKg(p, pusta, 'fv', doPola(Math.min(p.kg_fv_podzial, kgSprzedazy(p))))
 }

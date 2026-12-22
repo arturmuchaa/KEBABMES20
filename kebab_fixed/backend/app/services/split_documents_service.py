@@ -797,5 +797,9 @@ def wystaw_komplet_z_podzialu(order_id: str, forma_cmr: Dict[str, Any],
     """Przycisk „Wystaw komplet dokumentów”: bez załadunku — papiery przed
     załadunkiem; gdy auto jest ładowane albo kurs zakończony — jak dotąd."""
     if _bez_zaladunku(order_id):
+        from app.services import faktury_subiekt_service as faktury
+        cel = query_one("SELECT invoice_kg_target FROM client_orders WHERE id=%s", (order_id,)) or {}
+        faktury.sprawdz_decyzje(faktury.klucz_przed(order_id), [
+            {"order_id": order_id, "cel_kg": cel.get("invoice_kg_target"), "invoice_no": forma_cmr.get("invoice_no")}])
         return wystaw_przed_zaladunkiem(order_id, forma_cmr, hdi_fv)
     return wystaw_komplet(order_id, forma_cmr, hdi_fv)

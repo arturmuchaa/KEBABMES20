@@ -17,7 +17,7 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 /**
  * Dokumenty zamówienia — dwie grupy, żeby skutek było widać przed kliknięciem:
  * „Wydruki” niczego nie zmieniają w systemie, „Dokumenty wydania” nadają numer,
- * a WZ (także z podziału wysyłki) dodatkowo zdejmuje towar ze stanu.
+ * a WZ dodatkowo zdejmuje towar ze stanu.
  * „Wszystkie dokumenty zamówienia”: WM/WZ, HDI, CMR i zestawienie należności w jednej
  * liście (także po realizacji) — ptaszek przy dokumencie i „Drukuj zaznaczone” składa
  * jeden PDF. Gdy serwer nie odda listy, zostaje dotychczasowa lista WZ/WM z zamówienia.
@@ -93,7 +93,7 @@ export function DocumentsTab({ order }: { order: Order }) {
               skutek={closed ? undefined : 'numer'} onClick={() => (closed ? app.genHdi(order.id) : setPytajHdi(true))} wylaczony={draft ? najpierw : undefined} />
             <Kafel tytul="Wystaw CMR…" opis="list przewozowy: przewoźnik, faktura" ikona={<FileText size={18} />} skutek="numer"
               onClick={() => app.openCmr(order.id)} wylaczony={draft ? najpierw : undefined} />
-            <Kafel tytul="Podział wysyłki…" opis="część na fakturę, reszta na WZ" ikona={<Split size={18} />} skutek="stan"
+            <Kafel tytul="Wystaw dokumenty przed załadunkiem…" opis="faktura, WZ, HDI i CMR w jednym oknie" ikona={<Split size={18} />} skutek="numer"
               onClick={() => app.splitOrder(order.id)} wylaczony={draft ? najpierw : closed ? 'Zamówienie zamknięte' : undefined} />
           </div>
         </section>

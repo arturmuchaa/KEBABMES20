@@ -31,7 +31,7 @@ export function OrderDocumentsMenu({ order, onCmr, onSplit }: { order: ClientOrd
       <DropdownMenuItem onSelect={() => navigate(`/office/wz/nowy?order=${order.id}`)}><Truck aria-hidden="true" />Wystaw WZ</DropdownMenuItem>
       <DropdownMenuItem onSelect={onCmr}><FileText aria-hidden="true" />Wystaw CMR</DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onSplit}><Split aria-hidden="true" />Podział wysyłki na fakturę i WZ</DropdownMenuItem>
+      <DropdownMenuItem onSelect={onSplit}><Split aria-hidden="true" />Wystaw dokumenty przed załadunkiem</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu></>
 }

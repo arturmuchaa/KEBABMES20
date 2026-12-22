@@ -470,7 +470,8 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
                                   "AND qty_invoice IS NOT NULL LIMIT 1", (o["id"],)):
                 raise HTTPException(409, f"Zamówienie {o['order_no']} ma zapisany podział WZ/faktura — "
                                          "usuń podział, przenieś sztuki i podziel zamówienia ponownie")
-            docs = _dokumenty(conn, o["id"])
+            from app.services.faktury_subiekt_service import faktura_przed
+            docs = _dokumenty(conn, o["id"]) + [f for f in [faktura_przed(o["id"])] if f]
             if docs:
                 raise HTTPException(409, f"Zamówienie {o['order_no']} ma wystawione dokumenty "
                                          f"({', '.join(docs)}) — najpierw je anuluj")

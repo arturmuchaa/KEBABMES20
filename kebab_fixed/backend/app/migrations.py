@@ -2326,6 +2326,8 @@ _DDL: list[str] = [
         claimed_at    TIMESTAMPTZ,
         issued_at     TIMESTAMPTZ
     )""",
+    # Faktura wystawiona przed załadunkiem: `loading_id` = 'przed:<zamówienie>', aż przejmie ją kurs.
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS przed_zaladunkiem BOOLEAN NOT NULL DEFAULT false",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_faktury_subiekt_wysylka ON faktury_subiekt (loading_id, order_id) "
     "WHERE status IN ('czeka','w_toku','wystawiona','do_sprawdzenia')",

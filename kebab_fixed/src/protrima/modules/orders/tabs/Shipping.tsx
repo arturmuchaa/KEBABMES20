@@ -12,7 +12,7 @@ const GateIcon = ({ s }: { s: G }) => s === 'ok' ? <CheckCircle2 size={18} color
 /**
  * Wysyłka: co się dzieje z autem, co dalej i czy wszystko gotowe (bramki).
  * Zwykła droga: magazynier skanuje palety na auto i kończy kurs → biuro wystawia papiery kursu.
- * Bez skanowania załadunku: ręczne „Wystaw WZ…” albo podział wysyłki — przyciski drugorzędne.
+ * Bez skanowania załadunku: ręczne „Wystaw WZ…” albo dokumenty przed załadunkiem — przyciski drugorzędne.
  */
 export function ShippingTab({ order }: { order: Order }) {
   const app = useApp()
@@ -102,8 +102,8 @@ export function ShippingTab({ order }: { order: Order }) {
               <div className="si-h">Towar wyjeżdża bez skanowania załadunku?</div>
               <button className="btn sm" disabled={toShip === 0} onClick={() => app.issueWz(order.id)} data-tip={toShip === 0 ? 'Brak wyrobu w magazynie do wydania' : undefined}><FileText size={14} />Wystaw WZ…</button>
               <span className="si-d">całość na WZ — zdejmuje towar ze stanu</span>
-              <button className="btn sm" onClick={() => app.splitOrder(order.id)}><Split size={14} />Podział wysyłki…</button>
-              <span className="si-d">część na fakturę, reszta na WZ</span>
+              <button className="btn sm" onClick={() => app.splitOrder(order.id)}><Split size={14} />Wystaw dokumenty przed załadunkiem…</button>
+              <span className="si-d">faktura, WZ, HDI i CMR, zanim magazyn zeskanuje auto</span>
             </div>
           )}
           <p className="ship-foot">Planowanie kursów i pojazdów — na razie w starym MES.</p>

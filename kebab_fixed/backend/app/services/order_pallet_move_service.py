@@ -38,9 +38,11 @@ def _spec(l: Dict[str, Any]) -> tuple:
 
 
 def _dokumenty(conn, order_id: str) -> List[str]:
+    from app.services.faktury_subiekt_service import faktura_przed
+    faktura = faktura_przed(order_id)
     return [r["number"] for r in cx_query_all(
         conn, "SELECT number FROM wz_documents WHERE source_type='order' AND source_id=%s "
-              "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at", (order_id,))]
+              "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at", (order_id,))] + ([faktura] if faktura else [])
 
 
 def _uzyte_numery(conn, order_id: str) -> set:

@@ -30,7 +30,7 @@ export interface AppApi {
   /** `przedZaladunkiem` — HDI z rozpisu zamówienia, zanim towar zeskanowano na auto. */
   /** `usluga`: HDI na pozycje usługowe (towar usługobiorcy), osobny numer. */
   genHdi(orderId: string, przedZaladunkiem?: boolean, usluga?: boolean): void
-  /** Podział wysyłki na fakturę i WZ (karta robocza). */
+  /** „Wystaw dokumenty przed załadunkiem” (karta robocza). */
   splitOrder(orderId: string): void
   /** Papiery kursu po załadunku (karta robocza). */
   openKurs(id: string, plate?: string): void

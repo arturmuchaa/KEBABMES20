@@ -143,14 +143,14 @@ describe('zakładka Dokumenty', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(app.genHdi).toHaveBeenCalledWith('o1')
     expect((screen.getByRole('button', { name: /Wystaw WZ/ }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: /Podział wysyłki/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: /Wystaw dokumenty przed załadunkiem/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('skutek słowem: WZ i podział zdejmują towar ze stanu, HDI i CMR nadają numer, wydruki bez skutku', () => {
+  it('skutek słowem: WZ zdejmuje towar ze stanu, HDI, CMR i dokumenty przed załadunkiem nadają numer, wydruki bez skutku', () => {
     mount()
     const skutek = (nazwa: RegExp) => screen.getByRole('button', { name: nazwa }).querySelector('.dt-s')?.textContent ?? null
     expect(skutek(/Wystaw WZ/)).toBe('zdejmuje towar ze stanu')
-    expect(skutek(/Podział wysyłki/)).toBe('zdejmuje towar ze stanu')
+    expect(skutek(/Wystaw dokumenty przed załadunkiem/)).toBe('nadaje numer')
     expect(skutek(/Wystaw HDI/)).toBe('nadaje numer')
     expect(skutek(/Wystaw CMR/)).toBe('nadaje numer')
     expect(skutek(/^Zamówienie/)).toBeNull()
@@ -161,7 +161,7 @@ describe('zakładka Dokumenty', () => {
 
   it('szkic: dokumenty wydania zablokowane z powodem w podpowiedzi, wydruki działają', () => {
     mount('draft')
-    for (const n of [/Wystaw WZ/, /Wystaw HDI/, /Wystaw CMR/, /Podział wysyłki/]) {
+    for (const n of [/Wystaw WZ/, /Wystaw HDI/, /Wystaw CMR/, /Wystaw dokumenty przed załadunkiem/]) {
       const b = screen.getByRole('button', { name: n }) as HTMLButtonElement
       expect(b.disabled).toBe(true)
       expect(b.dataset.tip).toBe('Najpierw potwierdź zamówienie')

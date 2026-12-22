@@ -36,10 +36,9 @@ import { DrukarkaDialog } from './drukarka/PanelDrukarki'
 import { WzZamowienia } from './modules/orders/wz/WzZamowienia'
 import { ListaKompletacjiDialog } from './modules/orders/druk/ListaKompletacji'
 import { CmrDialog, generujHdi } from './modules/orders/dokumenty/Cmr'
-import { PodzialWysylki } from './modules/orders/podzial/PodzialWysylki'
 import { PrzyjecieEditor } from './modules/przyjecia/formularz/PrzyjecieEditor'
 import { PapieryKursu } from './modules/wysylki/PapieryKursu'
-import { computeMetrics as metryki } from './data/model'
+import { kluczPrzed } from './modules/wysylki/kurs'
 import { Placeholder } from './modules/misc/Placeholder'
 import { KartyPkModule } from './modules/karty-pk/KartyPkModule'
 import { SledzenieModule } from './modules/sledzenie/SledzenieModule'
@@ -224,7 +223,7 @@ function Shell() {
   const genHdi = useCallback((id: string, przedZaladunkiem?: boolean, usluga?: boolean) => { void generujHdi(id, t => toastRef.current?.(t), !!przedZaladunkiem, !!usluga) }, [])
   const splitOrder = useCallback((id: string) => {
     const o = orders.find(x => x.id === id)
-    openTab({ id: `split:${id}`, kind: 'split', key: id, title: `Podział ${o?.no ?? ''}`, icon: FileText })
+    openTab({ id: `split:${id}`, kind: 'split', key: id, title: `Dokumenty ${o?.no ?? ''}`, icon: FileText })
   }, [orders, openTab])
   const issueWz = useCallback((id: string) => {
     const o = orders.find(x => x.id === id)
@@ -464,8 +463,7 @@ function Shell() {
     const isActive = t.id === active
     if (t.kind === 'order') return <OrderTab orderId={t.key} active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     const done = `done:${t.id}`
-    if (t.kind === 'split') { const o = orders.find(x => x.id === t.key); return <PodzialWysylki orderId={t.key} orderNo={o?.no ?? ''} clientName={o?.client.name ?? ''} kgCalosc={o ? metryki(o).orderedKg : 0}
-      active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); gotoOrders({ select: t.key, tab: 'documents' }) })} /> }
+    if (t.kind === 'split') return <PapieryKursu kursId={kluczPrzed(t.key)} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); gotoOrders({ select: t.key, tab: 'documents' }) })} />
     if (t.kind === 'kurs') return <PapieryKursu kursId={t.key} active={isActive} setCmds={setCmds} onDone={stala(done, () => closeTab(t.id))} />
     if (t.kind === 'wz-stock') return <WzZamowienia wybor={wzWybor.current[t.id] ?? []} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); delete wzWybor.current[t.id]; gotoStock() })} />
     if (t.kind === 'wz') return <WzZamowienia orderId={t.key} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); gotoOrders({ select: t.key, tab: 'documents' }) })} />

@@ -73,6 +73,11 @@ def rozstrzygnij(faktura_id: str, dto: Rozstrzygniecie):
     return svc.rozstrzygnij(faktura_id, dto.numer, dto.brutto)
 
 
+@router.post("/{faktura_id}/odlacz")
+def odlacz(faktura_id: str):
+    return svc.odlacz(faktura_id)
+
+
 @router.get("/{faktura_id}/pdf")
 def pdf(faktura_id: str):
     p = svc.pdf(faktura_id)

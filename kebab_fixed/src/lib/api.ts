@@ -2150,6 +2150,12 @@ export interface SplitCancelResult {
   returned_qty?: number
 }
 
+/** „Wystaw dokumenty przed załadunkiem”: odpowiedź ma kształt kursu z jednym odbiorcą. */
+export const przedZaladunkiemApi = {
+  get: (orderId: string) => get<any>(`/client-orders/${encodeURIComponent(orderId)}/przed-zaladunkiem`),
+  wystaw: (orderId: string, d: { cel_kg: number; invoice_no: string; hdi_fv: boolean }, cmr: Record<string, unknown>) =>
+    post<any>(`/client-orders/${encodeURIComponent(orderId)}/przed-zaladunkiem`, { ...d, cmr }),
+}
 export const orderSplitApi = {
   // Czytane przy otwarciu okna podziału: dokumenty powstają z tego, co leży
   // w bazie, więc ekran musi to znać, zanim biuro cokolwiek wpisze.
@@ -3315,6 +3321,8 @@ export const fakturySubiektApi = {
       lines: lines.map(l => ({ product_type_id: l.productTypeId, recipe_id: l.recipeId, price: l.price, zapisz: l.zapisz })) }).then(mapFakturaSubiekt),
   kurs: (loadingId: string) => get<any[]>(`/faktury-subiekt/kurs/${encodeURIComponent(loadingId)}`).then(r => (Array.isArray(r) ? r : []).map(mapFakturaSubiekt)),
   anuluj: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/anuluj`, {}).then(mapFakturaSubiekt),
+  /** Biuro usunęło w Subiekcie fakturę wystawioną przed załadunkiem. */
+  odlacz: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/odlacz`, {}).then(mapFakturaSubiekt),
   rozstrzygnij: (id: string, numer: string | null, brutto: number | null) =>
     post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/rozstrzygnij`, { numer, brutto }).then(mapFakturaSubiekt),
   pdfUrl: (id: string) => `${BASE}/faktury-subiekt/${encodeURIComponent(id)}/pdf`,

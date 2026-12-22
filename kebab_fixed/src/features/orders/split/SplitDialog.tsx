@@ -474,7 +474,7 @@ export function SplitDialog({ orderId, onClose, kgCalosc, orderNo, clientName }:
       <DialogContent className="orders-dialog flex max-h-[90vh] w-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden rounded-xl border-slate-200 bg-white p-0 gap-0" onInteractOutside={e => { if (saving || issuing || cancelling) e.preventDefault() }}>
         <header className="order-section-head bg-slate-50 pr-12">
           <div>
-            <DialogTitle className="text-base font-semibold">Podział wysyłki — faktura i WZ</DialogTitle>
+            <DialogTitle className="text-base font-semibold">Wystaw dokumenty przed załadunkiem</DialogTitle>
             <DialogDescription className="mt-1 text-xs text-slate-600">
               {orderNo ? `Zamówienie ${orderNo}` : `Zamówienie ${orderId}`}
               {clientName ? ` · ${clientName}` : ''}

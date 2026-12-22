@@ -172,7 +172,7 @@ export function dzialania(d: Dok, kontekst: { wzZHdi?: Set<string> } = {}): Reco
     w.dopisz = an ? nie('dokument jest anulowany') : tak
     w.anuluj = an ? nie('dokument jest już anulowany')
       : kontekst.wzZHdi?.has(d.id) ? nie('do tej WZ jest wystawione HDI — najpierw anuluj HDI (zakładka HDI)')
-      : r.split_scope ? nie('dokument podziału wysyłki — anuluj komplet z zamówienia (zakładka Dokumenty)')
+      : r.split_scope ? nie('dokument z kompletu — anuluj go w oknie „Wystaw dokumenty przed załadunkiem”')
       : r.source_type === 'order' && (r.loaded_at || r.loading_status) ? nie('po załadunku towar jest na aucie — anulowanie oddałoby na stan coś, czego nie ma')
       : (r.source_type === 'order' || r.source_type === 'manual') ? tak
       : nie('ten rodzaj WZ anuluje się w miejscu, z którego powstał')
