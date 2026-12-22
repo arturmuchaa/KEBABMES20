@@ -29,6 +29,10 @@ describe('następny krok zamówienia — jedno słowo na liście, w panelu i na 
     expect(krok(zam({ delivery_date: zaDni(1) }))).toMatchObject({ kod: 'palety', pilne: true })
     expect(krok(zam({ delivery_date: zaDni(1) }, {}, PALETA('created')))).toMatchObject({ kod: 'brak-wyrobu', pilne: true })
   })
+  it('zmniejszony karton bez nowej kartki → pilne „Wydrukuj nową kartkę”, także w trakcie załadunku', () => {
+    const p = PALETA('cold_storage').map(x => ({ ...x, nowaKartka: true }))
+    expect(krok(zam({ delivery_date: zaDni(5) }, { qty_stock: 20 }, p))).toMatchObject({ kod: 'kartka', pilne: true, tab: 'pallets', dopisek: 'karton 000801' })
+  })
   it('komplet i palety rozpisane → „Czeka na załadunek”; skan na auto → „W załadunku”', () => {
     expect(krok(zam({ delivery_date: zaDni(3) }, { qty_stock: 20 }, PALETA('packed')))).toMatchObject({ kod: 'czeka-zaladunek', akcja: false })
     expect(krok(zam({ delivery_date: zaDni(0) }, { qty_stock: 20 }, PALETA('loaded')))).toMatchObject({ kod: 'w-zaladunku', akcja: false })

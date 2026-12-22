@@ -74,6 +74,10 @@ export interface Pallet {
   printCount?: number
   by?: string
   batches: string[]
+  /** Sztuki ujęte z kartonu, na które magazyn jeszcze czeka. */
+  ujecia?: import('@/lib/api').UjecieKartonu[]
+  /** Zmniejszony po ostatnim wydruku — na naklejonej kartce jest stara ilość. */
+  nowaKartka?: boolean
 }
 
 export type DocKind = 'ZAM' | 'KOMP' | 'PAL' | 'WZ' | 'CMR' | 'HDI'

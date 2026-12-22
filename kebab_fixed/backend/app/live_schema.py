@@ -32,7 +32,7 @@ TEMATY: dict[str, tuple[str, ...]] = {
     "wyrob": (
         "finished_goods", "finished_units", "stock_cartons", "stock_carton_lines",
         "order_pallets", "order_pallet_items", "cold_storage_positions", "cold_storage_weighings",
-        "plan_line_pallets", "seasoned_pallets",
+        "plan_line_pallets", "seasoned_pallets", "carton_ujecia",
     ),
     "plan": (
         "production_plans", "production_plan_lines", "plan_line_pallets", "plan_batch_balance",

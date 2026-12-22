@@ -19,6 +19,8 @@ import { kgPl, roznicaPl } from './wazenieMrozni'
 import { Karta, Znacznik } from './components/Karta'
 import { PlanMrozni } from './PlanMrozni'
 import { locationText } from './mrozniaSlots'
+import { BrakiKartonu } from './BrakiKartonu'
+import { podsumujUjecia } from './ujecia'
 
 const STATUS: Record<NonNullable<KartonDoWazenia['status']>, { t: string; zielony: boolean }> = {
   planned: { t: 'ROZPISANY — sztuki nie skanowane', zielony: false },
@@ -42,7 +44,7 @@ function Pole({ etykieta, children, szeroka = false }: { etykieta: string; child
   )
 }
 
-export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj }: {
+export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj, onZwaz }: {
   karton: KartonDoWazenia
   onZamknij: () => void
   /** Tylko dla kartonu w mroźni. */
@@ -51,7 +53,12 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj }:
   onDodruk?: () => void
   /** Karton w pakowaniu — przejdź do pakowania. */
   onPakuj?: () => void
+  /** Karton, z którego ujęto sztuki — zważ i wydrukuj nową kartkę. */
+  onZwaz?: () => void
 }) {
+  const uj = podsumujUjecia(karton.ujecia)
+  const brakPozycji = (p: { recipeName: string; productTypeName?: string; packagingName?: string; kgPerUnit: number }) => (uj.brakuje ? uj.pokaz : [])
+    .filter(u => u.recipeName === p.recipeName && u.kgPerUnit === p.kgPerUnit && u.productTypeName === (p.productTypeName ?? '') && u.packagingName === (p.packagingName ?? '')).reduce((a, u) => a + u.qty, 0)
   const st = STATUS[karton.status ?? 'planned']
   const w = karton.lastWeighing
   const pozycje = karton.lines ?? []
@@ -111,7 +118,7 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj }:
         </Pole>
         <Pole etykieta="Zawartość">
           <span className="hmi-v10-mono text-[22px] font-bold leading-none">
-            {karton.qty ?? 0} szt · {kgPl(karton.netKg ?? 0)} kg
+            {uj.brakuje ? `${(karton.qty ?? 0) - uj.szt} z ` : ''}{karton.qty ?? 0} szt · {kgPl((karton.netKg ?? 0) - (uj.brakuje ? uj.kg : 0))} kg
           </span>
         </Pole>
       </div>
@@ -123,7 +130,8 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj }:
           <button type="button" onClick={() => setMapa(true)} className="min-h-12 rounded-lg border px-4 font-bold">Mapa / zmień miejsce</button>
         </section> : null}
         {/* ── Ważenie — pierwsze pytanie przy kartonie ──────────────────── */}
-        <section data-testid="wazenie-kartonu" className="flex shrink-0 items-center gap-5 rounded-2xl px-5 py-4"
+        {uj.sa ? <BrakiKartonu ujecia={karton.ujecia!} qty={karton.qty ?? 0} netKg={karton.netKg ?? 0} nowaKartka={karton.nowaKartka} />
+        : <section data-testid="wazenie-kartonu" className="flex shrink-0 items-center gap-5 rounded-2xl px-5 py-4"
           style={{ background: wag.tlo, border: `2px solid ${wag.ramka}` }}>
           <span aria-hidden className="grid shrink-0 place-items-center rounded-full text-[26px] font-extrabold"
             style={{ width: 56, height: 56, background: 'var(--panel)', color: wag.kolor, border: `2px solid ${wag.ramka}` }}>
@@ -148,19 +156,19 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj }:
               </div>
             )}
           </div>
-        </section>
+        </section>}
 
         {/* ── Skład i partie ─────────────────────────────────────────────── */}
         <div className="grid min-h-0 gap-3" style={{ gridTemplateColumns: partie.length ? 'minmax(0, 3fr) minmax(0, 2fr)' : '1fr' }}>
           <Karta tytul="Skład kartonu" tresc={false}
-            prawo={pelny ? <span style={{ color: '#166534', fontWeight: 800 }}>✓ spakowane</span> : undefined}>
+            prawo={uj.brakuje ? <span style={{ color: '#92400e', fontWeight: 800 }}>brakuje {uj.szt} szt.</span> : pelny ? <span style={{ color: '#166534', fontWeight: 800 }}>✓ spakowane</span> : undefined}>
             <div data-testid="sklad-kartonu">
               {pozycje.length ? pozycje.map((p, i) => (
                 <div key={i} className="flex items-center gap-4 px-4 py-3"
                   style={{ borderTop: i ? '1px solid var(--lineSoft)' : undefined }}>
                   <span className="hmi-v10-mono shrink-0 text-[26px] font-bold leading-none"
                     style={{ color: pelny ? 'var(--success)' : 'var(--ink)' }}>
-                    {p.qty}<span style={{ color: 'var(--mut)' }}> × </span>{kgPl(p.kgPerUnit, 3)}
+                    {brakPozycji(p) ? <>{p.qty - brakPozycji(p)}<span style={{ color: 'var(--amb)' }}> z </span></> : null}{p.qty}<span style={{ color: 'var(--mut)' }}> × </span>{kgPl(p.kgPerUnit, 3)}
                     <span style={{ fontSize: '.55em', color: 'var(--mut)' }}> kg</span>
                   </span>
                   <span className="min-w-0 flex-1">
@@ -198,13 +206,17 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj }:
       {/* ── Akcje ────────────────────────────────────────────────────────── */}
       <div className="flex shrink-0 flex-wrap gap-2 px-6 py-3"
         style={{ background: 'var(--panel)', borderTop: '1px solid var(--line)' }}>
-        {onPakuj ? (
+        {uj.sa && onZwaz ? (
+          <button type="button" onClick={onZwaz} className="rounded-xl px-8 text-[20px] font-extrabold text-white"
+            style={{ background: 'var(--accent)', minHeight: 64 }}>{uj.brakuje ? `Dołożone ${uj.szt} szt., zważ karton` : 'Zważ karton'}</button>
+        ) : null}
+        {onPakuj && !uj.sa ? (
           <button type="button" onClick={onPakuj} className="rounded-xl px-6 py-3.5 text-[18px] font-extrabold text-white"
             style={{ background: 'var(--accent)' }}>Pakuj ten karton</button>
         ) : null}
         {onWyjazd ? (
-          <button type="button" onClick={onWyjazd} className="rounded-xl px-6 py-3.5 text-[18px] font-extrabold text-white"
-            style={{ background: 'var(--accent)' }}>Wyjedź z mroźni (poprawki)</button>
+          <button type="button" onClick={onWyjazd} className="rounded-xl px-6 py-3.5 text-[18px] font-extrabold"
+            style={uj.sa ? { background: 'var(--panel)', border: '1px solid var(--line)' } : { background: 'var(--accent)', color: '#fff' }}>Wyjedź z mroźni (poprawki)</button>
         ) : null}
         {onDodruk ? (
           <button type="button" onClick={onDodruk} className="rounded-xl px-6 py-3.5 text-[17px] font-bold"

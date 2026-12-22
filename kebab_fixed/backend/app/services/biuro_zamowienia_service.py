@@ -479,6 +479,10 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
         nr = format_carton_no(paleta.get("carton_no"))
         if stan in ("loaded", "shipped") or paleta.get("loaded_vehicle_id"):
             raise HTTPException(409, f"Karton {nr} jest na aucie albo wydany — zdejmij go z auta przed przeniesieniem")
+        if cx_query_one(conn, "SELECT 1 AS x FROM carton_ujecia WHERE pallet_id=%s AND settled_at IS NULL LIMIT 1",
+                        (pallet_id,)):
+            raise HTTPException(409, f"Z kartonu {nr} ujęto sztuki i czeka on na dołożenie albo ważenie — "
+                                     "najpierw to dokończ")
         na_palecie = {r["order_line_id"]: int(r["qty"]) for r in cx_query_all(
             conn, "SELECT order_line_id, qty FROM order_pallet_items WHERE pallet_id=%s", (pallet_id,))}
         ile_wg_linii: Dict[str, int] = {}

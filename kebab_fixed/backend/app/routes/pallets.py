@@ -39,6 +39,7 @@ def scan(body: PalletScanRequest, request: Request):
         body.action,
         operator=_subject_label(getattr(request.state, "subject", None)) or "",
         vehicle_id=body.vehicle_id or None,
+        ujecie=body.ujecie or None,
     )
     if body.include_vehicle_state and body.vehicle_id.strip() and body.action in ("loaded", "undo"):
         return vehicle_loading_service.with_vehicle_state(result, body.vehicle_id.strip())

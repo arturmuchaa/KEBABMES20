@@ -21,7 +21,7 @@ function pamietana(): string {
   try { return localStorage.getItem(OSTATNIA_PALETA) ?? '' } catch { return '' }
 }
 
-export function WazenieKartonu({ karton, palety, onGotowe, onAnuluj, onPozniej }: {
+export function WazenieKartonu({ karton, palety, onGotowe, onAnuluj, onPozniej, przycisk = 'Zatwierdź, drukuj etykietę i do mroźni' }: {
   karton: KartonDoWazenia
   palety: PaletaMrozni[]
   /** Po zapisie; `bladDruku` = zapisane, ale etykieta nie wyszła. */
@@ -29,6 +29,8 @@ export function WazenieKartonu({ karton, palety, onGotowe, onAnuluj, onPozniej }
   onAnuluj: () => void
   /** „Zważ później" — karton wjeżdża bez ważenia, na liście „do zważenia". */
   onPozniej?: () => void
+  /** Przy załadunku karton po zważeniu jedzie na auto, nie do mroźni. */
+  przycisk?: string
 }) {
   const waga = useScale()
   const [paletaId, setPaletaId] = useState(() => {
@@ -62,7 +64,9 @@ export function WazenieKartonu({ karton, palety, onGotowe, onAnuluj, onPozniej }
     setZapis(true); setBlad('')
     try {
       const w = await magazynApi.mrozniaWazenie({
-        code: karton.code, palletTypeId: paleta.id, grossKg: brutto, mode: reczny ? 'manual' : 'auto' })
+        code: karton.code, palletTypeId: paleta.id, grossKg: brutto, mode: reczny ? 'manual' : 'auto',
+        // Karton z brakiem trafia tu tylko z karty, po „Dołożone”.
+        dolozone: karton.ujecia?.some(u => u.tryb === 'dorob') })
       const bladDruku = await drukujEtykieteWagi(w)
       onGotowe(w, bladDruku)
     } catch (e) {
@@ -188,7 +192,7 @@ export function WazenieKartonu({ karton, palety, onGotowe, onAnuluj, onPozniej }
             <button type="button" onClick={() => void zatwierdz()} disabled={!mozna}
               className="flex-1 rounded-2xl px-6 py-5 text-[24px] font-extrabold"
               style={{ background: mozna ? 'var(--accent)' : 'var(--line)', color: '#fff' }}>
-              {zapis ? 'Zapisuję…' : 'Zatwierdź, drukuj etykietę i do mroźni'}
+              {zapis ? 'Zapisuję…' : przycisk}
             </button>
           </div>
         </section>

@@ -151,6 +151,23 @@ _DDL: list[str] = [
         operator TEXT, weighed_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
     "CREATE INDEX IF NOT EXISTS idx_cold_weighings_container ON cold_storage_weighings(container_id, weighed_at DESC)",
+    # Sztuki ujęte ze spakowanego kartonu dla innego zamówienia (22.12.2026).
+    # Bez klucza obcego do palety: odłożona i przypięta z powrotem trzyma swoje id.
+    """CREATE TABLE IF NOT EXISTS carton_ujecia (
+        id TEXT PRIMARY KEY,
+        pallet_id TEXT NOT NULL,
+        carton_no TEXT,
+        order_line_id TEXT,
+        recipe_id TEXT, recipe_name TEXT, product_type_id TEXT, product_type_name TEXT,
+        packaging_id TEXT, packaging_name TEXT, kg_per_unit NUMERIC NOT NULL,
+        qty INTEGER NOT NULL CHECK (qty > 0),
+        tryb TEXT NOT NULL,
+        target_order_id TEXT, target_order_no TEXT, target_client_name TEXT,
+        operator TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        reduced_at TIMESTAMPTZ,
+        settled_at TIMESTAMPTZ, settled_by TEXT, settled_how TEXT, settled_where TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_carton_ujecia_pallet ON carton_ujecia(pallet_id)",
     # Rejestr wydruków (19.11.2026): co, kto, na jakim komputerze i drukarce.
     # Bez niego nie było widać, czy kartki palet w ogóle wydrukowano (TRUVA).
     # `id` nadaje klient — ponowienie z kolejki offline nie dubluje wpisu.

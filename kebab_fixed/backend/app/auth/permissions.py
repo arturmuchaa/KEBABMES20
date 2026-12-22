@@ -214,6 +214,9 @@ def permission_for_path(path: str, method: str = "GET") -> str:
     # załadunek — magazynier wybiera klienta, skanuje, przekazuje do biura.
     if _matches(path, "/api/magazyn/wydanie-sztuk"):
         return "wydanie"
+    # „Nie ma z czego dołożyć" przy aucie: karton z ujętymi sztukami maleje (22.12.2026).
+    if _matches(path, "/api/magazyn/zaladunek"):
+        return "wydanie"
     # Mroźnia to robota wydania (ta sama co skan palety do mroźni).
     if _matches(path, "/api/magazyn/mroznia"):
         return "wydanie"

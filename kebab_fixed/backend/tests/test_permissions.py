@@ -277,3 +277,8 @@ def test_usuniecie_kartonu_tylko_biuro():
     p = permission_for_path("/api/stock-cartons/c1", "DELETE")
     assert p == "office"
     assert not can_access({"kind": "operator", "departments": ["magazyn"]}, p)
+
+
+def test_zmniejszenie_kartonu_przy_zaladunku_nalezy_do_wydania():
+    """22.12.2026: magazynier przy aucie zmniejsza karton, z którego ujęto sztuki."""
+    assert permission_for_path("/api/magazyn/zaladunek/zmniejsz-karton", "POST") == "wydanie"

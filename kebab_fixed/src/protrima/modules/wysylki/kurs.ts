@@ -42,6 +42,8 @@ export interface PozycjaKursu {
   faktura_nr?: string
   /** Druk „WZ na PALETY” — palety zwrotne, które wyjechały tym kursem do klienta. */
   palety?: DrukPalet[]
+  /** Kartony z ujętymi sztukami: jeszcze niepełne albo rozstrzygnięte na załadunku. */
+  ujecia?: import('@/lib/api').UjecieKartonu[]
   /** Faktura wystawiona w Subiekcie z tego kursu — tylko gdy jest jej PDF. */
   faktura?: { id: string; number: string } | null
 }

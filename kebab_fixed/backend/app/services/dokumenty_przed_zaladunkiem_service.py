@@ -39,6 +39,7 @@ def przeszkoda(order_id: str) -> Tuple[Optional[str], Optional[str]]:
 
 
 def widok(order_id: str) -> Dict[str, Any]:
+    from app.services import ujecie_kartonu_service
     from app.services.loading_service import POLA_KLIENTA, wstepne_dane_cmr
     powod, kurs_id = przeszkoda(order_id)
     o = query_one("SELECT o.id AS order_id, o.order_no, o.client_name, o.client_id, o.invoice_kg_target, "
@@ -71,6 +72,7 @@ def widok(order_id: str) -> Dict[str, Any]:
             "kg_fv_podzial": float(o["invoice_kg_target"]) if o["invoice_kg_target"] is not None else None,
             "linie": faktury_subiekt_service.widok_linii({"document_snapshot": {"lines": linie}}, order_id),
             "faktura_nr": wstepne["faktura_nr"], "wz": wz, "hdi": hdi, "cmr": cmr, "palety": [],
+            "ujecia": ujecie_kartonu_service.dla_papierow(order_id),
             "faktura": faktury_subiekt_service.do_druku(klucz, order_id),
         }],
     }

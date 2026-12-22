@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut, Split, Warehouse } from 'lucide-react'
+import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut, Split, Warehouse, PackageMinus } from 'lucide-react'
 import { useApp, Dialog } from '../../../shell/context'
 import { useOrders } from '../../../data/store'
 import { computeMetrics, kg, num, palletKg, palletQty, PALLET_STATUS, type Order, type Pallet } from '../../../data/model'
@@ -13,6 +13,7 @@ import { nasluchujWydrukow } from '@/lib/druk/rejestr'
 import { orderPalletsApi, type OrderPallet } from '@/lib/api'
 import { WyjazdZBiuraDialog } from '../biuro/WyjazdZBiura'
 import { PrzeniesSztukiDialog } from '../biuro/PrzeniesSztuki'
+import { UjeciaPalety, UjmijSztukiDialog } from '../biuro/UjmijSztuki'
 import { PrzeniesPaletyDialog } from '../biuro/PrzeniesPalety'
 import { WyjazdZMrozniDialog } from '../biuro/WyjazdZMrozni'
 import { PodzielDostawyDialog } from '../biuro/PodzielDostawy'
@@ -40,7 +41,7 @@ function PaletyZamowienia({ order }: { order: Order }) {
   const m = computeMetrics(order)
   const [selNo, setSelNo] = useState<number | null>(order.pallets[0]?.no ?? null)
   const [marked, setMarked] = useState<number[]>([])
-  const [dlg, setDlg] = useState<null | { t: 'new' } | { t: 'edit'; p: Pallet } | { t: 'del'; p: Pallet } | { t: 'auto' } | { t: 'wyjazd' } | { t: 'przenies'; p: Pallet } | { t: 'mroznia'; p: Pallet } | { t: 'przeniesPalety' } | { t: 'podziel' } | { t: 'naMagazyn' }>(null)
+  const [dlg, setDlg] = useState<null | { t: 'new' } | { t: 'edit'; p: Pallet } | { t: 'del'; p: Pallet } | { t: 'auto' } | { t: 'wyjazd' } | { t: 'przenies'; p: Pallet } | { t: 'ujmij'; p: Pallet } | { t: 'mroznia'; p: Pallet } | { t: 'przeniesPalety' } | { t: 'podziel' } | { t: 'naMagazyn' }>(null)
   const [busy, setBusy] = useState(false)
   const [blad, setBlad] = useState<string | null>(null)
   const [wszystkiePoz, setWszystkiePoz] = useState(false)
@@ -107,6 +108,9 @@ function PaletyZamowienia({ order }: { order: Order }) {
     { ...pasek[5], wMenu: false, krotko: 'Na magazyn' },
   ]
   const akcjePalety = (p: Pallet): Akcja[] => closed ? [] : [
+    { id: 'ujmij', label: 'Ujmij sztuki…', icon: <PackageMinus size={14} />, disabled: busy,
+      ukryta: !((p.status === 'packed' || p.status === 'cold') && palletQty(p) > 1),
+      tip: 'Wyjmij część sztuk ze spakowanego kartonu dla innego zamówienia — karton zostaje, nowy nie powstaje', run: () => setDlg({ t: 'ujmij', p }) },
     { id: 'przenies-sztuki', label: 'Przenieś sztuki…', icon: <ArrowRightLeft size={14} />, disabled: busy,
       ukryta: !((p.status === 'created' || p.status === 'packed' || p.status === 'cold') && palletQty(p) > 0),
       tip: 'Daj sztuki z tego kartonu innemu zamówieniu — także innego klienta', run: () => setDlg({ t: 'przenies', p }) },
@@ -208,8 +212,9 @@ function PaletyZamowienia({ order }: { order: Order }) {
                   <dt>Załadowano</dt><dd className="num">{sel.loadedAt ?? '—'}</dd>
                   <dt>Rejestracja</dt><dd>{sel.by ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><ScanLine size={14} />{sel.by}</span> : '—'}</dd>
                 </dl>
+                <UjeciaPalety key={sel.id} order={order} p={sel} closed={closed} />
                 <AkcjeRzeczy tytul={`Działania na palecie ${sel.no}`} akcje={akcjePalety(sel)} />
-                <WazeniePalety p={sel} />
+                {!sel.ujecia?.length && <WazeniePalety p={sel} />}
                 {!closed && sel.status !== 'created' && <div className="note"><Lock size={15} /><div>Paleta jest w obiegu ({PALLET_STATUS[sel.status].toLowerCase()}) — zawartość zmienisz po cofnięciu na halę.{sel.status === 'cold' || sel.status === 'packed' ? ' Sztuki możesz przenieść do innego zamówienia. Cały karton przeniesiesz z tym samym numerem i miejscem w mroźni; przy części sztuk karton wyjedzie z mroźni.' : ''}</div></div>}
               </div>
             </div>
@@ -241,6 +246,7 @@ function PaletyZamowienia({ order }: { order: Order }) {
         pallets={order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')}
         onClose={() => { setDlg(null); setMarked([]) }} />}
       {dlg?.t === 'mroznia' && <WyjazdZMrozniDialog order={order} p={dlg.p} onClose={() => setDlg(null)} />}
+      {dlg?.t === 'ujmij' && <UjmijSztukiDialog palletId={dlg.p.id} onClose={() => setDlg(null)} />}
       {dlg?.t === 'przenies' && <PrzeniesSztukiDialog palletId={dlg.p.id} onClose={() => setDlg(null)} />}
       {dlg?.t === 'auto' && <RozpisDialog order={order} wolne={wolne()} busy={busy} blad={blad} onClose={() => { setDlg(null); setBlad(null) }}
         onSave={plan => zapisz(fresh => zDodanymi(fresh, plan.map(p => ({ items: p.items }))), `Utworzono ${ile(plan.length, 'paletę', 'palety', 'palet')}`)} lineOf={lineOf} />}
@@ -272,11 +278,11 @@ function PalletCard({ order, p, sel, marked, onSelect, onMark }: { order: Order;
         {p.items.map(it => { const l = order.lines.find(x => x.id === it.lineId); return (
           <li key={it.lineId}><span>{l ? <><Rodzaj p={l.product} />{l.recipe} {l.kgPerUnit} kg<Tuleja n={l.packaging} /></> : 'pozycja usunięta'} × {it.qty}</span><span>{l ? kg(it.qty * l.kgPerUnit) : '—'}</span></li>) })}
       </ul>
-      {p.printedAt
+      {p.nowaKartka ? <div className="pprint warn-ink strong">wydrukuj nową kartkę</div> : p.printedAt
         ? <div className="pprint">{`wydrukowano ${p.printedAt}${p.printedBy ? ` · ${p.printedBy}` : ''}${(p.printCount ?? 0) > 1 ? ` · ${p.printCount}×` : ''}`}</div>
         : <div className="pprint warn-ink">kartka niewydrukowana</div>}
       <div className="pf">
-        <PalletStatusLabel status={p.status} />
+        {p.ujecia?.length ? <span className="tag warn">{p.ujecia.some(u => u.tryb === 'dorob') ? `brakuje ${p.ujecia.filter(u => u.tryb === 'dorob').reduce((a, u) => a + u.qty, 0)} szt.` : 'do zważenia'}</span> : <PalletStatusLabel status={p.status} />}
         <PalletFlow status={p.status} />
         <span className="tot">{kg(palletKg(order, p))}</span>
       </div>

@@ -21,6 +21,7 @@ from app.db import execute, query_all, query_one
 from app.logging_config import get_logger
 from app.services import pallets_service, settings_service
 from app.services.mroznia_lokalizacje_service import location
+from app.services.ujecie_kartonu_service import nowe_kartki, otwarte
 from app.utils.ids import cuid, format_carton_no
 from app.utils.wazenie_mrozni import werdykt
 
@@ -285,11 +286,13 @@ def sprawdz(code: str) -> Dict[str, Any]:
         "batches": _partie("pallet_id", p["id"]),
         "lastWeighing": ostatnie_wazenie(p["id"]),
         "location": location('order', p['id']) if stan == 'cold_storage' else None,
+        "ujecia": otwarte([p["id"]]).get(p["id"], []),
+        "nowaKartka": bool(nowe_kartki([p["id"]])),
     }
 
 
 def zwaz_i_wstaw(code: str, pallet_type_id: str, gross_kg: float, mode: str,
-                 operator: str = "") -> Dict[str, Any]:
+                 operator: str = "", dolozone: bool = False) -> Dict[str, Any]:
     """Zapisz ważenie i wstaw karton do mroźni (jeśli jeszcze nie stoi)."""
     info = sprawdz(code)
     if info["result"] == "GONE":
@@ -299,6 +302,10 @@ def zwaz_i_wstaw(code: str, pallet_type_id: str, gross_kg: float, mode: str,
     if not info["full"] and not info.get('scannerless'):
         raise HTTPException(409, {"code": "NOT_FULL",
                                   "message": "Ważymy tylko pełny karton — dopakuj go najpierw"})
+    brakuje = sum(u["qty"] for u in info.get("ujecia") or [] if u["tryb"] == "dorob")
+    if brakuje and not dolozone:
+        raise HTTPException(409, {"code": "MISSING_PIECES",
+                                  "message": f"W kartonie brakuje {brakuje} szt. — dołóż je i zważ karton z jego karty"})
     try:
         gross = float(gross_kg)
     except (TypeError, ValueError):
@@ -333,6 +340,13 @@ def zwaz_i_wstaw(code: str, pallet_type_id: str, gross_kg: float, mode: str,
          paleta["tareMaxKg"], paleta["marginPct"], w["grossKg"], w["netKg"], w["diffKg"],
          w["ok"], tryb, operator or "", bool(paleta.get("returnable")), paleta.get("assetType") or ""),
     )
+    if info.get("ujecia"):
+        # Zważony ze stanem z rozpisu: nic już nie brakuje, nowa kartka wydrukowana.
+        # Zmniejszony decyzją przy załadunku trzyma ślad, kto i gdzie — dla papierów biura.
+        execute("UPDATE carton_ujecia SET settled_at=now(), settled_by=COALESCE(settled_by, %s), "
+                "settled_where=COALESCE(settled_where, 'waga'), "
+                "settled_how=COALESCE(settled_how, CASE WHEN tryb='dorob' THEN 'dolozone' ELSE 'zwazony' END) "
+                "WHERE pallet_id=%s AND settled_at IS NULL", (operator or "", info["id"]))
     logger.info("magazyn.mroznia.wazenie", extra={
         "container_id": info["id"], "carton_no": info["cartonNo"], "order_no": info.get("orderNo"),
         "pallet_no": info.get("palletNo"), "gross_kg": w["grossKg"],

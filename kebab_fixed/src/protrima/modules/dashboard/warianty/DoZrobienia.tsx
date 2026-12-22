@@ -30,7 +30,8 @@ export function DoZrobieniaPanel({ open, pending, haccp, kursy }: {
   const z = open.map(x => ({ ...x, k: nastepnyKrok(x.o, x.m) }))
   const poz = (o: Order, m: Metrics, k: Krok): Pozycja => ({
     key: o.id, no: o.no, pilne: k.pilne,
-    opis: <>
+    // Kartka przed klientem: wąski pas ucina koniec opisu.
+    opis: k.kod === 'kartka' ? <><b>nowa kartka: {k.dopisek}</b> · {o.client.name}</> : <>
       {o.client.name} · {k.pilne ? <b>{relDay(o.delivery)}</b> : o.delivery ? relDay(o.delivery) : 'bez terminu'}
       {/* Pilne rozpisanie palet przy braku wyrobu — brak nie może zniknąć za krokiem „palety”.
           Przed „szt. bez palety”: wąski pas ucina koniec opisu, a nazwa pasa i tak mówi o paletach. */}
@@ -49,9 +50,10 @@ export function DoZrobieniaPanel({ open, pending, haccp, kursy }: {
     run: () => app.openKurs(k.id, k.plate),
   }))
 
+  const kartki = wg('kartka')
   const pasy: Pas[] = [
     { kod: 'potwierdz', tytul: 'Potwierdź', pozycje: wg('potwierdz'), pusto: 'Brak szkiców do potwierdzenia.', wiecej: () => app.gotoOrders({ view: 'drafts' }) },
-    { kod: 'palety', tytul: 'Rozpisz palety', pozycje: wg('palety'), pusto: 'Wyrób gotowy ma rozpisane palety.', wiecej: () => app.gotoOrders({ view: 'active' }) },
+    { kod: 'palety', tytul: kartki.length ? 'Kartki i palety' : 'Rozpisz palety', pozycje: [...kartki, ...wg('palety')], pusto: 'Wyrób gotowy ma rozpisane palety.', wiecej: () => app.gotoOrders({ view: 'active' }) },
     // Kursy są na Pulpicie niżej (panel „Kursy po załadunku”), nie na liście zamówień.
     { kod: 'papiery', tytul: 'Papiery kursu', pozycje: papiery, pusto: 'Żaden kurs nie czeka na papiery.', wiecej: () => document.querySelector('.dash .p-ship')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) },
     { kod: 'haccp', tytul: 'Kontrola HACCP', ile: haccp, pozycje: haccp > 0 ? [{ key: 'haccp', no: `${haccp} ${odm(haccp, 'dostawa', 'dostawy', 'dostaw')}`, pilne: false, opis: 'bez kompletu kontroli · ostatnie 14 dni', run: () => app.openModule('przyjecia') }] : [], pusto: 'Kontrole przyjęć są kompletne.', wiecej: () => app.openModule('przyjecia') },

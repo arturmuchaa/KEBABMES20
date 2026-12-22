@@ -108,6 +108,11 @@ describe('Podział pozycji na fakturę i WZ', () => {
     fireEvent.click(k2.getByRole('button', { name: 'Całość na WZ' }))
     expect(k2.queryByRole('table')).toBeNull(); expect(k2.getByText('bez faktury')).toBeTruthy()
   })
+  it('biuro widzi, że magazyn zmniejszył karton przy załadunku', async () => {
+    zal.get.mockResolvedValue({ id: 'k1', plate: 'KR 1', finished_at: null, printed_at: null, pozycje: [{ ...P, ujecia: [{ id: 'u1', cartonNo: '000931', tryb: 'dorob', qty: 3, kgPerUnit: 25, recipeName: 'HINDI', decyzja: 'zmniejszony', gdzie: 'zaladunek', rozliczone: null, rozliczyl: 'Magazynier' }] }] })
+    await mount()
+    expect(screen.getByRole('status', { name: 'Kartony TESTOWY' }).textContent).toMatch(/Karton 000931: zmniejszony przy załadunku o 3 × HINDI 25 kg.*Czeka na nową kartkę i ważenie/)
+  })
   it('zapisany podział wraca ze wskazaniami; zmiana kilogramów ich nie gubi', () => {
     const p = { ...P, kg_fv_podzial: 2000, linie: P.linie!.map(l => ({ ...l, qty_invoice: F.szt[l.id as 'h1'] })) }
     const d = startowaDecyzja(p), [hindi, dana] = grupyPozycji(p)

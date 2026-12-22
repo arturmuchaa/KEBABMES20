@@ -2353,6 +2353,9 @@ export interface OrderPallet {
   printCount?:    number
   /** Ostatnie ważne ważenie z hali (null — nie ważono albo unieważnione). */
   weighing?:      PalletWeighing | null
+  ujecia?:        UjecieKartonu[]
+  /** Karton zmniejszony po ostatnim wydruku kartki. */
+  nowaKartka?:    boolean
 }
 
 export interface PalletWeighing { grossKg: number; netKg: number; diffKg: number | null; ok: boolean; palletType: string; operator: string; at: string | null }
@@ -2393,6 +2396,8 @@ function mapPallet(raw: any): OrderPallet {
     lastPrintBy:     raw.ostatni_wydruk_kto ?? raw.lastPrintBy ?? null,
     printCount:      Number(raw.liczba_wydrukow ?? raw.printCount ?? 0),
     weighing:        raw.wazenie !== undefined ? mapWeighing(raw.wazenie) : (raw.weighing ?? null),
+    ujecia:          raw.ujecia ?? [],
+    nowaKartka:      !!(raw.nowa_kartka ?? raw.nowaKartka),
   }
 }
 
@@ -2743,6 +2748,23 @@ export type ScanResultCode =
   /** Paleta z usuniętego/zmienionego zamówienia czeka na zgodne zamówienie odbiorcy. */
   | 'WAITING_FOR_ORDER'
 
+/** Sztuki ujęte ze spakowanego kartonu dla innego zamówienia (22.12.2026).
+ *  `dorob` — w kartonie brakuje; `mniejszy` — rozpis już zmniejszony, czeka na nową kartkę. */
+export interface UjecieKartonu {
+  id: string; palletId: string; cartonNo: string; tryb: 'dorob' | 'mniejszy'; qty: number; kgPerUnit: number
+  recipeName: string; productTypeName: string; packagingName: string; dlaKlienta: string; dlaZamowienia: string
+  kto: string; kiedy: string; decyzja: '' | 'dolozone' | 'zmniejszony' | 'zwazony'; rozliczyl: string; rozliczone: string | null; gdzie: string
+}
+export type DecyzjaUjecia = 'dolozone' | 'zmniejsz'
+/** Odmowa skanu na auto: karton czeka na decyzję magazynu. `qty`/`kg` = rozpis kartonu. */
+export interface NiepelnyKarton { ujecia: UjecieKartonu[]; cartonNo: string; clientName: string; orderNo: string; qty: number; kg: number
+  /** Tylu dołożonych sztuk produkcja jeszcze nie zgłosiła — bez nich załadunek się nie zakończy. */
+  nieNaStanie?: number
+  /** Karton był też zmniejszony — musi przejść przez wagę. */
+  doWagi?: boolean
+  /** Na naklejonej kartce jest stara ilość, biuro nie wydrukowało jeszcze nowej. */
+  nowaKartka?: boolean }
+
 export interface VehiclePalletWeighing {
   id: string
   grossKg: number
@@ -2885,9 +2907,11 @@ export const palletScanApi = {
     operator = '',
     vehicleId = '',
     includeVehicleState = false,
+    ujecie?: 'dolozone',
   ) =>
     post<any>('/pallets/scan', { code, action, operator, vehicle_id: vehicleId,
       ...(includeVehicleState ? { include_vehicle_state: true } : {}),
+      ...(ujecie ? { ujecie } : {}),
     })
       .then(raw => ({
         ...mapScanResult(raw),
@@ -5004,10 +5028,12 @@ export const magazynApi = {
   /** Co to za karton i czy pełny (= ważenie obowiązkowe). */
   mrozniaSprawdz: (code: string) => post<KartonDoWazenia>('/magazyn/mroznia/sprawdz', { code }),
   /** Zapis ważenia + wjazd do mroźni. Werdykt liczy serwer. */
-  mrozniaWazenie: (b: { code: string; palletTypeId: string; grossKg: number; mode: 'auto' | 'manual' }) =>
+  mrozniaWazenie: (b: { code: string; palletTypeId: string; grossKg: number; mode: 'auto' | 'manual'; dolozone?: boolean }) =>
     post<WazenieMrozni>('/magazyn/mroznia/wazenie',
-      { code: b.code, pallet_type_id: b.palletTypeId, gross_kg: b.grossKg, mode: b.mode }),
+      { code: b.code, pallet_type_id: b.palletTypeId, gross_kg: b.grossKg, mode: b.mode, ...(b.dolozone ? { dolozone: true } : {}) }),
   /** Wyjazd kartonu z mroźni do pakowania — poprawki (29.09.2026). */
+  /** „Nie ma z czego dołożyć” przy załadunku: karton i zamówienie maleją, karton czeka na wagę. */
+  zmniejszKarton: (code: string) => post<KartonDoWazenia>('/magazyn/zaladunek/zmniejsz-karton', { code }),
   mrozniaWyjazd: (code: string) =>
     post<{ result: 'SUCCESS' | 'NOT_IN_COLD' | 'GONE' | 'INVALID'; cartonNo?: string; clientName?: string }>(
       '/magazyn/mroznia/wyjazd', { code }),
@@ -5140,6 +5166,9 @@ export interface KartonDoWazenia {
   lines?: PozycjaSkladu[]
   batches?: PartiaWKartonie[]
   lastWeighing?: WazenieMrozni | null
+  /** Biuro ujęło sztuki z tego kartonu — ostrzeżenie do ważenia. */
+  ujecia?: UjecieKartonu[]
+  nowaKartka?: boolean
 }
 
 export interface WazenieMrozni {
@@ -5323,6 +5352,12 @@ export interface WynikPrzeniesieniaSztuk {
   cartonNo: string; sourceCartonNo: string; sourceWithdrawnFromColdStorage: boolean
   wholeCarton: boolean; labelClientChanged: boolean
 }
+export interface UjecieOpcje {
+  palletId: string; palletNo: number; cartonNo: string; status: string; orderId: string; orderNo: string; clientName: string
+  items: PozycjaDoPrzeniesienia[]
+  /** Zamówienia, którym brakuje wyrobu z kartonu; `brakuje` per pozycja kartonu. */
+  orders: Array<{ orderId: string; orderNo: string; clientName: string; delivery: string | null; brakuje: Record<string, number> }>
+}
 export interface WynikKursu {
   ok: boolean; plate?: string
   orders: Array<{ order_id: string; order_no: string; client_name: string; pallets: number; skipped?: string; wz_number?: string | null; wz_status?: string; hdi_number?: string | null; hdi_error?: string | null }>
@@ -5344,6 +5379,13 @@ export const biuroApi = {
         target_order_id: body.targetOrderId, zrodlo: body.zrodlo,
         items: body.items.map(i => ({ line_id: i.lineId, qty: i.qty, target_line_id: i.targetLineId, change_packaging: i.changePackaging })),
       }),
+  /** Ujęcie sztuk ze spakowanego kartonu — karton zostaje, nowy nie powstaje (22.12.2026). */
+  ujecieOpcje: (palletId: string) => req<UjecieOpcje>('GET', `/biuro/palety/${encodeURIComponent(palletId)}/ujecie`),
+  ujmij: (palletId: string, b: { targetOrderId: string; tryb: 'dorob' | 'mniejszy'; items: Array<{ lineId: string; qty: number }> }) =>
+    req<{ ok: boolean; cartonNo: string; qty: number; targetOrderNo: string }>('POST', `/biuro/palety/${encodeURIComponent(palletId)}/ujecie`,
+      { target_order_id: b.targetOrderId, tryb: b.tryb, items: b.items.map(i => ({ line_id: i.lineId, qty: i.qty })) }),
+  ujecieDecyzja: (palletId: string, decyzja: 'dolozone' | 'zmniejsz') =>
+    req<{ ok: boolean }>('POST', `/biuro/palety/${encodeURIComponent(palletId)}/ujecie/decyzja`, { decyzja }),
   usunKartonMagazynowy: (cartonId: string) =>
     req<{ ok: boolean; cartonNo: string; unitsReleased: number }>('DELETE', `/biuro/kartony-magazynowe/${encodeURIComponent(cartonId)}`),
   /** Pojedyncze sztuki z wyrobu gotowego do innego zamówienia — bez kartonu (właściciel 22.12.2026). */

@@ -64,6 +64,8 @@ class PalletScanRequest(BaseModel):
     action: str
     operator: str = ""
     vehicle_id: str = ""
+    # Karton z ujętymi sztukami: dolozone = sztuki wróciły (22.12.2026).
+    ujecie: str = ""
     include_vehicle_state: bool = False  # HMI: zapis + potwierdzony stan auta w jednym żądaniu
 
 

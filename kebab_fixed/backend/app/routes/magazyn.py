@@ -11,7 +11,7 @@ from app.services.packing_correction_service import undo_pack
 from pydantic import BaseModel, Field
 
 from app.services import magazyn_pakowanie_service as svc
-from app.services import mroznia_wazenie_service, settings_service
+from app.services import mroznia_wazenie_service, settings_service, ujecie_kartonu_service
 from app.services import mroznia_lokalizacje_service as lokalizacje
 from app.logging_config import get_logger
 
@@ -141,6 +141,7 @@ class Wazenie(BaseModel):
     pallet_type_id: str
     gross_kg: float
     mode: str = "auto"
+    dolozone: bool = False  # ujęte sztuki wróciły do kartonu (22.12.2026)
 
 
 @router.get("/mroznia/palety")
@@ -173,7 +174,8 @@ def mroznia_sprawdz(body: SkanKodu, request: Request):
 @router.post("/mroznia/wazenie")
 def mroznia_wazenie(body: Wazenie, request: Request):
     return mroznia_wazenie_service.zwaz_i_wstaw(
-        body.code, body.pallet_type_id, body.gross_kg, body.mode, _operator(request))
+        body.code, body.pallet_type_id, body.gross_kg, body.mode, _operator(request),
+        dolozone=body.dolozone)
 
 
 @router.get("/mroznia/wazenie/{container_id}")
@@ -188,6 +190,12 @@ def mroznia_ostatnie_wazenie(container_id: str):
 def mroznia_wyjazd(body: SkanKodu, request: Request):
     """Wyjazd kartonu z mroźni do pakowania (poprawki)."""
     return mroznia_wazenie_service.wyjedz_z_mrozni(body.code, _operator(request))
+
+
+@router.post("/zaladunek/zmniejsz-karton")
+def zmniejsz_karton(body: SkanKodu, request: Request):
+    """„Nie ma z czego dołożyć" przy załadunku — karton maleje i wraca na wagę."""
+    return ujecie_kartonu_service.zmniejsz_przy_zaladunku(body.code, _operator(request))
 
 
 @router.get("/mroznia/wazenia")

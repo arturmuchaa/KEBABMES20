@@ -69,6 +69,8 @@ export function mapujPalete(p: OrderPallet): Pallet {
     items: p.items.map(it => ({ lineId: it.orderLineId, qty: it.qty })),
     readyQty: p.items.reduce((a, it) => a + it.qty, 0),
     coldAt: godzina(p.coldStorageAt),
+    ujecia: p.ujecia,
+    nowaKartka: p.nowaKartka,
     loadedAt: godzina(p.loadedAt),
     printedAt: godzina(p.lastPrintAt),
     printedBy: p.lastPrintBy ?? undefined,

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.auth.audit import _subject_label
 from app.services import biuro_zamowienia_service as svc
+from app.services import ujecie_kartonu_service as ujecie
 from app.services import wyrob_przeniesienie_service as wyrob
 
 router = APIRouter(prefix="/api/biuro", tags=["biuro"])
@@ -72,6 +73,16 @@ class Przeniesienie(BaseModel):
     items: List[PozycjaPrzeniesienia]
 
 
+class Ujecie(BaseModel):
+    target_order_id: str
+    tryb: str
+    items: List[SztukiDostawy]
+
+
+class DecyzjaUjecia(BaseModel):
+    decyzja: str
+
+
 class SztukiWyrobu(BaseModel):
     goods_id: str
     qty: int = Field(ge=0)
@@ -122,6 +133,23 @@ def cele_przeniesienia(pallet_id: str):
 def przenies(pallet_id: str, body: Przeniesienie, request: Request):
     return svc.przenies_sztuki(pallet_id, body.target_order_id,
                                [i.model_dump() for i in body.items], body.zrodlo, _operator(request))
+
+
+@router.get("/palety/{pallet_id}/ujecie")
+def ujecie_opcje(pallet_id: str):
+    return ujecie.opcje(pallet_id)
+
+
+@router.post("/palety/{pallet_id}/ujecie")
+def ujmij(pallet_id: str, body: Ujecie, request: Request):
+    """Sztuki ze spakowanego kartonu dla innego zamówienia — karton zostaje, nowy nie powstaje."""
+    return ujecie.ujmij(pallet_id, body.target_order_id, [i.model_dump() for i in body.items], body.tryb,
+                        _operator(request))
+
+
+@router.post("/palety/{pallet_id}/ujecie/decyzja")
+def ujecie_decyzja(pallet_id: str, body: DecyzjaUjecia, request: Request):
+    return ujecie.rozstrzygnij(pallet_id, body.decyzja, _operator(request))
 
 
 @router.post("/zamowienia/{order_id}/przenies-palety")

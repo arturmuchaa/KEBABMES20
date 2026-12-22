@@ -23,7 +23,9 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { StanPolaczenia } from './components/StanPolaczenia'
 import { HMI_VARS } from '@/features/hmi-theme/vars'
 import {
-  errCode, isOfflineError, palletScanApi, vehicleLoadingApi, type ScanResultCode, type PartialLoadingConfirmation,
+  type DecyzjaUjecia, type NiepelnyKarton,
+  type KartonDoWazenia, type PaletaMrozni,
+  errCode, isOfflineError, magazynApi, palletScanApi, vehicleLoadingApi, type ScanResultCode, type PartialLoadingConfirmation,
 } from '@/lib/api'
 import { useApi } from '@/hooks/useApi'
 import { useVehicleLoading } from '@/features/loading/useVehicleLoading'
@@ -34,6 +36,9 @@ import { ZALADUNEK_OK } from './components/WierszZaladunku'
 import { grajBlad, grajInny } from './dzwiek'
 import type { PokazAlarm } from './magazynTypes'
 import { PlanMrozni } from './PlanMrozni'
+import { WazenieKartonu } from './WazenieKartonu'
+import { useNowaKartka } from './useNowaKartka'
+import { WyborPrzyZaladunku } from './WyborPrzyZaladunku'
 import { KlawiaturaHmi } from './KlawiaturaHmi'
 import { koloryZamowien } from './koloryZaladunku'
 import { useNaZywo } from '@/hooks/useNaZywo'
@@ -83,6 +88,12 @@ export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {
   const [partial, setPartial] = useState<PartialLoadingConfirmation | null>(null)
   const [niepewny, setNiepewny] = useState(false)
   const zapisuje = useRef(false)
+  /** Karton z ujętymi sztukami: na auto dopiero po decyzji magazynu (22.12.2026). */
+  const [niepelny, setNiepelny] = useState<(NiepelnyKarton & { kod: string; blad?: string }) | null>(null)
+  const [decyduje, setDecyduje] = useState(false)
+  /** Zmniejszony karton na wadze; po zważeniu sam wjeżdża na auto. */
+  const [wazenie, setWazenie] = useState<{ karton: KartonDoWazenia; palety: PaletaMrozni[] } | null>(null)
+  useNowaKartka(niepelny?.kod, !!niepelny?.nowaKartka, k => setNiepelny(n => n && { ...n, nowaKartka: k.nowaKartka }))
   const retryKey = `magazyn.finalize.${vehicleId}`
 
   // Przeładowanie strony po zerwaniu sieci nie może zgubić identyfikatora
@@ -112,12 +123,40 @@ export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {
     onAlarm({ skaner: 'L', ton: 'blad', naglowek, szczegol })
   }
 
-  async function skanuj(kod: string) {
+  async function zDecyzja(d: DecyzjaUjecia) {
+    if (!niepelny || decyduje) return
+    setDecyduje(true)
+    try {
+      if (d === 'dolozone') return await skanuj(niepelny.kod, d)
+      const k = await magazynApi.zmniejszKarton(niepelny.kod)
+      setNiepelny(n => n && { ...n, blad: undefined, ujecia: k.ujecia ?? [], qty: k.qty ?? n.qty, kg: k.netKg ?? n.kg, nowaKartka: k.nowaKartka, doWagi: true })
+      void odswiez()
+    } catch (e) { bladWyboru(e) } finally { setDecyduje(false) }
+  }
+
+  // Odmowa (np. papiery już wystawione) zostaje w oknie wyboru.
+  function bladWyboru(e: unknown) {
+    grajBlad('L')
+    setNiepelny(n => n && { ...n, blad: isOfflineError(e) ? 'Brak połączenia — spróbuj jeszcze raz.' : e instanceof Error ? e.message : 'Nie zapisano — spróbuj jeszcze raz.' })
+  }
+
+  async function naWage() {
+    if (!niepelny || decyduje) return
+    setDecyduje(true)
+    try {
+      const [karton, palety] = await Promise.all([magazynApi.mrozniaSprawdz(niepelny.kod), magazynApi.paletyMrozni()])
+      setWazenie({ karton, palety })
+    } catch (e) { bladWyboru(e) } finally { setDecyduje(false) }
+  }
+
+  async function skanuj(kod: string, ujecie?: 'dolozone', poWadze = false) {
+    if (niepelny && !ujecie && !poWadze) return
     if (pytanie || mapa || zapisuje.current) return
     setOstatniSkan(null) // nowy odczyt nie może wyglądać jak sukces poprzedniego
     let maMigawke = false
     try {
-      const w = await palletScanApi.scan(kod, 'loaded', '', vehicleId, true)
+      const w = await palletScanApi.scan(kod, 'loaded', '', vehicleId, true, ujecie)
+      setNiepelny(null)
       if (w.vehicleState?.vehicle.id === vehicleId) {
         // Jedyna prawda to odpowiedź serwera, nie optymistyczne +1.
         // przyjmij unieważnia też starszy, wciąż lecący polling.
@@ -138,6 +177,13 @@ export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {
       }
       // SUCCESS bez ostrzeżenia → CISZA.
     } catch (e) {
+      const detal = (e as { detail?: Partial<NiepelnyKarton> }).detail
+      if (detal?.ujecia?.length) {
+        grajInny('L')
+        setNiepelny({ ...(detal as NiepelnyKarton), kod })
+        return
+      }
+      if (ujecie) return bladWyboru(e)
       const kod2 = (isOfflineError(e) ? 'OFFLINE' : (errCode(e) || 'ERROR')) as ScanResultCode | 'OFFLINE'
       const k = kod2 === 'ERROR' ? komunikatOdmowy(e, false)
         : komunikatSkanu(kod2, { wiadomosc: e instanceof Error ? e.message : undefined })
@@ -255,10 +301,20 @@ export function EkranZaladunku({ vehicleId, onAlarm, onKoniec }: {
         onCofnij={(orderId, p) => cofnij(orderId, p.palletNo, p.id, p.scanCode)}
         onZakoncz={() => { setPotwierdzane(zamowienia); wyczyscProbe(); setRejestracja(r => r || (pojazd?.plate ?? '')); setPytanie(true) }} />
 
-      <PasSkanowania placeholder="Skanuj karton lub paletę…" onSkan={skanuj}
-        disabled={pytanie || mapa || zamyka || !!wynik || !!cofana} onPendingChange={setSkanuje}
+      <PasSkanowania placeholder="Skanuj karton lub paletę…" onSkan={kod => skanuj(kod)}
+        disabled={pytanie || mapa || zamyka || !!niepelny || !!wynik || !!cofana} onPendingChange={setSkanuje}
         podpis="Skanuj kolejne kartony. Zielony wiersz oznacza zapis na aucie." />
 
+      {niepelny ? <WyborPrzyZaladunku key={niepelny.kod} karton={niepelny} zapisuje={decyduje} blad={niepelny.blad}
+        onDecyzja={d => void zDecyzja(d)} onZwaz={() => void naWage()} onAnuluj={() => setNiepelny(null)} /> : null}
+      {wazenie && niepelny ? <div className="fixed inset-0 z-[60]"><WazenieKartonu karton={wazenie.karton} palety={wazenie.palety}
+        przycisk="Zatwierdź, drukuj etykietę i na auto" onAnuluj={() => setWazenie(null)}
+        onGotowe={(_w, bladDruku) => {
+          const kod = niepelny.kod
+          setWazenie(null); setNiepelny(null)
+          if (bladDruku) blad('ETYKIETA NIE WYDRUKOWANA', `Ważenie zapisane. ${bladDruku}`)
+          void skanuj(kod, undefined, true)
+        }} /></div> : null}
       {mapa ? <PlanMrozni onZamknij={() => setMapa(false)} onZapisano={() => void odswiez()}
         zaladunek={{ vehicleName: pojazd?.name ?? '', orders: koloroweZamowienia, online }}
         onZmieniono={() => void odswiez()} /> : null}

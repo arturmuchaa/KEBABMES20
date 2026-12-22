@@ -13,7 +13,7 @@ const s = vi.hoisted(() => ({
   migawka: null as any, wynik: null as any, odmowa: null as any,
   skany: [] as string[], dodane: [] as string[],
   finalize: vi.fn(),
-  state: vi.fn(), scan: vi.fn(),
+  state: vi.fn(), scan: vi.fn(), zmniejsz: vi.fn(), wazenie: vi.fn(),
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -33,9 +33,15 @@ vi.mock('@/lib/api', () => ({
     ]),
     finalizeLoading: s.finalize,
   },
+  magazynApi: {
+    zmniejszKarton: s.zmniejsz, mrozniaWazenie: s.wazenie,
+    mrozniaSprawdz: () => Promise.resolve({ nowaKartka: false, result: 'OK', code: 'PAL|polat|1', cartonNo: '000318', netKg: 525, lines: [], ujecia: [] }),
+    paletyMrozni: () => Promise.resolve([{ id: 'euro', name: 'EURO', tareMinKg: 33, tareMaxKg: 37, marginPct: 1 }]),
+  },
   errCode: (e: any) => e?.code ?? '',
   isOfflineError: (e: any) => e?.offline === true,
 }))
+vi.mock('./drukEtykietyWagi', () => ({ drukujEtykieteWagi: () => Promise.resolve(null) }))
 vi.mock('./dzwiek', () => ({ grajInny: () => {}, grajBlad: () => {} }))
 
 import { EkranZaladunku } from './EkranZaladunku'
@@ -53,7 +59,7 @@ const MIGAWKA = {
 
 beforeEach(() => {
   sessionStorage.clear()
-  s.finalize.mockReset()
+  s.finalize.mockReset(); s.zmniejsz.mockReset(); s.wazenie.mockReset().mockResolvedValue({ code: 'PAL|polat|1' })
   s.state.mockReset().mockImplementation(() => Promise.resolve(s.migawka))
   s.scan.mockReset().mockImplementation(() => s.odmowa ? Promise.reject(s.odmowa) : Promise.resolve(s.wynik))
   s.migawka = MIGAWKA; s.odmowa = null; s.skany = []; s.dodane = []
@@ -394,7 +400,7 @@ describe('załadunek na kiosku', () => {
     expect(screen.getByText('✓ Na aucie')).toBeTruthy()
     expect(s.skany).toEqual(['PAL|polat|1', 'PAL|polat|2'])
     expect(s.state).toHaveBeenCalledTimes(1) // tylko wejście na ekran
-    expect(s.scan).toHaveBeenNthCalledWith(1, 'PAL|polat|1', 'loaded', '', 'v1', true)
+    expect(s.scan).toHaveBeenNthCalledWith(1, 'PAL|polat|1', 'loaded', '', 'v1', true, undefined)
     expect(screen.queryByTestId('skany-oczekujace')).toBeNull()
   })
 
@@ -576,4 +582,49 @@ describe('lista załadunku dla operatora', () => {
     await waitFor(() => expect(s.scan).toHaveBeenLastCalledWith('SCARTON|abcdef12345678901234', 'undo', '', 'v1'))
     expect(screen.getByTestId('potwierdzenie-zaladunku').textContent).not.toContain('zapisano na aucie')
   })
+})
+
+describe('karton z ujętymi sztukami', () => {
+  const u = { id: 'u1', tryb: 'dorob', qty: 3, kgPerUnit: 25, recipeName: 'HINDI', packagingName: '', dlaKlienta: 'TESTOWY', kiedy: '' }
+  const detail = { code: 'ERROR', cartonNo: '000318', clientName: 'KLIENT', orderNo: 'T/1', qty: 24, kg: 600, ujecia: [u] }
+  const otworz = async (alarm = vi.fn()) => {
+    s.odmowa = Object.assign(new Error('brakuje'), { code: 'ERROR', detail })
+    render(<EkranZaladunku vehicleId="v1" onAlarm={alarm} onKoniec={() => {}} />)
+    await screen.findAllByText(/POLAT/)
+    skan('PAL|polat|1')
+    return within(await screen.findByRole('dialog', { name: 'Karton niepełny' }))
+  }
+
+  it('dołożone idzie razem ze skanem; odmowa zostaje w oknie', async () => {
+    const alarm = vi.fn(), okno = await otworz(alarm)
+    expect(alarm).not.toHaveBeenCalled()
+    fireEvent.click(okno.getByRole('radio', { name: /Dołożone/ }))
+    s.odmowa = Object.assign(new Error('odmowa serwera'), { code: '' })
+    fireEvent.click(okno.getByRole('button', { name: 'Zatwierdź i na auto' }))
+    expect(await okno.findByRole('alert')).toBeTruthy()
+    s.odmowa = null
+    fireEvent.click(okno.getByRole('button', { name: 'Zatwierdź i na auto' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Karton niepełny' })).toBeNull())
+    expect(s.scan).toHaveBeenLastCalledWith('PAL|polat|1', 'loaded', '', 'v1', true, 'dolozone')
+  })
+
+  it('nie ma z czego: karton maleje, idzie na wagę i dopiero wtedy na auto', async () => {
+    const okno = await otworz()
+    s.zmniejsz.mockResolvedValue({ result: 'OK', qty: 21, netKg: 525, nowaKartka: true, ujecia: [{ ...u, tryb: 'mniejszy' }] })
+    fireEvent.click(okno.getByRole('radio', { name: /Nie ma z czego/ }))
+    fireEvent.click(okno.getByRole('button', { name: 'Zmniejsz karton o 3 szt.' }))
+    const zwaz = await okno.findByRole('button', { name: 'Zważ karton i na auto' })
+    expect(s.zmniejsz).toHaveBeenCalledWith('PAL|polat|1')
+    expect(s.skany).toHaveLength(1)                                    // sam z siebie nie wjechał
+    expect(okno.getByText('biuro jeszcze jej nie wydrukowało')).toBeTruthy()
+    await waitFor(() => expect(okno.getByText(/wydrukowana, ma być na niej 21 szt/)).toBeTruthy(), { timeout: 7000 })
+    s.odmowa = null
+    fireEvent.click(zwaz)
+    fireEvent.click(await screen.findByRole('button', { name: /EURO/ }))
+    fireEvent.change(screen.getByLabelText('Brutto ręcznie'), { target: { value: '560' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Zatwierdź, drukuj etykietę i na auto' }))
+    await waitFor(() => expect(s.skany).toHaveLength(2))
+    expect(s.wazenie).toHaveBeenCalledWith(expect.objectContaining({ grossKg: 560, palletTypeId: 'euro' }))
+    expect(s.scan).toHaveBeenLastCalledWith('PAL|polat|1', 'loaded', '', 'v1', true, undefined)
+  }, 15000)
 })

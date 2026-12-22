@@ -213,6 +213,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
             ? <div className="note warn"><FlagIcon level="warn" size={15} /><div>{kurs.przeszkoda}{kurs.kurs_id && <div style={{ marginTop: 6 }}><button className="btn sm primary" onClick={() => app.openKurs(kurs.kurs_id!)}><Truck size={14} />Otwórz papiery kursu</button></div>}</div></div>
             : <div className="note info"><FlagIcon level="info" size={15} /><div>Auto nie jest jeszcze załadowane: dokumenty powstaną z zamówienia, a stan magazynu się nie zmieni. Magazyn skanuje normalnie, potem papiery kursu zachowają te same numery{faktury.lista.length > 0 ? ' i fakturę' : ''}.</div></div>)}
 
+          {(kurs?.pozycje ?? []).filter(p => p.ujecia?.length).map(p => <UjeciaKursu key={p.order_id} p={p} />)}
           {czekajace.length > 0 && <>
             <div className="sect-h"><h3><Truck size={16} style={{ verticalAlign: -3 }} /> {przed ? 'Do wystawienia' : `Do wystawienia · ${czekajace.length}`}</h3>
               <span className="sub">{wielu ? 'zaznacz, czy towar idzie na fakturę, czy na WZ; „Podział” otwiera szczegóły klienta' : 'wpisz kilogramy na fakturę albo na WZ — drugie pole policzy się samo'}</span>
@@ -332,6 +333,19 @@ function useRozklad(p: PozycjaKursu, d: Decyzja, zmien: (d: Decyzja) => void, ku
  * Jeden odbiorca kursu: szybki wybór (całość na fakturę / podział / całość na WZ)
  * i dwa połączone pola kg — wpis w jednym przelicza drugie z tego, co wyjechało.
  */
+/** Magazyn rozstrzygnął niepełny karton przy załadunku — biuro ma to wiedzieć, zanim wystawi papiery. */
+function UjeciaKursu({ p }: { p: PozycjaKursu }) {
+  const co = (u: NonNullable<PozycjaKursu['ujecia']>[number]) => `${num(u.qty)} × ${u.recipeName} ${num(u.kgPerUnit)} kg`
+  const wazne = p.ujecia!.some(u => u.decyzja === 'zmniejszony' || !u.decyzja)
+  return <div className={`note ${wazne ? 'warn' : 'info'}`} role="status" aria-label={`Kartony ${p.client_name ?? ''}`}><FlagIcon level={wazne ? 'warn' : 'info'} size={15} /><div>
+    <b>{p.client_name}</b>
+    {p.ujecia!.map(u => <div key={u.id}>Karton {u.cartonNo}: {u.decyzja === 'zmniejszony' && u.gdzie === 'zaladunek' ? <><b>zmniejszony przy załadunku o {co(u)}</b>, nie było z czego dołożyć. {u.rozliczone ? 'Zważony ponownie. ' : <><b>Czeka na nową kartkę i ważenie.</b> </>}Zamówienie i kilogramy poniżej są już mniejsze.</>
+      : u.decyzja === 'dolozone' ? <>przy załadunku dołożono {co(u)}, pojechał pełny bez ponownego ważenia.</>
+        : u.tryb === 'dorob' ? <><b>jeszcze brakuje {co(u)}</b>. Jeśli magazyn nie dołoży, dokumenty na pełną ilość będą do poprawy.</> : <>zmniejszony o {co(u)}, czeka na ważenie i nową kartkę.</>}
+      {u.rozliczyl && <span className="muted"> ({u.rozliczyl})</span>}</div>)}
+  </div></div>
+}
+
 function KartaOdbiorcy({ p, d, zmien, vatUe, vatOk, zwin, kursId, faktury, przed }: { /** VAT UE w porządku: w linijce nie zajmuje miejsca. */ vatOk?: boolean; /** Kilku odbiorców: linijka, którą się rozwija. */ zwin?: { otwarty: boolean; ustaw: (t: boolean) => void }; przed: boolean; p: PozycjaKursu; kursId: string; faktury: ReturnType<typeof useFakturyKursu>; d: Decyzja; zmien: (d: Decyzja) => void; vatUe?: React.ReactNode }) {
   const kto = p.client_name ?? ''
   const u = uklad(p, d)

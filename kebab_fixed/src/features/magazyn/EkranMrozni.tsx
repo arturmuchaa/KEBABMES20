@@ -67,6 +67,8 @@ export function EkranMrozni({ onAlarm, onOtworzKarton, onKartaKartonu, zablokowa
   /** Pełny karton → nakładka ważenia. Zwraca true, gdy ważenie przejęło skan. */
   async function otworzWazenie(kod: string, wymus = false): Promise<boolean> {
     const k = await magazynApi.mrozniaSprawdz(kod)
+    // Biuro ujęło sztuki (22.12.2026): najpierw karta z tym, czego brakuje — waży się z niej.
+    if (k.result === 'OK' && k.ujecia?.length && onKartaKartonu) { onKartaKartonu(kod); return true }
     // Właściciel 29.09.2026: kartka kartonu otwiera karton z KAŻDEGO ekranu.
     // Niedopakowany nie ma czego szukać w mroźni — idzie do pakowania.
     if (!wymus && k.result === 'OK' && k.open && !k.scannerless && k.id && onOtworzKarton) {

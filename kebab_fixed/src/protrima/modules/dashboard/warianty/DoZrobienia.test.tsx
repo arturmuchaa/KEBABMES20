@@ -49,6 +49,14 @@ describe('Pulpit B — Do zrobienia teraz', () => {
     } finally { dash.remove() }
   })
 
+  it('zmniejszony karton: „nowa kartka” stoi pierwsza, zanim wąski pas utnie opis', () => {
+    const z = zam('a', { delivery_date: iso(addDays(TODAY, 5)) })
+    z.o.pallets = [{ id: 'p1', no: 1, carton: '001202', status: 'cold', items: [], batches: [], nowaKartka: true }] as never
+    mount({ open: [z] })
+    fireEvent.click(within(pas('Kartki i palety')).getByRole('button', { name: /nowa kartka: karton 001202 · KLIENT/ }))
+    expect(app.gotoOrders).toHaveBeenCalledWith(expect.objectContaining({ select: 'a', tab: 'pallets' }))
+  })
+
   it('pas „Kontrola HACCP” liczy dostawy, nie jedną zbiorczą pozycję', () => {
     mount({ haccp: 5 })
     expect(within(pas('Kontrola HACCP')).getByText('5', { selector: '.badge' })).toBeTruthy()

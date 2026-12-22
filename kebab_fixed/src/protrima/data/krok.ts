@@ -35,7 +35,7 @@ export function etapyZamowienia(o: Order, m: Metrics): EtapSzyny[] {
   ]
 }
 
-export type KodKroku = 'potwierdz' | 'palety' | 'papiery' | 'w-zaladunku' | 'czeka-zaladunek' | 'czeka-wyrob' | 'brak-wyrobu' | 'zrealizowane' | 'anulowane'
+export type KodKroku = 'potwierdz' | 'kartka' | 'palety' | 'papiery' | 'w-zaladunku' | 'czeka-zaladunek' | 'czeka-wyrob' | 'brak-wyrobu' | 'zrealizowane' | 'anulowane'
 export interface Krok {
   kod: KodKroku
   /** Słowo na liście i na Pulpicie — zawsze to samo dla tego samego kroku. */
@@ -58,6 +58,9 @@ export function nastepnyKrok(o: Order, m: Metrics): Krok {
   if (o.status === 'cancelled') return { kod: 'anulowane', tekst: 'Anulowane', akcja: false, tab: 'history', pilne: false }
   if (o.status === 'done') return { kod: 'zrealizowane', tekst: 'Zrealizowane', akcja: false, tab: 'documents', pilne: false }
   if (o.status === 'draft') return { kod: 'potwierdz', tekst: 'Potwierdź', akcja: true, tab: 'overview', pilne, dopisek: 'szkic nie trafia do planowania' }
+  // Magazyn stoi z kartonem przy wadze i czeka na kartkę z nową ilością (22.12.2026).
+  const kartki = o.pallets.filter(p => p.nowaKartka && p.status !== 'shipped')
+  if (kartki.length) return { kod: 'kartka', tekst: 'Wydrukuj nową kartkę', akcja: true, tab: 'pallets', pilne: true, dopisek: `karton ${kartki.map(p => p.carton).join(', ')}` }
   const e = etapZamowienia(o, m)
   if (e.etap === 'zaladunek') return { kod: 'w-zaladunku', tekst: 'W załadunku', akcja: false, tab: 'shipping', pilne: false, dopisek: e.szczegol }
   if (kursCzeka(o, e.etap)) return { kod: 'papiery', tekst: 'Papiery kursu', akcja: true, tab: 'shipping', pilne, dopisek: e.szczegol }

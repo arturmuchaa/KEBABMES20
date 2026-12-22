@@ -806,7 +806,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
     podziale wysyłki), HDI i CMR. Biuro drukuje komplet, a nie sam WZ —
     kierowca bez CMR nie ruszy, a odbiorca bez HDI nie przyjmie towaru.
     """
-    from app.services import faktury_subiekt_service
+    from app.services import faktury_subiekt_service, ujecie_kartonu_service
     kurs = query_one(
         "SELECT id, plate, finished_at, printed_at, response FROM loadings WHERE id=%s",
         (loading_id,))
@@ -855,6 +855,8 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "linie": faktury_subiekt_service.widok_linii(r, oid) if r.get("wz_status") == "do_wystawienia" else [],
             # Ile z tego to towar usługobiorcy (pozycje usługowe) — biuro dzieli
             # na fakturę/WZ tylko resztę, usługa idzie na WM i HDI „usługa".
+            # Kartony z ujętymi sztukami: dołożone albo zmniejszone przy załadunku (22.12.2026).
+            "ujecia": ujecie_kartonu_service.dla_papierow(oid),
             "kg_usluga": _kg_uslugi_w_kursie(oid, zapisane, r.get("document_snapshot")),
             "coverage": next((x.get("coverage") for x in (kurs.get("response") or {}).get("orders", []) if x.get("order_id") == oid), None),
             "invoice_data": _invoice_data(r.get("document_snapshot")),

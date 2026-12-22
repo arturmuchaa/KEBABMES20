@@ -114,8 +114,12 @@ def list_pallets(order_id: str) -> List[Dict]:
            FROM cold_storage_weighings
            WHERE container_id = ANY(%s) AND invalid_at IS NULL
            ORDER BY container_id, weighed_at DESC NULLS LAST""", (ids,))}
+    from app.services.ujecie_kartonu_service import nowe_kartki, otwarte
+    ujecia, stare_kartki = otwarte(ids), nowe_kartki(ids)
     for p in pallets:
         p["items"] = by_pallet.get(p["id"], [])
+        p["ujecia"] = ujecia.get(p["id"], [])
+        p["nowa_kartka"] = p["id"] in stare_kartki
         w = wazenia.get(p["id"])
         p["wazenie"] = {k: v for k, v in w.items() if k != "container_id"} if w else None
         w = wydruki.get(p["id"])
@@ -585,7 +589,8 @@ def _komunikat_pustego_kartonu_cx(conn, pallet: Dict[str, Any], pallet_no: int) 
     return f"{kto} jest pusty. Zeskanuj właściwą kartkę albo wydrukuj nową."
 
 
-def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = None) -> Dict:
+def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = None,
+         ujecie: str | None = None) -> Dict:
     """Skan kartki palety. Wynik jest ZAWSZE jednoznaczny.
 
     Sukces zwraca `result`: SUCCESS albo ALREADY_SCANNED.
@@ -631,7 +636,7 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
             cx_query_one(conn, "SELECT id FROM vehicles WHERE id=%s FOR UPDATE", (veh_id,))
         pallet = cx_query_one(
             conn,
-            "SELECT id, status, loaded_vehicle_id, carton_no FROM order_pallets "
+            "SELECT id, order_id, pallet_no, status, loaded_vehicle_id, carton_no FROM order_pallets "
             "WHERE order_id=%s AND pallet_no=%s FOR UPDATE",
             (order_id, pallet_no),
         )
@@ -704,6 +709,8 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
                 409)
         else:
             if action == "loaded":
+                from app.services.ujecie_kartonu_service import sprawdz_przy_zaladunku_cx
+                sprawdz_przy_zaladunku_cx(conn, pallet, ujecie, operator or "")
                 cx_execute(
                     conn,
                     f"UPDATE order_pallets SET status=%s, {rule['field']}=now(), "

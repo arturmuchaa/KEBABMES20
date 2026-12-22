@@ -20,7 +20,7 @@ import { HMI_FONT, HMI_VARS } from '@/features/hmi-theme/vars'
 import '@/features/hmi-theme/hmi-font.css'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useServiceHold, ServiceMenuModal, serviceSections } from '@/features/deboning/ServiceMenu'
-import { isOfflineError, magazynApi, palletsApi, type KartonDoWazenia, type PodsumowanieMagazynu } from '@/lib/api'
+import { isOfflineError, magazynApi, palletsApi, type KartonDoWazenia, type PaletaMrozni, type PodsumowanieMagazynu } from '@/lib/api'
 import { kodKartki } from '@/features/scan/skanKodu'
 import { useSkanGlobalny } from '@/features/magazyn/useSkanGlobalny'
 import { grajBlad, grajInny } from '@/features/magazyn/dzwiek'
@@ -32,6 +32,8 @@ import { EkranWydaniaSztuk } from '@/features/magazyn/EkranWydaniaSztuk'
 import { EkranWyboruAuta } from '@/features/magazyn/EkranWyboruAuta'
 import { EkranZaladunku } from '@/features/magazyn/EkranZaladunku'
 import { EkranMrozni } from '@/features/magazyn/EkranMrozni'
+import { WazenieKartonu } from '@/features/magazyn/WazenieKartonu'
+import { useNowaKartka } from '@/features/magazyn/useNowaKartka'
 import { KartaKartonu } from '@/features/magazyn/KartaKartonu'
 import { drukujEtykieteWagi } from '@/features/magazyn/drukEtykietyWagi'
 import type { EkranMagazynu, OstatniaKartka, SkanOczekujacy, StanAlarmu } from '@/features/magazyn/magazynTypes'
@@ -100,6 +102,9 @@ export function MagazynHmiPage() {
   const [menuSerwisowe, setMenuSerwisowe] = useState(false)
   // Karta kartonu — skan gotowego kartonu (np. w mroźni) pokazuje, co w nim jest.
   const [karta, setKarta] = useState<KartonDoWazenia | null>(null)
+  useNowaKartka(karta?.code ?? undefined, !!karta?.nowaKartka, k => setKarta(x => (x && x.code === k.code ? k : x)))
+  /** Ważenie otwarte z karty kartonu, z którego ujęto sztuki. */
+  const [wazenie, setWazenie] = useState<{ karton: KartonDoWazenia; palety: PaletaMrozni[] } | null>(null)
 
   // Ile błędów od ostatniego „Przeczytane" — przy serii skanów następny
   // błąd przykrywa poprzedni w pasku, ale licznik mówi, że było ich więcej.
@@ -168,6 +173,13 @@ export function MagazynHmiPage() {
         szczegol: isOfflineError(err) ? 'Nie udało się odczytać kartonu — spróbuj za chwilę.' : 'Zeskanuj kartkę jeszcze raz.' })
     }
   }, [pokazAlarm])
+
+  async function zwazZKarty(k: KartonDoWazenia) {
+    const palety = await magazynApi.paletyMrozni().catch(() => [])
+    if (palety.length) return setWazenie({ karton: k, palety })
+    grajBlad('L')
+    pokazAlarm({ skaner: 'L', ton: 'blad', naglowek: 'BRAK LISTY PALET', szczegol: 'Nie udało się pobrać tar palet — sprawdź połączenie i spróbuj ponownie.' })
+  }
 
   async function wyjazdZKarty(k: KartonDoWazenia) {
     if (!k.code) return
@@ -423,6 +435,7 @@ export function MagazynHmiPage() {
 
       {karta ? (
         <KartaKartonu karton={karta} onZamknij={() => setKarta(null)}
+          onZwaz={() => void zwazZKarty(karta)}
           onWyjazd={karta.status === 'cold_storage' ? () => void wyjazdZKarty(karta) : undefined}
           onDodruk={karta.lastWeighing ? () => {
             void drukujEtykieteWagi(karta.lastWeighing!).then(b => {
@@ -433,6 +446,13 @@ export function MagazynHmiPage() {
             setAktywnyKarton(karta.id!); setKarta(null); przejdz('kartony-praca')
           } : undefined} />
       ) : null}
+
+      {wazenie ? <WazenieKartonu karton={wazenie.karton} palety={wazenie.palety} onAnuluj={() => setWazenie(null)}
+        onGotowe={(w, bladDruku) => {
+          setWazenie(null); setKarta(null)
+          void pokazKarte(w.code)
+          if (bladDruku) { grajBlad('L'); pokazAlarm({ skaner: 'L', ton: 'uwaga', naglowek: 'ETYKIETA NIE WYDRUKOWANA', szczegol: `Ważenie zapisane. ${bladDruku} Dodrukuj przyciskiem „Etykieta wagi”.` }) }
+        }} /> : null}
 
       <Alarm alarm={alarm} />
 
