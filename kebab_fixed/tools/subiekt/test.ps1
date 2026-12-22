@@ -1,0 +1,53 @@
+# Test na atrapie Subiekta i PROTRIMY (bez Windows): pwsh -File test.ps1
+$src = $PSScriptRoot; $script:ile = 0
+$e = $null; $t = $null
+[void][Management.Automation.Language.Parser]::ParseFile("$src/faktury.ps1", [ref]$t, [ref]$e); if ($e) { $e; exit 1 }
+function Sprawdz($opis, $ok) { $script:ile++; if (-not $ok) { Write-Host "NIE: $opis"; $global:zle = $true } else { Write-Host "ok: $opis" } }
+class Poz { [double]$IloscJm; [double]$CenaNettoPrzedRabatem; [int]$VatId = 3 }
+class Lista { [Collections.ArrayList]$l = @(); [object] Dodaj($s) { $p = [Poz]::new(); [void]$this.l.Add($p); return $p } }
+class Dok {
+  [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1
+  [object]$Pozycje = [Lista]::new(); [bool]$SkutekMagazynowy = $true; [double]$WartoscNetto; [double]$WartoscBrutto; [object]$PlatnoscGotowkaKwota; [int]$PlatnoscKredytId; [object]$PlatnoscKredytTermin; [double]$PlatnoscKredytKwota; [string]$NumerPelny
+  [void] PobierzKursWaluty() { $this.WalutaKurs = $global:kurs }
+  [void] Przelicz() { $n = 0; $b = 0; foreach ($p in $this.Pozycje.l) { $w = $p.IloscJm * $p.CenaNettoPrzedRabatem * $global:mnoznik; $n += $w; $b += $w * $(if ($p.VatId -eq 7) { 1 } else { 1.05 }) }; $this.WartoscNetto = $n; $this.WartoscBrutto = $b }
+  [void] Zapisz() { if ($global:awaria) { throw 'padl prad' }; $global:zapisane += $this; $this.NumerPelny = "FS $($global:zapisane.Count)/12/2026" }
+  [void] DrukujDoPliku([string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, '%PDF-1.4') }
+  [void] Zamknij() { $global:zamkniete++ }
+}
+class Men { [object] DodajFS() { return [Dok]::new() } }
+class Kh { [int]$Identyfikator = 20; [string]$NIP; [void] Zamknij() { } }
+class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
+class Tow { [bool] Istnieje($s) { return $s -eq 'KEBAB  Z KURCZAKA' } }
+class Sub { [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
+class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { return [Sub]::new() } }
+function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
+function Start-Sleep { }
+function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers, $TimeoutSec)
+  if ($global:bezSieci -gt 0 -and $Uri -notmatch 'pobierz') { $global:bezSieci--; throw 'siec' }
+  $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
+  if ($Uri -match 'pobierz') { $z = $global:kolejka; $global:kolejka = $null; return [pscustomobject]@{ zlecenie = $z } }
+  $global:odebrane += [pscustomobject]@{ uri = $Uri; c = $c; kod = $Headers['X-Subiekt-Token'] }; return $c }
+function Zlecenie($zmiany) { $h = @{ id = 'z1'; waluta = 'EUR'; wdt = $true; netto = 980.0; termin_dni = 7; klient = @{ nazwa = 'TESTOWY'; nip = 'DE 999.999.999'; kraj = 'DE' }
+  pozycje = @(@{ nazwa = 'A'; kg = 100; cena = 3.2 }, @{ nazwa = 'B'; kg = 100; cena = 3.2 }, @{ nazwa = 'C'; kg = 100; cena = 3.4 }) }; foreach ($k in $zmiany.Keys) { $h[$k] = $zmiany[$k] }; return ($h | ConvertTo-Json -Depth 5 | ConvertFrom-Json) }
+function Bieg($z, $obiegi = 1) {
+  $global:kolejka = $z; $global:odebrane = @(); $global:zapisane = @(); $global:zamkniete = 0
+  . "$global:prac/faktury.ps1" -MaksObiegow $obiegi 6>$null }
+$global:prac = Join-Path ([IO.Path]::GetTempPath()) 'agent'; Remove-Item $global:prac -Recurse -Force -ErrorAction SilentlyContinue; [void](New-Item -ItemType Directory $global:prac); Copy-Item "$src/faktury.ps1" $global:prac
+'{"adres":"https://przyklad.test/","kod":"tajny"}' | Set-Content "$global:prac/ustawienia.json"
+$global:kurs = 4.4; $global:mnoznik = 1; $global:awaria = $false; $global:bezPdf = $false; $global:bezSieci = 0; $global:kartoteka = @{ 'DE999999999' = 'DE999999999' }
+
+Bieg (Zlecenie @{}); $d = $global:zapisane[0]; $o = $global:odebrane[0]
+Sprawdz 'WDT EUR: jedna faktura, dwie pozycje wedlug ceny' ($global:zapisane.Count -eq 1 -and $d.Pozycje.l.Count -eq 2 -and $d.Pozycje.l[0].IloscJm -eq 200)
+Sprawdz 'WDT EUR: waluta, rodzaj, VAT 0, bez magazynu' ($d.WalutaSymbol -eq 'EUR' -and $d.TransakcjaRodzajOperacjiVat -eq 2 -and $d.Pozycje.l[0].VatId -eq 7 -and -not $d.SkutekMagazynowy -and $d.PlatnoscKredytKwota -eq 980)
+Sprawdz 'numer, kwota i PDF odeslane' ($o.uri -eq 'https://przyklad.test/api/subiekt-agent/z1/wynik' -and $o.c.numer -eq 'FS 1/12/2026' -and $o.c.brutto -eq '980' -and $o.c.pdf -and $o.kod -eq 'tajny')
+Bieg (Zlecenie @{ waluta = 'PLN'; wdt = $false }); Sprawdz 'krajowa PLN z VAT' ($global:zapisane[0].WalutaSymbol -eq 'PLN' -and $global:odebrane[0].c.brutto -eq '1029')
+$global:mnoznik = 1.1; Bieg (Zlecenie @{}); Sprawdz 'inna kwota = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $false); $global:mnoznik = 1
+$global:kurs = 1; Bieg (Zlecenie @{}); Sprawdz 'brak kursu = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'kurs'); $global:kurs = 4.4
+Bieg (Zlecenie @{ klient = @{ nazwa = 'X'; nip = 'DE111'; kraj = 'DE' } }); Sprawdz 'nieznany NIP = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'nie ma klienta')
+$global:kartoteka = @{ 'DE999999999' = 'DE123' }; Bieg (Zlecenie @{}); Sprawdz 'symbol jak NIP, ale inny NIP = nie zapisuje' ($global:zapisane.Count -eq 0); $global:kartoteka = @{ '999999999' = '999999999' }
+Bieg (Zlecenie @{}); Sprawdz 'NIP w Subiekcie bez liter kraju' ($global:zapisane.Count -eq 1)
+$global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do sprawdzenia' ($global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $true); $global:awaria = $false
+$global:bezPdf = $true; Bieg (Zlecenie @{}); Sprawdz 'bez PDF numer i tak wraca' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'PDF'); $global:bezPdf = $false
+$global:bezSieci = 2; Bieg (Zlecenie @{}) 3; Sprawdz 'zerwany internet: numer wraca, jedna faktura' ($global:zapisane.Count -eq 1 -and @($global:odebrane).Count -eq 1 -and $global:odebrane[0].c.numer -eq 'FS 1/12/2026')
+Sprawdz 'nic nie zostalo do wyslania' (@(Get-ChildItem "$global:prac/wyslane" -Filter *.json).Count -eq 0)
+Write-Host "razem: $script:ile"; if ($global:zle) { exit 1 }
