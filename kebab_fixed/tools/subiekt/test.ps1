@@ -4,7 +4,7 @@ $e = $null; $t = $null
 [void][Management.Automation.Language.Parser]::ParseFile("$src/faktury.ps1", [ref]$t, [ref]$e); if ($e) { $e; exit 1 }
 function Sprawdz($opis, $ok) { $script:ile++; if (-not $ok) { Write-Host "NIE: $opis"; $global:zle = $true } else { Write-Host "ok: $opis" } }
 class Poz { [string]$TowarNazwa; [string]$Jm = 'Kg'; [double]$IloscJm; [double]$CenaNettoPrzedRabatem; [int]$VatId = 3 }
-class Lista { [Collections.ArrayList]$l = @(); [object] Dodaj($s) { $p = [Poz]::new(); $p.TowarNazwa = $global:towary[$s]; $p.Jm = $global:jm; [void]$this.l.Add($p); return $p } }
+class Lista : Collections.IEnumerable { [Collections.ArrayList]$l = @(); [Collections.IEnumerator] GetEnumerator() { return $this.l.GetEnumerator() } [object] Dodaj($s) { $p = [Poz]::new(); $p.TowarNazwa = $global:towary[$s]; $p.Jm = $global:jm; [void]$this.l.Add($p); return $p } }
 class Dok {
   [int]$Identyfikator = 77;
   [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1; [object]$WalutaDataKursu = [datetime]'2026-12-21'
@@ -69,8 +69,11 @@ function Read-Host($p) { $o = $global:odp[0]; $global:odp = @($global:odp | Sele
 function Recznie($o) { $global:odp = $o; $global:zapisane = @(); Get-ChildItem $global:prac -Filter *.pdf | Remove-Item; $global:ekran = (. "$global:prac/faktury.ps1" -Reczna 6>&1 | Out-String) }
 $global:awaria = $false; $global:towary['KEBAB DANA-HINDI'] = "Kebab mro$([char]0x17C)ony dana-hindi / Frozen kebab dana-hindi"
 Recznie @('DE999999999', 't', 't', '9', '1', 'abc', '1 200,5', '3,20', '3', '100', '3,5', '', '', 'TAK')
+Sprawdz 'reczna: pokazuje kurs i date' ($global:ekran -match '4.429' -and $global:ekran -match '2026-12-21')
 Sprawdz 'reczna: dwie pozycje, WDT EUR, bez magazynu' ($global:zapisane.Count -eq 1 -and $global:zapisane[0].WartoscNetto -eq 4191.6 -and $global:zapisane[0].TransakcjaRodzajOperacjiVat -eq 2 -and -not $global:zapisane[0].SkutekMagazynowy)
 Sprawdz 'reczna: PDF obok programu i podsumowanie z klientem' ((Test-Path "$global:prac/Faktura FS-1-12-2026.pdf") -and $global:ekran -match 'TESTOWY' -and $global:ekran -match '4191')
+$global:jm = 'szt.'; Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '14', 'TAK'); $global:jm = 'Kg'
+Sprawdz 'reczna: blad mowi, w ktorym miejscu' ($global:ekran -match 'krok: dodanie pozycji KEBAB KURCZAK, linia \d+')
 Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '14', 'nie'); Sprawdz 'reczna: bez TAK nic nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:ekran -match 'nic nie zapisano')
 Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length -eq 64 -and -not [ProtrimaCert]::Sprawdz($null, $null, $null, 'None'))
 $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))

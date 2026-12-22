@@ -84,15 +84,36 @@ function Kurs-Nbp([string]$waluta) {
     return $w
 }
 
+# PowerShell rozwija PUSTA kolekcje COM do niczego ($null), a nowa faktura ma pusta liste pozycji.
+# Dlatego kolekcje bierzemy z pominieciem PowerShella; przecinek chroni ja przy zwracaniu z funkcji.
+function Com-Pobierz($o, [string]$nazwa) {
+    $w = $o.GetType().InvokeMember($nazwa, [Reflection.BindingFlags]::GetProperty, $null, $o, $null)
+    return , $w
+}
+function Com-Wywolaj($o, [string]$nazwa, [object[]]$argumenty) {
+    try { $w = $o.GetType().InvokeMember($nazwa, [Reflection.BindingFlags]::InvokeMethod, $null, $o, $argumenty) }
+    catch { if ($_.Exception.InnerException) { throw $_.Exception.InnerException.Message } else { throw } }
+    return , $w
+}
+
+# Opis bledu z miejscem w programie - bez tego nie wiadomo, co poprawic.
+function Opis-Bledu($e, $stan) {
+    $m = [string]$e.Exception.Message
+    if ($stan.krok) { $m += " [krok: $($stan.krok), linia $($e.InvocationInfo.ScriptLineNumber)]" }
+    return $m
+}
+
 function Kwota([object]$v) { return [Math]::Round([decimal]$v, 2, [MidpointRounding]::AwayFromZero) }
 
 # Zwraca wynik. $stan.zapis = $true od chwili, gdy faktura MOGLA juz powstac.
 function Wystaw-Fakture($sub, $u, $z, $stan) {
+    $stan.krok = 'klient i towar'
     $idKlienta = Znajdz-Klienta $sub $z.klient
     $stan.klient = "$script:nazwaKlienta, NIP $($z.klient.nip)"
     foreach ($p in $z.pozycje) {
         if (-not $sub.Towary.Istnieje($p.symbol)) { throw "W Subiekcie nie ma towaru o symbolu '$($p.symbol)' (nazwa: $($p.nazwa)). Zaloz go kopia obecnego towaru i sprobuj ponownie" }
     }
+    $stan.krok = 'nowa faktura'
     $d = $sub.SuDokumentyManager.DodajFS()
     try {
         $d.KontrahentId = $idKlienta
@@ -102,6 +123,7 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             $d.WalutaSymbol = $z.waluta
             $d.WalutaTabelaBanku = 1
             $d.WalutaTypKursu = 1
+            $stan.krok = 'kurs waluty'
             $k = Kurs-Nbp $z.waluta
             $d.WalutaDataKursu = $k.data
             $d.WalutaKurs = [double]$k.kurs
@@ -113,9 +135,14 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             if (-not $grupy.Contains($c)) { $grupy[$c] = [decimal]0 }
             $grupy[$c] += [decimal]$p.kg
         }
-        foreach ($c in $grupy.Keys) {
+        $stan.krok = 'lista pozycji'
+        $lista = Com-Pobierz $d 'Pozycje'
+        if ($null -eq $lista) { throw 'Subiekt nie oddal listy pozycji nowej faktury' }
+        foreach ($c in @($grupy.Keys)) {
             $symbol, $cena = $c -split '\|'
-            $poz = $d.Pozycje.Dodaj($symbol)
+            $stan.krok = "dodanie pozycji $symbol"
+            $poz = Com-Wywolaj $lista 'Dodaj' @($symbol)
+            if ($null -eq $poz) { throw "Subiekt nie dodal pozycji '$symbol'" }
             $nazwa = [string](@($z.pozycje | Where-Object { $_.symbol -eq $symbol })[0].nazwa)
             if ($nazwa -and (Sama-Tresc $poz.TowarNazwa) -ne (Sama-Tresc $nazwa)) { throw "Towar '$symbol' nazywa sie w Subiekcie '$($poz.TowarNazwa)', a na fakturze ma byc '$nazwa' - popraw nazwe towaru w Subiekcie" }
             if ([string]$poz.Jm -notmatch '^kg\.?$') { throw "Towar '$symbol' ma w Subiekcie jednostke '$($poz.Jm)' zamiast kg - popraw towar w Subiekcie" }
@@ -123,6 +150,7 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             $poz.CenaNettoPrzedRabatem = [double][decimal]::Parse($cena, $kultura)
             if ($z.wdt) { $poz.VatId = [int]$u.vat_wdt_id }
         }
+        $stan.krok = 'przeliczenie faktury'
         $d.SkutekMagazynowy = $false
         $d.Przelicz()
         $netto = Kwota $d.WartoscNetto; $brutto = Kwota $d.WartoscBrutto
@@ -135,11 +163,13 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
         if ($z.wdt -and $netto -ne $brutto) { throw 'Faktura WDT ma VAT inny niz 0 % - faktura nie zostala wystawiona' }
         if (-not $z.wdt -and $brutto -le $netto) { throw 'Faktura z VAT nie ma naliczonego VAT - faktura nie zostala wystawiona' }
         if ([bool]$d.SkutekMagazynowy) { throw 'Subiekt chce ruszyc stan magazynu - faktura nie zostala wystawiona' }
+        $stan.krok = 'platnosc'
         $termin = (Get-Date).Date.AddDays([int]$z.termin_dni)
         $d.PlatnoscGotowkaKwota = 0
         $d.PlatnoscKredytId = [int]$u.platnosc_id
         $d.PlatnoscKredytTermin = $termin
         $d.PlatnoscKredytKwota = [double]$brutto
+        $stan.krok = 'podsumowanie'
         if ($stan.pytaj) {
             Write-Host ''
             Write-Host '--- SPRAWDZ PRZED ZAPISEM ---' -ForegroundColor Yellow
@@ -153,6 +183,7 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             Write-Host 'KSeF:     program NIE wysyla. Magazyn: bez zmian.'
             if ((Read-Host 'Zapisac te fakture w Subiekcie? Wpisz TAK') -cne 'TAK') { throw 'Przerwane, nic nie zapisano' }
         }
+        $stan.krok = 'zapis w Subiekcie'
         $stan.zapis = $true
         $d.Zapisz()
         $wynik = @{ numer = [string]$d.NumerPelny; netto = $netto.ToString($kultura); brutto = $brutto.ToString($kultura)
@@ -254,7 +285,7 @@ function Faktura-Reczna($u) {
     try { $w = Wystaw-Fakture $s.sub $u $z $stan }
     catch {
         if ($stan.zapis) { Write-Host 'UWAGA: sprawdz w Subiekcie, czy faktura powstala, zanim uruchomisz program drugi raz.' -ForegroundColor Yellow }
-        throw
+        throw (Opis-Bledu $_ $stan)
     }
     Zapisz-Dziennik "Wystawiono $($w.numer), netto $($w.netto), brutto $($w.brutto) $waluta $($w.uwaga)"
     if ($w.pdf) {
@@ -290,8 +321,8 @@ function Praca {
                     Odloz-Wynik $z.id 'wynik' $w "$($w.numer) $($z.klient.nazwa)"
                     Zapisz-Dziennik "Wystawiono $($w.numer) $($w.uwaga)"
                 } catch {
-                    Odloz-Wynik $z.id 'blad' @{ komunikat = $_.Exception.Message; mogla_powstac = [bool]$stan.zapis } $z.klient.nazwa
-                    Zapisz-Dziennik "BLAD: $($_.Exception.Message)"
+                    Odloz-Wynik $z.id 'blad' @{ komunikat = (Opis-Bledu $_ $stan); mogla_powstac = [bool]$stan.zapis } $z.klient.nazwa
+                    Zapisz-Dziennik "BLAD: $(Opis-Bledu $_ $stan)"
                 }
                 Wyslij-Zalegle $u
             }

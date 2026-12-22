@@ -2129,6 +2129,8 @@ export interface Client {
   hdiNameMode?: HdiNameMode
   /** Własne nazwy receptur TEGO odbiorcy (BEYAZ AFIYET → BEYAZ). */
   hdiRecipeNames?: ClientRecipeName[]
+  /** Własne nazwy całych wyrobów (rodzaj + receptura), z cennika klienta. */
+  productNames?: Array<{ productTypeId: string; recipeId: string; name: string }>
   /** Czy to nazewnictwo obowiązuje TAKŻE na WZ (domyślnie tak). */
   wzUsesHdiNames?: boolean
   active:       boolean
