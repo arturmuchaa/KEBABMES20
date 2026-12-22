@@ -74,6 +74,7 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktu
       {st === 'wystawiona' && <span className="tag ok">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (wydrukuj z Subiekta)'}</span>}
       {st === 'do_sprawdzenia' && <button type="button" className="btn" onClick={() => setOkno('sprawdz')}><FlagIcon level="warn" size={15} />Sprawdź fakturę w Subiekcie</button>}
     </span>
+    {st === 'wystawiona' && faktura!.error && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>{faktura!.error}</div></div>}
     {st === 'blad' && <div className="note crit" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="crit" size={15} /><div><b>Faktura nie powstała.</b> {faktura!.error}</div></div>}
     {okno === 'wystaw' && <WystawDialog kursId={kursId} orderId={orderId} klient={klient} celKg={celKg} onClose={zamknij} />}
     {okno === 'sprawdz' && faktura && <SprawdzDialog f={faktura} onClose={zamknij} />}

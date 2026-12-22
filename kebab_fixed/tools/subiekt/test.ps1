@@ -6,15 +6,16 @@ function Sprawdz($opis, $ok) { $script:ile++; if (-not $ok) { Write-Host "NIE: $
 class Poz { [string]$TowarNazwa; [string]$Jm = 'Kg'; [double]$IloscJm; [double]$CenaNettoPrzedRabatem; [int]$VatId = 3 }
 class Lista { [Collections.ArrayList]$l = @(); [object] Dodaj($s) { $p = [Poz]::new(); $p.TowarNazwa = $global:towary[$s]; $p.Jm = $global:jm; [void]$this.l.Add($p); return $p } }
 class Dok {
+  [int]$Identyfikator = 77;
   [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1
   [object]$Pozycje = [Lista]::new(); [bool]$SkutekMagazynowy = $true; [double]$WartoscNetto; [double]$WartoscBrutto; [object]$PlatnoscGotowkaKwota; [int]$PlatnoscKredytId; [object]$PlatnoscKredytTermin; [double]$PlatnoscKredytKwota; [string]$NumerPelny
   [void] PobierzKursWaluty() { $this.WalutaKurs = $global:kurs }
   [void] Przelicz() { $n = 0; $b = 0; foreach ($p in $this.Pozycje.l) { $w = $p.IloscJm * $p.CenaNettoPrzedRabatem * $global:mnoznik; $n += $w; $b += $w * $(if ($p.VatId -eq 7) { 1 } else { 1.05 }) }; $this.WartoscNetto = $n; $this.WartoscBrutto = $b }
-  [void] Zapisz() { if ($global:awaria) { throw 'padl prad' }; $global:zapisane += $this; $this.NumerPelny = "FS $($global:zapisane.Count)/12/2026" }
+  [void] Zapisz() { if ($global:awaria) { throw 'padl prad' }; $global:zapisane += $this; $this.SkutekMagazynowy = $global:rusza; $this.NumerPelny = "FS $($global:zapisane.Count)/12/2026" }
   [void] DrukujDoPliku([string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, '%PDF-1.4') }
   [void] Zamknij() { $global:zamkniete++ }
 }
-class Men { [object] DodajFS() { return [Dok]::new() } }
+class Men { [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
 class Kh { [int]$Identyfikator = 20; [string]$NIP; [void] Zamknij() { } }
 class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
 class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
@@ -29,7 +30,7 @@ function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers,
   if ($Uri -match 'pobierz') { $z = $global:kolejka; $global:kolejka = $null; return [pscustomobject]@{ zlecenie = $z } }
   $global:odebrane += [pscustomobject]@{ uri = $Uri; c = $c; kod = $Headers['X-Subiekt-Token'] }; return $c }
 $kur = "Kebab mro$([char]0x17C)ony kurczak / Frozen kebab chicken"; $global:jm = 'Kg'
-$global:towary = @{ 'KEBAB KURCZAK' = $kur.ToUpper(); 'KEBAB YAPRAK' = 'Kebab yaprak' }
+$global:rusza = $false; $global:bezCofania = $false; $global:towary = @{ 'KEBAB KURCZAK' = $kur.ToUpper(); 'KEBAB YAPRAK' = 'Kebab yaprak' }
 function Zlecenie($zmiany) { $h = @{ id = 'z1'; waluta = 'EUR'; wdt = $true; netto = 980.0; termin_dni = 7; klient = @{ nazwa = 'TESTOWY'; nip = 'DE 999.999.999'; kraj = 'DE' }
   pozycje = @(@{ symbol = 'KEBAB KURCZAK'; nazwa = $kur; kg = 100; cena = 3.2 }, @{ symbol = 'KEBAB KURCZAK'; nazwa = $kur; kg = 100; cena = 3.2 }, @{ symbol = 'KEBAB YAPRAK'; nazwa = 'Kebab yaprak'; kg = 100; cena = 3.4 }) }; foreach ($k in $zmiany.Keys) { $h[$k] = $zmiany[$k] }; return ($h | ConvertTo-Json -Depth 5 | ConvertFrom-Json) }
 function Bieg($z, $obiegi = 1) {
@@ -54,6 +55,8 @@ Sprawdz 'ta sama cena, inne mieso = osobne pozycje' ($global:zapisane.Count -eq 
 $global:towary['KEBAB YAPRAK'] = 'Cos innego'; Bieg (Zlecenie @{}); Sprawdz 'inna nazwa towaru = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'ma byc')
 $global:towary.Remove('KEBAB YAPRAK'); Bieg (Zlecenie @{}); Sprawdz 'brak towaru = nie zapisuje i mowi jaki' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'KEBAB YAPRAK'); $global:towary['KEBAB YAPRAK'] = 'Kebab yaprak'
 $global:jm = 'szt.'; Bieg (Zlecenie @{}); Sprawdz 'towar w sztukach = nie zapisuje' ($global:zapisane.Count -eq 0); $global:jm = 'Kg'
+$global:rusza = $true; $global:cofniete = @(); Bieg (Zlecenie @{}); Sprawdz 'skutek magazynowy wycofany' (@($global:cofniete) -contains 77 -and $global:odebrane[0].c.numer)
+$global:bezCofania = $true; Bieg (Zlecenie @{}); Sprawdz 'nieudane wycofanie: numer wraca z uwaga' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'skutek'); $global:rusza = $false
 $global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do sprawdzenia' ($global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $true); $global:awaria = $false
 $global:bezPdf = $true; Bieg (Zlecenie @{}); Sprawdz 'bez PDF numer i tak wraca' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'PDF'); $global:bezPdf = $false
 $global:bezSieci = 2; Bieg (Zlecenie @{}) 3; Sprawdz 'zerwany internet: numer wraca, jedna faktura' ($global:zapisane.Count -eq 1 -and @($global:odebrane).Count -eq 1 -and $global:odebrane[0].c.numer -eq 'FS 1/12/2026')

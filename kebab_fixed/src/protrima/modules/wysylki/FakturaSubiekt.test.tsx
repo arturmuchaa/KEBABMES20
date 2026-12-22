@@ -56,6 +56,10 @@ describe('Faktura w Subiekcie', () => {
     expect(kg.closest('fieldset')!.disabled).toBe(true)
     expect(cmds.find(c => c.id === 'issue')!.disabled).toBe(false)
   })
+  it('uwaga programu przy wystawionej fakturze jest widoczna', async () => {
+    fs.kurs.mockResolvedValue([{ ...F, error: 'Wycofaj w Subiekcie skutek magazynowy tej faktury' }]); mount()
+    expect(await screen.findByText(/Wycofaj w Subiekcie skutek/)).toBeTruthy()
+  })
   it('dopóki Subiekt wystawia, kompletu nie można wystawić', async () => {
     fs.kurs.mockResolvedValue([{ ...F, status: 'w_toku', invoiceNo: '' }]); mount()
     await screen.findByText('Subiekt wystawia…')

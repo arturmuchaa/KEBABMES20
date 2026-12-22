@@ -10,6 +10,8 @@ from typing import Any, Dict, Optional
 
 NAZWY: Dict[str, Dict[str, str]] = {
     "kurczak": {"symbol": "KEBAB KURCZAK", "nazwa": "Kebab mrożony kurczak / Frozen kebab chicken"},
+    # „Frozen kebab chicken-turkey” nie mieści się w 50 znakach nazwy towaru.
+    "kurczak-indyk": {"symbol": "KEBAB KURCZAK-INDYK", "nazwa": "Kebab mrożony kurczak-indyk/Frozen chicken-turkey"},
     "indyk": {"symbol": "KEBAB INDYK", "nazwa": "Kebab mrożony indyk / Frozen kebab turkey"},
     "wolowina": {"symbol": "KEBAB WOLOWINA", "nazwa": "Kebab mrożony wołowina / Frozen kebab beef"},
     "yaprak": {"symbol": "KEBAB YAPRAK", "nazwa": "Kebab mrożony yaprak / Frozen kebab yaprak"},
@@ -19,7 +21,7 @@ _MIESO = (("indyk", "indyk"), ("wołow", "wolowina"), ("kurcz", "kurczak"), ("z/
 
 
 def nazwa_na_fakturze(nazwa_rodzaju: Any, skladniki: Any) -> Optional[Dict[str, str]]:
-    """Najwięcej którego mięsa w rodzaju, taka nazwa. None = nie wiadomo, nie zgadujemy."""
+    """Kurczak razem z indykiem = obie nazwy; poza tym mięso, którego jest najwięcej. None = nie wiadomo, nie zgadujemy."""
     if "yaprak" in str(nazwa_rodzaju or "").lower():
         return NAZWY["yaprak"]
     if isinstance(skladniki, str):
@@ -31,4 +33,6 @@ def nazwa_na_fakturze(nazwa_rodzaju: Any, skladniki: Any) -> Optional[Dict[str, 
         if mieso is None:
             return None
         udzial[mieso] = udzial.get(mieso, 0.0) + float(s.get("pct") or 0)
+    if {"kurczak", "indyk"} <= udzial.keys():
+        return NAZWY["kurczak-indyk"]
     return NAZWY[max(udzial, key=lambda m: udzial[m])] if udzial else None

@@ -125,11 +125,18 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
         $wynik = @{ numer = [string]$d.NumerPelny; netto = $netto.ToString($kultura); brutto = $brutto.ToString($kultura)
                     termin = $termin.ToString('yyyy-MM-dd'); pdf = $null; uwaga = '' }
         if (-not $wynik.numer) { throw 'Subiekt zapisal fakture, ale nie podal numeru' }
+        # Magazyn w Subiekcie nietkniety: gdyby zapis jednak wywolal skutek, wycofujemy go.
+        try {
+            if ([bool]$d.SkutekMagazynowy) {
+                $sub.SuDokumentyManager.SkutekMagazynowyCofnij($d.Identyfikator)
+                Zapisz-Dziennik "Wycofano skutek magazynowy: $($wynik.numer)"
+            }
+        } catch { $wynik.uwaga = 'Wycofaj w Subiekcie skutek magazynowy tej faktury - programowi sie nie udalo. ' }
         $plik = Join-Path ([IO.Path]::GetTempPath()) ("protrima-{0}.pdf" -f [Guid]::NewGuid().ToString('N'))
         try {
             $d.DrukujDoPliku($plik, 0)
             $wynik.pdf = [Convert]::ToBase64String([IO.File]::ReadAllBytes($plik))
-        } catch { $wynik.uwaga = 'Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: ' + $_.Exception.Message }
+        } catch { $wynik.uwaga += 'Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: ' + $_.Exception.Message }
         finally { if (Test-Path $plik) { Remove-Item $plik -Force } }
         return $wynik
     } finally { try { $d.Zamknij() } catch { } }
