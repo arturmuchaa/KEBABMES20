@@ -827,7 +827,7 @@ def adjust_batch_stock(batch_id: str, dto: RawBatchAdjust) -> Dict:
         # Ruch PRZED zmianą stanu — kolejność jak w całym module, żeby rejestr
         # ruchów nigdy nie był „za" stanem partii.
         create_stock_movement(
-            conn, product_type="raw", batch_id=batch_id, qty=abs(delta),
+            conn, product_type="raw", batch_id=batch_id, qty=delta,
             movement_type="ADJUST", source_type="inventory", source_id=batch_id)
         cx_execute(
             conn,
@@ -988,7 +988,7 @@ def adjust_meat_lot(lot_id: str, dto: MeatLotAdjust, subject: str = "") -> Dict:
 
         # Ruch PRZED zmianą stanu — create_stock_movement waliduje żywy stan lotu.
         create_stock_movement(
-            conn, product_type="meat", batch_id=lot_id, qty=abs(delta),
+            conn, product_type="meat", batch_id=lot_id, qty=delta,
             movement_type="ADJUST", source_type="inventory", source_id=lot_id,
         )
         row = cx_execute_returning(

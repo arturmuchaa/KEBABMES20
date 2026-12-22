@@ -94,6 +94,13 @@ def stock_raw():
     return svc.stock_raw()
 
 
+@router.get("/stock/stan-surowca")
+def stan_surowca(zuzyte: bool = False):
+    """Magazyn surowca PROTRIMA: towary, partie, przychód, stan, termin, cena."""
+    from app.services.stan_surowca_service import stan_surowca as pobierz
+    return pobierz(zuzyte=zuzyte)
+
+
 @router.get("/stock/raw/card")
 def stock_raw_card(stock_type: str, stock_id: str):
     """Kartoteka partii dla wiersza Magazynu surowca (klik wiersza)."""

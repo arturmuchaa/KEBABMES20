@@ -191,6 +191,16 @@ def deboning_stats(
     return svc.deboning_stats(date_from, date_to, extended=extended)
 
 
+@router.get("/api/deboning/historia")
+def rozbior_historia(
+    date_from: str = Query(..., alias="date_from"),
+    date_to: str = Query(..., alias="date_to"),
+):
+    """Cena 1 kg mięsa i wydajność na tle poprzednich dni, tygodnia i miesięcy."""
+    from app.services.rozbior_historia_service import historia
+    return historia(date_from, date_to)
+
+
 @router.get("/api/deboning/weighings")
 def list_take_weighings(
     date_from: str = Query(..., alias="date_from"),

@@ -29,6 +29,13 @@ _SOURCE_LABELS = {
     "cancellation": "Anulowanie przyjęcia",
     "mixing": "Masowanie",
     "wz": "WZ",
+    "reception_edit": "Poprawka przyjęcia",
+    "reception_correction": "Poprawka przyjęcia",
+    "reconcile": "Uzgodnienie stanu",
+    "inwentaryzacja": "Inwentaryzacja",
+    "plan": "Produkcja kebaba",
+    "produkcja": "Produkcja kebaba",
+    "zamkniecie_dnia": "Zamknięcie dnia",
     "invoice": "Faktura",
 }
 
@@ -129,6 +136,8 @@ def stock_card(stock_type: str, stock_id: str) -> Dict[str, Any]:
         return _card_meat(stock_id)
     if stock_type == "byproduct":
         return _card_byproduct(stock_id)
+    if stock_type == "seasoned":
+        return _card_seasoned(stock_id)
     raise HTTPException(400, f"Nieznany typ magazynu: {stock_type}")
 
 
@@ -377,4 +386,28 @@ def _card_byproduct(stock_id: str) -> Dict[str, Any]:
         },
         "chain": chain,
         "movements": movements,
+    }
+
+
+def _card_seasoned(stock_id: str) -> Dict[str, Any]:
+    sm = query_one("SELECT * FROM seasoned_meat WHERE id=%s", (stock_id,))
+    if not sm:
+        raise HTTPException(404, "Nie znaleziono partii przyprawionego")
+    dzien = str(sm.get("production_day") or "")[:10] or None
+    kg_now = float(sm.get("kg_available") or 0)
+    return {
+        "stock_type": "seasoned",
+        "header": {"batch_no": sm.get("batch_no"), "name": sm.get("recipe_name") or "Mięso przyprawione",
+                   "supplier_name": None},
+        "identity": {"mixing_order_no": sm.get("mixing_order_no"), "production_date": dzien,
+                     "expiry_date": str(sm.get("expiry_date") or "")[:10] or None,
+                     "notes": sm.get("reconcile_reason") or None},
+        "stock": {"kg_initial": float(sm.get("kg_produced") or 0) or None, "kg_available": kg_now,
+                  "kg_reserved": float(sm.get("kg_reserved") or 0) or None},
+        "chain": [
+            {"stage": "mixing", "title": "Masowanie", "batch_no": sm.get("mixing_order_no"), "date": dzien,
+             "kg": float(sm.get("kg_produced") or 0) or None},
+            {"stage": "stock", "title": "Przyprawione na stanie", "kg": kg_now, "current": True, "note": "stan bieżący"},
+        ],
+        "movements": _movements("seasoned", stock_id),
     }

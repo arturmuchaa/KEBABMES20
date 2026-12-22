@@ -28,7 +28,7 @@ def create_stock_movement(
 ) -> None:
     """Insert a stock movement record inside an existing transaction.
 
-    ``qty`` must be positive. OUT movements are stored as negative.
+    ``qty`` must be positive (ADJUST: signed delta). OUT movements are stored as negative.
     For OUT movements on meat_stock this function validates that
     ``kg_available`` cannot go below zero before writing the row.
     """
@@ -55,6 +55,10 @@ def create_stock_movement(
                         f"{kg_available} kg dla partii {stock.get('lot_no') or batch_id}",
                     )
         stored_qty = -abs_qty
+    elif movement_type == "ADJUST":
+        # Korekta po przeliczeniu bywa w dół: znak zostaje, inaczej kartoteka
+        # pokazywała ubytek jako przychód i „stan po” się nie zgadzał.
+        stored_qty = float(qty)
     else:
         stored_qty = abs(float(qty))
 

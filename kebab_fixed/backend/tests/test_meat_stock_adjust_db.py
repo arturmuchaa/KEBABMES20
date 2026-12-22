@@ -51,7 +51,8 @@ def test_korekta_zostawia_slad_w_ksiedze_ruchow():
     ruchy = _ruchy(lot)
     assert len(ruchy) == 1
     assert ruchy[0]["movement_type"] == "ADJUST"
-    assert float(ruchy[0]["qty"]) == 250.0
+    # Ubytek ze znakiem minus — inaczej kartoteka partii pokazywała go jako przychód (22.12.2026).
+    assert float(ruchy[0]["qty"]) == -250.0
     assert ruchy[0]["source_type"] == "inventory"
 
 
