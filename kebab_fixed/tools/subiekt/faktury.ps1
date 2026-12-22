@@ -2,8 +2,9 @@
 # Odbiera zlecenia z PROTRIMY, wystawia fakture sprzedazy przez Sfere i odsyla numer, kwote i PDF.
 # NIGDY nie wysyla faktur do KSeF i nie rusza stanow magazynowych w Subiekcie.
 # Uruchomienie:  faktury.ps1            - praca z PROTRIMA
+#                faktury.ps1 -Pdf       - PDF faktury, ktora juz jest w Subiekcie (niczego nie zmienia)
 #                faktury.ps1 -Reczna    - jedna faktura wpisana recznie, bez PROTRIMY; zapis dopiero po wpisaniu TAK
-param([switch]$Reczna, [int]$MaksObiegow = 0)
+param([switch]$Reczna, [switch]$Pdf, [int]$MaksObiegow = 0)
 $ErrorActionPreference = 'Stop'
 $kultura = [Globalization.CultureInfo]::InvariantCulture
 $folder = $PSScriptRoot
@@ -18,7 +19,7 @@ function Zapisz-Dziennik([string]$t) {
 }
 
 function Wczytaj-Ustawienia {
-    $u = @{ adres = 'https://91.98.105.107:8443'; certyfikat = '4C0778463D6F6F7B72752B9EE20EAF51012E223AEF7CC3901455FAB0A521210A'; kod = ''; vat_wdt_id = 7; platnosc_id = 1 }
+    $u = @{ adres = 'https://91.98.105.107:8443'; certyfikat = '4C0778463D6F6F7B72752B9EE20EAF51012E223AEF7CC3901455FAB0A521210A'; kod = ''; vat_wdt_id = 7; platnosc_id = 1; wzorzec_eur = 'FS Standard Euro (1)'; wzorzec_pln = '' }
     if (Test-Path $plikUstawien) {
         $j = Get-Content $plikUstawien -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($k in @($u.Keys)) { if ($null -ne $j.$k) { $u[$k] = $j.$k } }
@@ -104,6 +105,66 @@ function Opis-Bledu($e, $stan) {
 }
 
 function Kwota([object]$v) { return [Math]::Round([decimal]$v, 2, [MidpointRounding]::AwayFromZero) }
+
+# SELECT na bazie Subiekta przez jego wlasne polaczenie. Tylko odczyt.
+function Zapytaj($sub, [string]$sql) {
+    $pol = Com-Pobierz (Com-Pobierz $sub 'Baza') 'Polaczenie'
+    $rs = Com-Wywolaj $pol 'Execute' @($sql)
+    $wiersze = @()
+    while (-not $rs.EOF) {
+        $w = @(); for ($i = 0; $i -lt $rs.Fields.Count; $i++) { $w += [string]$rs.Fields.Item($i).Value }
+        $wiersze += , $w; $rs.MoveNext()
+    }
+    try { $rs.Close() } catch { }
+    return , $wiersze
+}
+
+# Wzorce wydruku (numer, nazwa), ktorych nazwa pasuje do maski LIKE. Tabele znajdujemy w samej bazie.
+function Wzorce($sub, [string]$maska) {
+    $m = $maska -replace "'", "''"
+    $kolumny = Zapytaj $sub "SELECT n.TABLE_NAME, n.COLUMN_NAME, (SELECT TOP 1 i.COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS i WHERE i.TABLE_NAME = n.TABLE_NAME AND i.COLUMN_NAME LIKE '%[_]Id' ORDER BY i.ORDINAL_POSITION) FROM INFORMATION_SCHEMA.COLUMNS n WHERE n.TABLE_NAME LIKE 'wy[_]Wzor%' AND n.COLUMN_NAME LIKE '%Nazwa%' AND n.DATA_TYPE IN ('varchar','nvarchar','char','nchar')"
+    $w = @()
+    foreach ($k in $kolumny) {
+        if (-not $k[2]) { continue }
+        foreach ($r in (Zapytaj $sub "SELECT [$($k[2])], [$($k[1])] FROM [$($k[0])] WHERE LTRIM(RTRIM([$($k[1])])) LIKE '$m'")) { $w += , @([int]$r[0], $r[1].Trim(), $k[0]) }
+    }
+    return , $w
+}
+
+function Pdf-Faktury($sub, $u, $d, [string]$waluta) {
+    $nazwa = [string]$(if ($waluta -eq 'EUR') { $u.wzorzec_eur } else { $u.wzorzec_pln })
+    $plik = Join-Path ([IO.Path]::GetTempPath()) ("protrima-{0}.pdf" -f [Guid]::NewGuid().ToString('N'))
+    try {
+        if ($nazwa) {
+            $w = Wzorce $sub ($nazwa -replace '([\[%_])', '[$1]')
+            if ($w.Count -ne 1) { throw "wzorzec wydruku '$nazwa' znaleziony $($w.Count) razy" }
+            $d.DrukujDoPlikuWgWzorca($w[0][0], $plik, 0)
+        } else { $d.DrukujDoPliku($plik, 0) }
+        return , [IO.File]::ReadAllBytes($plik)
+    } finally { if (Test-Path $plik) { Remove-Item $plik -Force } }
+}
+
+function Zapisz-Pdf([string]$numer, [byte[]]$bajty) {
+    $p = Join-Path $folder ('Faktura ' + ($numer -replace '[\\/:*?"<>|\s]+', '-') + '.pdf')
+    [IO.File]::WriteAllBytes($p, $bajty); Write-Host "PDF: $p"
+}
+
+function Pdf-Gotowej($u) {
+    Write-Host '--- PDF GOTOWEJ FAKTURY --- Program niczego w Subiekcie nie zmienia.' -ForegroundColor Yellow
+    $s = Uruchom-Subiekta
+    $numer = (Read-Host 'Numer faktury (np. FS 74/12/2026)').Trim()
+    if (-not $s.sub.SuDokumentyManager.Istnieje($numer)) { throw "W Subiekcie nie ma faktury $numer" }
+    $d = $s.sub.SuDokumentyManager.Wczytaj($numer)
+    try { Zapisz-Pdf $numer (Pdf-Faktury $s.sub $u $d ([string]$d.WalutaSymbol)) }
+    catch {
+        # Zeby jedna proba wystarczyla: pokaz, jakie wzorce widac.
+        Write-Host 'Nie udalo sie. Wzorce z "euro" albo "FS" w nazwie:'
+        try { foreach ($m in '%euro%', 'FS%') { foreach ($w in (Wzorce $s.sub $m)) { Write-Host "  $($w[0])  $($w[1])  ($($w[2]))" } } }
+        catch { Write-Host "  (nie da sie odczytac listy: $($_.Exception.Message))" }
+        try { foreach ($c in (Get-Member -InputObject $d.PodajUstawieniaDrukowania([DBNull]::Value))) { Write-Host "  ustawienia: $($c.Definition)" } } catch { Write-Host "  (ustawienia: $($_.Exception.Message))" }
+        throw
+    } finally { try { $d.Zamknij() } catch { } }
+}
 
 # Zwraca wynik. $stan.zapis = $true od chwili, gdy faktura MOGLA juz powstac.
 function Wystaw-Fakture($sub, $u, $z, $stan) {
@@ -196,12 +257,8 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
                 Zapisz-Dziennik "Wycofano skutek magazynowy: $($wynik.numer)"
             }
         } catch { $wynik.uwaga = 'Wycofaj w Subiekcie skutek magazynowy tej faktury - programowi sie nie udalo. ' }
-        $plik = Join-Path ([IO.Path]::GetTempPath()) ("protrima-{0}.pdf" -f [Guid]::NewGuid().ToString('N'))
-        try {
-            $d.DrukujDoPliku($plik, 0)
-            $wynik.pdf = [Convert]::ToBase64String([IO.File]::ReadAllBytes($plik))
-        } catch { $wynik.uwaga += 'Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: ' + $_.Exception.Message }
-        finally { if (Test-Path $plik) { Remove-Item $plik -Force } }
+        try { $wynik.pdf = [Convert]::ToBase64String((Pdf-Faktury $sub $u $d $z.waluta)) }
+        catch { $wynik.uwaga += 'Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: ' + $_.Exception.Message }
         return $wynik
     } finally { try { $d.Zamknij() } catch { } }
 }
@@ -288,15 +345,13 @@ function Faktura-Reczna($u) {
         throw (Opis-Bledu $_ $stan)
     }
     Zapisz-Dziennik "Wystawiono $($w.numer), netto $($w.netto), brutto $($w.brutto) $waluta $($w.uwaga)"
-    if ($w.pdf) {
-        $p = Join-Path $folder ('Faktura ' + ($w.numer -replace '[\\/:*?"<>|\s]+', '-') + '.pdf')
-        [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($w.pdf)); Write-Host "PDF: $p"
-    }
+    if ($w.pdf) { Zapisz-Pdf $w.numer ([Convert]::FromBase64String($w.pdf)) }
 }
 
 function Praca {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $u = Wczytaj-Ustawienia
+    if ($Pdf) { Pdf-Gotowej $u; return }
     if ($Reczna) { Faktura-Reczna $u; return }
     if ($u.adres -notmatch '^https://') { throw 'Adres PROTRIMY musi zaczynac sie od https://' }
     if (-not $u.kod) {

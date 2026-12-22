@@ -13,13 +13,22 @@ class Dok {
   [void] Przelicz() { $n = 0; $b = 0; foreach ($p in $this.Pozycje.l) { $w = $p.IloscJm * $p.CenaNettoPrzedRabatem * $global:mnoznik; $n += $w; $b += $w * $(if ($p.VatId -eq 7) { 1 } else { 1.05 }) }; $this.WartoscNetto = $n; $this.WartoscBrutto = $b }
   [void] Zapisz() { if ($global:awaria) { throw 'padl prad' }; $global:zapisane += $this; $this.SkutekMagazynowy = $global:rusza; $this.NumerPelny = "FS $($global:zapisane.Count)/12/2026" }
   [void] DrukujDoPliku([string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, '%PDF-1.4') }
+  [void] DrukujDoPlikuWgWzorca([int]$w, [string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, "%PDF-wzorzec-$w") }
   [void] Zamknij() { $global:zamkniete++ }
 }
-class Men { [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
+class Pole { [object]$Value }
+class Pola { [object[]]$w; [int]$Count; [object] Item($i) { $p = [Pole]::new(); $p.Value = $this.w[$i]; return $p } }
+class Rs { [object[]]$r = @(); [int]$i = 0; [bool]$EOF; [Pola]$Fields = [Pola]::new()
+  [void] Ustaw() { $this.EOF = $this.i -ge $this.r.Count; if (-not $this.EOF) { $this.Fields.w = $this.r[$this.i]; $this.Fields.Count = $this.r[$this.i].Count } }
+  [void] MoveNext() { $this.i++; $this.Ustaw() } [void] Close() { } }
+class Pol { [object] Execute([string]$q) { if ($q -notmatch '^SELECT ') { throw 'tylko odczyt' }; $rs = [Rs]::new()
+  if ($q -match 'INFORMATION_SCHEMA') { $rs.r = @(, @('wy_Wzorzec', 'wwz_Nazwa', 'wwz_Id')) } else { $global:sql = $q; $rs.r = $global:wzorce }; $rs.Ustaw(); return $rs } }
+class Baza { [object]$Polaczenie = [Pol]::new() }
+class Men { [bool] Istnieje($n) { return $n -eq 'FS 74/12/2026' } [object] Wczytaj($n) { $d = [Dok]::new(); $d.WalutaSymbol = 'EUR'; return $d } [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
 class Kh { [int]$Identyfikator = 20; [string]$NIP; [string]$Nazwa = 'TESTOWY'; [void] Zamknij() { } }
 class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
 class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
-class Sub { [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
+class Sub { [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
 class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { return [Sub]::new() } }
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
 function Start-Sleep { }
@@ -41,7 +50,7 @@ function Bieg($z, $obiegi = 1) {
   . "$global:prac/faktury.ps1" -MaksObiegow $obiegi 6>$null }
 $global:prac = Join-Path ([IO.Path]::GetTempPath()) 'agent'; Remove-Item $global:prac -Recurse -Force -ErrorAction SilentlyContinue; [void](New-Item -ItemType Directory $global:prac); Copy-Item "$src/faktury.ps1" $global:prac
 '{"adres":"https://przyklad.test/","kod":"tajny"}' | Set-Content "$global:prac/ustawienia.json"
-$global:kurs = 4.4; $global:mnoznik = 1; $global:awaria = $false; $global:bezPdf = $false; $global:bezSieci = 0; $global:kartoteka = @{ 'DE999999999' = 'DE999999999' }
+$global:wzorce = @(, @(17, 'FS Standard Euro (1)')); $global:kurs = 4.4; $global:mnoznik = 1; $global:awaria = $false; $global:bezPdf = $false; $global:bezSieci = 0; $global:kartoteka = @{ 'DE999999999' = 'DE999999999' }
 
 Bieg (Zlecenie @{}); $d = $global:zapisane[0]; $o = $global:odebrane[0]
 Sprawdz 'WDT EUR: jedna faktura, dwie pozycje wedlug ceny' ($global:zapisane.Count -eq 1 -and $d.Pozycje.l.Count -eq 2 -and $d.Pozycje.l[0].IloscJm -eq 200)
@@ -75,6 +84,13 @@ Sprawdz 'reczna: PDF obok programu i podsumowanie z klientem' ((Test-Path "$glob
 $global:jm = 'szt.'; Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '14', 'TAK'); $global:jm = 'Kg'
 Sprawdz 'reczna: blad mowi, w ktorym miejscu' ($global:ekran -match 'krok: dodanie pozycji KEBAB KURCZAK, linia \d+')
 Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '14', 'nie'); Sprawdz 'reczna: bez TAK nic nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:ekran -match 'nic nie zapisano')
+Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '', 'TAK')
+Sprawdz 'EUR drukowana wedlug wzorca euro' ((Get-Content "$global:prac/Faktura FS-1-12-2026.pdf" -Raw) -match 'wzorzec-17' -and $global:sql -match 'FS Standard Euro \(1\)')
+Recznie @('DE999999999', 'n', 'n', '1', '100', '3', '', '', 'TAK'); Sprawdz 'PLN zwykly wzorzec' ((Get-Content "$global:prac/Faktura FS-1-12-2026.pdf" -Raw) -match 'PDF-1.4')
+$global:wzorce = @(); Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '', 'TAK')
+Sprawdz 'brak wzorca: faktura jest, bez zlego PDF i z uwaga' ($global:zapisane.Count -eq 1 -and -not (Test-Path "$global:prac/Faktura FS-1-12-2026.pdf") -and $global:ekran -match 'znaleziony 0 razy')
+$global:wzorce = @(, @(17, 'FS Standard Euro (1)')); $global:odp = @('FS 74/12/2026'); $global:zapisane = @(); $global:ekran = (. "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-String)
+Sprawdz 'PDF gotowej faktury, bez nowej' ($global:zapisane.Count -eq 0 -and (Get-Content "$global:prac/Faktura FS-74-12-2026.pdf" -Raw) -match 'wzorzec-17')
 Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length -eq 64 -and -not [ProtrimaCert]::Sprawdz($null, $null, $null, 'None'))
 $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))
 $przed = [ProtrimaCert]::Sprawdz($null, $c, $null, 'None'); [ProtrimaCert]::Odcisk = $c.GetCertHashString('SHA256')
