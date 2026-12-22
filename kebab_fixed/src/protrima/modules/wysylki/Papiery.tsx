@@ -71,7 +71,7 @@ export function PapierChip({ p, z, zablokowany }: { p: PapierKursu; z: Zaznaczon
     <span className={`papier-chip${z.wybrane.has(p.key) ? ' on' : ''}`}>
       <input type="checkbox" className="cbx" checked={z.wybrane.has(p.key)} onChange={() => z.przelacz(p.key)} aria-label={`Zaznacz do wydruku: ${opis}`} />
       <button className="btn sm" disabled={!!z.busy || zablokowany} onClick={() => void z.otworz(p)}>
-        <FileDown size={14} />{p.etykieta} {p.numer && <span className="code">{p.numer}</span>}</button>
+        <FileDown size={14} />{p.etykieta} {p.numer && <span className="code">{p.numer}</span>}{(p.kopie ?? 1) > 1 && <span className="muted" data-tip={`„Drukuj zaznaczone” wydrukuje ${p.kopie} egzemplarze`}>×{p.kopie}</span>}</button>
     </span>
   )
 }

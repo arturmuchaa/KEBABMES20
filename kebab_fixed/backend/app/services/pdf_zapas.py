@@ -18,8 +18,10 @@ import os
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, Tuple
+from typing import Any, Callable, Dict, Iterator, Tuple
 
 from app.config import settings
 from app.db import query_all
@@ -31,7 +33,10 @@ logger = get_logger(__name__)
 DNI_W_ZAPASIE = 14
 #: Ile ostatnich dokumentów każdego rodzaju trzymamy gotowych z wyprzedzeniem.
 GODZIN_WSTECZ, NAJWIECEJ = 48, 60
-CO_ILE_S = 5
+CO_ILE_S = 1
+PELNY_OBIEG_S = 300
+#: Ile PDF-ów rysujemy naraz w tle (serwer ma dwa rdzenie).
+NARAZ = 2
 
 
 def _dane_hdi(i: str) -> Any:
@@ -87,20 +92,49 @@ def _gotowy(pdf: bytes, numer: str) -> bool:
     return bool(numer) and f"/Title ({numer})".encode() in pdf
 
 
-def pdf_dokumentu(rodzaj: str, doc_id: str) -> bytes:
-    """PDF z zapasu albo narysowany teraz (i odłożony). Błąd zapasu nie blokuje druku."""
-    pobierz, sciezka, _ = RODZAJE[rodzaj]
-    dane = pobierz(doc_id)
-    plik = None
+@contextmanager
+def _sam_rysuje(plik: Path | None) -> Iterator[None]:
+    """Ten sam papier rysuje jeden naraz (także między procesami) — wydruk biura
+    czeka na PDF już robiony w tle, zamiast zaczynać drugi i spowalniać oba."""
+    if plik is None:
+        yield
+        return
+    with open(plik.with_suffix(".lock"), "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def _z_zapasu(plik: Path | None) -> bytes | None:
     try:
-        plik = _katalog() / _klucz(rodzaj, doc_id, dane)
+        if plik is None:
+            return None
         pdf = plik.read_bytes()
         os.utime(plik)
         return pdf
     except FileNotFoundError:
-        pass
+        return None
+
+
+def pdf_dokumentu(rodzaj: str, doc_id: str) -> bytes:
+    """PDF z zapasu albo narysowany teraz (i odłożony). Błąd zapasu nie blokuje druku."""
+    dane = RODZAJE[rodzaj][0](doc_id)
+    plik = None
+    try:
+        plik = _katalog() / _klucz(rodzaj, doc_id, dane)
+        if (pdf := _z_zapasu(plik)) is not None:
+            return pdf
+        plik.with_suffix(".lock").touch()
     except OSError as exc:
         logger.warning("pdf.zapas.odczyt", extra={"powod": str(exc)})
+        plik = None
+    with _sam_rysuje(plik):
+        if (pdf := _z_zapasu(plik)) is not None:
+            return pdf
+        return _narysuj(rodzaj, doc_id, dane, plik)
+
+
+def _narysuj(rodzaj: str, doc_id: str, dane: Any, plik: Path | None) -> bytes:
+    pobierz, sciezka, _ = RODZAJE[rodzaj]
     pdf = pdf_render.render_url_to_pdf(settings.self_base_url + sciezka.format(doc_id))
     try:
         if plik is not None and _gotowy(pdf, str(dane.get("number") or "")) \
@@ -113,46 +147,55 @@ def pdf_dokumentu(rodzaj: str, doc_id: str) -> bytes:
     return pdf
 
 
-def przygotuj_ostatnie(widziane: Dict[Tuple[str, str], int]) -> int:
-    """Jeden obieg w tle: narysuj świeże dokumenty, których nie ma w zapasie.
+def _swieze() -> Dict[Tuple[str, str], str]:
+    """(rodzaj, id) → wersja wiersza. `xmin` zmienia się przy KAŻDYM zapisie, więc widać
+    też poprawiony dokument: CMR dostaje numer faktury już po wystawieniu (22.12.2026)."""
+    wynik: Dict[Tuple[str, str], str] = {}
+    for rodzaj, (_, _, tabela) in RODZAJE.items():
+        for r in query_all(f"SELECT id, xmin::text AS w FROM {tabela} WHERE created_at > now() - make_interval(hours => %s) "
+                           "AND COALESCE(status,'') <> 'anulowany' ORDER BY created_at DESC LIMIT %s",
+                           (GODZIN_WSTECZ, NAJWIECEJ)):
+            wynik[(rodzaj, r["id"])] = r["w"]
+    return wynik
+
+
+def przygotuj(dokumenty: list, widziane: Dict[str, int]) -> int:
+    """Narysuj w tle te z podanych dokumentów, których nie ma w zapasie.
 
     `widziane` liczy próby — dokument, którego nie da się odłożyć, próbujemy
     dwa razy i zostawiamy; na żądanie biura i tak narysuje się normalnie."""
-    zrobione = 0
-    for rodzaj, (pobierz, _, tabela) in RODZAJE.items():
-        for r in query_all(f"SELECT id FROM {tabela} WHERE created_at > now() - make_interval(hours => %s) "
-                           "AND COALESCE(status,'') <> 'anulowany' ORDER BY created_at DESC LIMIT %s",
-                           (GODZIN_WSTECZ, NAJWIECEJ)):
-            klucz = _klucz(rodzaj, r["id"], pobierz(r["id"]))
-            if widziane.get((rodzaj, klucz), 0) >= 2:
-                continue
+    def jeden(d: Tuple[str, str]) -> int:
+        rodzaj, doc_id = d
+        try:
+            klucz = _klucz(rodzaj, doc_id, RODZAJE[rodzaj][0](doc_id))
+            if widziane.get(klucz, 0) >= 2:
+                return 0
             if (_katalog() / klucz).exists():
-                widziane[(rodzaj, klucz)] = 2
-                continue
-            widziane[(rodzaj, klucz)] = widziane.get((rodzaj, klucz), 0) + 1
-            pdf_dokumentu(rodzaj, r["id"])
-            zrobione += 1
-    return zrobione
+                widziane[klucz] = 2
+                return 0
+            widziane[klucz] = widziane.get(klucz, 0) + 1
+            pdf_dokumentu(rodzaj, doc_id)
+            return 1
+        except Exception as exc:  # noqa: BLE001 — jeden zły dokument nie zatrzymuje reszty
+            logger.warning("pdf.zapas.dokument", extra={"dokument": f"{rodzaj} {doc_id}", "powod": str(exc)})
+            return 0
+    if not dokumenty:
+        return 0
+    with ThreadPoolExecutor(NARAZ) as pula:
+        return sum(pula.map(jeden, dokumenty))
 
 
 def posprzataj() -> None:
     granica = time.time() - DNI_W_ZAPASIE * 86400
     for p in _katalog().iterdir():
-        if p.suffix in (".pdf", ".tmp") and p.stat().st_mtime < granica:
+        if p.suffix in (".pdf", ".tmp", ".lock") and p.stat().st_mtime < granica:
             p.unlink(missing_ok=True)
 
 
-def _slad() -> tuple:
-    """Tani znak „coś się zmieniło”: doszedł dokument albo wydanie podmieniło ekrany
-    (serwer startuje przed nimi — 22.12.2026 pierwsze HDI rysowały się ze starych)."""
-    return (_wersja_ekranow(),) + tuple(tuple(query_all(f"SELECT count(*) AS n, max(created_at) AS m FROM {t} "
-                                 "WHERE created_at > now() - interval '48 hours'")[0].values())
-                 for _, _, t in RODZAJE.values())
-
-
 def _petla(stop: threading.Event) -> None:
-    widziane: Dict[Tuple[str, str], int] = {}
-    slad, ostatnio, zamek = None, 0.0, None
+    widziane: Dict[str, int] = {}
+    znane: Dict[Tuple[str, str], str] = {}
+    ekrany, ostatnio, zamek = "", 0.0, None
     while not stop.wait(CO_ILE_S):
         try:
             if zamek is None:  # jeden proces na serwer; reszta czeka, aż ten zniknie
@@ -164,10 +207,14 @@ def _petla(stop: threading.Event) -> None:
                     continue
                 zamek = f
                 posprzataj()
-            teraz = _slad()
-            if teraz != slad or time.time() - ostatnio > 300:
-                przygotuj_ostatnie(widziane)
-                slad, ostatnio = teraz, time.time()
+            # Podmiana ekranów (serwer startuje przed nimi) = wszystko od nowa. Pełny obieg
+            # co kilka minut łapie zmiany spoza tabeli dokumentu (np. układ CMR).
+            if _wersja_ekranow() != ekrany or time.time() - ostatnio > PELNY_OBIEG_S:
+                ekrany, ostatnio, znane = _wersja_ekranow(), time.time(), {}
+            teraz = _swieze()
+            zmienione = [d for d, w in teraz.items() if znane.get(d) != w]
+            znane = teraz
+            przygotuj(zmienione, widziane)
         except Exception as exc:  # noqa: BLE001 — tło nie może się wywrócić
             logger.warning("pdf.zapas.tlo", extra={"powod": str(exc)})
             stop.wait(30)

@@ -119,7 +119,9 @@ export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, 
   return { orders }
 }
 
-export interface PapierKursu { key: string; etykieta: string; numer: string; url: string; plik: string; data?: string | null }
+export interface PapierKursu { key: string; etykieta: string; numer: string; url: string; plik: string; data?: string | null
+  /** Ile razy papier wychodzi we wspólnym wydruku (faktura: dla klienta i dla nas). */
+  kopie?: number }
 
 /** Dokumenty jednego odbiorcy do pobrania (PDF z serwera, ten sam wzór co stary MES). */
 export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
@@ -128,7 +130,7 @@ export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
     ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number) })),
     ...p.hdi.map(d => ({ data: d.date, key: `hdi-${d.id}`, etykieta: d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', numer: d.number, url: hdiApi.pdfUrl(d.id), plik: plik('HDI', d.number) })),
     ...p.cmr.map(d => ({ data: d.date, key: `cmr-${d.id}`, etykieta: d.scope === 'fv' ? 'CMR do faktury' : 'CMR na drogę', numer: d.number, url: cmrApi.pdfUrl(d.id), plik: plik('CMR', d.number) })),
-    ...(p.faktura ? [{ data: null, key: `fv-${p.faktura.id}`, etykieta: 'Faktura', numer: p.faktura.number, url: fakturySubiektApi.pdfUrl(p.faktura.id), plik: plik('FAKTURA', p.faktura.number) }] : []),
+    ...(p.faktura ? [{ data: null, key: `fv-${p.faktura.id}`, etykieta: 'Faktura', numer: p.faktura.number, url: fakturySubiektApi.pdfUrl(p.faktura.id), plik: plik('FAKTURA', p.faktura.number), kopie: 2 }] : []),
     ...(p.palety ?? []).map(d => ({ data: d.date, key: `palety-${d.id}`, etykieta: 'WZ na palety', numer: d.number, url: containersApi.pdfUrl(d.id), plik: plik('PALETY', d.number) })),
   ]
 }
@@ -190,9 +192,9 @@ export async function polaczPdfBajty(papiery: PapierKursu[], pobierz: (url: stri
   let nastepny = 0
   const pobieraj = async () => { while (nastepny < papiery.length) { const i = nastepny++; pliki[i] = await (await pobierz(papiery[i].url)).arrayBuffer() } }
   await Promise.all([pobieraj(), pobieraj(), pobieraj()])
-  for (const plik of pliki) {
+  for (const [i, plik] of pliki.entries()) {
     const zrodlo = await PDFDocument.load(plik)
-    for (const strona of await calosc.copyPages(zrodlo, zrodlo.getPageIndices())) calosc.addPage(strona)
+    for (let k = 0; k < (papiery[i].kopie ?? 1); k++) for (const strona of await calosc.copyPages(zrodlo, zrodlo.getPageIndices())) calosc.addPage(strona)
   }
   return calosc.save()
 }

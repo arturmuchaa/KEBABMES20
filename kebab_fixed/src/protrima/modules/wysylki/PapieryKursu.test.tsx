@@ -112,6 +112,8 @@ describe('Papiery kursu — jeden PDF z zaznaczonych', () => {
     const bajty = await polaczPdfBajty([{ key: 'a', etykieta: 'CMR', numer: '1', url: 'a', plik: 'a.pdf' }, { key: 'b', etykieta: 'HDI', numer: '2', url: 'b', plik: 'b.pdf' }], url => dok(zrodla[url]))
     const wynik = await PDFDocument.load(bajty)
     expect(wynik.getPages().map(p => Math.round(p.getWidth()))).toEqual([102, 102, 101])
+    const fv = await PDFDocument.load(await polaczPdfBajty([{ key: 'fv-1', etykieta: 'Faktura', numer: 'FS 1', url: 'a', plik: 'f.pdf', kopie: 2 }, { key: 'b', etykieta: 'HDI', numer: '2', url: 'b', plik: 'b.pdf' }], url => dok(zrodla[url])))
+    expect(fv.getPages().map(p => Math.round(p.getWidth()))).toEqual([102, 102, 102, 102, 101])
   })
 })
 
