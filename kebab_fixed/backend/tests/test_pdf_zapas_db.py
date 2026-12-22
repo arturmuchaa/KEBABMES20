@@ -74,3 +74,10 @@ def test_nieznany_dokument_404(zapas, rodzaj):
     with pytest.raises(Exception) as e:
         pdf_zapas.pdf_dokumentu(rodzaj, "nie-ma")
     assert getattr(e.value, "status_code", None) == 404
+
+
+def test_podmiana_ekranow_budzi_tlo(zapas):
+    przed = pdf_zapas._slad()
+    assert pdf_zapas._slad() == przed
+    zapas["dist"].write_text("v2")
+    assert pdf_zapas._slad() != przed

@@ -143,8 +143,9 @@ def posprzataj() -> None:
 
 
 def _slad() -> tuple:
-    """Tani znak „coś się zmieniło” — pełne sprawdzenie tylko, gdy doszedł dokument."""
-    return tuple(tuple(query_all(f"SELECT count(*) AS n, max(created_at) AS m FROM {t} "
+    """Tani znak „coś się zmieniło”: doszedł dokument albo wydanie podmieniło ekrany
+    (serwer startuje przed nimi — 22.12.2026 pierwsze HDI rysowały się ze starych)."""
+    return (_wersja_ekranow(),) + tuple(tuple(query_all(f"SELECT count(*) AS n, max(created_at) AS m FROM {t} "
                                  "WHERE created_at > now() - interval '48 hours'")[0].values())
                  for _, _, t in RODZAJE.values())
 
