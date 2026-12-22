@@ -31,6 +31,8 @@ class PozycjaFaktury(BaseModel):
 class Zlecenie(Wysylka):
     currency: str
     lines: List[PozycjaFaktury]
+    gotowka: bool = False
+    termin_dni: Optional[int] = None
 
 
 class Rozstrzygniecie(BaseModel):
@@ -55,7 +57,8 @@ def propozycja(dto: Wysylka):
 
 @router.post("")
 def zlec(dto: Zlecenie, request: Request):
-    return svc.zlec(dto.loading_id, dto.order_id, dto.cel_kg, dto.currency, [l.model_dump() for l in dto.lines], _operator(request))
+    return svc.zlec(dto.loading_id, dto.order_id, dto.cel_kg, dto.currency, [l.model_dump() for l in dto.lines], _operator(request),
+                    gotowka=dto.gotowka, termin_dni=dto.termin_dni)
 
 
 @router.get("/kurs/{loading_id}")
@@ -99,6 +102,7 @@ agent_router = APIRouter(prefix="/api/subiekt-agent", tags=["subiekt-agent"], de
 
 class Zgloszenie(BaseModel):
     podmiot: str = ""
+    gotowka: bool = False
 
 
 class Wynik(BaseModel):
@@ -117,7 +121,7 @@ class Blad(BaseModel):
 
 @agent_router.post("/pobierz")
 def pobierz(dto: Zgloszenie):
-    return {"zlecenie": svc.pobierz(dto.podmiot)}
+    return {"zlecenie": svc.pobierz(dto.podmiot, dto.gotowka)}
 
 
 @agent_router.post("/{faktura_id}/wynik")

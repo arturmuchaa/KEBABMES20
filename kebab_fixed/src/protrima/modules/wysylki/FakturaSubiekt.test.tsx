@@ -15,7 +15,7 @@ import { papieryPozycji } from './kurs'
 const KURS = { id: 'k1', plate: 'KR 1', finished_at: null, printed_at: null, pozycje: [
   { order_id: 'o1', order_no: 'T/1', client_id: 'c1', client_name: 'TESTOWY GMBH', wz_status: 'do_wystawienia', kg_zaladowane: 1000, zaladowano: [], wz: [], hdi: [], cmr: [] }] }
 const F = { id: 'f1', orderId: 'o1', clientName: 'TESTOWY GMBH', currency: 'EUR', wdt: true, celKg: 600, kg: 600, netValue: 1920, status: 'wystawiona', invoiceNo: 'FS 1/12/2026', gross: 1920, hasPdf: true, error: '' }
-const PROP = { clientName: 'TESTOWY GMBH', currency: 'EUR', wdt: true, powod: '', kg: 1000, lines: [
+const PROP = { clientName: 'TESTOWY GMBH', currency: 'EUR', wdt: true, powod: '', terminDni: 7, kg: 1000, lines: [
   { productTypeId: 't1', recipeId: 'r1', name: 'MIX CZERWONA', invoiceName: 'Kebab mrożony kurczak / Frozen kebab chicken', kg: 600, price: 3.2 }, { productTypeId: 't2', recipeId: 'r1', name: 'YAPRAK CZERWONA', invoiceName: 'Kebab mrożony yaprak / Frozen kebab yaprak', kg: 400, price: null }] }
 let cmds: Array<{ id: string; disabled?: boolean }> = []
 const mount = () => render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><PapieryKursu kursId="k1" active setCmds={c => { cmds = c }} onDone={() => {}} /></AppCtx.Provider>)
@@ -40,7 +40,22 @@ describe('Faktura w Subiekcie', () => {
     fireEvent.click(zlec); fireEvent.click(zlec)
     await waitFor(() => expect(fs.zlec).toHaveBeenCalledTimes(1))
     expect(fs.zlec).toHaveBeenCalledWith('k1', 'o1', 1000, 'EUR', [
-      { productTypeId: 't1', recipeId: 'r1', price: 3.2, zapisz: false }, { productTypeId: 't2', recipeId: 'r1', price: 4, zapisz: false }])
+      { productTypeId: 't1', recipeId: 'r1', price: 3.2, zapisz: false }, { productTypeId: 't2', recipeId: 'r1', price: 4, zapisz: false }], { gotowka: false, terminDni: 7 })
+  })
+  it('płatność: termin można zmienić albo wybrać gotówkę', async () => {
+    fs.propozycja.mockResolvedValue({ ...PROP, lines: [PROP.lines[0]] })
+    mount(); fireEvent.click(await wystawBtn())
+    const dni = await screen.findByLabelText('Termin płatności w dniach') as HTMLInputElement
+    const zlec = screen.getByRole('button', { name: 'Wystaw w Subiekcie' }) as HTMLButtonElement
+    expect(dni.value).toBe('7')
+    for (const zle of ['', '-1', '366', '1,5']) { fireEvent.change(dni, { target: { value: zle } }); expect(zlec.disabled).toBe(true) }
+    fireEvent.change(dni, { target: { value: '21' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gotówka' }))
+    expect(screen.queryByLabelText('Termin płatności w dniach')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Przelew' }))
+    expect((screen.getByLabelText('Termin płatności w dniach') as HTMLInputElement).value).toBe('21')
+    fireEvent.click(screen.getByRole('button', { name: 'Gotówka' })); fireEvent.click(zlec)
+    await waitFor(() => expect(fs.zlec.mock.calls[0][5]).toEqual({ gotowka: true, terminDni: 0 }))
   })
   it('zmiana waluty czyści ceny z drugiej waluty', async () => {
     mount(); fireEvent.click(await wystawBtn())

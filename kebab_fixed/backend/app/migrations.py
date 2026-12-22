@@ -2328,6 +2328,11 @@ _DDL: list[str] = [
     )""",
     # Faktura wystawiona przed załadunkiem: `loading_id` = 'przed:<zamówienie>', aż przejmie ją kurs.
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS przed_zaladunkiem BOOLEAN NOT NULL DEFAULT false",
+    # Płatność wybrana w oknie faktury; NULL (zlecenia sprzed 0.27.7) = termin z karty klienta.
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS gotowka BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS termin_dni INTEGER",
+    # Czy program przy Subiekcie umie fakturę gotówkową (starszy wystawiłby przelew).
+    "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS gotowka BOOLEAN NOT NULL DEFAULT false",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_faktury_subiekt_wysylka ON faktury_subiekt (loading_id, order_id) "
     "WHERE status IN ('czeka','w_toku','wystawiona','do_sprawdzenia')",

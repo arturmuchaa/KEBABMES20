@@ -5,11 +5,14 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { kg } from '../../data/model'
 import { fakturySubiektApi, type FakturaSubiekt, type PropozycjaFaktury, type StanSubiekta, type WalutaCennika } from '@/lib/api'
 import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
+import { polaczTu, stanTu, type SubiektTu } from './subiektTu'
 
 const kwota = (n: number, w: string) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as never })} ${w === 'EUR' ? '€' : 'zł'}`
 const komunikat = (e: unknown, domyslny: string) => (e instanceof Error ? e.message : domyslny)
 /** Zaokrąglenie pozycji do groszy jak na serwerze i w Subiekcie. */
 const wartosc = (kilo: number, cena: number) => Math.round((kilo * cena + Number.EPSILON) * 100) / 100
+
+const dataZa = (dni: number) => { const d = new Date(); d.setDate(d.getDate() + dni); return d.toLocaleDateString('pl-PL') }
 
 /** Faktury kursu i połączenie z Subiektem; częściej pytamy tylko, gdy coś się wystawia. */
 export function useFakturyKursu(kursId: string, active: boolean) {
@@ -42,17 +45,40 @@ export function StanSubiektaChip({ stan, onZmiana }: { stan: StanSubiekta | null
 }
 
 function PolaczenieDialog({ stan, onClose }: { stan: StanSubiekta; onClose: () => void }) {
+  /** undefined = jeszcze sprawdzamy, null = tu programu w środku nie ma (przeglądarka, starsza PROTRIMA). */
+  const [tu, setTu] = useState<SubiektTu | null | undefined>(undefined)
   const [kod, setKod] = useState<string | null>(null)
   const [blad, setBlad] = useState<string | null>(null)
-  const nowy = () => { setBlad(null); fakturySubiektApi.polacz().then(r => setKod(r.token)).catch(e => setBlad(komunikat(e, 'Nie udało się utworzyć kodu'))) }
+  const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
+  useEffect(() => { void stanTu().then(setTu) }, [])
+  const polacz = async () => {
+    if (lock.current) return
+    lock.current = true; setBusy(true); setBlad(null)
+    try {
+      const { token } = await fakturySubiektApi.polacz()
+      if (tu) { await polaczTu(token); setTu(await stanTu()) } else setKod(token)
+    } catch (e) { setBlad(typeof e === 'string' ? e : komunikat(e, 'Nie udało się połączyć')) }
+    finally { lock.current = false; setBusy(false) }
+  }
+  const przycisk = tu === undefined || kod ? null : tu === null ? (stan.skonfigurowany ? 'Nowy kod połączenia' : 'Utwórz kod połączenia')
+    : tu.tu ? (tu.dziala ? null : 'Połącz jeszcze raz') : tu.jest ? 'Połącz ten komputer' : null
   return (
     <Dialog title="Połączenie z Subiektem" icon={<Plug size={20} />} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose} data-autofocus>Zamknij</button>{!kod && <button className="btn primary" onClick={nowy}>{stan.skonfigurowany ? 'Nowy kod połączenia' : 'Utwórz kod połączenia'}</button>}</>}>
-      {!kod && (stan.polaczony ? <p>Połączono{stan.podmiot ? <> z bazą <b>{stan.podmiot}</b></> : ''}. Faktury można wystawiać z papierów kursu.</p>
-        : <p>Na komputerze z Subiektem musi być otwarty program <b>START FAKTURY</b>. Bez niego faktury nie da się wystawić stąd.</p>)}
+      footer={<><button className="btn" onClick={onClose} data-autofocus>Zamknij</button>{przycisk && <button className="btn primary" disabled={busy} onClick={() => void polacz()}>{przycisk}</button>}</>}>
+      {tu === undefined && <p className="muted">Sprawdzam połączenie…</p>}
+      {tu?.tu && tu.dziala && <><p><b>Ten komputer wystawia faktury w Subiekcie.</b></p>
+        <p>Program do faktur uruchamia się razem z PROTRIMĄ i działa w tle. Jego ikona jest przy zegarze, w prawym dolnym rogu ekranu.</p></>}
+      {tu?.tu && !tu.dziala && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Program do faktur nie działa.</b> {tu.opis}</div></div>}
+      {tu && !tu.tu && (tu.jest
+        ? <><p>Kliknij „Połącz ten komputer”, a PROTRIMA będzie stąd wystawiać faktury w Subiekcie. Kodu nie trzeba wpisywać.</p>
+          {stan.skonfigurowany && <p className="muted">Dotychczasowy program START FAKTURY przestanie działać i nie będzie już potrzebny.</p>}</>
+        : <p>Na tym komputerze nie ma Subiekta. {stan.polaczony ? 'Faktury wystawia inny komputer i jest połączony.' : 'Włącz PROTRIMĘ na komputerze z Subiektem.'}</p>)}
+      {tu === null && !kod && (stan.polaczony ? <p>Połączono{stan.podmiot ? <> z bazą <b>{stan.podmiot}</b></> : ''}. Faktury można wystawiać z papierów kursu.</p>
+        : <p>Na komputerze z Subiektem musi być włączona <b>PROTRIMA</b>. Bez niej faktury nie da się wystawić stąd.</p>)}
       {blad && <div className="note crit" role="alert">{blad}</div>}
       {kod ? <><p>Skopiuj ten kod i wklej go w programie START FAKTURY na komputerze z Subiektem. Pokazujemy go tylko teraz.</p><div className="fs-kod" aria-label="Kod połączenia">{kod}</div></>
-        : stan.skonfigurowany && <p className="muted">Nowy kod odłącza komputer połączony poprzednim kodem.</p>}
+        : tu === null && stan.skonfigurowany && <p className="muted">Nowy kod odłącza komputer połączony poprzednim kodem.</p>}
     </Dialog>
   )
 }
@@ -68,7 +94,7 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktu
   return <>
     <span className="fs-stan" aria-live="polite">
       {(!faktura || st === 'blad') && <button type="button" className="btn" disabled={!faktury.stan?.polaczony} onClick={() => setOkno('wystaw')} aria-label={`Wystaw fakturę w Subiekcie, ${klient}`}
-        data-tip={faktury.stan?.polaczony ? 'ceny z cennika klienta, można je zmienić' : 'na komputerze z Subiektem uruchom START FAKTURY'}><FileText size={15} />{st === 'blad' ? 'Wystaw ponownie' : 'Wystaw w Subiekcie'}</button>}
+        data-tip={faktury.stan?.polaczony ? 'ceny z cennika klienta, można je zmienić' : 'na komputerze z Subiektem włącz PROTRIMĘ'}><FileText size={15} />{st === 'blad' ? 'Wystaw ponownie' : 'Wystaw w Subiekcie'}</button>}
       {st === 'czeka' && <><span className="tag info">czeka na Subiekta</span><button type="button" className="btn sm ghost" onClick={wycofaj}>Wycofaj</button></>}
       {st === 'w_toku' && <span className="tag info">Subiekt wystawia…</span>}
       {st === 'wystawiona' && <span className="tag ok">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (wydrukuj z Subiekta)'}</span>}
@@ -88,15 +114,20 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
   const [waluta, setWaluta] = useState<WalutaCennika>('PLN')
   const [ceny, setCeny] = useState<string[]>([])
   const [zapisz, setZapisz] = useState(false)
+  const [gotowka, setGotowka] = useState(false)
+  const [dni, setDni] = useState('7')
   const [blad, setBlad] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   useEffect(() => {
-    fakturySubiektApi.propozycja(kursId, orderId, celKg).then(r => { setP(r); setWaluta(r.currency); setCeny(r.lines.map(l => doPolaCeny(l.price))) })
+    fakturySubiektApi.propozycja(kursId, orderId, celKg).then(r => { setP(r); setWaluta(r.currency); setDni(String(r.terminDni)); setCeny(r.lines.map(l => doPolaCeny(l.price))) })
       .catch(e => setBlad(komunikat(e, 'Nie udało się przygotować faktury')))
   }, [kursId, orderId, celKg])
   const wpisane = ceny.map(cenaZPola)
-  const komplet = !!p && wpisane.every(c => typeof c === 'number')
+  const terminDni = /^\d{1,3}$/.test(dni.trim()) && Number(dni) <= 365 ? Number(dni) : null
+  const zlyTermin = !gotowka && terminDni === null
+  const cenyWpisane = !!p && wpisane.every(c => typeof c === 'number')
+  const komplet = cenyWpisane && !zlyTermin
   const netto = p ? p.lines.reduce((s, l, i) => s + (typeof wpisane[i] === 'number' ? wartosc(l.kg, wpisane[i] as number) : 0), 0) : 0
   // Ceny innej niż cennikowa waluty nie porównujemy z cennikiem.
   const inne = !!p && p.lines.some((l, i) => typeof wpisane[i] === 'number' && (waluta !== p.currency || wpisane[i] !== l.price))
@@ -105,7 +136,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
     if (!p || !komplet || lock.current) return
     lock.current = true; setBusy(true); setBlad(null)
     try {
-      await fakturySubiektApi.zlec(kursId, orderId, celKg, waluta, p.lines.map((l, i) => ({ productTypeId: l.productTypeId, recipeId: l.recipeId, price: wpisane[i] as number, zapisz: zapisz && inne })))
+      await fakturySubiektApi.zlec(kursId, orderId, celKg, waluta, p.lines.map((l, i) => ({ productTypeId: l.productTypeId, recipeId: l.recipeId, price: wpisane[i] as number, zapisz: zapisz && inne })), { gotowka, terminDni: gotowka ? 0 : terminDni! })
       onClose()
     } catch (e) { setBlad(komunikat(e, 'Nie udało się zlecić faktury')); lock.current = false; setBusy(false) }
   }
@@ -133,9 +164,16 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
               </tr>)
           })}</tbody>
         </table>
+        <div className="row-wrap fs-plat">
+          <span className="label">Płatność</span>
+          <div className="seg" role="group" aria-label="Płatność">{([[false, 'Przelew'], [true, 'Gotówka']] as const).map(([g, n]) => <button key={n} type="button" aria-pressed={gotowka === g} onClick={() => setGotowka(g)}>{n}</button>)}</div>
+          {gotowka ? <span className="muted">zapłacona dzisiaj</span>
+            : <><span className="wz-p-in"><input className={`field num${zlyTermin ? ' invalid' : ''}`} inputMode="numeric" value={dni} aria-label="Termin płatności w dniach" aria-invalid={zlyTermin} onFocus={e => e.currentTarget.select()} onChange={e => setDni(e.target.value)} /><span>dni</span></span>
+              <span className="muted">{zlyTermin ? 'wpisz od 0 do 365' : `termin ${dataZa(terminDni!)}`}</span></>}
+        </div>
         <div className="fs-suma"><span className="muted">{kg(p.kg)}, razem netto</span><b>{kwota(netto, waluta)}</b></div>
         {inne && <label className="ko-chk"><input type="checkbox" className="cbx" checked={zapisz} onChange={e => setZapisz(e.target.checked)} /> Zapisz te ceny w cenniku klienta</label>}
-        {!komplet && <p className="muted">Wpisz cenę przy każdej pozycji.</p>}
+        {!cenyWpisane && <p className="muted">Wpisz cenę przy każdej pozycji.</p>}
       </>}
     </Dialog>
   )

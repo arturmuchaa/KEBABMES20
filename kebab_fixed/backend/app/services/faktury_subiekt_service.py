@@ -107,6 +107,11 @@ def stan() -> Dict[str, Any]:
 
 # ── Propozycja: co i po ile na fakturze ────────────────────────────────
 
+def _termin_klienta(k: Dict[str, Any]) -> int:
+    dni = k.get("rozl_termin_fv")
+    return 7 if dni is None else int(dni)
+
+
 def _pozycja_kursu(loading_id: str, order_id: str) -> Dict[str, Any]:
     klient = """o.client_id, o.client_name, o.order_no, c.country, c.nip, c.vat_ue_status, c.invoice_currency, c.rozl_termin_fv
                        FROM client_orders o LEFT JOIN clients c ON c.id=o.client_id"""
@@ -191,7 +196,7 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float) -> Dict[str, Any]:
             raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}” — "
                                      "uzupełnij skład mięsa w rodzaju kebabu albo wystaw tę fakturę w Subiekcie")
     return {"loading_id": loading_id, "order_id": order_id, "client_id": r["client_id"], "client_name": r["client_name"],
-            "currency": c["currency"], **_vat(r), "kg": float(sum(kg.values())),
+            "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())),
             "lines": [{"product_type_id": t, "recipe_id": rec, "name": (ceny.get((t, rec)) or {}).get("name") or nazwy[(t, rec)],
                        "invoice_name": na_fakturze[t]["nazwa"], "symbol": na_fakturze[t]["symbol"],
                        "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]}
@@ -220,13 +225,18 @@ def faktury_kursu(loading_id: str) -> List[Dict[str, Any]]:
 
 
 def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
-         lines: List[Dict[str, Any]], operator: str) -> Dict[str, Any]:
-    """Zleć fakturę. Kilogramy liczy serwer; z okna przychodzą tylko ceny."""
+         lines: List[Dict[str, Any]], operator: str, gotowka: bool = False, termin_dni: Optional[int] = None) -> Dict[str, Any]:
+    """Zleć fakturę. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
     _oznacz_przerwane()
     if currency not in cennik_service.WALUTY:
         raise HTTPException(400, f"Nieznana waluta: {currency}")
     if not stan()["polaczony"]:
         raise HTTPException(409, "Program przy Subiekcie nie jest połączony — włącz komputer z Subiektem")
+    if termin_dni is not None and not 0 <= termin_dni <= 365:
+        raise HTTPException(400, "Termin płatności: od 0 do 365 dni")
+    if gotowka and not (query_one("SELECT gotowka FROM subiekt_polaczenie WHERE id=1") or {}).get("gotowka"):
+        raise HTTPException(409, "Program przy Subiekcie jest starszy i nie zna gotówki — zaktualizuj PROTRIMĘ na komputerze "
+                                 "z Subiektem i połącz go tam przyciskiem „Połącz ten komputer”")
     p = propozycja(loading_id, order_id, cel_kg)
     ceny = {(str(l.get("product_type_id") or ""), str(l.get("recipe_id") or "")): l for l in lines or []}
     pozycje, netto = [], Decimal(0)
@@ -263,10 +273,11 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         if (poz or {}).get("wz_status") == "wystawiony":
             raise HTTPException(409, "Dokumenty tego odbiorcy są już wystawione — fakturę wystaw w Subiekcie")
         cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg,
-                                lines, net_value, status, created_by, przed_zaladunkiem)
-                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s)""",
+                                lines, net_value, status, created_by, przed_zaladunkiem, gotowka, termin_dni)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s)""",
                    (fid, loading_id, order_id, p["client_id"], p["client_name"], currency, p["wdt"], cel_kg, p["kg"],
-                    json.dumps(pozycje), netto, operator, przed))
+                    json.dumps(pozycje), netto, operator, przed, gotowka,
+                    0 if gotowka else p["termin_dni"] if termin_dni is None else termin_dni))
     do_cennika = [{**l, "price": l["price"]} for l in pozycje
                   if (ceny[(l["product_type_id"], l["recipe_id"])]).get("zapisz")]
     if do_cennika:
@@ -320,18 +331,18 @@ def pdf(faktura_id: str) -> Dict[str, Any]:
 
 # ── Program przy Subiekcie ─────────────────────────────────────────────
 
-def pobierz(podmiot: str = "") -> Optional[Dict[str, Any]]:
+def pobierz(podmiot: str = "", gotowka: bool = False) -> Optional[Dict[str, Any]]:
     """Znak życia programu i — jeśli czeka — jedno zlecenie. Każde wydajemy tylko raz."""
-    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s WHERE id=1", ((podmiot or "")[:120],))
+    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s, gotowka=%s WHERE id=1", ((podmiot or "")[:120], gotowka))
     r = query_one("""UPDATE faktury_subiekt SET status='w_toku', claimed_at=now()
                       WHERE id=(SELECT id FROM faktury_subiekt WHERE status='czeka' ORDER BY created_at, id
                                  LIMIT 1 FOR UPDATE SKIP LOCKED)
-                  RETURNING id, client_id, currency, wdt, lines, net_value""")
+                  RETURNING id, client_id, currency, wdt, lines, net_value, gotowka, termin_dni""")
     if not r:
         return None
     k = query_one("SELECT name, nip, country, rozl_termin_fv FROM clients WHERE id=%s", (r["client_id"],)) or {}
     return {"id": r["id"], "waluta": r["currency"], "wdt": bool(r["wdt"]), "netto": float(r["net_value"]),
-            "termin_dni": int(k.get("rozl_termin_fv") or 0),
+            "gotowka": r["gotowka"], "termin_dni": _termin_klienta(k) if r["termin_dni"] is None else r["termin_dni"],
             "klient": {"nazwa": k.get("name") or "", "nip": k.get("nip") or "", "kraj": k.get("country") or "PL"},
             "pozycje": [{"nazwa": l["invoice_name"], "symbol": l["symbol"], "kg": l["kg"], "cena": l["price"]} for l in _json(r["lines"])]}
 

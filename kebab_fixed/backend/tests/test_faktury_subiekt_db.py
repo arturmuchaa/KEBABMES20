@@ -201,3 +201,39 @@ def test_program_dostaje_nazwe_z_faktury_a_nieznane_mieso_zatrzymuje(kurs):
     with pytest.raises(HTTPException) as e:
         svc.propozycja(kurs, "o1", 300)
     assert e.value.status_code == 409
+
+
+def test_platnosc_termin_z_okna_i_gotowka(db, kurs):
+    p = svc.propozycja(kurs, "o1", 300.0)
+    assert p["termin_dni"] == 7
+    linie = [{**_poz(kurs, 300.0), "price": 3.2}]
+
+    def zlec(**kw):
+        return svc.zlec(kurs, "o1", 300.0, "EUR", linie, "biuro", **kw)
+
+    f = zlec(termin_dni=21)
+    z = svc.pobierz("TEST", gotowka=True)
+    assert (z["termin_dni"], z["gotowka"]) == (21, False)
+    svc.blad(f["id"], "x", False)
+    # Bez podanego terminu (starsza PROTRIMA) — termin z karty klienta.
+    f = zlec()
+    assert svc.pobierz("TEST", gotowka=True)["termin_dni"] == 7
+    svc.blad(f["id"], "x", False)
+    zlec(gotowka=True, termin_dni=21)
+    z = svc.pobierz("TEST", gotowka=True)
+    assert (z["termin_dni"], z["gotowka"]) == (0, True)
+
+
+@pytest.mark.parametrize("dni", [-1, 366])
+def test_zly_termin_odrzucony(db, kurs, dni):
+    with pytest.raises(HTTPException) as e:
+        svc.zlec(kurs, "o1", 300.0, "EUR", [{**_poz(kurs, 300.0), "price": 3.2}], "biuro", termin_dni=dni)
+    assert e.value.status_code == 400
+
+
+def test_starszy_program_przy_subiekcie_nie_dostanie_gotowki(db, kurs):
+    """Program sprzed gotówki wystawiłby ją jako przelew na dziś."""
+    svc.pobierz("TEST")
+    with pytest.raises(HTTPException) as e:
+        svc.zlec(kurs, "o1", 300.0, "EUR", [{**_poz(kurs, 300.0), "price": 3.2}], "biuro", gotowka=True)
+    assert e.value.status_code == 409 and "PROTRIM" in e.value.detail

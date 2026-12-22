@@ -1,5 +1,8 @@
 use tauri_plugin_updater::UpdaterExt;
 
+// Faktury przez Subiekta GT: program w tle i ikona przy zegarze — tylko PROTRIMA.
+mod subiekt;
+
 // Moduł wagi tylko dla kiosku (i testów) — build biurowy nie kompiluje
 // ścieżek dotykających portów szeregowych.
 #[cfg(any(feature = "kiosk", test))]
@@ -196,7 +199,8 @@ pub fn run() {
                                 druk::druk_drukarki, druk::druk_mozliwosci, druk::druk_ustaw_opcje,
                                 druk::druk_ustawienia_czytaj, druk::druk_ustawienia_zapisz,
                                 druk::druk_ustawienia_sterownika, druk::druk_strona_pdf, druk::druk_pdf, druk::druk_komputer,
-                                druk::druk_zapisz_pdf, druk::druk_pokaz_plik])
+                                druk::druk_zapisz_pdf, druk::druk_pokaz_plik,
+                                subiekt::subiekt_stan, subiekt::subiekt_polacz])
         .on_window_event(|_window, _event| {
             // Kiosk: operator nie może zamknąć okna (Alt+F4 / żądania zamknięcia ignorowane).
             #[cfg(feature = "kiosk")]
@@ -205,6 +209,11 @@ pub fn run() {
             }
         })
         .setup(|_app| {
+            // Kłopot z ikoną przy zegarze nie może zablokować startu programu biura.
+            #[cfg(feature = "protrima")]
+            if let Err(e) = subiekt::start(_app.handle()) {
+                eprintln!("Subiekt: {e}");
+            }
             #[cfg(feature = "kiosk")]
             {
                 // Most wagowy RS232 (HMI rozbiór v10): wątek czyta wagę

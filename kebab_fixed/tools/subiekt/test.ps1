@@ -30,19 +30,23 @@ class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$
 class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
 class Okno { [bool]$Widoczne = $true }
 class Sub { [object]$Okno = [Okno]::new(); [void] Zakoncz() { $global:zakonczone++ } [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
-class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { return [Sub]::new() } }
+class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { $global:uruchomiono++; if ($global:startuje) { $global:proc = @($global:startuje) }; if ($global:wolny) { $global:przesun = 10 }; if ($global:zamykane -and $global:uruchomiono -eq 1) { $global:znika = 2 }; return [Sub]::new() } }
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
 function Start-Sleep { }
 $global:proc = @(); $global:procPo = @(500)
-function Get-Process { $global:proc | ForEach-Object { [pscustomobject]@{ Id = $_ } }; $global:proc = @($global:proc) + @($global:procPo) }
+$global:przesun = 0; $global:znika = 0
+function Get-Date { param($Format) $t = [datetime]::Now.AddMinutes($global:przesun); if ($Format) { return $t.ToString($Format) }; return $t }
+function Get-Process { if ($global:znika -gt 0 -and --$global:znika -eq 0) { $global:proc = @(); $global:startuje = 600 }; $global:proc | ForEach-Object { [pscustomobject]@{ Id = $_ } }; $global:proc = @($global:proc) + @($global:procPo) }
 function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers, $TimeoutSec)
   if ($Uri -match 'api.nbp.pl') {
     $global:nbp = $Uri; if ($global:kurs -eq 0) { throw 'brak sieci' }
     return [pscustomobject]@{ rates = @([pscustomobject]@{ effectiveDate = '2026-12-18'; mid = 4.447 }, [pscustomobject]@{ effectiveDate = '2026-12-21'; mid = $global:kurs }) } }
+  $global:ostatniKod = $Headers['X-Subiekt-Token']
+  if ($global:dobryKod -and $global:ostatniKod -ne $global:dobryKod) { $global:poBledzie | Set-Content "$global:prac/ustawienia.json"; $w = [Exception]::new('401'); $w | Add-Member Response ([pscustomobject]@{ StatusCode = 401 }); throw $w }
   if ($global:zlyKod) { $w = [Exception]::new('401'); $w | Add-Member Response ([pscustomobject]@{ StatusCode = 401 }); throw $w }
   if ($global:bezSieci -gt 0 -and $Uri -notmatch 'pobierz') { $global:bezSieci--; throw 'siec' }
   $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
-  if ($Uri -match 'pobierz') { $z = $global:kolejka; $global:kolejka = $null; return [pscustomobject]@{ zlecenie = $z } }
+  if ($Uri -match 'pobierz') { $global:zglosil = $c; $z = $global:kolejka; $global:kolejka = $null; return [pscustomobject]@{ zlecenie = $z } }
   $global:odebrane += [pscustomobject]@{ uri = $Uri; c = $c; kod = $Headers['X-Subiekt-Token'] }; return $c }
 $kur = "Kebab mro$([char]0x17C)ony kurczak / Frozen kebab chicken"; $global:jm = 'Kg'
 $global:rusza = $false; $global:bezCofania = $false; $global:towary = @{ 'KEBAB KURCZAK' = $kur.ToUpper(); 'KEBAB YAPRAK' = 'Kebab yaprak' }
@@ -111,5 +115,32 @@ Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length
 $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))
 $przed = [ProtrimaCert]::Sprawdz($null, $c, $null, 'None'); [ProtrimaCert]::Odcisk = $c.GetCertHashString('SHA256')
 Sprawdz 'certyfikat: obcy odrzucony, znany przyjety' (-not $przed -and [ProtrimaCert]::Sprawdz($null, $c, $null, 'RemoteCertificateChainErrors'))
+Bieg (Zlecenie @{ gotowka = $true; termin_dni = 0 }); $d = $global:zapisane[0]
+Sprawdz 'gotowka: cala kwota gotowka, nic na termin' ($global:zapisane.Count -eq 1 -and $d.PlatnoscGotowkaKwota -eq 980 -and $d.PlatnoscKredytKwota -eq 0 -and $global:odebrane[0].c.termin -eq [datetime]::Now.ToString('yyyy-MM-dd'))
+Bieg (Zlecenie @{ termin_dni = 21 }); $d = $global:zapisane[0]
+Sprawdz 'termin z PROTRIMY: 21 dni' ($d.PlatnoscGotowkaKwota -eq 0 -and $d.PlatnoscKredytKwota -eq 980 -and $d.PlatnoscKredytTermin -eq [datetime]::Today.AddDays(21))
+Sprawdz 'program mowi PROTRIMIE, ze umie gotowke' ($global:zglosil.gotowka -eq $true)
+# Praca w tle: uruchamia i pilnuje jej PROTRIMA (-Rodzic = numer jej procesu).
+function BiegTlo($z, $obiegi = 1, $rodzic = $PID) {
+  $global:kolejka = $z; $global:odebrane = @(); $global:zapisane = @(); $global:zakonczone = 0; $global:uruchomiono = 0
+  $global:ekran = (. "$global:prac/faktury.ps1" -Rodzic $rodzic -MaksObiegow $obiegi 6>&1 | Out-String) }
+$global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo $null 3
+Sprawdz 'w tle: bez zlecenia nie otwiera Subiekta' ($global:uruchomiono -eq 0)
+$global:proc = @(400); $global:startuje = $null; BiegTlo $null 3
+Sprawdz 'w tle: do otwartego Subiekta podlacza sie od razu i go nie zamyka' ($global:uruchomiono -eq 1 -and $global:zakonczone -eq 0)
+$global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo (Zlecenie @{}) 2
+Sprawdz 'w tle: zlecenie samo otwiera Subiekta i faktura powstaje' ($global:uruchomiono -eq 1 -and $global:zapisane.Count -eq 1 -and $global:odebrane[0].uri -match 'z1/wynik' -and $global:zakonczone -eq 1)
+$global:proc = @(400); $global:startuje = $null; $global:zamykane = $true; BiegTlo (Zlecenie @{}) 2; $global:zamykane = $false
+Sprawdz 'w tle: biuro zamknelo Subiekta, zlecenie otwiera go na nowo' ($global:uruchomiono -eq 2 -and $global:zapisane.Count -eq 1)
+$global:proc = @(); $global:startuje = 500; $global:wolny = $true; BiegTlo (Zlecenie @{}) 1; $global:wolny = $false
+Sprawdz 'w tle: zbyt dlugie logowanie = faktura nie powstaje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].uri -match 'z1/blad' -and -not $global:odebrane[0].c.mogla_powstac)
+$global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo (Zlecenie @{}) 5 999999
+Sprawdz 'w tle: PROTRIMA zamknieta = program konczy prace i nie bierze zlecen' ($global:zapisane.Count -eq 0 -and $global:kolejka)
+$global:startuje = $null; $global:proc = @(400); $global:procPo = @()
+$ust = Get-Content "$global:prac/ustawienia.json" -Raw; '{"adres":"https://przyklad.test/"}' | Set-Content "$global:prac/ustawienia.json"; BiegTlo $null 1
+Sprawdz 'w tle: bez kodu konczy sie, o nic nie pyta' ($global:ekran -match 'Brak kodu')
+$ust | Set-Content "$global:prac/ustawienia.json"
+$global:dobryKod = 'nowy'; $global:poBledzie = '{"adres":"https://przyklad.test/","kod":"nowy"}'; BiegTlo $null 4; $global:dobryKod = $null
+Sprawdz 'w tle: nowy kod z PROTRIMY przejmuje bez restartu i go nie kasuje' ($global:ostatniKod -eq 'nowy' -and (Get-Content "$global:prac/ustawienia.json" -Raw | ConvertFrom-Json).kod -eq 'nowy')
 $global:zlyKod = $true; Bieg $null 3; Sprawdz 'zly kod: program prosi o nowy' (-not (Get-Content "$global:prac/ustawienia.json" -Raw | ConvertFrom-Json).kod)
 Write-Host "razem: $script:ile"; if ($global:zle) { exit 1 }

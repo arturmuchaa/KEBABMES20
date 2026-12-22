@@ -18,7 +18,8 @@ kiosk = []
 # Próba nie ma kanału aktualizacji — nowa wersja to nowy instalator z CI.
 proba = []
 # PROTRIMA produkcja (pilot): jak próba — bez sprawdzania aktualizacji starego MES.
-protrima = []
+# Ikona przy zegarze (faktury Subiekta) — tylko tutaj.
+protrima = ["tauri/tray-icon"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

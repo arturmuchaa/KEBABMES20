@@ -2,9 +2,10 @@
 # Odbiera zlecenia z PROTRIMY, wystawia fakture sprzedazy przez Sfere i odsyla numer, kwote i PDF.
 # NIGDY nie wysyla faktur do KSeF i nie rusza stanow magazynowych w Subiekcie.
 # Uruchomienie:  faktury.ps1            - praca z PROTRIMA
+#                faktury.ps1 -Rodzic - w tle, uruchamia PROTRIMA (numer jej procesu); konczy sie razem z nia
 #                faktury.ps1 -Pdf       - PDF faktury, ktora juz jest w Subiekcie (niczego nie zmienia)
 #                faktury.ps1 -Reczna    - jedna faktura wpisana recznie, bez PROTRIMY; zapis dopiero po wpisaniu TAK
-param([switch]$Reczna, [switch]$Pdf, [int]$MaksObiegow = 0)
+param([switch]$Reczna, [switch]$Pdf, [int]$MaksObiegow = 0, [int]$Rodzic = 0)
 $ErrorActionPreference = 'Stop'
 $kultura = [Globalization.CultureInfo]::InvariantCulture
 $folder = $PSScriptRoot
@@ -276,10 +277,17 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
         if ([bool]$d.SkutekMagazynowy) { throw 'Subiekt chce ruszyc stan magazynu - faktura nie zostala wystawiona' }
         $stan.krok = 'platnosc'
         $termin = (Get-Date).Date.AddDays([int]$z.termin_dni)
-        $d.PlatnoscGotowkaKwota = 0
-        $d.PlatnoscKredytId = [int]$u.platnosc_id
-        $d.PlatnoscKredytTermin = $termin
-        $d.PlatnoscKredytKwota = [double]$brutto
+        if ($z.gotowka) {
+            $termin = (Get-Date).Date
+            $d.PlatnoscKredytKwota = 0
+            $d.PlatnoscGotowkaKwota = [double]$brutto
+            if ((Kwota $d.PlatnoscGotowkaKwota) -ne $brutto -or (Kwota $d.PlatnoscKredytKwota) -ne 0) { throw 'Subiekt nie przyjal platnosci gotowka - faktura nie zostala wystawiona' }
+        } else {
+            $d.PlatnoscGotowkaKwota = 0
+            $d.PlatnoscKredytId = [int]$u.platnosc_id
+            $d.PlatnoscKredytTermin = $termin
+            $d.PlatnoscKredytKwota = [double]$brutto
+        }
         $stan.krok = 'podsumowanie'
         if ($stan.pytaj) {
             Write-Host ''
@@ -353,12 +361,44 @@ function Uruchom-Subiekta {
     $sub = $gt.Uruchom(0, 0)
     # Chowamy i zamykamy TYLKO Subiekta, ktorego sami uruchomilismy. Okna biura nie ruszamy.
     $script:wlasny = $null
-    if (@(Procesy-Subiekta | Where-Object { $przed -notcontains $_ }).Count -gt 0) {
+    $po = @(Procesy-Subiekta); $nowe = @($po | Where-Object { $przed -notcontains $_ })
+    if ($nowe.Count -gt 0) {
         $script:wlasny = $sub
         try { $sub.Okno.Widoczne = $false } catch { }
     }
     $baza = ''; try { $baza = [string]$gt.Baza } catch { }
-    return @{ sub = $sub; podmiot = $baza }
+    return @{ sub = $sub; podmiot = $baza; procesy = $(if ($nowe.Count) { $nowe } else { $po }) }
+}
+
+# --- Praca w tle (-Rodzic) ---
+function Rodzic-Zyje { try { return -not [Diagnostics.Process]::GetProcessById($Rodzic).HasExited } catch { return $false } }
+
+# Po aktualizacji PROTRIMY poprzedni program moze jeszcze konczyc fakture - czekamy na niego.
+function Zajmij-Miejsce {
+    $script:miejsce = [Threading.Mutex]::new($false, 'Local\PROTRIMA-Subiekt')
+    try { return $script:miejsce.WaitOne(180000) } catch { return $true }
+}
+
+function Subiekt-Zyje($s) {
+    if (-not $s) { return $false }
+    $teraz = @(Procesy-Subiekta)
+    return @($s.procesy | Where-Object { $teraz -contains $_ }).Count -gt 0
+}
+
+# Subiekt zamkniety w trakcie pracy: polaczenie COM jest martwe, nastepne zlecenie otworzy go na nowo.
+function Zerwane-Polaczenie($e) { return @(-2147023174, -2147417848, -2147023170) -contains $e.Exception.GetBaseException().HResult }
+
+# Zbyt dlugie logowanie: PROTRIMA mogla juz uznac zlecenie za przerwane, wiec faktury nie zapisujemy.
+function Subiekt-Do-Zlecenia($s) {
+    if (Subiekt-Zyje $s) { return $s }
+    $od = Get-Date
+    Zapisz-Dziennik 'Otwieram Subiekta do wystawienia faktury.'
+    $s = Uruchom-Subiekta
+    if (((Get-Date) - $od).TotalMinutes -ge 3) {
+        Zamknij-Wlasnego
+        throw 'Subiekt otwieral sie za dlugo (czekal na zalogowanie?). Zaloguj sie w Subiekcie i wystaw fakture jeszcze raz.'
+    }
+    return $s
 }
 
 # Nazwy musza byc takie same jak w PROTRIMIE (backend: nazwy_faktury.py).
@@ -418,36 +458,51 @@ function Praca {
     if ($Pdf) { Pdf-Gotowej $u; return }
     if ($Reczna) { Faktura-Reczna $u; return }
     if ($u.adres -notmatch '^https://') { throw 'Adres PROTRIMY musi zaczynac sie od https://' }
+    $tlo = $Rodzic -gt 0
+    if ($tlo -and -not $u.kod) { throw 'Brak kodu polaczenia' }
     if (-not $u.kod) {
         $u.kod = (Read-Host 'Kod polaczenia (PROTRIMA: Papiery kursu, przycisk Polacz Subiekta)').Trim()
         if (-not $u.kod) { throw 'Nie podano kodu polaczenia' }
         $u | ConvertTo-Json | Set-Content $plikUstawien -Encoding UTF8
     }
     Zaufaj-Certyfikatowi $u.certyfikat $u.adres
-    $s = Uruchom-Subiekta
-    Zapisz-Dziennik "Polaczono z Subiektem ($($s.podmiot)). Zostaw to okno otwarte."
+    $s = $null
+    if ($tlo) {
+        if (-not (Zajmij-Miejsce)) { throw 'Poprzedni program do faktur jeszcze pracuje' }
+        # Zamknietego Subiekta otworzy dopiero pierwsza faktura - rano nie wyskakuje okno logowania.
+        if (@(Procesy-Subiekta).Count) { try { $s = Uruchom-Subiekta } catch { Zapisz-Dziennik "Subiekt nie odpowiada: $($_.Exception.Message)" } }
+        Zapisz-Dziennik 'Program do faktur dziala w tle.'
+    } else {
+        $s = Uruchom-Subiekta
+        Zapisz-Dziennik "Polaczono z Subiektem ($($s.podmiot)). Zostaw to okno otwarte."
+    }
     $cisza = $false; $obieg = 0
     while ($true) {
+        if ($tlo -and -not (Rodzic-Zyje)) { Zapisz-Dziennik 'PROTRIMA zamknieta, koncze prace.'; return }
         try {
             Wyslij-Zalegle $u
-            $z = (Wyslij $u 'pobierz' @{ podmiot = $s.podmiot }).zlecenie
+            $z = (Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true }).zlecenie
             if ($cisza) { Zapisz-Dziennik 'Polaczenie z PROTRIMA wrocilo.'; $cisza = $false }
             if ($z) {
                 Zapisz-Dziennik "Zlecenie: $($z.klient.nazwa), $($z.netto) $($z.waluta)"
                 $stan = @{ zapis = $false }
                 try {
+                    if ($tlo) { $s = Subiekt-Do-Zlecenia $s }
                     $w = Wystaw-Fakture $s.sub $u $z $stan
                     Odloz-Wynik $z.id 'wynik' $w "$($w.numer) $($z.klient.nazwa)"
                     Zapisz-Dziennik "Wystawiono $($w.numer) $($w.uwaga)"
                 } catch {
                     Odloz-Wynik $z.id 'blad' @{ komunikat = (Opis-Bledu $_ $stan); mogla_powstac = [bool]$stan.zapis } $z.klient.nazwa
                     Zapisz-Dziennik "BLAD: $(Opis-Bledu $_ $stan)"
+                    if ($tlo -and (Zerwane-Polaczenie $_)) { $script:wlasny = $null; $s = $null }
                 }
                 Wyslij-Zalegle $u
             }
         } catch {
             $kod = 0; try { $kod = [int]$_.Exception.Response.StatusCode } catch { }
-            if ($kod -eq 401) { $u.kod = ''; $u | ConvertTo-Json | Set-Content $plikUstawien -Encoding UTF8; throw 'PROTRIMA nie przyjela kodu polaczenia. Uruchom program jeszcze raz i wpisz nowy kod.' }
+            # PROTRIMA wpisala w miedzyczasie nowy kod: przechodzimy na niego bez restartu.
+            if ($kod -eq 401 -and $tlo) { $n = Wczytaj-Ustawienia; if ($n.kod -and $n.kod -ne $u.kod) { $u = $n; continue } }
+            if ($kod -eq 401) { $u.kod = ''; $u | ConvertTo-Json | Set-Content $plikUstawien -Encoding UTF8; throw "PROTRIMA nie przyjela kodu polaczenia. $(if ($tlo) { 'Polacz ten komputer jeszcze raz.' } else { 'Uruchom program jeszcze raz i wpisz nowy kod.' })" }
             if (-not $cisza) { Zapisz-Dziennik "Brak polaczenia z PROTRIMA: $($_.Exception.Message)"; $cisza = $true }
         }
         $obieg++
