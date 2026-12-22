@@ -607,6 +607,16 @@ def _rebook_wz_containers(conn, wz_id: str, *, zero: bool = False) -> None:
         note=f"WZ {row.get('number') or ''}".strip())
 
 
+def _nazwa_nabywcy_cx(conn, nazwa: Optional[str]) -> str:
+    """Nazwa nabywcy na WZ: dokładnie jak w kartotece, a spoza niej — wielkimi literami.
+
+    Saldo i pokrycie zamówień dopasowują WZ do klienta po nazwie, więc zapis
+    nie może się różnić od kartoteki nawet wielkością liter."""
+    row = cx_query_one(conn, "SELECT name FROM clients WHERE upper(name) = upper(%s) "
+                             "ORDER BY (name = %s) DESC, id LIMIT 1", ((nazwa or "").strip(), nazwa or ""))
+    return (row or {}).get("name") or nazwa_klienta(nazwa)
+
+
 def _insert_wz(conn, *, source_type, source_id, seller, buyer, valued, lines,
                total, place, issued, released, notes,
                currency: str = "PLN", eur_rate: Optional[float] = None,
@@ -648,7 +658,7 @@ def _insert_wz(conn, *, source_type, source_id, seller, buyer, valued, lines,
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'wstepny',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
            RETURNING id""",
         (wid, number, seq, ym, source_type, source_id, json.dumps(seller),
-         nazwa_klienta(buyer.get("name")), buyer.get("address"), buyer.get("nip"), valued,
+         _nazwa_nabywcy_cx(conn, buyer.get("name")), buyer.get("address"), buyer.get("nip"), valued,
          json.dumps(lines), total, place, issued, released, notes,
          (currency or "PLN").upper(), eur_rate,
          int(pallets_h1 or 0), int(pallets_other or 0),
@@ -795,7 +805,7 @@ def generate_wz(
                     """UPDATE wz_documents SET buyer_name=%s, buyer_address=%s,
                        buyer_nip=%s, valued=%s, lines=%s, total_value=%s, place=%s,
                        issued_date=%s, release_date=%s, notes=%s WHERE id=%s RETURNING id""",
-                    (nazwa_klienta(buyer.get("name")), buyer.get("address"), buyer.get("nip"),
+                    (_nazwa_nabywcy_cx(conn, buyer.get("name")), buyer.get("address"), buyer.get("nip"),
                      valued, json.dumps(lines), total, place_val, issued, released,
                      notes, existing["id"]),
                 )

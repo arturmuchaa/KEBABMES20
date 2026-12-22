@@ -1,8 +1,9 @@
 """Nazwa klienta wielkimi literami w całej bazie (właściciel 22.12.2026). Dane fikcyjne."""
-from app.db import execute, query_one
+from app.db import execute, query_one, transaction
 from app.migrations import _nazwy_klientow_wielkimi
 from app.models.clients import ClientCreate
 from app.services import clients_service, label_templates_service
+from app.services.wz_service import _nazwa_nabywcy_cx
 from app.utils.nazwy import nazwa_klienta
 
 
@@ -41,3 +42,12 @@ def test_migracja_zmienia_wszystkie_kopie_naraz(db):
     assert query_one("SELECT client_id FROM label_templates WHERE id='l1'")["client_id"] == N
     assert query_one("SELECT client_id FROM label_templates WHERE id='l2'")["client_id"] == "aBc123"
     assert label_templates_service.get_template(N, "r1")
+
+
+def test_wz_bierze_nazwe_dokladnie_z_kartoteki(db):
+    """Saldo dopasowuje WZ po nazwie — zapis w WZ nie może się różnić od kartoteki."""
+    execute("INSERT INTO clients (id, code, name) VALUES ('c1','T','Testowy Döner GmbH')")
+    with transaction() as conn:
+        assert _nazwa_nabywcy_cx(conn, "Testowy Döner GmbH") == "Testowy Döner GmbH"
+        assert _nazwa_nabywcy_cx(conn, "TESTOWY DÖNER GMBH") == "Testowy Döner GmbH"
+        assert _nazwa_nabywcy_cx(conn, "Jan spoza kartoteki") == "JAN SPOZA KARTOTEKI"
