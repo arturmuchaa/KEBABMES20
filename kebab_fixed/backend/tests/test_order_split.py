@@ -226,3 +226,24 @@ def test_wszystkie_sztuki_zawsze_osiagalne_niezaleznie_od_precyzji_wag():
             assert x["qty_invoice"] == l["qty"], (l, x)
         suma_prawdziwa = sum(x["qty_invoice"] * x["kg_per_unit"] for x in stan)
         assert abs(suma_prawdziwa - calosc) < 1e-6
+
+
+def test_wybrana_pozycja_na_wz_reszta_dobiera_sie_do_celu():
+    """Właściciel 22.12.2026: „50/50, ale tavuk hindi przeważnie daję na WZ”."""
+    from app.services.order_split import podziel_ze_stalymi
+    linie = [_l("hindi", 40, 25), _l("a", 60, 25), _l("b", 100, 15)]        # 4000 kg
+    w = podziel_ze_stalymi(linie, 2000.0, {"hindi": 0})
+    po = {x["id"]: x["qty_invoice"] for x in w["lines"]}
+    assert po["hindi"] == 0 and w["kg_fv"] == 2000.0 and w["trafiono"] is True
+    assert [x["id"] for x in w["lines"]] == ["hindi", "a", "b"]
+    assert abs(po["a"] / 60 - po["b"] / 100) < 0.05                          # reszta dalej równomiernie
+
+
+def test_wybor_wazniejszy_niz_kilogramy():
+    from app.services.order_split import podziel_ze_stalymi
+    linie = [_l("hindi", 120, 25), _l("a", 40, 25)]                          # 4000 kg, hindi 3000
+    w = podziel_ze_stalymi(linie, 2000.0, {"hindi": 0})
+    assert (w["kg_fv"], w["trafiono"]) == (1000.0, False)
+    w = podziel_ze_stalymi(linie, 2000.0, {"hindi": 120})
+    assert ({x["id"]: x["qty_invoice"] for x in w["lines"]}, w["kg_fv"]) == ({"hindi": 120, "a": 0}, 3000.0)
+    assert podziel_ze_stalymi(linie, 2000.0, {}) == podziel_pozycje(linie, 2000.0)

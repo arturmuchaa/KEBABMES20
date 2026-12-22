@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from app.db import cx_execute, query_all, query_one, transaction
 from app.logging_config import get_logger
-from app.services.order_split import podziel_pozycje
+from app.services.order_split import podziel_pozycje, sprawdz_sztuki
 from app.services.wz_service import KOMUNIKAT_ANULUJ_PODZIAL
 
 logger = get_logger(__name__)
@@ -160,8 +160,11 @@ def podglad_podzialu(order_id: str, cel_kg: float) -> Dict[str, Any]:
 
 def zapisz_podzial(order_id: str, cel_kg: float,
                    per_line: Optional[Dict[str, int]] = None, *,
-                   przed_zaladunkiem: bool = False) -> Dict[str, Any]:
+                   przed_zaladunkiem: bool = False,
+                   szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
     """Utrwala podział na pozycjach. `per_line` nadpisuje wyliczenie.
+
+    `szt_fv`: komplet sztuk z okna dokumentów — zapisujemy dokładnie je, a cel to ich suma.
 
     `przed_zaladunkiem`: wywołujący zaraz odświeży cały komplet papierów
     wystawionych przed załadunkiem, więc nic się nie rozjedzie."""
@@ -169,6 +172,11 @@ def zapisz_podzial(order_id: str, cel_kg: float,
     shipment = current(order_id)
     if not shipment and not przed_zaladunkiem:
         _odmow_gdy_dokumenty_wystawione(order_id)
+    if szt_fv is not None:
+        linie = _linie(order_id)
+        sprawdz_sztuki(linie, szt_fv)
+        per_line = szt_fv
+        cel_kg = round(sum(int(szt_fv.get(l["id"], 0)) * float(l["kg_per_unit"] or 0) for l in linie), 3)
     podglad = podglad_podzialu(order_id, cel_kg)
     korekty = per_line or {}
     for l in podglad["lines"]:

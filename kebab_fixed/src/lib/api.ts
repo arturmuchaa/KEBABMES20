@@ -2153,7 +2153,10 @@ export interface SplitCancelResult {
 /** „Wystaw dokumenty przed załadunkiem”: odpowiedź ma kształt kursu z jednym odbiorcą. */
 export const przedZaladunkiemApi = {
   get: (orderId: string) => get<any>(`/client-orders/${encodeURIComponent(orderId)}/przed-zaladunkiem`),
-  wystaw: (orderId: string, d: { cel_kg: number; invoice_no: string; hdi_fv: boolean }, cmr: Record<string, unknown>) =>
+  /** Podgląd podziału: `stale` to pozycje wskazane przez biuro (sztuki na fakturę), resztę dobiera serwer. */
+  rozklad: (kursId: string, orderId: string, celKg: number, stale: Record<string, number>) =>
+    post<{ szt: Record<string, number>; kg_fv: number; kg_wz: number; trafiono: boolean }>(`/client-orders/${encodeURIComponent(orderId)}/rozklad`, { loading_id: kursId, cel_kg: celKg, stale }),
+  wystaw: (orderId: string, d: { cel_kg: number; invoice_no: string; hdi_fv: boolean; szt_fv?: Record<string, number> }, cmr: Record<string, unknown>) =>
     post<any>(`/client-orders/${encodeURIComponent(orderId)}/przed-zaladunkiem`, { ...d, cmr }),
 }
 export const orderSplitApi = {
@@ -2723,7 +2726,7 @@ export const zaladunkiApi = {
    *  `invoice_no` przy zamówieniu to numer faktury TEGO odbiorcy — nadpisuje
    *  `cmr.invoice_no`, bo faktura jest per klient, a auto per kurs. */
   wystaw: (id: string,
-           orders: Array<{ order_id: string; cel_kg: number; invoice_no?: string; hdi_fv?: boolean }>,
+           orders: Array<{ order_id: string; cel_kg: number; invoice_no?: string; hdi_fv?: boolean; szt_fv?: Record<string, number> }>,
            cmr: Record<string, unknown>, hdiFv = false) =>
     post<any>(`/pallets/zaladunki/${encodeURIComponent(id)}/wystaw`,
       { orders, cmr, hdi_fv: hdiFv }),
@@ -3302,23 +3305,23 @@ export const cennikApi = {
 }
 /** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
 export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana'
-export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string }
+export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string }
 export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; invoiceName: string; kg: number; price: number | null }
 export interface PropozycjaFaktury { clientName: string; currency: WalutaCennika; wdt: boolean; powod: string; terminDni: number; kg: number; lines: PozycjaFaktury[] }
 export interface PlatnoscFaktury { gotowka: boolean; terminDni: number }
 export interface StanSubiekta { wlaczone: boolean; skonfigurowany: boolean; polaczony: boolean; podmiot: string; ostatnio: string | null }
 const mapFakturaSubiekt = (r: any): FakturaSubiekt => ({ id: r.id, orderId: r.order_id, clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt,
-  celKg: Number(r.cel_kg ?? 0), kg: Number(r.kg ?? 0), netValue: Number(r.net_value ?? 0), status: r.status, invoiceNo: r.invoice_no ?? '',
+  celKg: Number(r.cel_kg ?? 0), kg: Number(r.kg ?? 0), szt: r.szt ?? null, netValue: Number(r.net_value ?? 0), status: r.status, invoiceNo: r.invoice_no ?? '',
   gross: r.invoice_gross == null ? null : Number(r.invoice_gross), hasPdf: !!r.has_pdf, error: r.error ?? '' })
 export const fakturySubiektApi = {
   stan: () => get<any>('/faktury-subiekt/stan').then((r): StanSubiekta => ({ wlaczone: !!r.wlaczone, skonfigurowany: !!r.skonfigurowany, polaczony: !!r.polaczony, podmiot: r.podmiot ?? '', ostatnio: r.ostatnio ?? null })),
   polacz: () => post<{ token: string }>('/faktury-subiekt/polacz', {}),
-  propozycja: (loadingId: string, orderId: string, celKg: number) =>
-    post<any>('/faktury-subiekt/propozycja', { loading_id: loadingId, order_id: orderId, cel_kg: celKg }).then((r): PropozycjaFaktury => ({
+  propozycja: (loadingId: string, orderId: string, celKg: number, szt?: Record<string, number>) =>
+    post<any>('/faktury-subiekt/propozycja', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, szt_fv: szt }).then((r): PropozycjaFaktury => ({
       clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt, powod: r.powod ?? '', terminDni: r.termin_dni ?? 7, kg: Number(r.kg),
       lines: (r.lines ?? []).map((l: any): PozycjaFaktury => ({ productTypeId: l.product_type_id, recipeId: l.recipe_id, name: l.name ?? '', invoiceName: l.invoice_name ?? '', kg: Number(l.kg), price: l.price ?? null })) })),
-  zlec: (loadingId: string, orderId: string, celKg: number, currency: WalutaCennika, lines: Array<{ productTypeId: string; recipeId: string; price: number; zapisz: boolean }>, platnosc: PlatnoscFaktury) =>
-    post<any>('/faktury-subiekt', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, currency, gotowka: platnosc.gotowka, termin_dni: platnosc.terminDni,
+  zlec: (loadingId: string, orderId: string, celKg: number, currency: WalutaCennika, lines: Array<{ productTypeId: string; recipeId: string; price: number; zapisz: boolean }>, platnosc: PlatnoscFaktury, szt?: Record<string, number>) =>
+    post<any>('/faktury-subiekt', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, szt_fv: szt, currency, gotowka: platnosc.gotowka, termin_dni: platnosc.terminDni,
       lines: lines.map(l => ({ product_type_id: l.productTypeId, recipe_id: l.recipeId, price: l.price, zapisz: l.zapisz })) }).then(mapFakturaSubiekt),
   kurs: (loadingId: string) => get<any[]>(`/faktury-subiekt/kurs/${encodeURIComponent(loadingId)}`).then(r => (Array.isArray(r) ? r : []).map(mapFakturaSubiekt)),
   anuluj: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/anuluj`, {}).then(mapFakturaSubiekt),

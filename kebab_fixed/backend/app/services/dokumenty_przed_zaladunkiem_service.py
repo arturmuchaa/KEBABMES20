@@ -43,7 +43,7 @@ def widok(order_id: str) -> Dict[str, Any]:
     powod, kurs_id = przeszkoda(order_id)
     o = query_one("SELECT o.id AS order_id, o.order_no, o.client_name, o.client_id, o.invoice_kg_target, "
                   f"{POLA_KLIENTA} FROM client_orders o WHERE o.id=%s", (order_id,))
-    linie = query_all("SELECT qty, qty_invoice, kg_per_unit, usluga FROM client_order_lines WHERE order_id=%s", (order_id,))
+    linie = query_all("SELECT * FROM client_order_lines WHERE order_id=%s ORDER BY position, id", (order_id,))
     kg = lambda warunek: round(sum(int(l["qty"] or 0) * float(l["kg_per_unit"] or 0) for l in linie if warunek(l)), 3)
     podzielone = all(l["qty_invoice"] is not None for l in linie if not l["usluga"])
     ma_fv = any(int(l["qty_invoice"] or 0) > 0 for l in linie if not l["usluga"])
@@ -69,25 +69,28 @@ def widok(order_id: str) -> Dict[str, Any]:
             "kg_zaladowane": kg(lambda l: True), "kg_usluga": kg(lambda l: l["usluga"]),
             "zaladowano": [{"stock_id": "", "batch_no": None, "szt": int(l["qty"] or 0)} for l in linie],
             "kg_fv_podzial": float(o["invoice_kg_target"]) if o["invoice_kg_target"] is not None else None,
+            "linie": faktury_subiekt_service.widok_linii({"document_snapshot": {"lines": linie}}, order_id),
             "faktura_nr": wstepne["faktura_nr"], "wz": wz, "hdi": hdi, "cmr": cmr, "palety": [],
             "faktura": faktury_subiekt_service.do_druku(klucz, order_id),
         }],
     }
 
 
-def wystaw(order_id: str, cel_kg: float, invoice_no: str, hdi_fv: bool, forma_cmr: Dict[str, Any]) -> Dict[str, Any]:
-    faktury_subiekt_service.sprawdz_decyzje(faktury_subiekt_service.klucz_przed(order_id), [
-        {"order_id": order_id, "cel_kg": cel_kg, "invoice_no": invoice_no}])
-    return _wystaw(order_id, cel_kg, invoice_no, hdi_fv, forma_cmr)
+def wystaw(order_id: str, cel_kg: float, invoice_no: str, hdi_fv: bool, forma_cmr: Dict[str, Any],
+            szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+    d = {"order_id": order_id, "cel_kg": cel_kg, "invoice_no": invoice_no, "szt_fv": szt_fv}
+    faktury_subiekt_service.sprawdz_decyzje(faktury_subiekt_service.klucz_przed(order_id), [d])
+    return _wystaw(order_id, cel_kg, invoice_no, hdi_fv, forma_cmr, d["szt_fv"])
 
 
 @atomic_operation
-def _wystaw(order_id: str, cel_kg: float, invoice_no: str, hdi_fv: bool, forma_cmr: Dict[str, Any]) -> Dict[str, Any]:
+def _wystaw(order_id: str, cel_kg: float, invoice_no: str, hdi_fv: bool, forma_cmr: Dict[str, Any],
+            szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
     query_one("SELECT id FROM client_orders WHERE id=%s FOR UPDATE", (order_id,))
     powod, _ = przeszkoda(order_id)
     if powod:
         raise HTTPException(409, powod)
-    order_split_service.zapisz_podzial(order_id, float(cel_kg or 0), przed_zaladunkiem=True)
+    order_split_service.zapisz_podzial(order_id, float(cel_kg or 0), przed_zaladunkiem=True, szt_fv=szt_fv)
     if not dokumenty._ma_czesc_niefakturowana(order_id) and query_one(
             "SELECT 1 AS x FROM wz_documents WHERE source_type='order' AND source_id=%s AND split_scope IS NOT NULL "
             "AND COALESCE(status,'')<>'anulowany' LIMIT 1", (order_id,)):

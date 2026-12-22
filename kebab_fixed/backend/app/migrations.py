@@ -2331,6 +2331,8 @@ _DDL: list[str] = [
     # Płatność wybrana w oknie faktury; NULL (zlecenia sprzed 0.27.7) = termin z karty klienta.
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS gotowka BOOLEAN NOT NULL DEFAULT false",
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS termin_dni INTEGER",
+    # Sztuki na fakturze per pozycja zamówienia; NULL (zlecenia sprzed 0.27.8) = równy podział.
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS szt JSONB",
     # Czy program przy Subiekcie umie fakturę gotówkową (starszy wystawiłby przelew).
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS gotowka BOOLEAN NOT NULL DEFAULT false",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.

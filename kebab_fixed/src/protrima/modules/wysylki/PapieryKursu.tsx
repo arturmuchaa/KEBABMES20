@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Truck, FileText, Check, X, RefreshCw, Download, Printer, ListPlus, Pencil, Ban } from 'lucide-react'
+import { Truck, FileText, Check, X, RefreshCw, Download, Printer, ListPlus, Pencil, Ban, ChevronDown, ChevronRight } from 'lucide-react'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { useOrders } from '../../data/store'
 import { kg, num } from '../../data/model'
@@ -10,10 +10,12 @@ import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { INSTRUKCJE_DOMYSLNE } from '../orders/dokumenty/Cmr'
 import {
-  NAZWA_PRZED, czyPrzed, zamowieniePrzed, PUSTA_DECYZJA, startowaDecyzja, doPola, calosc, doWystawienia, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
+  NAZWA_PRZED, czyPrzed, zamowieniePrzed, PUSTA_DECYZJA, startowaDecyzja, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, zeSztuk, doPola, doWystawienia, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, zamowieniaDoWystawienia,
   type Decyzja, type Kurs, type PozycjaKursu, type Transport,
 } from './kurs'
-import { PapierChip, useZaznaczonePapiery, zapiszPapiery } from './Papiery'
+import { Kolko, Praca } from '../../ui/Praca'
+import { PapierChip, PracaPapierow, useZaznaczonePapiery } from './Papiery'
+import { PodzialPozycji } from './PodzialPozycji'
 import { SaldoNaWz } from './SaldoNaWz'
 import { FakturaOdbiorcy, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
@@ -42,7 +44,11 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   /** Przed załadunkiem wystawione dokumenty można poprawić — te same numery, nowa treść. */
   const [popraw, setPopraw] = useState(false)
   const [kurs, setKurs] = useState<Kurs | null>(null)
+  /** Odmowa wystawienia zostaje na ekranie do następnej próby — odświeżenie danych jej nie zmazuje. */
   const [blad, setBlad] = useState<string | null>(null)
+  const [bladWczytania, setBladWczytania] = useState<string | null>(null)
+  const bladRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (blad) bladRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [blad])
   const [decyzje, setDecyzje] = useState<Record<string, Decyzja>>({})
   const [transport, setTransport] = useState<Transport>({ carrier_id: '', plate: '', invoice_no: '', instructions: INSTRUKCJE_DOMYSLNE })
   const [carriers, setCarriers] = useState<Carrier[] | null>(null)
@@ -51,6 +57,8 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   const [dopisz, setDopisz] = useState<string | null>(null)
   /** Saldo na WZ — jeden stan na klienta (kilka zamówień tego samego klienta w kursie). */
   const [saldoWz, setSaldoWz] = useState<Record<string, boolean>>({})
+  /** Kilku klientów na aucie: każdy w jednej linijce, szczegóły tylko u jednego naraz (właściciel 22.12.2026). */
+  const [otwarty, setOtwarty] = useState<string | null>(null)
   const lock = useRef(false)
   // VAT UE odbiorców (27.11.2026): sprawdzenie przy każdym otwarciu papierów.
   // Tylko ostrzeżenie — nieaktywny = faktura z VAT; nic tu nie blokuje.
@@ -80,17 +88,16 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
     ? <VatUeBadge wynik={vatUe[p.client_id]} ladowanie={!!vatUeLad[p.client_id]} onPonow={() => ponowVatUe(p.client_id!)} /> : null)
 
   const wczytaj = useCallback(async () => {
-    setBlad(null)
     try {
       const k = await (przed ? przedZaladunkiemApi.get(orderId) : zaladunkiApi.get(kursId)) as Kurs
-      setKurs(k)
+      setKurs(k); setBladWczytania(null)
       // Numer rejestracyjny z potwierdzenia załadunku — nie nadpisujemy tego, co biuro już wpisało.
       if (k?.plate) setTransport(t => (t.plate.trim() ? t : { ...t, plate: String(k.plate) }))
       // Przewoźnik wpisany przed załadunkiem — nie pytamy drugi raz; wpisane teraz zostaje.
       if (k?.transport?.carrier_id) setTransport(t => (t.carrier_id ? t : { ...t, carrier_id: k.transport!.carrier_id, plate: k.transport!.plate || t.plate, instructions: k.transport!.instructions || t.instructions }))
       // Domyślnie CAŁOŚĆ na fakturę; decyzje już wpisane zostają.
       setDecyzje(d => Object.fromEntries((k?.pozycje ?? []).map(p => [p.order_id, d[p.order_id] ?? startowaDecyzja(p)])))
-    } catch (e) { setBlad(e instanceof Error ? e.message : przed ? 'Nie udało się wczytać zamówienia' : 'Nie udało się wczytać kursu') }
+    } catch (e) { setBladWczytania(e instanceof Error ? e.message : przed ? 'Nie udało się wczytać zamówienia' : 'Nie udało się wczytać kursu') }
   }, [kursId, orderId, przed])
   useEffect(() => { void wczytaj() }, [wczytaj])
   // Przed załadunkiem magazyn może w każdej chwili zeskanować auto — wtedy to okno odsyła do kursu.
@@ -109,9 +116,11 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
         const p = kurs.pozycje.find(x => x.order_id === f.orderId)
         if (!p) continue
         const d = n[f.orderId] ?? PUSTA_DECYZJA
-        const cel = Math.min(f.celKg, kgSprzedazy(p))
-        if (d.fakturaNr === f.invoiceNo && Math.abs(kgNaFakture(p, d) - cel) < 1e-6) continue
-        n[f.orderId] = { ...wpiszKg(p, d, 'fv', doPola(cel)), fakturaNr: f.invoiceNo }; zmiana = true
+        const szt = sztukiFaktury(p, f.szt)
+        const cel = szt ? kgNaFakture(p, zeSztuk(p, PUSTA_DECYZJA, szt)) : Math.min(f.celKg, kgSprzedazy(p))
+        const teSame = !szt || !d.szt || Object.keys(szt).every(k => szt[k] === d.szt![k])
+        if (d.fakturaNr === f.invoiceNo && teSame && Math.abs((szt ? kgNaFakture(p, d) : kgWpisane(p, d)) - cel) < 1e-6 && (!szt || !dzieliPozycje(p, d) || d.szt)) continue
+        n[f.orderId] = { ...(szt ? zeSztuk(p, d, szt) : wpiszKg(p, d, 'fv', doPola(cel))), fakturaNr: f.invoiceNo }; zmiana = true
       }
       return zmiana ? n : s
     })
@@ -158,10 +167,6 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
     } catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się anulować dokumentów') }
     finally { lock.current = false; setBusy(null) }
   }
-  const pobierzWszystkie = async () => {
-    setBusy('all')
-    try { await zapiszPapiery(wszystkiePapiery, app) } finally { setBusy(null) }
-  }
   const wydrukowane = async () => {
     if (lock.current) return
     lock.current = true; setBusy('druk')
@@ -173,20 +178,25 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
     finally { lock.current = false; setBusy(null) }
   }
 
+  /** Kto czeka na wystawienie, ma swoją kartę wyżej; na liście są dokumenty, które już istnieją. */
+  const wLiscie = (kurs?.pozycje ?? []).filter(p => papieryPozycji(p).length > 0 || !czekajace.some(c => c.order_id === p.order_id))
+  const naFakture = czekajace.filter(p => uklad(p, decyzje[p.order_id] ?? PUSTA_DECYZJA) !== 'wz')
+  const bezNumeru = naFakture.filter(p => !decyzje[p.order_id]?.fakturaNr.trim())
+  const wielu = czekajace.length > 1
   const maWz = !!kurs?.pozycje.some(p => p.wz.length > 0)
   const mozePoprawic = przed && !!kurs && !kurs.przeszkoda && !popraw && !czekajace.length
   const cmds = useMemo<Cmd[]>(() => [
     ...(czekajace.length ? [{ id: 'issue', group: 1, label: 'Wystaw komplet dokumentów', icon: <FileText size={17} />, primary: true, disabled: !!busy || 'blad' in wynik, tip: 'blad' in wynik ? wynik.blad : undefined, run: () => setPytanie('wystaw') }] : []),
     ...(mozePoprawic ? [{ id: 'popraw', group: 1, label: 'Popraw i wystaw ponownie', icon: <Pencil size={17} />, disabled: !!busy, tip: 'te same numery, nowa treść', run: () => setPopraw(true) }] : []),
-    { id: 'print-sel', group: 2, label: `Drukuj zaznaczone${z.zaznaczone.length ? ` (${z.zaznaczone.length})` : ''}`, icon: <Printer size={17} />, disabled: !!busy || !!z.busy || !z.zaznaczone.length,
+    { id: 'print-sel', group: 2, label: `Drukuj zaznaczone${z.zaznaczone.length ? ` (${z.zaznaczone.length})` : ''}`, icon: <Printer size={17} />, primary: !czekajace.length, disabled: !!busy || !!z.busy || !z.zaznaczone.length,
       tip: z.zaznaczone.length ? 'okno druku ze wszystkimi zaznaczonymi' : 'zaznacz ptaszkiem dokumenty w tabeli', run: () => void z.drukuj() },
     { id: 'save-sel', group: 2, label: `Zapisz zaznaczone PDF${z.zaznaczone.length ? ` (${z.zaznaczone.length})` : ''}`, icon: <Download size={17} />, disabled: !!busy || !!z.busy || !z.zaznaczone.length,
       tip: 'każdy dokument w osobnym pliku, od razu do folderu Pobrane', run: () => void z.zapisz() },
-    { id: 'all', group: 2, menuOnly: przed, label: 'Zapisz wszystkie PDF', tip: 'każdy dokument w osobnym pliku, od razu do folderu Pobrane', icon: <Download size={17} />, disabled: !!busy || !wszystkiePapiery.length, run: () => void pobierzWszystkie() },
+    { id: 'all', group: 2, menuOnly: true, label: 'Zapisz wszystkie PDF', tip: 'każdy dokument w osobnym pliku, od razu do folderu Pobrane', icon: <Download size={17} />, disabled: !!busy || !!z.busy || !wszystkiePapiery.length, run: () => void z.zapiszTe(wszystkiePapiery) },
     ...(przed ? [] : [{ id: 'printed', group: 2, label: kurs?.printed_at ? 'Oznaczony jako wydrukowany' : 'Wydrukowane — zdejmij z pulpitu', icon: <Check size={17} />, disabled: !!busy || !kurs || !!kurs.printed_at || czekajace.length > 0, tip: czekajace.length ? 'najpierw wystaw dokumenty' : undefined, run: () => void wydrukowane() }]),
     { id: 'reload', group: 3, menuOnly: przed, label: 'Odśwież', icon: <RefreshCw size={17} />, opt: true, disabled: !!busy, run: () => void wczytaj() },
     { id: 'close', group: 3, label: 'Zamknij', icon: <X size={17} />, run: onDone },
-  ], [przed, mozePoprawic, czekajace.length, busy, wynik, wszystkiePapiery.length, kurs, wczytaj, onDone, z.zaznaczone.length, z.busy, z.drukuj, z.zapisz]) // eslint-disable-line react-hooks/exhaustive-deps
+  ], [przed, mozePoprawic, czekajace.length, busy, wynik, wszystkiePapiery.length, kurs, wczytaj, onDone, z.zaznaczone.length, z.busy, z.drukuj, z.zapisz, z.zapiszTe]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active) setCmds(cmds) }, [cmds, setCmds, active])
 
   const wybierzPrzewoznika = (id: string) => setTransport(t => ({ ...t, carrier_id: id, plate: t.plate.trim() || (carriers?.find(c => c.id === id)?.defaultPlate ?? '') }))
@@ -194,19 +204,23 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   return (
     <>
       <CommandBar title={przed ? NAZWA_PRZED : `Kurs ${kurs?.plate || ''}`} count={przed ? undefined : kurs ? `załadunek ${godz(kurs.finished_at)} · ${kurs.pozycje.length} ${kurs.pozycje.length === 1 ? 'odbiorca' : 'odbiorców'}${kurs.printed_at ? ' · wydrukowany' : ''}` : 'wczytywanie…'} cmds={cmds} />
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+      <div className="praca-okno"><div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         <div className="dock-pad" style={{ maxWidth: 1180 }}>
-          {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Serwer odmówił:</b> {blad}</div></div>}
-          {!kurs && !blad && <div className="note">{przed ? 'Wczytywanie zamówienia…' : 'Wczytywanie kursu…'}</div>}
+          {blad && <div ref={bladRef} className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Nie udało się:</b> {blad}</div></div>}
+          {bladWczytania && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Nie wczytano danych:</b> {bladWczytania} <button type="button" className="btn sm" onClick={() => void wczytaj()}><RefreshCw size={14} />Wczytaj ponownie</button></div></div>}
+          {!kurs && !bladWczytania && <p className="muted praca-linia" role="status"><Kolko maly />{przed ? 'Wczytuję zamówienie…' : 'Wczytuję kurs…'}</p>}
           {przed && kurs && (kurs.przeszkoda
             ? <div className="note warn"><FlagIcon level="warn" size={15} /><div>{kurs.przeszkoda}{kurs.kurs_id && <div style={{ marginTop: 6 }}><button className="btn sm primary" onClick={() => app.openKurs(kurs.kurs_id!)}><Truck size={14} />Otwórz papiery kursu</button></div>}</div></div>
             : <div className="note info"><FlagIcon level="info" size={15} /><div>Auto nie jest jeszcze załadowane: dokumenty powstaną z zamówienia, a stan magazynu się nie zmieni. Magazyn skanuje normalnie, potem papiery kursu zachowają te same numery{faktury.lista.length > 0 ? ' i fakturę' : ''}.</div></div>)}
 
           {czekajace.length > 0 && <>
             <div className="sect-h"><h3><Truck size={16} style={{ verticalAlign: -3 }} /> {przed ? 'Do wystawienia' : `Do wystawienia · ${czekajace.length}`}</h3>
-              <span className="sub">{przed ? '' : 'przy każdym odbiorcy '}wpisz kilogramy na fakturę albo na WZ — drugie pole policzy się samo</span>
+              <span className="sub">{wielu ? 'zaznacz, czy towar idzie na fakturę, czy na WZ; „Podział” otwiera szczegóły klienta' : 'wpisz kilogramy na fakturę albo na WZ — drugie pole policzy się samo'}</span>
+              {wielu && naFakture.length > 0 && <span className={`tag ${bezNumeru.length ? 'outline' : 'ok'}`}>numery faktur: {naFakture.length - bezNumeru.length} z {naFakture.length}</span>}
               <span style={{ marginLeft: 'auto' }}><StanSubiektaChip stan={faktury.stan} onZmiana={faktury.odswiez} /></span></div>
-            {czekajace.map(p => <KartaOdbiorcy key={p.order_id} p={p} przed={przed} kursId={kursId} faktury={faktury} vatUe={plakietka(p)} d={decyzje[p.order_id] ?? PUSTA_DECYZJA} zmien={d => setDecyzje(s => ({ ...s, [p.order_id]: d }))} />)}
+            <div className={wielu ? 'ko-lista' : undefined}>{czekajace.map(p => <KartaOdbiorcy key={p.order_id} p={p} przed={przed} kursId={kursId} faktury={faktury} vatUe={plakietka(p)} vatOk={!!p.client_id && vatUe[p.client_id]?.status === 'aktywny'}
+              zwin={wielu ? { otwarty: otwarty === p.order_id, ustaw: t => setOtwarty(o => (t ? p.order_id : o === p.order_id ? null : o)) } : undefined}
+              d={decyzje[p.order_id] ?? PUSTA_DECYZJA} zmien={d => setDecyzje(s => ({ ...s, [p.order_id]: d }))} />)}</div>
             <div className="box ov-card">
               <h4>Dane na listy przewozowe (CMR){przed ? '' : ' — wspólne dla kursu'}</h4>
               <div className="kurs-tr">
@@ -220,10 +234,10 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
               </div>
               {!transport.carrier_id && <p className="muted" style={{ fontSize: 'var(--fs-sm)', margin: 0 }}>Bez przewoźnika CMR nie ma numeru rejestracyjnego (tak jak w starym MES).</p>}
             </div>
-            {'blad' in wynik && <div className="note warn"><FlagIcon level="warn" size={15} /><div>{wynik.blad}</div></div>}
+            {'blad' in wynik && <div className="note warn ko-brak"><FlagIcon level="warn" size={15} /><div><b>Zanim wystawisz komplet:</b> {wynik.blad}</div></div>}
           </>}
 
-          {kurs && <>
+          {kurs && wLiscie.length > 0 && <>
             <div className="sect-h"><h3>{przed ? 'Dokumenty zamówienia' : 'Dokumenty kursu'}</h3><span className="sub">zaznacz ptaszkiem, co drukujesz — „Drukuj zaznaczone” drukuje komplet, „Zapisz zaznaczone PDF” — każdy w osobnym pliku</span>
               <span style={{ marginLeft: 'auto' }} className="row-wrap">
                 {przed && maWz && !kurs.przeszkoda && <button className="btn sm ghost" disabled={!!busy} onClick={() => setPytanie('anuluj')} data-tip="żeby zmienić zamówienie"><Ban size={14} />Anuluj WZ…</button>}
@@ -232,7 +246,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
               </span></div>
             <div className="box"><table className="tbl">
               <thead><tr><th>Odbiorca</th><th>Zamówienie</th><th className="num">{przed ? 'Do wysłania' : 'Wyjechało'}</th><th>Dokumenty</th></tr></thead>
-              <tbody>{kurs.pozycje.map((p, i) => {
+              <tbody>{wLiscie.map((p, i) => {
                 const papiery = papieryPozycji(p)
                 const saldo = saldoPozycji(p, dzisIso())
                 return (
@@ -261,6 +275,10 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
           </>}
         </div>
       </div>
+        {(busy === 'wystaw' || busy === 'anuluj') && <Praca nakladka tytul={busy === 'wystaw' ? 'Wystawiam dokumenty' : 'Anuluję WZ'}
+          opis={busy === 'wystaw' ? `${przed ? 'WZ' : 'WM, WZ'}, HDI i CMR: ${czekajace.map(p => p.client_name).filter(Boolean).join(', ')}` : undefined} />}
+        <PracaPapierow z={z} />
+      </div>
       {dopisz && <DopiszPozycjeDialog wzId={dopisz} vatUe={vatUeDlaWz(dopisz)} onClose={() => setDopisz(null)} onZmiana={() => void wczytaj()} />}
       {pytanie === 'anuluj' && <Dialog title="Anulować WZ?" icon={<Ban size={20} />} onClose={() => setPytanie(false)}
         footer={<><button className="btn" onClick={() => setPytanie(false)} data-autofocus>Wróć</button><button className="btn primary" disabled={!!busy} onClick={() => void anuluj()}>Anuluj WZ</button></>}>
@@ -271,6 +289,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
         footer={<><button className="btn" onClick={() => setPytanie(false)} data-autofocus>Wróć</button><button className="btn primary" disabled={!!busy} onClick={() => void wystaw()}>{busy === 'wystaw' ? 'Wystawianie…' : 'Wystaw komplet'}</button></>}>
         <p>Dla {wynik.orders.length} {wynik.orders.length === 1 ? 'odbiorcy' : 'odbiorców'} powstaną {przed ? 'WZ, HDI i CMR' : 'WM/WZ, HDI i CMR'}.</p>
         <ul style={{ margin: 0, paddingLeft: 18 }}>{czekajace.map(p => { const d = decyzje[p.order_id] ?? PUSTA_DECYZJA; return <li key={p.order_id}><b>{p.client_name}</b>: {opisUkladu(p, d, przed)}{d.hdiFv && uklad(p, d) !== 'wz' ? ' · HDI także do faktury' : ''}</li> })}</ul>
+        {bezNumeru.length > 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div><b>Brak numeru faktury: {bezNumeru.map(p => p.client_name || p.order_no).join(', ')}.</b> CMR wyjdzie bez numeru{!przed && faktury.stan?.wlaczone && faktury.stan.skonfigurowany ? ', a po wystawieniu kompletu faktury nie da się już zrobić z PROTRIMY. Najpierw kliknij „Wystaw w Subiekcie”' : ''}.</div></div>}
         {przed ? <div className="note info"><FlagIcon level="info" size={15} /><div>Stan magazynu się nie zmieni. WZ wewnętrzny (WM) powstanie po załadunku, a reszta dokumentów zachowa te same numery.</div></div> : <div className="note warn"><FlagIcon level="warn" size={15} /><div>WZ wewnętrzny (WM) <b>zdejmie towar ze stanu magazynu</b> — do tej chwili towar wyjechał, ale magazyn go jeszcze pokazuje.</div></div>}
       </Dialog>}
     </>
@@ -287,63 +306,130 @@ const opisUkladu = (p: PozycjaKursu, d: Decyzja, przed = false) => {
   return `${kg(kgNaFakture(p, d))} na fakturę, ${kg(kgNaWz(p, d))} na WZ${usluga}`
 }
 
+/** Sztuki na fakturę liczy serwer (te same zasady co dokumenty) po każdej zmianie kilogramów albo wskazań. */
+function useRozklad(p: PozycjaKursu, d: Decyzja, zmien: (d: Decyzja) => void, kursId: string) {
+  const [blad, setBlad] = useState<string | null>(null)
+  const [proba, setProba] = useState(0)
+  const ostatnie = useRef<Record<string, number> | undefined>(d.szt)
+  if (d.szt) ostatnie.current = d.szt
+  const teraz = useRef({ d, zmien }); teraz.current = { d, zmien }
+  const cel = kgWpisane(p, d), trzeba = dzieliPozycje(p, d) && !d.szt && cel >= 0 && cel <= kgSprzedazy(p) + 1e-6
+  const klucz = JSON.stringify([cel, d.stale ?? {}])
+  useEffect(() => {
+    if (!trzeba) return
+    let zywe = true
+    const t = setTimeout(() => {
+      przedZaladunkiemApi.rozklad(kursId, p.order_id, cel, teraz.current.d.stale ?? {})
+        .then(r => { if (zywe) { setBlad(null); teraz.current.zmien({ ...teraz.current.d, szt: r.szt }) } })
+        .catch(e => { if (zywe) setBlad(e instanceof Error ? e.message : 'Nie udało się przeliczyć sztuk.') })
+    }, 200)
+    return () => { zywe = false; clearTimeout(t) }
+  }, [trzeba, klucz, proba, kursId, p.order_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { sztuki: ostatnie.current, blad, ponow: () => { setBlad(null); setProba(x => x + 1) } }
+}
+
 /**
  * Jeden odbiorca kursu: szybki wybór (całość na fakturę / podział / całość na WZ)
  * i dwa połączone pola kg — wpis w jednym przelicza drugie z tego, co wyjechało.
  */
-function KartaOdbiorcy({ p, d, zmien, vatUe, kursId, faktury, przed }: { przed: boolean; p: PozycjaKursu; kursId: string; faktury: ReturnType<typeof useFakturyKursu>; d: Decyzja; zmien: (d: Decyzja) => void; vatUe?: React.ReactNode }) {
+function KartaOdbiorcy({ p, d, zmien, vatUe, vatOk, zwin, kursId, faktury, przed }: { /** VAT UE w porządku: w linijce nie zajmuje miejsca. */ vatOk?: boolean; /** Kilku odbiorców: linijka, którą się rozwija. */ zwin?: { otwarty: boolean; ustaw: (t: boolean) => void }; przed: boolean; p: PozycjaKursu; kursId: string; faktury: ReturnType<typeof useFakturyKursu>; d: Decyzja; zmien: (d: Decyzja) => void; vatUe?: React.ReactNode }) {
   const kto = p.client_name ?? ''
   const u = uklad(p, d)
   const fv = kgNaFakture(p, d), wz = kgNaWz(p, d)
+  const dzieli = dzieliPozycje(p, d)
+  const { sztuki, blad: bladPodzialu, ponow } = useRozklad(p, d, zmien, kursId)
+  const [pisze, setPisze] = useState(false)
   const pole = (x: string, n: number) => (x.trim() === '' && d.kgFv.trim() === '' && d.kgWz.trim() === '' ? String(n).replace('.', ',') : x)
   const baza = kgSprzedazy(p), usluga = p.kg_usluga ?? 0
   const procFv = baza > 0 ? Math.min(100, Math.max(0, (fv / baza) * 100)) : 0
   const ustaw = (patch: Partial<Decyzja>) => zmien({ ...d, ...patch })
   const faktura = faktury.lista.find(f => f.orderId === p.order_id)
+  const zFaktury = !!sztukiFaktury(p, faktura?.szt)
   // Od zlecenia faktury jej kilogramów nie można już zmienić w papierach.
   const zamkniete = !!faktura && faktura.status !== 'blad'
   const glowka = <div className="ko-h"><b>{p.client_name || '—'}</b><span className="muted">{p.order_no}</span>
     <span className="ko-kg">{przed ? 'do wysłania' : 'wyjechało'} <b>{kg(p.kg_zaladowane)}</b> · {num(p.zaladowano.length)} poz.
       {usluga > 0 && <> · <span className="tag info" data-tip="Towar usługobiorcy: WM i osobne HDI „usługa”, bez WZ i faktury">w tym usługa {kg(usluga)}</span></>}</span>
     {vatUe && <div className="ko-vatue">{vatUe}</div>}</div>
-  if (tylkoUsluga(p)) return (
-    <div className="box kurs-odb" aria-label={`Odbiorca ${kto}`}>
-      {glowka}
-      <div className="ko-f"><span className="muted ko-nota">Sama usługa: {przed ? 'powstaną' : 'powstanie WM (zdejmuje stan),'} HDI usługa i CMR — bez WZ i dokumentów do faktury. Usługobiorca fakturuje swój towar sam.</span></div>
-    </div>
-  )
-  return (
-    <div className="box kurs-odb" aria-label={`Odbiorca ${kto}`}>
-      {glowka}
-      {usluga > 0 && <div className="faint ko-nota ko-usluga">Na fakturę i WZ dzielisz tylko sprzedaż: {kg(baza)}. Usługa {kg(usluga)} dostaje osobne HDI usługa.</div>}
-      <fieldset className="ko-podzial ko-fs" disabled={zamkniete}>
-        <div className="seg" role="group" aria-label={`Faktura i WZ — ${kto}`}>
-          <button type="button" aria-pressed={u === 'fv'} onClick={() => zmien(calosc(p, d, 'fv'))}>Całość na fakturę</button>
-          <button type="button" aria-pressed={u === 'podzial'} onClick={() => { if (u !== 'podzial') zmien(wpiszKg(p, d, 'fv', String(Math.round(baza / 2)))) }}>Podział</button>
-          <button type="button" aria-pressed={u === 'wz'} onClick={() => zmien(calosc(p, d, 'wz'))}>Całość na WZ</button>
-        </div>
+  const opisUslugi = `Sama usługa: ${przed ? 'powstaną' : 'powstanie WM (zdejmuje stan),'} HDI usługa i CMR — bez WZ i dokumentów do faktury. Usługobiorca fakturuje swój towar sam.`
+  const notaUslugi = usluga > 0 && <div className="faint ko-nota ko-usluga">Na fakturę i WZ dzielisz tylko sprzedaż: {kg(baza)}. Usługa {kg(usluga)} dostaje osobne HDI usługa.</div>
+  const wybor = (nazwy: [string, string]) => (
+    <div className="seg" role="group" aria-label={`Faktura i WZ — ${kto}`}>
+      <button type="button" aria-label="Całość na fakturę" aria-pressed={u === 'fv' && !dzieli} onClick={() => { zmien(calosc(p, d, 'fv')); zwin?.ustaw(false) }}>{nazwy[0]}</button>
+      <button type="button" aria-pressed={u === 'podzial' || dzieli} onClick={() => { if (u !== 'podzial' && !dzieli) zmien(wpiszKg(p, d, 'fv', String(Math.round(baza / 2)))); zwin?.ustaw(true) }}>Podział</button>
+      <button type="button" aria-label="Całość na WZ" aria-pressed={u === 'wz' && !dzieli} onClick={() => { zmien(calosc(p, d, 'wz')); zwin?.ustaw(false) }}>{nazwy[1]}</button>
+    </div>)
+  const polaKg = <>
         <label className="fld ko-kgpole"><span className="label">Na fakturę</span>
-          <span className="ko-in"><input className="field num" inputMode="decimal" value={pole(d.kgFv, baza)} onFocus={e => e.currentTarget.select()}
+          <span className="ko-in"><input className="field num" inputMode="decimal" value={!pisze && dzieli && d.szt ? doPola(fv) : pole(d.kgFv, baza)} onFocus={e => { setPisze(true); e.currentTarget.select() }} onBlur={() => setPisze(false)}
             onChange={e => zmien(wpiszKg(p, d, 'fv', e.target.value))} aria-label={`kg na fakturę, ${kto}`} /><span className="unit">kg</span></span></label>
         <label className="fld ko-kgpole"><span className="label">Na WZ</span>
-          <span className="ko-in"><input className="field num" inputMode="decimal" value={pole(d.kgWz, 0)} onFocus={e => e.currentTarget.select()}
+          <span className="ko-in"><input className="field num" inputMode="decimal" value={!pisze && dzieli && d.szt ? doPola(wz) : pole(d.kgWz, 0)} onFocus={e => { setPisze(true); e.currentTarget.select() }} onBlur={() => setPisze(false)}
             onChange={e => zmien(wpiszKg(p, d, 'wz', e.target.value))} aria-label={`kg na WZ, ${kto}`} /><span className="unit">kg</span></span></label>
         <div className="ko-pasek" aria-hidden>
           <div className="ko-bar"><span className="ko-bar-fv" style={{ width: `${procFv}%` }} /></div>
           <div className="ko-bar-l"><span>faktura {kg(fv)}</span><span>WZ {kg(wz)}</span></div>
         </div>
-      </fieldset>
+  </>
+  const szczegoly = <>
+      {dzieli && <PodzialPozycji p={p} d={d} zmien={zmien} sztuki={d.szt ?? sztuki} zamkniete={zamkniete} />}
+      {dzieli && !!d.szt && Math.abs(kgWpisane(p, d) - fv) >= 0.01 && <div className="note info"><FlagIcon level="info" size={15} /><div>Wpisane na fakturę: {kg(kgWpisane(p, d))}. Z wybranych pozycji i pełnych sztuk wychodzi <b>{kg(fv)}</b>.</div></div>}
+  </>
+  const bladRozkladu = bladPodzialu && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{bladPodzialu} <button type="button" className="btn sm" onClick={ponow}>Przelicz ponownie</button></div></div>
+  const nrFaktury = <input className="field" value={d.fakturaNr} readOnly={zamkniete} placeholder={zwin ? 'Nr faktury' : 'FV 11/10/2026'} onChange={e => ustaw({ fakturaNr: e.target.value })} aria-label={`Nr faktury, ${kto}`} />
+  const zSubiekta = <>
+            <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} szt={dzieli ? d.szt : undefined} liczy={dzieli && !d.szt} faktura={faktura} faktury={faktury} zwarta={!!zwin} onOdlaczona={przed ? () => ustaw({ fakturaNr: '' }) : undefined} />
+            {faktura?.status === 'wystawiona' && (zFaktury ? faktura.kg > fv + 1e-3 : faktura.celKg > baza + 1e-3) && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>Faktura <b>{faktura.invoiceNo}</b> jest na {kg(faktura.kg)}, a wyjechało z niej {kg(zFaktury ? fv : baza)}. Skoryguj ją w Subiekcie.</div></div>}
+  </>
+  const hdiFv = <label className="ko-chk"><input type="checkbox" className="cbx" checked={d.hdiFv} onChange={e => ustaw({ hdiFv: e.target.checked })} />HDI także do faktury <span className="faint">(drugie, obok HDI na całość)</span></label>
+
+  if (zwin) {
+    const cale = dzieli ? grupyPozycji(p).filter(g => stronaGrupy(g, d) === 'wz').map(g => g.nazwa) : []
+    const skrot = [u === 'podzial' || dzieli ? `na fakturę ${kg(fv)}, na WZ ${kg(wz)}` : '', cale.length ? `w całości na WZ: ${cale.join(', ')}` : '', u !== 'wz' && !d.hdiFv ? 'bez HDI do faktury' : ''].filter(Boolean).join('; ')
+    const sama = tylkoUsluga(p)
+    return (
+      <div className={`box kurs-odb ko-zw${zwin.otwarty ? ' otwarty' : ''}`} aria-label={`Odbiorca ${kto}`}>
+        <div className="ko-wiersz">
+          <button type="button" className="ko-kto" aria-expanded={zwin.otwarty} aria-label={`Szczegóły: ${kto}`} onClick={() => zwin.ustaw(!zwin.otwarty)}>
+            {zwin.otwarty ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span><b>{kto || '—'}</b><span className="muted">{p.order_no}</span></span></button>
+          <span className="ko-wkg"><b>{kg(p.kg_zaladowane)}</b>{usluga > 0 && !sama && <span className="muted">usługa {kg(usluga)}</span>}</span>
+          {sama ? <span className="muted ko-nota">sama usługa: bez faktury i WZ</span> : <>
+            <fieldset className="ko-fs" disabled={zamkniete}>{wybor(['Faktura', 'WZ'])}</fieldset>
+            <span className="ko-wfv">{u !== 'wz' ? nrFaktury : <span className="muted">bez faktury</span>}</span>
+            {u !== 'wz' ? zSubiekta : <span className="fs-stan" />}</>}
+          {vatUe && !vatOk && !zwin.otwarty && <div className="ko-vatue">{vatUe}</div>}
+          {!sama && !zwin.otwarty && skrot && <div className="ko-skrot">{skrot}</div>}
+        </div>
+        {bladRozkladu}
+        {zwin.otwarty && <div className="ko-wiecej">
+          {vatUe && <div className="ko-vatue">{vatUe}</div>}
+          {sama ? <span className="muted ko-nota">{opisUslugi}</span> : <>
+            {notaUslugi}
+            <fieldset className="ko-podzial ko-fs ko-bez-wyboru" disabled={zamkniete}>{polaKg}</fieldset>
+            {szczegoly}
+            {u !== 'wz' && hdiFv}</>}
+        </div>}
+      </div>
+    )
+  }
+  if (tylkoUsluga(p)) return (
+    <div className="box kurs-odb" aria-label={`Odbiorca ${kto}`}>
+      {glowka}
+      <div className="ko-f"><span className="muted ko-nota">{opisUslugi}</span></div>
+    </div>
+  )
+  return (
+    <div className="box kurs-odb" aria-label={`Odbiorca ${kto}`}>
+      {glowka}
+      {notaUslugi}
+      <fieldset className="ko-podzial ko-fs" disabled={zamkniete}>{wybor(['Całość na fakturę', 'Całość na WZ'])}{polaKg}</fieldset>
+      {szczegoly}
+      {bladRozkladu}
       <div className="ko-f">
         {u !== 'wz'
-          ? <>
-            <label className="fld"><span className="label">Nr faktury (CMR, pole 5)</span>
-              <input className="field" value={d.fakturaNr} readOnly={zamkniete} placeholder="FV 11/10/2026" onChange={e => ustaw({ fakturaNr: e.target.value })} aria-label={`Nr faktury, ${kto}`} /></label>
-            <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} faktura={faktura} faktury={faktury} onOdlaczona={przed ? () => ustaw({ fakturaNr: '' }) : undefined} />
-            {faktura?.status === 'wystawiona' && faktura.celKg > baza + 1e-3 && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>Faktura <b>{faktura.invoiceNo}</b> jest na {kg(faktura.celKg)}, a wyjechało {kg(baza)}. Skoryguj ją w Subiekcie.</div></div>}
-            <label className="ko-chk"><input type="checkbox" className="cbx" checked={d.hdiFv} onChange={e => ustaw({ hdiFv: e.target.checked })} />HDI także do faktury <span className="faint">(drugie, obok HDI na całość)</span></label>
-          </>
+          ? <><label className="fld"><span className="label">Nr faktury (CMR, pole 5)</span>{nrFaktury}</label>{zSubiekta}{hdiFv}</>
           : <span className="muted ko-nota">Całość na WZ: powstanie WZ dla klienta, HDI i CMR na całość — bez dokumentów do faktury.</span>}
-        {u === 'podzial' && <span className="faint ko-nota">Podział idzie pełnymi sztukami — na dokumentach może wyjść kilka kg inaczej.</span>}
+        {u === 'podzial' && !dzieli && <span className="faint ko-nota">Podział idzie pełnymi sztukami — na dokumentach może wyjść kilka kg inaczej.</span>}
       </div>
     </div>
   )

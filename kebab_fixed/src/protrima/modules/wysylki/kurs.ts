@@ -13,6 +13,7 @@ import type { RodzajDruku } from '@/lib/druk/rodzaje'
 export interface DokKursu { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; date?: string | null; status?: string | null; loading_status?: string | null }
 /** Tyle wystarczy, żeby złożyć listę papierów: pozycja kursu albo dokumenty zamówienia. */
 export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'faktura'>
+export interface LiniaKursu { id: string; nazwa: string; /** rodzaj + receptura */ rodzaj: string; kg_per_unit: number; qty: number; qty_invoice: number | null }
 export interface PozycjaKursu {
   order_id: string
   order_no: string | null
@@ -29,6 +30,8 @@ export interface PozycjaKursu {
   kg_zaladowane: number
   /** Z tego towar usługobiorcy (pozycje usługowe): idzie na WM i HDI „usługa”, nigdy na fakturę ani WZ. */
   kg_usluga?: number
+  /** Pozycje sprzedaży do podziału na fakturę i WZ; brak = dzielimy tylko kilogramy. */
+  linie?: LiniaKursu[]
   zaladowano: Array<{ stock_id: string; batch_no: string | null; szt: number }>
   wz: DokKursu[]
   hdi: DokKursu[]
@@ -66,7 +69,11 @@ export const zamowieniePrzed = (kursId: string) => kursId.slice(PRZED.length)
  * „wpiszę w polu WZ 3000 kg, to w FV robi się 6000 kg i odwrotnie”). Puste `kgFv`
  * = jeszcze nic nie wpisano → całość na fakturę.
  */
-export interface Decyzja { kgFv: string; kgWz: string; fakturaNr: string; hdiFv: boolean }
+export interface Decyzja { kgFv: string; kgWz: string; fakturaNr: string; hdiFv: boolean
+  /** Pozycje wskazane przez biuro: id → sztuki na fakturę. Reszta dobiera się do kilogramów. */
+  stale?: Record<string, number>
+  /** Rozkład z serwera dla obecnych kilogramów i wskazań; puste = trzeba policzyć. To one idą na dokumenty. */
+  szt?: Record<string, number> }
 /** HDI do faktury domyślnie WŁĄCZONE — biuro drukuje zawsze dwa HDI (29.09.2026). */
 export const PUSTA_DECYZJA: Decyzja = { kgFv: '', kgWz: '', fakturaNr: '', hdiFv: true }
 
@@ -90,7 +97,42 @@ export const doWystawienia = (k: Kurs | null) => (k?.pozycje ?? []).filter(p => 
 export const doPola = (n: number) => String(Math.round(Math.max(0, n) * 1000) / 1000).replace('.', ',')
 
 /** Kilogramy na fakturę z decyzji (nic nie wpisano = całość, czyli to, co wyjechało). */
-export const kgNaFakture = (p: PozycjaKursu, d: Decyzja) => (d.kgFv.trim() === '' && d.kgWz.trim() === '' ? kgSprzedazy(p) : liczba(d.kgFv))
+export const kgWpisane = (p: PozycjaKursu, d: Decyzja) => (d.kgFv.trim() === '' && d.kgWz.trim() === '' ? kgSprzedazy(p) : liczba(d.kgFv))
+const kgSztuk = (p: PozycjaKursu, szt: Record<string, number>) => Math.round((p.linie ?? []).reduce((s, l) => s + (szt[l.id] ?? 0) * l.kg_per_unit, 0) * 1000) / 1000
+/** Czy odbiorca ma podział pozycji (a nie „całość” w jedną stronę). */
+export const dzieliPozycje = (p: PozycjaKursu, d: Decyzja) => {
+  const kg = kgWpisane(p, d)
+  return !!p.linie?.length && ((kg > 1e-6 && kg < kgSprzedazy(p) - 1e-6) || Object.keys(d.stale ?? {}).length > 0)
+}
+/** Kilogramy na fakturę: z policzonych sztuk, a dopóki ich nie ma — wpisane. */
+export const kgNaFakture = (p: PozycjaKursu, d: Decyzja) => (d.szt && dzieliPozycje(p, d) ? kgSztuk(p, d.szt) : kgWpisane(p, d))
+
+export interface GrupaPozycji { rodzaj: string; nazwa: string; linie: LiniaKursu[] }
+export function grupyPozycji(p: PozycjaKursu): GrupaPozycji[] {
+  const m = new Map<string, GrupaPozycji>()
+  for (const l of p.linie ?? []) { const g = m.get(l.rodzaj); if (g) g.linie.push(l); else m.set(l.rodzaj, { rodzaj: l.rodzaj, nazwa: l.nazwa, linie: [l] }) }
+  return [...m.values()]
+}
+export type Strona = 'fv' | 'wz' | 'dziel'
+export const stronaGrupy = (g: GrupaPozycji, d: Decyzja): Strona =>
+  g.linie.every(l => d.stale?.[l.id] === l.qty) ? 'fv' : g.linie.every(l => d.stale?.[l.id] === 0) ? 'wz' : 'dziel'
+export function wskazGrupe(d: Decyzja, g: GrupaPozycji, s: Strona): Decyzja {
+  const stale = { ...d.stale }
+  for (const l of g.linie) { if (s === 'dziel') delete stale[l.id]; else stale[l.id] = s === 'fv' ? l.qty : 0 }
+  return { ...d, stale, szt: undefined }
+}
+export const wskazSztuki = (d: Decyzja, l: LiniaKursu, n: number): Decyzja => ({ ...d, stale: { ...d.stale, [l.id]: n }, szt: undefined })
+/** Decyzja z gotowych sztuk (zapisany podział, wystawiona faktura): całe rodzaje po jednej stronie zostają wskazane. */
+export function zeSztuk(p: PozycjaKursu, d: Decyzja, szt: Record<string, number>): Decyzja {
+  const fv = kgSztuk(p, szt), baza = kgSprzedazy(p)
+  if (fv <= 1e-6 || fv >= baza - 1e-6) return calosc(p, d, fv <= 1e-6 ? 'wz' : 'fv')
+  const stale: Record<string, number> = {}
+  for (const g of grupyPozycji(p)) if (g.linie.every(l => szt[l.id] === l.qty) || g.linie.every(l => !szt[l.id])) for (const l of g.linie) stale[l.id] = szt[l.id] ?? 0
+  return { ...d, kgFv: doPola(fv), kgWz: doPola(baza - fv), stale, szt }
+}
+/** Sztuki z wystawionej faktury, przycięte do tego, co wyjechało. */
+export const sztukiFaktury = (p: PozycjaKursu, szt?: Record<string, number> | null) =>
+  (szt && p.linie?.length ? Object.fromEntries(p.linie.map(l => [l.id, Math.min(l.qty, szt[l.id] ?? 0)])) : null)
 export const kgNaWz = (p: PozycjaKursu, d: Decyzja) => Math.max(0, kgSprzedazy(p) - kgNaFakture(p, d))
 
 /** Wpis w jednym polu przelicza drugie z tego, co wyjechało. */
@@ -98,12 +140,12 @@ export function wpiszKg(p: PozycjaKursu, d: Decyzja, pole: 'fv' | 'wz', tekst: s
   const pusty = tekst.trim() === ''
   const reszta = doPola(kgSprzedazy(p) - liczba(tekst))
   return pole === 'fv'
-    ? { ...d, kgFv: tekst, kgWz: pusty ? '' : reszta }
-    : { ...d, kgWz: tekst, kgFv: pusty ? '' : reszta }
+    ? { ...d, szt: undefined, kgFv: tekst, kgWz: pusty ? '' : reszta }
+    : { ...d, szt: undefined, kgWz: tekst, kgFv: pusty ? '' : reszta }
 }
 /** Szybkie wybory: całość na fakturę / całość na WZ. */
 export const calosc = (p: PozycjaKursu, d: Decyzja, na: 'fv' | 'wz'): Decyzja =>
-  na === 'fv' ? { ...d, kgFv: doPola(kgSprzedazy(p)), kgWz: '0' } : { ...d, kgFv: '0', kgWz: doPola(kgSprzedazy(p)) }
+  ({ ...d, stale: undefined, szt: undefined, ...(na === 'fv' ? { kgFv: doPola(kgSprzedazy(p)), kgWz: '0' } : { kgFv: '0', kgWz: doPola(kgSprzedazy(p)) }) })
 export type Uklad = 'fv' | 'wz' | 'podzial'
 export const uklad = (p: PozycjaKursu, d: Decyzja): Uklad => {
   const fv = kgNaFakture(p, d)
@@ -116,7 +158,7 @@ export const uklad = (p: PozycjaKursu, d: Decyzja): Uklad => {
  * dlaczego jeszcze nie można. Na fakturę od 0 (całość na WZ) do tego, co wyjechało.
  */
 export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, Decyzja>):
-  { orders: Array<{ order_id: string; cel_kg: number; invoice_no: string; hdi_fv: boolean }> } | { blad: string } {
+  { orders: Array<{ order_id: string; cel_kg: number; invoice_no: string; hdi_fv: boolean; szt_fv?: Record<string, number> }> } | { blad: string } {
   const czekajace = doWystawienia(k)
   if (!czekajace.length) return { blad: 'W tym kursie nic nie czeka na wystawienie.' }
   const orders = []
@@ -129,11 +171,12 @@ export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, 
     if ((fvTekst || wzTekst) && (!fvTekst || !Number.isFinite(parseFloat(fvTekst.replace(/\s/g, '').replace(',', '.')))))
       return { blad: `${kto}: wpisz kilogramy na fakturę albo na WZ.` }
     if (kg < -1e-6 || liczba(d.kgWz) < -1e-6) return { blad: `${kto}: kilogramy nie mogą być ujemne.` }
-    if (kg > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na fakturę nie może iść więcej niż ${wiecej}${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
+    if (kgWpisane(p, d) > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na fakturę nie może iść więcej niż ${wiecej}${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
     if (wzTekst && liczba(d.kgWz) > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na WZ nie może iść więcej niż ${wiecej}${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
+    if (dzieliPozycje(p, d) && !d.szt) return { blad: `${kto}: przeliczam sztuki na fakturę i WZ…` }
     // Całość na WZ: dokumentów do faktury nie ma, więc HDI do faktury też nie.
     const zero = kg <= 1e-6
-    orders.push({ order_id: p.order_id, cel_kg: zero ? 0 : Math.round(kg * 1000) / 1000, invoice_no: zero ? '' : d.fakturaNr.trim(), hdi_fv: zero ? false : d.hdiFv })
+    orders.push({ order_id: p.order_id, cel_kg: zero ? 0 : Math.round(kg * 1000) / 1000, invoice_no: zero ? '' : d.fakturaNr.trim(), hdi_fv: zero ? false : d.hdiFv, ...(d.szt && dzieliPozycje(p, d) ? { szt_fv: d.szt } : {}) })
   }
   return { orders }
 }
@@ -203,13 +246,13 @@ export function saldoPozycji(p: ZrodloPapierow, dzis: string): SaldoKursu | null
  * (właściciel 13.11.2026: „zaznaczyć ptaszkiem i szybko wydrukować zaznaczone").
  * `pobierz` wstrzykiwane w testach; domyślnie PDF z serwera z sesją.
  */
-export async function polaczPdfBajty(papiery: PapierKursu[], pobierz: (url: string) => Promise<Pick<Blob, 'arrayBuffer'>> = fetchBlob): Promise<Uint8Array> {
+export async function polaczPdfBajty(papiery: PapierKursu[], pobierz: (url: string) => Promise<Pick<Blob, 'arrayBuffer'>> = fetchBlob, onPostep?: (n: number) => void): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib')
   const calosc = await PDFDocument.create()
   // Po trzy naraz (serwer rysuje brakujące PDF-y sam, więcej by go zapchało), strony w kolejności listy.
   const pliki: ArrayBuffer[] = new Array(papiery.length)
-  let nastepny = 0
-  const pobieraj = async () => { while (nastepny < papiery.length) { const i = nastepny++; pliki[i] = await (await pobierz(papiery[i].url)).arrayBuffer() } }
+  let nastepny = 0, gotowe = 0
+  const pobieraj = async () => { while (nastepny < papiery.length) { const i = nastepny++; pliki[i] = await (await pobierz(papiery[i].url)).arrayBuffer(); onPostep?.(++gotowe) } }
   await Promise.all([pobieraj(), pobieraj(), pobieraj()])
   for (const [i, plik] of pliki.entries()) {
     const zrodlo = await PDFDocument.load(plik)
@@ -218,13 +261,14 @@ export async function polaczPdfBajty(papiery: PapierKursu[], pobierz: (url: stri
   return calosc.save()
 }
 
-export async function polaczPdf(papiery: PapierKursu[]): Promise<Blob> {
-  const bajty = await polaczPdfBajty(papiery)
+export async function polaczPdf(papiery: PapierKursu[], onPostep?: (n: number) => void): Promise<Blob> {
+  const bajty = await polaczPdfBajty(papiery, undefined, onPostep)
   return new Blob([bajty.slice().buffer as ArrayBuffer], { type: 'application/pdf' })
 }
 
 /** Zaznaczone papiery → jeden PDF otwarty do wydruku. Jeden papier otwiera się wprost. */
-export async function drukujZaznaczone(papiery: PapierKursu[], nazwa: string): Promise<void> {
+/** `onPostep` liczy gotowe PDF-y, a `null` = wydruk przygotowany (dalej jest już okno druku). */
+export async function drukujZaznaczone(papiery: PapierKursu[], nazwa: string, onPostep?: (n: number | null) => void): Promise<void> {
   if (!papiery.length) return
   const plik = `${nazwa.replace(/[\\/:*?"<>|\s]+/g, '_')}.pdf`
   // Nowa aplikacja na Windows: okno druku z zasobnikiem (19.11.2026).
@@ -235,15 +279,18 @@ export async function drukujZaznaczone(papiery: PapierKursu[], nazwa: string): P
     const jeden = rodzaje.size === 1 ? [...rodzaje][0] : ''
     const rodzaj: RodzajDruku = jeden === 'wz' || jeden === 'cmr' || jeden === 'hdi' ? jeden : 'inne'
     const dokumentId = papiery.length === 1 ? papiery[0].key.slice(papiery[0].key.indexOf('-') + 1) : undefined
-    await drukuj({ rodzaj, tytul: nazwa, pdfBase64: doBase64(await polaczPdfBajty(papiery)), rejestr: { dokumentId } })
+    const bajty = await polaczPdfBajty(papiery, undefined, onPostep)
+    onPostep?.(null)
+    await drukuj({ rodzaj, tytul: nazwa, pdfBase64: doBase64(bajty), rejestr: { dokumentId } })
     return
   }
-  await openDocumentBlob(await polaczPdf(papiery), papiery.length === 1 ? papiery[0].plik : plik)
+  await openDocumentBlob(await polaczPdf(papiery, onPostep), papiery.length === 1 ? papiery[0].plik : plik)
 }
 
 /** Decyzja startowa: zapisany w biurze podział (kg na FV), inaczej całość na fakturę. */
 export function startowaDecyzja(p: PozycjaKursu): Decyzja {
   const pusta = { ...PUSTA_DECYZJA, fakturaNr: p.faktura_nr ?? '' }
   if (p.kg_fv_podzial == null || tylkoUsluga(p)) return pusta
+  if (p.linie?.length && p.linie.every(l => l.qty_invoice != null)) return zeSztuk(p, pusta, Object.fromEntries(p.linie.map(l => [l.id, l.qty_invoice!])))
   return wpiszKg(p, pusta, 'fv', doPola(Math.min(p.kg_fv_podzial, kgSprzedazy(p))))
 }

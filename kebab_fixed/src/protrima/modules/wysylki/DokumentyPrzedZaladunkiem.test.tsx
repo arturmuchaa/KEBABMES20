@@ -12,7 +12,8 @@ const split = vi.hoisted(() => ({ cancelDocuments: vi.fn() }))
 const vat = vi.hoisted(() => ({ sprawdzKurs: vi.fn(), sprawdzKlienta: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), fakturySubiektApi: fs, przedZaladunkiemApi: przed, zaladunkiApi: zal, orderSplitApi: split, vatUeApi: vat,
   carriersApi: { list: () => Promise.resolve([{ id: 'p1', name: 'TRANS TEST', city: 'Kraków', defaultPlate: 'KR 1' }]) } }))
-vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => undefined }))
+const zywo = vi.hoisted(() => ({ odswiez: () => {} }))
+vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: (_t: string[], f: () => void) => { zywo.odswiez = f } }))
 vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh: () => Promise.resolve() }) }))
 import { PapieryKursu } from './PapieryKursu'
 import { zamowieniaDoWystawienia, wpiszKg, PUSTA_DECYZJA, type Kurs } from './kurs'
@@ -68,6 +69,15 @@ describe('Dokumenty przed załadunkiem', () => {
     expect((within(karta).getByLabelText('kg na fakturę, TESTOWY GMBH') as HTMLInputElement).value).toBe('600')
     expect((within(karta).getByLabelText('Nr faktury, TESTOWY GMBH') as HTMLInputElement).value).toBe('FV 7')
     expect((screen.getByLabelText('Numer rejestracyjny') as HTMLInputElement).value).toBe('KR 9')
+  })
+  it('powód odmowy zostaje na ekranie, choć dane odświeżą się na żywo', async () => {
+    przed.wystaw.mockRejectedValue(new Error('Brak wyprodukowanej produkcji')); mount()
+    await screen.findByLabelText('Odbiorca TESTOWY GMBH'); run('issue')
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Wystaw komplet' }))
+    await screen.findByText(/Brak wyprodukowanej produkcji/)
+    const n = przed.get.mock.calls.length; zywo.odswiez()
+    await waitFor(() => expect(przed.get.mock.calls.length).toBe(n + 1)); await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByText(/Brak wyprodukowanej produkcji/)).toBeTruthy()
   })
   it('anulowanie WZ pyta i odblokowuje zamówienie', async () => {
     przed.get.mockResolvedValue(GOTOWE); mount()

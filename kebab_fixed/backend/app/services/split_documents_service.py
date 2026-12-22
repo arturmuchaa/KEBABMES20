@@ -799,7 +799,9 @@ def wystaw_komplet_z_podzialu(order_id: str, forma_cmr: Dict[str, Any],
     if _bez_zaladunku(order_id):
         from app.services import faktury_subiekt_service as faktury
         cel = query_one("SELECT invoice_kg_target FROM client_orders WHERE id=%s", (order_id,)) or {}
+        linie = query_all("SELECT id, qty_invoice FROM client_order_lines WHERE order_id=%s AND NOT usluga AND qty>0", (order_id,))
+        szt = {l["id"]: int(l["qty_invoice"]) for l in linie} if all(l["qty_invoice"] is not None for l in linie) else None
         faktury.sprawdz_decyzje(faktury.klucz_przed(order_id), [
-            {"order_id": order_id, "cel_kg": cel.get("invoice_kg_target"), "invoice_no": forma_cmr.get("invoice_no")}])
+            {"order_id": order_id, "cel_kg": cel.get("invoice_kg_target"), "invoice_no": forma_cmr.get("invoice_no"), "szt_fv": szt}])
         return wystaw_przed_zaladunkiem(order_id, forma_cmr, hdi_fv)
     return wystaw_komplet(order_id, forma_cmr, hdi_fv)

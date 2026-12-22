@@ -10,7 +10,7 @@ import { Pusto } from '../../ui/Pusto'
 import { SzkieletWierszy } from '../../ui/Szkielet'
 import { cmrApi, containersApi, dokumentyApi, downloadDocPdf, hdiApi, wzApi, type DrukPalet } from '@/lib/api'
 import { PaletyDialog, opisDrukuPalet } from '../orders/tabs/PaletyDialog'
-import { useZaznaczonePapiery } from '../wysylki/Papiery'
+import { PracaPapierow, useZaznaczonePapiery } from '../wysylki/Papiery'
 import type { PapierKursu } from '../wysylki/kurs'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 import { Podglad } from './Podglad'
@@ -135,6 +135,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
   return (
     <>
       <CommandBar title="Dokumenty" count="WZ, CMR, HDI i palety — lista, podgląd, druk zbiorczy" cmds={cmds} />
+      <PracaPapierow z={z} />
       <div className="toolbar dk-toolbar" role="toolbar" aria-label="Rodzaj dokumentów i filtry">
         <div className="seg" role="tablist" aria-label="Rodzaj dokumentów">
           {ZAKLADKI.map(t => <button key={t.key} type="button" role="tab" aria-selected={zakladka === t.key} aria-pressed={zakladka === t.key} onClick={() => setZakladka(t.key)}>

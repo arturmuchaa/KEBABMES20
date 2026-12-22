@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from app.models.cmr import CmrForm
 from app.services import dokumenty_przed_zaladunkiem_service as przed
+from app.services import faktury_subiekt_service
 from app.services import order_split_service as svc
 from app.services import split_documents_service as dokumenty
 
@@ -48,6 +49,8 @@ class DokumentyPrzed(BaseModel):
     cel_kg: float
     invoice_no: str = ""
     hdi_fv: bool = False
+    #: Sztuki na fakturę per pozycja, dokładnie jak w oknie; puste = równy podział.
+    szt_fv: Optional[Dict[str, int]] = None
     cmr: CmrForm = CmrForm()
 
 
@@ -59,7 +62,20 @@ def dokumenty_przed(order_id: str):
 
 @router.post("/{order_id}/przed-zaladunkiem")
 def wystaw_przed(order_id: str, body: DokumentyPrzed):
-    return przed.wystaw(order_id, body.cel_kg, body.invoice_no, body.hdi_fv, body.cmr.model_dump())
+    return przed.wystaw(order_id, body.cel_kg, body.invoice_no, body.hdi_fv, body.cmr.model_dump(), body.szt_fv)
+
+
+class Rozklad(BaseModel):
+    loading_id: str
+    cel_kg: float
+    #: Pozycje wskazane przez biuro (`id` → sztuki na fakturę); resztę dobiera serwer.
+    stale: Dict[str, int] = {}
+
+
+@router.post("/{order_id}/rozklad")
+def rozklad(order_id: str, body: Rozklad):
+    """Podgląd podziału z wyborem pozycji. Niczego nie zapisuje."""
+    return faktury_subiekt_service.rozklad(body.loading_id, order_id, body.cel_kg, body.stale)
 
 
 @router.post("/{order_id}/split/preview")

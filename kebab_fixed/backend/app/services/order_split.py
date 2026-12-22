@@ -56,6 +56,8 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, Dict, List, Tuple
 
+from fastapi import HTTPException
+
 #: Poniżej tej różnicy uznajemy kilogramy za równe (błąd zmiennoprzecinkowy).
 EPS = 1e-9
 
@@ -269,6 +271,22 @@ def _dobierz_bitsetem(linie: List[Dict[str, Any]], cel: float) -> Tuple[float, L
     return docelowy_scaled / SKALA, stan
 
 
+def podziel_ze_stalymi(linie: List[Dict[str, Any]], cel_kg: float, stale: Dict[str, int]) -> Dict[str, Any]:
+    """Jak `podziel_pozycje`, ale pozycje ze `stale` (id → sztuki na fakturę) wybrało biuro;
+    reszta dobiera się do celu równomiernie. Wybór jest ważniejszy niż kilogramy."""
+    if not stale:
+        return podziel_pozycje(linie, cel_kg)
+    calosc = sum(float(l.get("kg_per_unit") or 0) * int(l.get("qty") or 0) for l in linie)
+    cel = max(0.0, min(float(cel_kg or 0), calosc))
+    wybrane = [{"id": l["id"], "qty": int(l.get("qty") or 0), "kg_per_unit": float(l.get("kg_per_unit") or 0),
+                "qty_invoice": max(0, min(int(stale[l["id"]]), int(l.get("qty") or 0)))} for l in linie if l["id"] in stale]
+    reszta = podziel_pozycje([l for l in linie if l["id"] not in stale], max(0.0, cel - _suma_fv(wybrane)))["lines"]
+    po_id = {w["id"]: w for w in wybrane + reszta}
+    stan = [po_id[l["id"]] for l in linie]
+    suma = _suma_fv(stan)
+    return {"lines": stan, "kg_fv": round(suma, 3), "kg_calosc": round(calosc, 3), "trafiono": abs(suma - cel) < 1e-6}
+
+
 def podziel_pozycje(linie: List[Dict[str, Any]], cel_kg: float) -> Dict[str, Any]:
     """Rozdziela sztuki na część fakturowaną i resztę.
 
@@ -303,3 +321,10 @@ def podziel_pozycje(linie: List[Dict[str, Any]], cel_kg: float) -> Dict[str, Any
     trafiono = abs(suma - cel) < 1e-6
     return {"lines": stan, "kg_fv": round(suma, 3),
             "kg_calosc": round(calosc, 3), "trafiono": trafiono}
+
+
+def sprawdz_sztuki(linie: List[Dict[str, Any]], szt_fv: Dict[str, int]) -> None:
+    """Sztuki z okna muszą opisywać dokładnie te pozycje, które są w wysyłce."""
+    ile = {l["id"]: int(l["qty"] or 0) for l in linie if not l.get("usluga") and int(l["qty"] or 0) > 0}
+    if set(szt_fv) != set(ile) or any(not 0 <= int(v) <= ile[k] for k, v in szt_fv.items()):
+        raise HTTPException(409, "Pozycje zmieniły się od otwarcia okna. Odśwież je i sprawdź podział na fakturę i WZ.")

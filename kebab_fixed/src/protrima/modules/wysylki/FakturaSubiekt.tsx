@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FileText, Plug } from 'lucide-react'
+import { Check, FileText, Plug } from 'lucide-react'
 import { useApp, Dialog } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
 import { kg } from '../../data/model'
 import { fakturySubiektApi, type FakturaSubiekt, type PropozycjaFaktury, type StanSubiekta, type WalutaCennika } from '@/lib/api'
+import { Kolko, useSekundy } from '../../ui/Praca'
 import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
 import { polaczTu, stanTu, type SubiektTu } from './subiektTu'
 
@@ -83,8 +84,30 @@ function PolaczenieDialog({ stan, onClose }: { stan: StanSubiekta; onClose: () =
   )
 }
 
+/** Gdzie jest teraz faktura — żeby było widać, że program pracuje, a nie stoi. */
+function PostepFaktury({ wToku, kolejka, zwarta, onWycofaj }: { wToku: boolean; /** Subiekt robi teraz fakturę innego klienta. */ kolejka?: boolean; zwarta?: boolean; onWycofaj: () => void }) {
+  const s = useSekundy()
+  const kroki = ['Wysłana do Subiekta', 'Subiekt wystawia…', 'Numer i wydruk wracają']
+  const teraz = wToku ? 1 : 0
+  // W linijce klienta tylko małe kółko; pełny opis wraca, gdy coś trwa podejrzanie długo.
+  if (zwarta && (kolejka || s < (wToku ? 45 : 20))) return (
+    <span className="fs-stan" role="status"><Kolko maly /><span>{wToku ? 'Subiekt wystawia…' : kolejka ? 'W kolejce' : 'Czeka na Subiekta'}{s >= 2 && <span className="muted" aria-hidden> {s} s</span>}</span>
+      {!wToku && <button type="button" className="btn sm ghost" onClick={onWycofaj}>Wycofaj</button>}</span>)
+  return (
+    <div className="fs-postep" role="status">
+      <Kolko />
+      <div className="fs-postep-t">
+        <ol>{kroki.map((k, i) => <li key={k} className={i < teraz ? 'ok' : i === teraz ? 'teraz' : ''}>{i < teraz && <Check size={14} aria-hidden />}<span>{k}</span></li>)}</ol>
+        <span className="muted" aria-hidden>{!wToku && s >= 20 ? `Subiekt jeszcze jej nie odebrał (${s} s). Sprawdź, czy komputer z Subiektem jest włączony.`
+          : wToku && s >= 45 ? `Trwa dłużej niż zwykle (${s} s). Zajrzyj do Subiekta, czy nie czeka tam pytanie.` : `Poczekaj na numer faktury, nie zamykaj Subiekta${s >= 2 ? ` (${s} s)` : ''}`}</span>
+      </div>
+      {!wToku && <button type="button" className="btn sm ghost" onClick={onWycofaj}>Wycofaj</button>}
+    </div>
+  )
+}
+
 /** Przy odbiorcy: przycisk „Wystaw w Subiekcie” albo stan jego faktury. */
-export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktury, onOdlaczona }: { kursId: string; orderId: string; klient: string; celKg: number; faktura?: FakturaSubiekt; faktury: Faktury; /** Tylko przed załadunkiem: pozwala odłączyć fakturę usuniętą w Subiekcie. */ onOdlaczona?: () => void }) {
+export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, szt, liczy, zwarta, faktura, faktury, onOdlaczona }: { kursId: string; orderId: string; klient: string; celKg: number; /** Sztuki na fakturę przy podziale pozycji. */ szt?: Record<string, number>; /** Podział jeszcze się liczy. */ liczy?: boolean; /** Linijka jednego z kilku odbiorców. */ zwarta?: boolean; faktura?: FakturaSubiekt; faktury: Faktury; /** Tylko przed załadunkiem: pozwala odłączyć fakturę usuniętą w Subiekcie. */ onOdlaczona?: () => void }) {
   const app = useApp()
   const [okno, setOkno] = useState<'wystaw' | 'sprawdz' | 'odlacz' | null>(null)
   if (!(faktury.stan?.wlaczone && faktury.stan.skonfigurowany) && !faktura) return null
@@ -92,24 +115,23 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktu
   const wycofaj = () => { fakturySubiektApi.anuluj(faktura!.id).then(() => faktury.odswiez()).catch(e => { app.toast({ kind: 'warn', title: 'Nie wycofano faktury', detail: komunikat(e, '') }); void faktury.odswiez() }) }
   const st = faktura?.status
   return <>
-    <span className="fs-stan" aria-live="polite">
-      {(!faktura || st === 'blad') && <button type="button" className="btn" disabled={!faktury.stan?.polaczony} onClick={() => setOkno('wystaw')} aria-label={`Wystaw fakturę w Subiekcie, ${klient}`}
+    {st !== 'czeka' && st !== 'w_toku' && <span className="fs-stan" aria-live="polite">
+      {(!faktura || st === 'blad') && <button type="button" className="btn" disabled={!faktury.stan?.polaczony || liczy} onClick={() => setOkno('wystaw')} aria-label={`Wystaw fakturę w Subiekcie, ${klient}`}
         data-tip={faktury.stan?.polaczony ? 'ceny z cennika klienta, można je zmienić' : 'na komputerze z Subiektem włącz PROTRIMĘ'}><FileText size={15} />{st === 'blad' ? 'Wystaw ponownie' : 'Wystaw w Subiekcie'}</button>}
-      {st === 'czeka' && <><span className="tag info">czeka na Subiekta</span><button type="button" className="btn sm ghost" onClick={wycofaj}>Wycofaj</button></>}
-      {st === 'w_toku' && <span className="tag info">Subiekt wystawia…</span>}
-      {st === 'wystawiona' && <span className="tag ok">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (wydrukuj z Subiekta)'}</span>}
+      {st === 'wystawiona' && <span className="tag ok fs-gotowa">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (wydrukuj z Subiekta)'}</span>}
       {st === 'wystawiona' && onOdlaczona && <button type="button" className="btn sm ghost" onClick={() => setOkno('odlacz')} data-tip="gdy fakturę trzeba wystawić od nowa, np. zmieniło się zamówienie">Odłącz fakturę…</button>}
       {st === 'do_sprawdzenia' && <button type="button" className="btn" onClick={() => setOkno('sprawdz')}><FlagIcon level="warn" size={15} />Sprawdź fakturę w Subiekcie</button>}
-    </span>
+    </span>}
+    {(st === 'czeka' || st === 'w_toku') && <PostepFaktury key={st} wToku={st === 'w_toku'} kolejka={st === 'czeka' && faktury.lista.some(f => f.status === 'w_toku')} zwarta={zwarta} onWycofaj={wycofaj} />}
     {st === 'wystawiona' && faktura!.error && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>{faktura!.error}</div></div>}
     {st === 'blad' && <div className="note crit" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="crit" size={15} /><div><b>Faktura nie powstała.</b> {faktura!.error}</div></div>}
-    {okno === 'wystaw' && <WystawDialog kursId={kursId} orderId={orderId} klient={klient} celKg={celKg} onClose={zamknij} />}
+    {okno === 'wystaw' && <WystawDialog kursId={kursId} orderId={orderId} klient={klient} celKg={celKg} szt={szt} onClose={zamknij} />}
     {okno === 'odlacz' && faktura && <OdlaczDialog f={faktura} onOdlaczona={() => { onOdlaczona?.(); zamknij() }} onClose={zamknij} />}
     {okno === 'sprawdz' && faktura && <SprawdzDialog f={faktura} onClose={zamknij} />}
   </>
 }
 
-function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: string; orderId: string; klient: string; celKg: number; onClose: () => void }) {
+function WystawDialog({ kursId, orderId, klient, celKg, szt, onClose }: { kursId: string; orderId: string; klient: string; celKg: number; szt?: Record<string, number>; onClose: () => void }) {
   const [p, setP] = useState<PropozycjaFaktury | null>(null)
   const [waluta, setWaluta] = useState<WalutaCennika>('PLN')
   const [ceny, setCeny] = useState<string[]>([])
@@ -120,9 +142,9 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   useEffect(() => {
-    fakturySubiektApi.propozycja(kursId, orderId, celKg).then(r => { setP(r); setWaluta(r.currency); setDni(String(r.terminDni)); setCeny(r.lines.map(l => doPolaCeny(l.price))) })
+    fakturySubiektApi.propozycja(kursId, orderId, celKg, szt).then(r => { setP(r); setWaluta(r.currency); setDni(String(r.terminDni)); setCeny(r.lines.map(l => doPolaCeny(l.price))) })
       .catch(e => setBlad(komunikat(e, 'Nie udało się przygotować faktury')))
-  }, [kursId, orderId, celKg])
+  }, [kursId, orderId, celKg, szt])
   const wpisane = ceny.map(cenaZPola)
   const terminDni = /^\d{1,3}$/.test(dni.trim()) && Number(dni) <= 365 ? Number(dni) : null
   const zlyTermin = !gotowka && terminDni === null
@@ -136,7 +158,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
     if (!p || !komplet || lock.current) return
     lock.current = true; setBusy(true); setBlad(null)
     try {
-      await fakturySubiektApi.zlec(kursId, orderId, celKg, waluta, p.lines.map((l, i) => ({ productTypeId: l.productTypeId, recipeId: l.recipeId, price: wpisane[i] as number, zapisz: zapisz && inne })), { gotowka, terminDni: gotowka ? 0 : terminDni! })
+      await fakturySubiektApi.zlec(kursId, orderId, celKg, waluta, p.lines.map((l, i) => ({ productTypeId: l.productTypeId, recipeId: l.recipeId, price: wpisane[i] as number, zapisz: zapisz && inne })), { gotowka, terminDni: gotowka ? 0 : terminDni! }, ...(szt ? [szt] : []))
       onClose()
     } catch (e) { setBlad(komunikat(e, 'Nie udało się zlecić faktury')); lock.current = false; setBusy(false) }
   }
@@ -144,7 +166,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
     <Dialog title={`Faktura: ${klient}`} icon={<FileText size={20} />} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Wróć</button><button className="btn primary" disabled={!komplet || busy} onClick={() => void wystaw()}>{busy ? 'Wysyłam…' : 'Wystaw w Subiekcie'}</button></>}>
       {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{blad}</div></div>}
-      {!p && !blad && <p className="muted">Przygotowuję fakturę…</p>}
+      {!p && !blad && <p className="muted praca-linia" role="status"><Kolko maly />Przygotowuję fakturę…</p>}
       {p && <>
         <div className="row-wrap">
           <div className="seg" role="group" aria-label="Waluta faktury">{(['PLN', 'EUR'] as const).map(w => <button key={w} type="button" aria-pressed={waluta === w} onClick={() => zmienWalute(w)}>{w}</button>)}</div>

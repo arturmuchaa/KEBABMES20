@@ -3,6 +3,7 @@ import { Download, FileDown, Printer } from 'lucide-react'
 import { useApp, type AppApi } from '../../shell/context'
 import { downloadDocPdf, zapiszDokumentPdf } from '@/lib/api'
 import { folderPliku } from '@/lib/druk/zapis'
+import { Kolko, Praca } from '../../ui/Praca'
 import { drukujZaznaczone, type PapierKursu } from './kurs'
 
 const pliki = (n: number) => (n === 1 ? 'plik' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'pliki' : 'plików')
@@ -12,9 +13,10 @@ const pliki = (n: number) => (n === 1 ? 'plik' : n % 10 >= 2 && n % 10 <= 4 && (
  * (WZ_KLIENT_nr.pdf), od razu do Pobranych — bez okna drukarki (20.11.2026).
  * Błąd jednego papieru nie zatrzymuje reszty.
  */
-export async function zapiszPapiery(papiery: Pick<PapierKursu, 'url' | 'plik' | 'etykieta' | 'numer'>[], app: Pick<AppApi, 'toast'>): Promise<number> {
+export async function zapiszPapiery(papiery: Pick<PapierKursu, 'url' | 'plik' | 'etykieta' | 'numer'>[], app: Pick<AppApi, 'toast'>, onPostep?: (n: number) => void): Promise<number> {
   const ok: { nazwa: string; sciezka: string | null }[] = []
-  for (const p of papiery) {
+  for (const [i, p] of papiery.entries()) {
+    onPostep?.(i)
     try { ok.push(await zapiszDokumentPdf(p.url, p.plik)) }
     catch (e) { app.toast({ kind: 'warn', title: `Nie udało się zapisać ${p.etykieta} ${p.numer}`.trim(), detail: e instanceof Error ? e.message : '' }) }
   }
@@ -35,6 +37,8 @@ export function useZaznaczonePapiery(wszystkie: PapierKursu[], nazwaZestawu: str
   const app = useApp()
   const [wybrane, setWybrane] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
+  /** Ile PDF-ów gotowych; null = nic się nie przygotowuje (także gdy otwarte jest już okno druku). */
+  const [postep, setPostep] = useState<{ co: 'druk' | 'zapis'; n: number; z: number } | null>(null)
   // Papier, który zniknął z listy (odświeżenie), nie zostaje „zaznaczony w tle”.
   const zaznaczone = useMemo(() => wszystkie.filter(p => wybrane.has(p.key)), [wszystkie, wybrane])
   const przelacz = useCallback((key: string) => setWybrane(s => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n }), [])
@@ -47,22 +51,29 @@ export function useZaznaczonePapiery(wszystkie: PapierKursu[], nazwaZestawu: str
   }, [app])
   const drukuj = useCallback(async () => {
     if (!zaznaczone.length) return
-    setBusy('zaznaczone')
-    try { await drukujZaznaczone(zaznaczone, nazwaZestawu) }
+    const z = zaznaczone.length
+    setBusy('zaznaczone'); setPostep({ co: 'druk', n: 0, z })
+    try { await drukujZaznaczone(zaznaczone, nazwaZestawu, n => setPostep(n === null ? null : { co: 'druk', n, z })) }
     catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się przygotować wydruku', detail: e instanceof Error ? e.message : '' }) }
-    finally { setBusy(null) }
+    finally { setBusy(null); setPostep(null) }
   }, [zaznaczone, nazwaZestawu, app])
-  const zapisz = useCallback(async () => {
-    if (!zaznaczone.length) return
-    setBusy('zapis')
-    try { await zapiszPapiery(zaznaczone, app) }
-    finally { setBusy(null) }
-  }, [zaznaczone, app])
+  const zapiszTe = useCallback(async (papiery: PapierKursu[]) => {
+    if (!papiery.length) return
+    setBusy('zapis'); setPostep({ co: 'zapis', n: 0, z: papiery.length })
+    try { await zapiszPapiery(papiery, app, n => setPostep({ co: 'zapis', n, z: papiery.length })) }
+    finally { setBusy(null); setPostep(null) }
+  }, [app])
+  const zapisz = useCallback(() => zapiszTe(zaznaczone), [zaznaczone, zapiszTe])
   // Stały obiekt między renderami — moduły trzymają go w zależnościach `cmds`; nowy co render kręcił pętlę setCmds ↔ powłoka.
-  return useMemo(() => ({ wybrane, zaznaczone, przelacz, ustaw, otworz, drukuj, zapisz, busy }), [wybrane, zaznaczone, przelacz, ustaw, otworz, drukuj, zapisz, busy])
+  return useMemo(() => ({ wybrane, zaznaczone, przelacz, ustaw, otworz, drukuj, zapisz, zapiszTe, busy, postep }), [wybrane, zaznaczone, przelacz, ustaw, otworz, drukuj, zapisz, zapiszTe, busy, postep])
 }
 
 export type ZaznaczonePapiery = ReturnType<typeof useZaznaczonePapiery>
+
+/** Karta „przygotowuję wydruk, gotowe 3 z 6” — bez niej druk wielu papierów wyglądał jak zawieszony program. */
+export function PracaPapierow({ z }: { z: ZaznaczonePapiery }) {
+  return z.postep ? <Praca tytul={z.postep.co === 'druk' ? 'Przygotowuję wydruk' : 'Zapisuję PDF'} postep={z.postep} /> : null
+}
 
 /** Jeden papier: ptaszek „do wydruku” + przycisk otwierający sam ten dokument. */
 export function PapierChip({ p, z, zablokowany }: { p: PapierKursu; z: ZaznaczonePapiery; zablokowany?: boolean }) {
@@ -71,7 +82,7 @@ export function PapierChip({ p, z, zablokowany }: { p: PapierKursu; z: Zaznaczon
     <span className={`papier-chip${z.wybrane.has(p.key) ? ' on' : ''}`}>
       <input type="checkbox" className="cbx" checked={z.wybrane.has(p.key)} onChange={() => z.przelacz(p.key)} aria-label={`Zaznacz do wydruku: ${opis}`} />
       <button className="btn sm" disabled={!!z.busy || zablokowany} onClick={() => void z.otworz(p)}>
-        <FileDown size={14} />{p.etykieta} {p.numer && <span className="code">{p.numer}</span>}{(p.kopie ?? 1) > 1 && <span className="muted" data-tip={`„Drukuj zaznaczone” wydrukuje ${p.kopie} egzemplarze`}>×{p.kopie}</span>}</button>
+        {z.busy === p.key ? <Kolko maly /> : <FileDown size={14} />}{p.etykieta} {p.numer && <span className="code">{p.numer}</span>}{(p.kopie ?? 1) > 1 && <span className="muted" data-tip={`„Drukuj zaznaczone” wydrukuje ${p.kopie} egzemplarze`}>×{p.kopie}</span>}</button>
     </span>
   )
 }

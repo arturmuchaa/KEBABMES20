@@ -852,6 +852,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             # Zapisany w biurze podział (kg na fakturę) — Papiery kursu go podpowiadają,
             # także po papierach wystawionych przed załadunkiem (21.12.2026).
             "kg_fv_podzial": _kg_fv_podzialu(oid),
+            "linie": faktury_subiekt_service.widok_linii(r, oid) if r.get("wz_status") == "do_wystawienia" else [],
             # Ile z tego to towar usługobiorcy (pozycje usługowe) — biuro dzieli
             # na fakturę/WZ tylko resztę, usługa idzie na WM i HDI „usługa".
             "kg_usluga": _kg_uslugi_w_kursie(oid, zapisane, r.get("document_snapshot")),
@@ -1075,7 +1076,7 @@ def _wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv):
         "AND doc_series='WM' AND COALESCE(status,'')<>'anulowany' "
         "AND loading_id IS NOT DISTINCT FROM %s", (oid, scope_id()))
     if not juz_wystawiony:
-        zapisz_podzial(oid, float(d.get("cel_kg") or 0))
+        zapisz_podzial(oid, float(d.get("cel_kg") or 0), szt_fv=d.get("szt_fv"))
     # Never mutate the shared form: each customer has a separate invoice.
     forma = dict(forma_cmr)
     faktura = str(d.get("invoice_no") or "").strip()

@@ -30,7 +30,7 @@ from app.logging_config import get_logger
 from app.services import cennik_service
 from app.services.adresy import KRAJE_UE
 from app.services.nazwy_faktury import nazwa_na_fakturze
-from app.services.order_split import podziel_pozycje
+from app.services.order_split import podziel_ze_stalymi, sprawdz_sztuki
 from app.utils.ids import cuid
 
 logger = get_logger(__name__)
@@ -41,7 +41,7 @@ MINUTY_NA_ODPOWIEDZ = 5
 SEKUNDY_POLACZENIA = 60
 _MAX_PDF = 10 * 1024 * 1024
 _ZAJMUJE = ("czeka", "w_toku", "wystawiona", "do_sprawdzenia")
-_POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, lines, net_value, status, "
+_POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, szt, lines, net_value, status, "
          "invoice_no, invoice_net, invoice_vat, invoice_gross, due_date, error, (pdf IS NOT NULL) AS has_pdf, przed_zaladunkiem, "
          "created_at, created_by, issued_at")
 
@@ -126,8 +126,6 @@ def _pozycja_kursu(loading_id: str, order_id: str) -> Dict[str, Any]:
                            WHERE lo.loading_id=%s AND o.id=%s""", (loading_id, order_id))
     if not r:
         raise HTTPException(404, "Zamówienie nie należy do tego kursu")
-    if not r["client_id"]:
-        raise HTTPException(409, "Zamówienie nie ma klienta z kartoteki")
     return r
 
 
@@ -151,14 +149,48 @@ def _linie_wysylki(r: Dict[str, Any], order_id: str) -> List[Dict[str, Any]]:
     return _allocate(query_all("SELECT * FROM client_order_lines WHERE order_id=%s ORDER BY id", (order_id,)), porcje)
 
 
-def _kg_pozycji(r: Dict[str, Any], order_id: str, cel_kg: float) -> "OrderedDict[tuple, Decimal]":
-    """Kilogramy na fakturę na rodzaj + recepturę — tym samym podziałem co WZ, HDI i CMR."""
-    sprzedaz = [l for l in _linie_wysylki(r, order_id) if not l.get("usluga")]
-    podzial = {w["id"]: int(w["qty_invoice"]) for w in podziel_pozycje(
-        [{"id": l["id"], "qty": int(l["qty"] or 0), "kg_per_unit": float(l["kg_per_unit"] or 0)} for l in sprzedaz], cel_kg)["lines"]}
+def linie_do_podzialu(r: Dict[str, Any], order_id: str) -> List[Dict[str, Any]]:
+    """Pozycje, które biuro dzieli na fakturę i WZ: sprzedaż z tej wysyłki, w kolejności zamówienia."""
+    return sorted((l for l in _linie_wysylki(r, order_id) if not l.get("usluga") and int(l["qty"] or 0) > 0),
+                  key=lambda l: (l.get("position") or 0, str(l["id"])))
+
+
+def widok_linii(r: Dict[str, Any], order_id: str) -> List[Dict[str, Any]]:
+    """Te same pozycje dla okna; pusta lista = okno dzieli tylko kilogramy, jak dawniej."""
+    try:
+        linie = linie_do_podzialu(r, order_id)
+    except HTTPException:
+        return []
+    return [{"id": l["id"], "nazwa": f"{l.get('product_type_name') or ''} {l.get('recipe_name') or ''}".strip() or "Pozycja",
+             "rodzaj": f"{l.get('product_type_id') or ''}|{l.get('recipe_id') or ''}", "kg_per_unit": float(l["kg_per_unit"] or 0),
+             "qty": int(l["qty"]), "qty_invoice": None if l.get("qty_invoice") is None else int(l["qty_invoice"])} for l in linie]
+
+
+def _podziel(linie: List[Dict[str, Any]], cel_kg: float, stale: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+    return podziel_ze_stalymi([{"id": l["id"], "qty": int(l["qty"] or 0), "kg_per_unit": float(l["kg_per_unit"] or 0)} for l in linie],
+                              cel_kg, stale or {})
+
+
+def rozklad(loading_id: str, order_id: str, cel_kg: float, stale: Dict[str, int]) -> Dict[str, Any]:
+    """Podgląd dla okna: biuro wskazało część pozycji, reszta dobiera się do kilogramów. Nic nie zapisuje."""
+    w = _podziel(linie_do_podzialu(_pozycja_kursu(loading_id, order_id), order_id), cel_kg, stale)
+    return {"szt": {l["id"]: l["qty_invoice"] for l in w["lines"]}, "kg_fv": w["kg_fv"],
+            "kg_wz": round(w["kg_calosc"] - w["kg_fv"], 3), "trafiono": w["trafiono"]}
+
+
+def _sztuki(linie: List[Dict[str, Any]], cel_kg: float, szt_fv: Optional[Dict[str, int]]) -> Dict[str, int]:
+    """Sztuki na fakturę: dokładnie te z okna albo (starsza PROTRIMA) równy podział kilogramów."""
+    if szt_fv is None:
+        return {l["id"]: int(l["qty_invoice"]) for l in _podziel(linie, cel_kg)["lines"]}
+    sprawdz_sztuki(linie, szt_fv)
+    return {k: int(v) for k, v in szt_fv.items()}
+
+
+def _kg_pozycji(linie: List[Dict[str, Any]], szt: Dict[str, int]) -> "OrderedDict[tuple, Decimal]":
+    """Kilogramy na fakturę na rodzaj + recepturę — z tych samych sztuk co WZ, HDI i CMR."""
     out: "OrderedDict[tuple, Decimal]" = OrderedDict()
-    for l in sorted(sprzedaz, key=lambda l: (l.get("position") or 0, str(l["id"]))):
-        kg = podzial[l["id"]] * Decimal(str(l["kg_per_unit"] or 0))
+    for l in linie:
+        kg = szt[l["id"]] * Decimal(str(l["kg_per_unit"] or 0))
         if kg > 0:
             k = (l.get("product_type_id") or "", l.get("recipe_id") or "")
             out[k] = out.get(k, Decimal(0)) + kg
@@ -179,15 +211,19 @@ def _vat(r: Dict[str, Any]) -> Dict[str, Any]:
     raise HTTPException(409, "VAT UE klienta nie jest sprawdzony — sprawdź go, zanim wystawisz fakturę")
 
 
-def propozycja(loading_id: str, order_id: str, cel_kg: float) -> Dict[str, Any]:
+def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
     r = _pozycja_kursu(loading_id, order_id)
-    kg = _kg_pozycji(r, order_id, cel_kg)
+    if not r["client_id"]:
+        raise HTTPException(409, "Zamówienie nie ma klienta z kartoteki")
+    linie = linie_do_podzialu(r, order_id)
+    szt = _sztuki(linie, cel_kg, szt_fv)
+    kg = _kg_pozycji(linie, szt)
     if not kg:
         raise HTTPException(409, "Nic nie idzie na fakturę")
     c = cennik_service.cennik(r["client_id"])
     ceny = {(p["product_type_id"], p["recipe_id"]): p for p in c["items"]}
     nazwy = {(l.get("product_type_id") or "", l.get("recipe_id") or ""):
-             f"{l.get('product_type_name') or ''} {l.get('recipe_name') or ''}".strip() for l in _linie_wysylki(r, order_id)}
+             f"{l.get('product_type_name') or ''} {l.get('recipe_name') or ''}".strip() for l in linie}
     na_fakturze = {}
     for t in {t for t, _ in kg}:
         rodzaj = query_one("SELECT name, components FROM product_types WHERE id=%s", (t,)) or {}
@@ -196,7 +232,7 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float) -> Dict[str, Any]:
             raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}” — "
                                      "uzupełnij skład mięsa w rodzaju kebabu albo wystaw tę fakturę w Subiekcie")
     return {"loading_id": loading_id, "order_id": order_id, "client_id": r["client_id"], "client_name": r["client_name"],
-            "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())),
+            "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())), "szt": szt,
             "lines": [{"product_type_id": t, "recipe_id": rec, "name": (ceny.get((t, rec)) or {}).get("name") or nazwy[(t, rec)],
                        "invoice_name": na_fakturze[t]["nazwa"], "symbol": na_fakturze[t]["symbol"],
                        "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]}
@@ -225,7 +261,8 @@ def faktury_kursu(loading_id: str) -> List[Dict[str, Any]]:
 
 
 def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
-         lines: List[Dict[str, Any]], operator: str, gotowka: bool = False, termin_dni: Optional[int] = None) -> Dict[str, Any]:
+         lines: List[Dict[str, Any]], operator: str, gotowka: bool = False, termin_dni: Optional[int] = None,
+         szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
     """Zleć fakturę. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
     _oznacz_przerwane()
     if currency not in cennik_service.WALUTY:
@@ -237,7 +274,7 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
     if gotowka and not (query_one("SELECT gotowka FROM subiekt_polaczenie WHERE id=1") or {}).get("gotowka"):
         raise HTTPException(409, "Program przy Subiekcie jest starszy i nie zna gotówki — zaktualizuj PROTRIMĘ na komputerze "
                                  "z Subiektem i połącz go tam przyciskiem „Połącz ten komputer”")
-    p = propozycja(loading_id, order_id, cel_kg)
+    p = propozycja(loading_id, order_id, cel_kg, szt_fv)
     ceny = {(str(l.get("product_type_id") or ""), str(l.get("recipe_id") or "")): l for l in lines or []}
     pozycje, netto = [], Decimal(0)
     for l in p["lines"]:
@@ -273,11 +310,12 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         if (poz or {}).get("wz_status") == "wystawiony":
             raise HTTPException(409, "Dokumenty tego odbiorcy są już wystawione — fakturę wystaw w Subiekcie")
         cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg,
-                                lines, net_value, status, created_by, przed_zaladunkiem, gotowka, termin_dni)
-                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s)""",
+                                lines, net_value, status, created_by, przed_zaladunkiem, gotowka, termin_dni, szt)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s,%s::jsonb)""",
                    (fid, loading_id, order_id, p["client_id"], p["client_name"], currency, p["wdt"], cel_kg, p["kg"],
                     json.dumps(pozycje), netto, operator, przed, gotowka,
-                    0 if gotowka else p["termin_dni"] if termin_dni is None else termin_dni))
+                    0 if gotowka else p["termin_dni"] if termin_dni is None else termin_dni,
+                    json.dumps(p["szt"])))
     do_cennika = [{**l, "price": l["price"]} for l in pozycje
                   if (ceny[(l["product_type_id"], l["recipe_id"])]).get("zapisz")]
     if do_cennika:
@@ -415,10 +453,18 @@ def sprawdz_decyzje(loading_id: str, decyzje: List[Dict[str, Any]]) -> None:
         if f["przed_zaladunkiem"] and loading_id != klucz_przed(f["order_id"]):
             # Faktura powstała z zamówienia. Gdy na auto weszło mniej, papiery opisują to, co wyjechało,
             # a fakturę koryguje biuro w Subiekcie (okno o tym mówi).
-            r = _pozycja_kursu(loading_id, f["order_id"])
-            cel = min(cel, round(sum(int(l["qty"] or 0) * float(l["kg_per_unit"] or 0)
-                                     for l in _linie_wysylki(r, f["order_id"]) if not l.get("usluga")), 3))
-        if abs(float(d.get("cel_kg") or 0) - cel) > 1e-3 or str(d.get("invoice_no") or "").strip() != f["invoice_no"]:
+            linie = linie_do_podzialu(_pozycja_kursu(loading_id, f["order_id"]), f["order_id"])
+            cel = min(cel, round(sum(int(l["qty"]) * float(l["kg_per_unit"] or 0) for l in linie), 3))
+        if f["szt"] is not None:
+            linie = linie_do_podzialu(_pozycja_kursu(loading_id, f["order_id"]), f["order_id"])
+            na_fv = {l["id"]: min(int(l["qty"]), int(f["szt"].get(l["id"]) or 0)) for l in linie}
+            if d.get("szt_fv") is None:
+                d["szt_fv"] = na_fv             # starsza PROTRIMA zna tylko kilogramy — sztuki bierzemy z faktury
+            elif {k: int(v) for k, v in d["szt_fv"].items()} != na_fv:
+                raise HTTPException(409, f"{kto}: na fakturze {f['invoice_no']} są inne pozycje — papiery muszą mieć te same sztuki")
+            else:
+                cel = float(d.get("cel_kg") or 0)
+        if min(abs(float(d.get("cel_kg") or 0) - x) for x in (cel, float(f["kg"]))) > 1e-3 or str(d.get("invoice_no") or "").strip() != f["invoice_no"]:
             raise HTTPException(409, f"{kto}: faktura {f['invoice_no']} jest na {float(f['kg']):g} kg — papiery muszą mieć ten sam numer i te same kilogramy")
 
 

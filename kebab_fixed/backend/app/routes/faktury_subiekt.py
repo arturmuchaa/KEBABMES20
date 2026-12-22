@@ -3,7 +3,7 @@
 Trasy programu nie mają sesji użytkownika — każda sprawdza własny kod połączenia
 (nagłówek `X-Subiekt-Token`), dlatego w `auth/permissions.py` są „public".
 """
-from typing import Any, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
@@ -19,6 +19,7 @@ class Wysylka(BaseModel):
     loading_id: str
     order_id: str
     cel_kg: float
+    szt_fv: Optional[Dict[str, int]] = None
 
 
 class PozycjaFaktury(BaseModel):
@@ -52,13 +53,13 @@ def polacz(request: Request):
 
 @router.post("/propozycja")
 def propozycja(dto: Wysylka):
-    return svc.propozycja(dto.loading_id, dto.order_id, dto.cel_kg)
+    return svc.propozycja(dto.loading_id, dto.order_id, dto.cel_kg, dto.szt_fv)
 
 
 @router.post("")
 def zlec(dto: Zlecenie, request: Request):
     return svc.zlec(dto.loading_id, dto.order_id, dto.cel_kg, dto.currency, [l.model_dump() for l in dto.lines], _operator(request),
-                    gotowka=dto.gotowka, termin_dni=dto.termin_dni)
+                    gotowka=dto.gotowka, termin_dni=dto.termin_dni, szt_fv=dto.szt_fv)
 
 
 @router.get("/kurs/{loading_id}")

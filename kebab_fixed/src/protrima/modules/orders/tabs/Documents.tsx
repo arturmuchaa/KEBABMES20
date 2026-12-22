@@ -7,7 +7,7 @@ import { FlagIcon } from '../../../ui/Glyphs'
 import { clientOrdersApi, downloadDocPdf, wzApi, type DrukPalet, type OrderDocuments } from '@/lib/api'
 import { papieryPozycji, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
 import { SaldoNaWz } from '../../wysylki/SaldoNaWz'
-import { PapierChip, useZaznaczonePapiery } from '../../wysylki/Papiery'
+import { PapierChip, PracaPapierow, useZaznaczonePapiery } from '../../wysylki/Papiery'
 import { PasekAkcji, PasekZaznaczenia, type Akcja } from '../../../ui/Akcje'
 import { useDzialaniaZakladki } from '../dzialania'
 import { DopiszPozycjeDialog } from '../wz/DopiszPozycjeDialog'
@@ -70,6 +70,7 @@ export function DocumentsTab({ order }: { order: Order }) {
   }
   return (
     <div className="dock-pad">
+      <PracaPapierow z={z} />
       <div className="doc-groups">
         <section className="doc-group" aria-labelledby={`${id}-wydruki`}>
           <div className="sect-h"><h3 id={`${id}-wydruki`}>Wydruki</h3><span className="sub">nic nie zmieniają w systemie</span></div>
