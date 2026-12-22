@@ -107,6 +107,7 @@ def create_app() -> FastAPI:
         rozliczenia,
         druk,
         biuro,
+        cennik,
         label_designs,
         live,
         suppliers,
@@ -266,6 +267,7 @@ def create_app() -> FastAPI:
         rozliczenia,
         druk,
         biuro,
+        cennik,
         label_designs,
         live,
     ):

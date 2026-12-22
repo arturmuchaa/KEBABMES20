@@ -2257,6 +2257,31 @@ _DDL: list[str] = [
     "ALTER TABLE clients ADD COLUMN IF NOT EXISTS vat_ue_status TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE clients ADD COLUMN IF NOT EXISTS vat_ue_checked_at TIMESTAMPTZ",
     "ALTER TABLE clients ADD COLUMN IF NOT EXISTS vat_ue_request_id TEXT NOT NULL DEFAULT ''",
+    # Cennik klienta (22.12.2026): netto za kg na rodzaj + recepturę, osobno na walutę.
+    "ALTER TABLE clients ADD COLUMN IF NOT EXISTS invoice_currency TEXT NOT NULL DEFAULT ''",
+    """CREATE TABLE IF NOT EXISTS client_prices (
+        client_id       TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        product_type_id TEXT NOT NULL,
+        recipe_id       TEXT NOT NULL,
+        currency        TEXT NOT NULL CHECK (currency IN ('PLN','EUR')),
+        price           NUMERIC(12,4) NOT NULL CHECK (price > 0),
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_by      TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (client_id, product_type_id, recipe_id, currency)
+    )""",
+    """CREATE TABLE IF NOT EXISTS client_price_history (
+        id              TEXT PRIMARY KEY,
+        seq             BIGSERIAL,
+        client_id       TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        product_type_id TEXT NOT NULL,
+        recipe_id       TEXT NOT NULL,
+        currency        TEXT NOT NULL,
+        old_price       NUMERIC(12,4),
+        new_price       NUMERIC(12,4),
+        changed_by      TEXT NOT NULL DEFAULT '',
+        changed_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_client_price_history ON client_price_history (client_id, changed_at DESC)",
     # Historia sprawdzeń = dowód dla urzędu przy WDT 0 %: numer potwierdzenia
     # VIES i do jakiej wysyłki (kurs / zamówienie / WZ) sprawdzenie należy.
     """CREATE TABLE IF NOT EXISTS vat_ue_checks (

@@ -3276,6 +3276,22 @@ export const vatUeApi = {
       viesName: h.vies_name ?? '', viesAddress: h.vies_address ?? '',
     }))),
 }
+/** Cennik klienta: netto za kg na rodzaj + recepturę, osobno w PLN i EUR. */
+export type WalutaCennika = 'PLN' | 'EUR'
+export interface CennikPozycja { productTypeId: string; recipeId: string; productTypeName: string; recipeName: string; name: string; lastOrderedAt: string | null; price: number | null; updatedAt: string | null; updatedBy: string }
+export interface Cennik { clientId: string; currency: WalutaCennika; items: CennikPozycja[] }
+export interface CennikZmiana { currency: string; oldPrice: number | null; newPrice: number | null; changedBy: string; changedAt: string; productTypeName: string; recipeName: string }
+const mapCennik = (r: any): Cennik => ({ clientId: r.client_id, currency: r.currency, items: (r.items ?? []).map((i: any): CennikPozycja => ({
+  productTypeId: i.product_type_id, recipeId: i.recipe_id, productTypeName: i.product_type_name ?? '', recipeName: i.recipe_name ?? '', name: i.name ?? '',
+  lastOrderedAt: i.last_ordered_at ?? null, price: i.price ?? null, updatedAt: i.updated_at ?? null, updatedBy: i.updated_by ?? '' })) })
+export const cennikApi = {
+  get: (clientId: string) => get<any>(`/cennik/${encodeURIComponent(clientId)}`).then(mapCennik),
+  zapisz: (clientId: string, currency: WalutaCennika, items: Array<Pick<CennikPozycja, 'productTypeId' | 'recipeId' | 'price'>>) =>
+    put<any>(`/cennik/${encodeURIComponent(clientId)}`, { currency, items: items.map(i => ({ product_type_id: i.productTypeId, recipe_id: i.recipeId, price: i.price })) }).then(mapCennik),
+  historia: (clientId: string) => get<any[]>(`/cennik/${encodeURIComponent(clientId)}/historia`).then(r => (Array.isArray(r) ? r : []).map((h): CennikZmiana => ({
+    currency: h.currency, oldPrice: h.old_price ?? null, newPrice: h.new_price ?? null, changedBy: h.changed_by ?? '', changedAt: h.changed_at,
+    productTypeName: h.product_type_name ?? '', recipeName: h.recipe_name ?? '' }))),
+}
 export const companyApi = {
   gus: (nip: string) => get<NipCompany>(`/gus/${encodeURIComponent(nip)}`),
   vies: (vat: string) => get<ViesCompany>(`/vies/lookup?vat=${encodeURIComponent(vat)}`),

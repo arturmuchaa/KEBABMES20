@@ -1573,6 +1573,14 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .kh-dl dt { color: var(--ink-3); }
 .kh-dl dd { margin: 0; color: var(--ink-1); overflow-wrap: anywhere; }
 .kh-vat { display: flex; flex-direction: column; gap: 12px; }
+.kh-ceny { display: flex; flex-direction: column; gap: 14px; }
+.kh-ceny-g { gap: 12px; align-items: center; }
+.kh-ceny-t td { white-space: normal; vertical-align: middle; }
+.kh-ceny-t .wz-p-in .field { width: 96px; font-weight: 600; }
+.kh-ceny-d { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px; }
+.kh-ceny-d .field { flex: 1 1 180px; }
+.kh-ceny-h summary { cursor: pointer; color: var(--ink-2); }
+.kh-ceny-h ul { margin: 8px 0 0; padding-left: 18px; font-size: var(--fs-sm); }
 .kh-vat-opis { margin: 0; font-size: var(--fs-sm); max-width: 720px; }
 .kh-edytor { display: flex; flex-direction: column; gap: 16px; }
 .kh-pobierz { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-sunk); }

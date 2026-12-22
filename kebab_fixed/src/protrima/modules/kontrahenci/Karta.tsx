@@ -5,9 +5,10 @@ import { vatUeApi, type VatUeHistoria, type VatUeWynik } from '@/lib/api'
 import type { Client } from '@/lib/mockApi'
 import type { Supplier } from '@/types'
 import { VatUeBadge } from './VatUeBadge'
+import { CennikZakladka } from './Cennik'
 import { JEZYKI_HDI, czyUe, dataKrotka, krajZVat } from './model'
 
-type Zakladka = 'dane' | 'dokumenty' | 'vat'
+type Zakladka = 'dane' | 'ceny' | 'dokumenty' | 'vat'
 
 const krajK = (k: { country?: string; nip?: string }) => (k.country || krajZVat(k.nip ?? '')).toUpperCase()
 const adres = (k: { address?: string; postalCode?: string; city?: string }) =>
@@ -50,7 +51,7 @@ export function KartaOdbiorcy({ c, grupa, maxed, onMax, onClose, onZmiana }: {
   const [zak, setZak] = useState<Zakladka>('dane')
   useEffect(() => { if (zak === 'vat' && !ue) setZak('dane') }, [c.id, ue, zak])
   const zak2 = zak === 'vat' && !ue ? 'dane' : zak
-  const ZAK: Array<{ key: Zakladka; label: string }> = [{ key: 'dane', label: 'Dane firmy' }, { key: 'dokumenty', label: 'Dokumenty' }, ...(ue ? [{ key: 'vat' as const, label: 'VAT UE' }] : [])]
+  const ZAK: Array<{ key: Zakladka; label: string }> = [{ key: 'dane', label: 'Dane firmy' }, { key: 'ceny', label: 'Ceny' }, { key: 'dokumenty', label: 'Dokumenty' }, ...(ue ? [{ key: 'vat' as const, label: 'VAT UE' }] : [])]
   const jezyk = JEZYKI_HDI.find(j => j.v === c.language)?.l
   return (
     <div className="kh-karta" aria-label="Karta kontrahenta">
@@ -78,6 +79,7 @@ export function KartaOdbiorcy({ c, grupa, maxed, onMax, onClose, onZmiana }: {
           <Wiersz k="Produkcja na usługę" v={c.uslugi ? 'tak' : 'nie'} />
           <Wiersz k="Miejsce przeznaczenia" v={[c.destName, c.destAddress, c.destCity].filter(Boolean).join(', ')} />
         </dl>}
+        {zak2 === 'ceny' && <CennikZakladka key={c.id} clientId={c.id} />}
         {zak2 === 'vat' && <VatUeZakladka key={c.id} c={c} onZmiana={onZmiana} />}
       </div></div>
     </div>
