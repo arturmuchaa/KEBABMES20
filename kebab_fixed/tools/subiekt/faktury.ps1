@@ -2,8 +2,8 @@
 # Odbiera zlecenia z PROTRIMY, wystawia fakture sprzedazy przez Sfere i odsyla numer, kwote i PDF.
 # NIGDY nie wysyla faktur do KSeF i nie rusza stanow magazynowych w Subiekcie.
 # Uruchomienie:  faktury.ps1            - praca z PROTRIMA
-#                faktury.ps1 -Proba     - jedna faktura probna, bez PROTRIMY (uzyj firmy TESTOWEJ)
-param([switch]$Proba, [int]$MaksObiegow = 0)
+#                faktury.ps1 -Reczna    - jedna faktura wpisana recznie, bez PROTRIMY; zapis dopiero po wpisaniu TAK
+param([switch]$Reczna, [int]$MaksObiegow = 0)
 $ErrorActionPreference = 'Stop'
 $kultura = [Globalization.CultureInfo]::InvariantCulture
 $folder = $PSScriptRoot
@@ -59,7 +59,7 @@ function Znajdz-Klienta($sub, $klient) {
             $k = $sub.Kontrahenci.Wczytaj($proba)
             try {
                 $n = Czysty-Nip ([string]$k.NIP)
-                if ($n -eq $nip -or $n -eq $bez -or $n -eq $z) { return $k.Identyfikator }
+                if ($n -eq $nip -or $n -eq $bez -or $n -eq $z) { $script:nazwaKlienta = [string]$k.Nazwa; return $k.Identyfikator }
             } finally { try { $k.Zamknij() } catch { } }
         }
     }
@@ -74,6 +74,7 @@ function Kwota([object]$v) { return [Math]::Round([decimal]$v, 2, [MidpointRound
 # Zwraca wynik. $stan.zapis = $true od chwili, gdy faktura MOGLA juz powstac.
 function Wystaw-Fakture($sub, $u, $z, $stan) {
     $idKlienta = Znajdz-Klienta $sub $z.klient
+    $stan.klient = "$script:nazwaKlienta, NIP $($z.klient.nip)"
     foreach ($p in $z.pozycje) {
         if (-not $sub.Towary.Istnieje($p.symbol)) { throw "W Subiekcie nie ma towaru o symbolu '$($p.symbol)' (nazwa: $($p.nazwa)). Zaloz go kopia obecnego towaru i sprobuj ponownie" }
     }
@@ -120,6 +121,19 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
         $d.PlatnoscKredytId = [int]$u.platnosc_id
         $d.PlatnoscKredytTermin = $termin
         $d.PlatnoscKredytKwota = [double]$brutto
+        if ($stan.pytaj) {
+            Write-Host ''
+            Write-Host '--- SPRAWDZ PRZED ZAPISEM ---' -ForegroundColor Yellow
+            Write-Host "Klient:   $($stan.klient)"
+            Write-Host "Rodzaj:   $(if ($z.wdt) { 'WDT, VAT 0 %' } else { 'krajowa, z VAT' })"
+            foreach ($p in $z.pozycje) { Write-Host "Pozycja:  $($p.nazwa)   $($p.kg) kg x $($p.cena) $($z.waluta)" }
+            if ($z.waluta -ne 'PLN') { Write-Host "Kurs:     $($d.WalutaKurs)  z dnia $(try { ([datetime]$d.WalutaDataKursu).ToString('yyyy-MM-dd') } catch { '?' })" }
+            Write-Host "Netto:    $netto $($z.waluta)"
+            Write-Host "Brutto:   $brutto $($z.waluta)"
+            Write-Host "Termin:   $($termin.ToString('yyyy-MM-dd'))"
+            Write-Host 'KSeF:     program NIE wysyla. Magazyn: bez zmian.'
+            if ((Read-Host 'Zapisac te fakture w Subiekcie? Wpisz TAK') -cne 'TAK') { throw 'Przerwane, nic nie zapisano' }
+        }
         $stan.zapis = $true
         $d.Zapisz()
         $wynik = @{ numer = [string]$d.NumerPelny; netto = $netto.ToString($kultura); brutto = $brutto.ToString($kultura)
@@ -176,29 +190,63 @@ function Uruchom-Subiekta {
     return @{ sub = $sub; podmiot = $baza }
 }
 
+# Nazwy musza byc takie same jak w PROTRIMIE (backend: nazwy_faktury.py).
+$zz = [char]0x17C; $ll = [char]0x142
+$rodzaje = @(
+    @{ symbol = 'KEBAB KURCZAK'; nazwa = "Kebab mro${zz}ony kurczak / Frozen kebab chicken" }
+    @{ symbol = 'KEBAB KURCZAK-INDYK'; nazwa = "Kebab mro${zz}ony kurczak-indyk/Frozen chicken-turkey" }
+    @{ symbol = 'KEBAB DANA-HINDI'; nazwa = "Kebab mro${zz}ony dana-hindi / Frozen kebab dana-hindi" }
+    @{ symbol = 'KEBAB YAPRAK'; nazwa = "Kebab mro${zz}ony yaprak / Frozen kebab yaprak" }
+    @{ symbol = 'KEBAB WOLOWINA'; nazwa = "Kebab mro${zz}ony wo${ll}owina / Frozen kebab beef" }
+    @{ symbol = 'KEBAB INDYK'; nazwa = "Kebab mro${zz}ony indyk / Frozen kebab turkey" }
+)
+
+function Pytaj-Liczbe([string]$pytanie) {
+    while ($true) {
+        $t = (Read-Host $pytanie) -replace '\s', '' -replace ',', '.'
+        $n = [decimal]0
+        if ([decimal]::TryParse($t, [Globalization.NumberStyles]::AllowDecimalPoint, $kultura, [ref]$n) -and $n -gt 0) { return $n }
+        Write-Host 'Wpisz liczbe wieksza od zera, np. 3,20'
+    }
+}
+
+function Faktura-Reczna($u) {
+    Write-Host '--- FAKTURA PRZEZ PROGRAM --- Nic nie zapisze sie bez Twojego TAK na koncu.' -ForegroundColor Yellow
+    $s = Uruchom-Subiekta
+    if ($s.podmiot) { Write-Host "Firma w Subiekcie: $($s.podmiot)" }
+    $nip = (Read-Host 'NIP klienta (zagraniczny z literami kraju, np. DE...)').Trim()
+    $wdt = (Read-Host 'WDT, czyli VAT 0 %? (T/N)') -match '^[tT]'
+    $waluta = if ((Read-Host 'Faktura w euro? (T/N)') -match '^[tT]') { 'EUR' } else { 'PLN' }
+    for ($i = 0; $i -lt $rodzaje.Count; $i++) { Write-Host "  $($i + 1) = $($rodzaje[$i].nazwa)" }
+    $pozycje = @(); $netto = [decimal]0
+    while ($true) {
+        $t = (Read-Host $(if ($pozycje.Count) { 'Nastepny rodzaj 1-6 (sam Enter = koniec)' } else { 'Rodzaj 1-6' })).Trim()
+        if (-not $t -and $pozycje.Count) { break }
+        if ($t -notmatch '^[1-6]$') { Write-Host 'Wpisz numer od 1 do 6'; continue }
+        $r = $rodzaje[[int]$t - 1]
+        $kg = Pytaj-Liczbe 'Ile kg'; $cena = Pytaj-Liczbe "Cena netto za kg ($waluta)"
+        $pozycje += @{ symbol = $r.symbol; nazwa = $r.nazwa; kg = $kg; cena = $cena }
+        $netto += Kwota ($kg * $cena)
+    }
+    $dni = (Read-Host 'Termin platnosci w dniach (sam Enter = 7)').Trim()
+    if ($dni -notmatch '^\d{1,3}$') { $dni = 7 }
+    $z = @{ klient = @{ nazwa = ''; nip = $nip; kraj = 'PL' }; wdt = $wdt; waluta = $waluta; termin_dni = [int]$dni; netto = $netto; pozycje = $pozycje }
+    $stan = @{ zapis = $false; pytaj = $true }
+    try { $w = Wystaw-Fakture $s.sub $u $z $stan }
+    catch {
+        if ($stan.zapis) { Write-Host 'UWAGA: sprawdz w Subiekcie, czy faktura powstala, zanim uruchomisz program drugi raz.' -ForegroundColor Yellow }
+        throw
+    }
+    Zapisz-Dziennik "Wystawiono $($w.numer), netto $($w.netto), brutto $($w.brutto) $waluta $($w.uwaga)"
+    if ($w.pdf) {
+        $p = Join-Path $folder ('Faktura ' + ($w.numer -replace '[\\/:*?"<>|\s]+', '-') + '.pdf')
+        [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($w.pdf)); Write-Host "PDF: $p"
+    }
+}
+
 function Praca {
     $u = Wczytaj-Ustawienia
-    if ($Proba) {
-        Write-Host '--- FAKTURA PROBNA --- Uzyj firmy TESTOWEJ w Subiekcie, nie prawdziwej.' -ForegroundColor Yellow
-        $s = Uruchom-Subiekta
-        if ($s.podmiot) { Write-Host "Baza Subiekta: $($s.podmiot)" -ForegroundColor Yellow }
-        else { Write-Host 'Nie umiem odczytac nazwy firmy. Sprawdz ja w oknie Subiekta, zanim potwierdzisz.' -ForegroundColor Yellow }
-        if ((Read-Host 'Czy to na pewno firma TESTOWA? Wpisz TAK') -cne 'TAK') { Write-Host 'Przerwane, nic nie wystawiono.'; return }
-        $nip = Read-Host 'NIP klienta z tej firmy testowej (zagraniczny z literami kraju)'
-        $t = (Read-Host 'Symbol towaru z firmy testowej (sam Enter = KEBAB KURCZAK)').Trim()
-        if (-not $t) { $t = 'KEBAB KURCZAK' }
-        $wdt = (Read-Host 'WDT w euro? (T/N)') -match '^[tT]'
-        $z = @{ klient = @{ nazwa = 'proba'; nip = $nip; kraj = 'PL' }; wdt = $wdt; waluta = $(if ($wdt) { 'EUR' } else { 'PLN' }); termin_dni = 7; netto = 660
-                pozycje = @(@{ symbol = $t; nazwa = ''; kg = 100; cena = 3.2 }, @{ symbol = $t; nazwa = ''; kg = 100; cena = 3.4 }) }
-        $stan = @{ zapis = $false }
-        $w = Wystaw-Fakture $s.sub $u $z $stan
-        Zapisz-Dziennik "PROBA: wystawiono $($w.numer), netto $($w.netto), brutto $($w.brutto) $($z.waluta) $($w.uwaga)"
-        if ($w.pdf) {
-            $p = Join-Path ([Environment]::GetFolderPath('Desktop')) 'faktura-probna.pdf'
-            [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($w.pdf)); Write-Host "PDF na pulpicie: $p"
-        }
-        return
-    }
+    if ($Reczna) { Faktura-Reczna $u; return }
     if ($u.adres -notmatch '^https://') { throw 'Adres PROTRIMY musi zaczynac sie od https://' }
     if (-not $u.kod) {
         $u.kod = (Read-Host 'Kod polaczenia (PROTRIMA: Papiery kursu, przycisk Polacz Subiekta)').Trim()

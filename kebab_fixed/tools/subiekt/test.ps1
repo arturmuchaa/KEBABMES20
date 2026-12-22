@@ -7,7 +7,7 @@ class Poz { [string]$TowarNazwa; [string]$Jm = 'Kg'; [double]$IloscJm; [double]$
 class Lista { [Collections.ArrayList]$l = @(); [object] Dodaj($s) { $p = [Poz]::new(); $p.TowarNazwa = $global:towary[$s]; $p.Jm = $global:jm; [void]$this.l.Add($p); return $p } }
 class Dok {
   [int]$Identyfikator = 77;
-  [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1
+  [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1; [object]$WalutaDataKursu = [datetime]'2026-12-21'
   [object]$Pozycje = [Lista]::new(); [bool]$SkutekMagazynowy = $true; [double]$WartoscNetto; [double]$WartoscBrutto; [object]$PlatnoscGotowkaKwota; [int]$PlatnoscKredytId; [object]$PlatnoscKredytTermin; [double]$PlatnoscKredytKwota; [string]$NumerPelny
   [void] PobierzKursWaluty() { $this.WalutaKurs = $global:kurs }
   [void] Przelicz() { $n = 0; $b = 0; foreach ($p in $this.Pozycje.l) { $w = $p.IloscJm * $p.CenaNettoPrzedRabatem * $global:mnoznik; $n += $w; $b += $w * $(if ($p.VatId -eq 7) { 1 } else { 1.05 }) }; $this.WartoscNetto = $n; $this.WartoscBrutto = $b }
@@ -16,7 +16,7 @@ class Dok {
   [void] Zamknij() { $global:zamkniete++ }
 }
 class Men { [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
-class Kh { [int]$Identyfikator = 20; [string]$NIP; [void] Zamknij() { } }
+class Kh { [int]$Identyfikator = 20; [string]$NIP; [string]$Nazwa = 'TESTOWY'; [void] Zamknij() { } }
 class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
 class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
 class Sub { [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
@@ -61,6 +61,13 @@ $global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do s
 $global:bezPdf = $true; Bieg (Zlecenie @{}); Sprawdz 'bez PDF numer i tak wraca' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'PDF'); $global:bezPdf = $false
 $global:bezSieci = 2; Bieg (Zlecenie @{}) 3; Sprawdz 'zerwany internet: numer wraca, jedna faktura' ($global:zapisane.Count -eq 1 -and @($global:odebrane).Count -eq 1 -and $global:odebrane[0].c.numer -eq 'FS 1/12/2026')
 Sprawdz 'nic nie zostalo do wyslania' (@(Get-ChildItem "$global:prac/wyslane" -Filter *.json).Count -eq 0)
+function Read-Host($p) { $o = $global:odp[0]; $global:odp = @($global:odp | Select-Object -Skip 1); return $o }
+function Recznie($o) { $global:odp = $o; $global:zapisane = @(); Get-ChildItem $global:prac -Filter *.pdf | Remove-Item; $global:ekran = (. "$global:prac/faktury.ps1" -Reczna 6>&1 | Out-String) }
+$global:awaria = $false; $global:towary['KEBAB DANA-HINDI'] = "Kebab mro$([char]0x17C)ony dana-hindi / Frozen kebab dana-hindi"
+Recznie @('DE999999999', 't', 't', '9', '1', 'abc', '1 200,5', '3,20', '3', '100', '3,5', '', '', 'TAK')
+Sprawdz 'reczna: dwie pozycje, WDT EUR, bez magazynu' ($global:zapisane.Count -eq 1 -and $global:zapisane[0].WartoscNetto -eq 4191.6 -and $global:zapisane[0].TransakcjaRodzajOperacjiVat -eq 2 -and -not $global:zapisane[0].SkutekMagazynowy)
+Sprawdz 'reczna: PDF obok programu i podsumowanie z klientem' ((Test-Path "$global:prac/Faktura FS-1-12-2026.pdf") -and $global:ekran -match 'TESTOWY' -and $global:ekran -match '4191')
+Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '14', 'nie'); Sprawdz 'reczna: bez TAK nic nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:ekran -match 'nic nie zapisano')
 Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length -eq 64 -and -not [ProtrimaCert]::Sprawdz($null, $null, $null, 'None'))
 $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))
 $przed = [ProtrimaCert]::Sprawdz($null, $c, $null, 'None'); [ProtrimaCert]::Odcisk = $c.GetCertHashString('SHA256')

@@ -1,0 +1,16 @@
+﻿Towary do zalozenia w Subiekcie (kopia obecnego towaru, jednostka kg, VAT bez zmian)
+
+Symbol:  KEBAB KURCZAK
+Nazwa:   Kebab mrożony kurczak / Frozen kebab chicken
+
+Symbol:  KEBAB KURCZAK-INDYK
+Nazwa:   Kebab mrożony kurczak-indyk/Frozen chicken-turkey
+
+Symbol:  KEBAB WOLOWINA
+Nazwa:   Kebab mrożony wołowina / Frozen kebab beef
+
+Symbol:  KEBAB DANA-HINDI
+Nazwa:   Kebab mrożony dana-hindi / Frozen kebab dana-hindi
+
+Symbol:  KEBAB YAPRAK
+Nazwa:   Kebab mrożony yaprak / Frozen kebab yaprak
