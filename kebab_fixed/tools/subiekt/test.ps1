@@ -17,11 +17,11 @@ class Dok {
   [void] Zamknij() { $global:zamkniete++ }
 }
 class Pole { [object]$Value; [string]$Name }
-class Pola { [object[]]$w; [int]$Count; [object] Item($i) { $p = [Pole]::new(); $p.Value = $this.w[$i]; $p.Name = "kol$i"; return $p } }
+class Pola : Collections.IEnumerable { [Collections.IEnumerator] GetEnumerator() { $l = @(); for ($i = 0; $i -lt $this.Count; $i++) { $l += $this.Item($i) }; return $l.GetEnumerator() } [object[]]$w; [int]$Count; [object] Item($i) { $p = [Pole]::new(); $p.Value = $this.w[$i]; $p.Name = "kol$i"; return $p } }
 class Rs { [object[]]$r = @(); [int]$i = 0; [bool]$EOF; [Pola]$Fields = [Pola]::new()
   [void] Ustaw() { $this.EOF = $this.i -ge $this.r.Count; if (-not $this.EOF) { $this.Fields.w = $this.r[$this.i]; $this.Fields.Count = $this.r[$this.i].Count } }
   [void] MoveNext() { $this.i++; $this.Ustaw() } [void] Close() { } }
-class Pol { [object] Execute([string]$q) { if ($q -notmatch '^SELECT ') { throw 'tylko odczyt' }; $rs = [Rs]::new()
+class Pol { [object] Execute([string]$q) { if ($q -notmatch '^SELECT ') { throw 'tylko odczyt' }; $global:pytan++; if ($global:polZle -eq 2 -or ($global:polZle -eq 1 -and $global:pytan % 2)) { throw 'zle argumenty' }; $rs = [Rs]::new()
   if ($q -match 'INFORMATION_SCHEMA') { $rs.r = @(, @('wy_Wzorzec', 'wwz_Nazwa', 'wwz_Id')) } else { $global:sql = $q; $rs.r = $global:wzorce }; $rs.Ustaw(); return $rs } }
 class Baza { [object]$Polaczenie = [Pol]::new() }
 class Men { [bool] Istnieje($n) { return $n -eq 'FS 74/12/2026' } [object] Wczytaj($n) { $d = [Dok]::new(); $d.WalutaSymbol = 'EUR'; return $d } [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
@@ -94,6 +94,12 @@ Sprawdz 'PDF gotowej faktury, bez nowej' ($global:zapisane.Count -eq 0 -and (Get
 Sprawdz 'dobry wzorzec = bez prob' (-not (Test-Path "$global:prac/proba-1-nr-17.pdf"))
 $global:wzorce = @(, @(17, 'FS standard EURO (1)', 33)); $global:odp = @('FS 74/12/2026', 'n'); $global:zapisane = @(); $global:ekran = (. "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-String)
 Sprawdz 'zly wzorzec: proby dla kazdego numeru i opis, bez nowej faktury' ($global:zapisane.Count -eq 0 -and (Test-Path "$global:prac/proba-1-nr-17.pdf") -and (Get-Content "$global:prac/proba-2-nr-33.pdf" -Raw) -match 'wzorzec-33' -and (Get-Content "$global:prac/wzorzec-opis.txt" -Raw) -match 'kol2 = 33')
+$global:polZle = 1; $global:pytan = 0; $global:odp = @('FS 74/12/2026', 't'); $global:ekran = (. "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-String)
+Sprawdz 'drugi sposob odczytu bazy, gdy pierwszy zawodzi' ($global:ekran -match 'nr 17')
+$global:polZle = 2; Remove-Item "$global:prac/wzorzec-opis.txt"; $global:odp = @('FS 74/12/2026'); $global:ekran = (. "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-String)
+Sprawdz 'baza nie odpowiada: opis powstaje i mowi dlaczego' ((Get-Content "$global:prac/wzorzec-opis.txt" -Raw) -match 'sposob 1: .*zle argumenty.*sposob 3')
+Remove-Item "$global:prac/wzorzec-opis.txt"; Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '', 'TAK')
+Sprawdz 'reczna: gdy PDF zawiedzie, opis powstaje od razu' ($global:zapisane.Count -eq 1 -and $global:ekran -match 'nie udalo sie zrobic PDF: odczyt bazy' -and (Test-Path "$global:prac/wzorzec-opis.txt")); $global:polZle = 0
 Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length -eq 64 -and -not [ProtrimaCert]::Sprawdz($null, $null, $null, 'None'))
 $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))
 $przed = [ProtrimaCert]::Sprawdz($null, $c, $null, 'None'); [ProtrimaCert]::Odcisk = $c.GetCertHashString('SHA256')

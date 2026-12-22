@@ -107,16 +107,26 @@ function Opis-Bledu($e, $stan) {
 function Kwota([object]$v) { return [Math]::Round([decimal]$v, 2, [MidpointRounding]::AwayFromZero) }
 
 # SELECT na bazie Subiekta przez jego wlasne polaczenie. Tylko odczyt.
+# Trzy sposoby, bo na roznych komputerach rozny z nich dziala; bledy wszystkich ida do komunikatu.
 function Zapytaj($sub, [string]$sql) {
-    $pol = Com-Pobierz (Com-Pobierz $sub 'Baza') 'Polaczenie'
-    $rs = Com-Wywolaj $pol 'Execute' @($sql)
-    $wiersze = @()
-    while (-not $rs.EOF) {
-        $w = @(); for ($i = 0; $i -lt $rs.Fields.Count; $i++) { $w += [string]$rs.Fields.Item($i).Value }
-        $wiersze += , $w; $rs.MoveNext()
+    if ($sql -notmatch '^SELECT ') { throw 'dozwolony jest tylko odczyt' }
+    $bledy = @()
+    foreach ($sposob in 1, 2, 3) {
+        try {
+            $pol = Com-Pobierz (Com-Pobierz $sub 'Baza') 'Polaczenie'
+            if ($sposob -eq 1) { $rs = $pol.Execute($sql) }
+            elseif ($sposob -eq 2) { $rs = Com-Wywolaj $pol 'Execute' @($sql) }
+            else { $rs = New-Object -ComObject 'ADODB.Recordset'; $rs.Open($sql, $pol, 0, 1, 1) }
+            $wiersze = @()
+            while (-not $rs.EOF) {
+                $w = @(); $n = @(); foreach ($f in $rs.Fields) { $w += [string]$f.Value; $n += [string]$f.Name }
+                $wiersze += , $w; $script:kolumny = $n; $rs.MoveNext()
+            }
+            try { $rs.Close() } catch { }
+            return , $wiersze
+        } catch { $bledy += "sposob ${sposob}: $($_.Exception.Message)" }
     }
-    try { $rs.Close() } catch { }
-    return , $wiersze
+    throw "odczyt bazy: $($bledy -join '; ')"
 }
 
 # Wzorce wydruku (numer, nazwa), ktorych nazwa pasuje do maski LIKE. Tabele znajdujemy w samej bazie.
@@ -138,7 +148,7 @@ function Pdf-Faktury($sub, $u, $d, [string]$waluta) {
         if ($nazwa) {
             $w = Wzorce $sub ($nazwa -replace '([\[%_])', '[$1]')
             if ($w.Count -ne 1) { throw "wzorzec wydruku '$nazwa' znaleziony $($w.Count) razy" }
-            $d.DrukujDoPlikuWgWzorca($w[0][0], $plik, 0)
+            try { $d.DrukujDoPlikuWgWzorca($w[0][0], $plik, 0) } catch { throw "wydruk wedlug wzorca nr $($w[0][0]) z $($w[0][2]): $($_.Exception.Message)" }
             if ($Reczna -or $Pdf) { Write-Host "Wzorzec: $($w[0][1])  (nr $($w[0][0]))" }
         } else { $d.DrukujDoPliku($plik, 0) }
         return , [IO.File]::ReadAllBytes($plik)
@@ -155,25 +165,26 @@ function Proby-Wzorca($sub, $u, $d) {
     $nazwa = [string]$(if ([string]$d.WalutaSymbol -eq 'EUR') { $u.wzorzec_eur } else { $u.wzorzec_pln })
     $m = ($nazwa -replace '([\[%_])', '[$1]') -replace "'", "''"
     $opis = @("Szukany wzorzec: $nazwa"); $numery = [ordered]@{}
-    $pol = Com-Pobierz (Com-Pobierz $sub 'Baza') 'Polaczenie'
-    foreach ($k in (Zapytaj $sub "SELECT n.TABLE_NAME, n.COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS n WHERE n.TABLE_NAME LIKE 'wy[_]%' AND n.DATA_TYPE IN ('varchar','nvarchar','char','nchar')")) {
+    try { $tabele = Zapytaj $sub "SELECT n.TABLE_NAME, n.COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS n WHERE n.TABLE_NAME LIKE 'wy[_]%' AND n.DATA_TYPE IN ('varchar','nvarchar','char','nchar')" }
+    catch { $tabele = @(); $opis += "($($_.Exception.Message))"
+        try { foreach ($c in (Get-Member -InputObject (Com-Pobierz $sub 'Baza'))) { $opis += "Baza: $($c.Definition)" } } catch { $opis += "(Baza: $($_.Exception.Message))" } }
+    $opis += "Kolumny z tekstem: $(($tabele | ForEach-Object { "$($_[0]).$($_[1])" }) -join ', ')"
+    foreach ($k in $tabele) {
         try {
-            $rs = Com-Wywolaj $pol 'Execute' @("SELECT TOP 5 * FROM [$($k[0])] WHERE LTRIM(RTRIM([$($k[1])])) LIKE '$m'")
-            while (-not $rs.EOF) {
+            foreach ($r in (Zapytaj $sub "SELECT TOP 5 * FROM [$($k[0])] WHERE LTRIM(RTRIM([$($k[1])])) LIKE '$m'")) {
                 $opis += "--- $($k[0]).$($k[1])"
-                for ($i = 0; $i -lt $rs.Fields.Count; $i++) {
-                    $f = $rs.Fields.Item($i); $v = [string]$f.Value
-                    $opis += "$($f.Name) = $(if ($v.Length -gt 80) { $v.Substring(0, 80) } else { $v })"
-                    if ($v -match '^[1-9]\d{0,8}$' -and -not $numery.Contains($v)) { $numery[$v] = [string]$f.Name }
+                for ($i = 0; $i -lt $r.Count; $i++) {
+                    $v = $r[$i]; $opis += "$($script:kolumny[$i]) = $(if ($v.Length -gt 80) { $v.Substring(0, 80) } else { $v })"
+                    if ($v -match '^[1-9]\d{0,8}$' -and -not $numery.Contains($v)) { $numery[$v] = [string]$script:kolumny[$i] }
                 }
-                $rs.MoveNext()
             }
         } catch { $opis += "($($k[0]).$($k[1]): $($_.Exception.Message))" }
     }
     foreach ($a in [DBNull]::Value, 'szukany') {
         try {
             if ($a -eq 'szukany') { $a = [int]@($numery.Keys)[0] }
-            $ust = $d.PodajUstawieniaDrukowania($a); $opis += "--- ustawienia wydruku ($a)"
+            $ust = $d.PodajUstawieniaDrukowania($a)
+            $opis += "--- ustawienia wydruku ($a)"
             foreach ($c in (Get-Member -InputObject $ust -MemberType Property)) { $opis += "$($c.Name) = $($ust.($c.Name))   [$($c.Definition)]" }
         } catch { $opis += "(ustawienia: $($_.Exception.Message))" }
     }
@@ -200,12 +211,8 @@ function Pdf-Gotowej($u) {
         if ((Read-Host 'Otworz ten PDF. Czy jest na dobrym wzorcu? (T/N)').Trim() -match '^[nN]') { Proby-Wzorca $s.sub $u $d }
     }
     catch {
-        # Zeby jedna proba wystarczyla: pokaz, jakie wzorce widac.
-        Write-Host 'Nie udalo sie. Wzorce z "euro" albo "FS" w nazwie:'
-        try { foreach ($m in '%euro%', 'FS%') { foreach ($w in (Wzorce $s.sub $m)) { Write-Host "  $($w[0])  $($w[1])  ($($w[2]))" } } }
-        catch { Write-Host "  (nie da sie odczytac listy: $($_.Exception.Message))" }
-        try { foreach ($c in (Get-Member -InputObject $d.PodajUstawieniaDrukowania([DBNull]::Value))) { Write-Host "  ustawienia: $($c.Definition)" } } catch { Write-Host "  (ustawienia: $($_.Exception.Message))" }
-        throw
+        Write-Host "Nie udalo sie: $($_.Exception.Message)" -ForegroundColor Red
+        Proby-Wzorca $s.sub $u $d
     } finally { try { $d.Zamknij() } catch { } }
 }
 
@@ -301,7 +308,8 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             }
         } catch { $wynik.uwaga = 'Wycofaj w Subiekcie skutek magazynowy tej faktury - programowi sie nie udalo. ' }
         try { $wynik.pdf = [Convert]::ToBase64String((Pdf-Faktury $sub $u $d $z.waluta)) }
-        catch { $wynik.uwaga += 'Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: ' + $_.Exception.Message }
+        catch {
+            if ($stan.pytaj) { $e = $_; try { Proby-Wzorca $sub $u $d } catch { Write-Host $_.Exception.Message }; $_ = $e } $wynik.uwaga += 'Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: ' + $_.Exception.Message }
         return $wynik
     } finally { try { $d.Zamknij() } catch { } }
 }
