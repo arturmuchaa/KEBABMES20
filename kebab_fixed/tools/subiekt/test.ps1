@@ -16,8 +16,8 @@ class Dok {
   [void] DrukujDoPlikuWgWzorca([int]$w, [string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, "%PDF-wzorzec-$w") }
   [void] Zamknij() { $global:zamkniete++ }
 }
-class Pole { [object]$Value }
-class Pola { [object[]]$w; [int]$Count; [object] Item($i) { $p = [Pole]::new(); $p.Value = $this.w[$i]; return $p } }
+class Pole { [object]$Value; [string]$Name }
+class Pola { [object[]]$w; [int]$Count; [object] Item($i) { $p = [Pole]::new(); $p.Value = $this.w[$i]; $p.Name = "kol$i"; return $p } }
 class Rs { [object[]]$r = @(); [int]$i = 0; [bool]$EOF; [Pola]$Fields = [Pola]::new()
   [void] Ustaw() { $this.EOF = $this.i -ge $this.r.Count; if (-not $this.EOF) { $this.Fields.w = $this.r[$this.i]; $this.Fields.Count = $this.r[$this.i].Count } }
   [void] MoveNext() { $this.i++; $this.Ustaw() } [void] Close() { } }
@@ -85,12 +85,15 @@ $global:jm = 'szt.'; Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '14
 Sprawdz 'reczna: blad mowi, w ktorym miejscu' ($global:ekran -match 'krok: dodanie pozycji KEBAB KURCZAK, linia \d+')
 Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '14', 'nie'); Sprawdz 'reczna: bez TAK nic nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:ekran -match 'nic nie zapisano')
 Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '', 'TAK')
-Sprawdz 'EUR drukowana wedlug wzorca euro' ((Get-Content "$global:prac/Faktura FS-1-12-2026.pdf" -Raw) -match 'wzorzec-17' -and $global:sql -match 'FS Standard Euro \(1\)')
-Recznie @('DE999999999', 'n', 'n', '1', '100', '3', '', '', 'TAK'); Sprawdz 'PLN zwykly wzorzec' ((Get-Content "$global:prac/Faktura FS-1-12-2026.pdf" -Raw) -match 'PDF-1.4')
+Sprawdz 'EUR drukowana wedlug wzorca euro' ((Get-Content "$global:prac/Faktura FS-1-12-2026.pdf" -Raw) -match 'wzorzec-17' -and $global:sql -match 'FS standard EURO \(1\)')
+Recznie @('DE999999999', 'n', 'n', '1', '100', '3', '', '', 'TAK'); Sprawdz 'PLN wedlug wzorca PL' ((Get-Content "$global:prac/Faktura FS-1-12-2026.pdf" -Raw) -match 'wzorzec-17' -and $global:sql -match 'FS standard PL')
 $global:wzorce = @(); Recznie @('DE999999999', 't', 't', '1', '100', '3', '', '', 'TAK')
 Sprawdz 'brak wzorca: faktura jest, bez zlego PDF i z uwaga' ($global:zapisane.Count -eq 1 -and -not (Test-Path "$global:prac/Faktura FS-1-12-2026.pdf") -and $global:ekran -match 'znaleziony 0 razy')
-$global:wzorce = @(, @(17, 'FS Standard Euro (1)')); $global:odp = @('FS 74/12/2026'); $global:zapisane = @(); $global:ekran = (. "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-String)
+$global:wzorce = @(, @(17, 'FS Standard Euro (1)')); $global:odp = @('FS 74/12/2026', 't'); $global:zapisane = @(); $global:ekran = (. "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-String)
 Sprawdz 'PDF gotowej faktury, bez nowej' ($global:zapisane.Count -eq 0 -and (Get-Content "$global:prac/Faktura FS-74-12-2026.pdf" -Raw) -match 'wzorzec-17')
+Sprawdz 'dobry wzorzec = bez prob' (-not (Test-Path "$global:prac/proba-1-nr-17.pdf"))
+$global:wzorce = @(, @(17, 'FS standard EURO (1)', 33)); $global:odp = @('FS 74/12/2026', 'n'); $global:zapisane = @(); $global:ekran = (. "$global:prac/faktury.ps1" -Pdf 6>&1 | Out-String)
+Sprawdz 'zly wzorzec: proby dla kazdego numeru i opis, bez nowej faktury' ($global:zapisane.Count -eq 0 -and (Test-Path "$global:prac/proba-1-nr-17.pdf") -and (Get-Content "$global:prac/proba-2-nr-33.pdf" -Raw) -match 'wzorzec-33' -and (Get-Content "$global:prac/wzorzec-opis.txt" -Raw) -match 'kol2 = 33')
 Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length -eq 64 -and -not [ProtrimaCert]::Sprawdz($null, $null, $null, 'None'))
 $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))
 $przed = [ProtrimaCert]::Sprawdz($null, $c, $null, 'None'); [ProtrimaCert]::Odcisk = $c.GetCertHashString('SHA256')

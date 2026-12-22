@@ -19,7 +19,7 @@ function Zapisz-Dziennik([string]$t) {
 }
 
 function Wczytaj-Ustawienia {
-    $u = @{ adres = 'https://91.98.105.107:8443'; certyfikat = '4C0778463D6F6F7B72752B9EE20EAF51012E223AEF7CC3901455FAB0A521210A'; kod = ''; vat_wdt_id = 7; platnosc_id = 1; wzorzec_eur = 'FS Standard Euro (1)'; wzorzec_pln = '' }
+    $u = @{ adres = 'https://91.98.105.107:8443'; certyfikat = '4C0778463D6F6F7B72752B9EE20EAF51012E223AEF7CC3901455FAB0A521210A'; kod = ''; vat_wdt_id = 7; platnosc_id = 1; wzorzec_eur = 'FS standard EURO (1)'; wzorzec_pln = 'FS standard PL' }
     if (Test-Path $plikUstawien) {
         $j = Get-Content $plikUstawien -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($k in @($u.Keys)) { if ($null -ne $j.$k) { $u[$k] = $j.$k } }
@@ -139,6 +139,7 @@ function Pdf-Faktury($sub, $u, $d, [string]$waluta) {
             $w = Wzorce $sub ($nazwa -replace '([\[%_])', '[$1]')
             if ($w.Count -ne 1) { throw "wzorzec wydruku '$nazwa' znaleziony $($w.Count) razy" }
             $d.DrukujDoPlikuWgWzorca($w[0][0], $plik, 0)
+            if ($Reczna -or $Pdf) { Write-Host "Wzorzec: $($w[0][1])  (nr $($w[0][0]))" }
         } else { $d.DrukujDoPliku($plik, 0) }
         return , [IO.File]::ReadAllBytes($plik)
     } finally { if (Test-Path $plik) { Remove-Item $plik -Force } }
@@ -149,13 +150,55 @@ function Zapisz-Pdf([string]$numer, [byte[]]$bajty) {
     [IO.File]::WriteAllBytes($p, $bajty); Write-Host "PDF: $p"
 }
 
+# Gdy PDF wyszedl na zlym wzorcu: opis wzorca z bazy do pliku i po jednym probnym PDF na kazdy mozliwy numer.
+function Proby-Wzorca($sub, $u, $d) {
+    $nazwa = [string]$(if ([string]$d.WalutaSymbol -eq 'EUR') { $u.wzorzec_eur } else { $u.wzorzec_pln })
+    $m = ($nazwa -replace '([\[%_])', '[$1]') -replace "'", "''"
+    $opis = @("Szukany wzorzec: $nazwa"); $numery = [ordered]@{}
+    $pol = Com-Pobierz (Com-Pobierz $sub 'Baza') 'Polaczenie'
+    foreach ($k in (Zapytaj $sub "SELECT n.TABLE_NAME, n.COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS n WHERE n.TABLE_NAME LIKE 'wy[_]%' AND n.DATA_TYPE IN ('varchar','nvarchar','char','nchar')")) {
+        try {
+            $rs = Com-Wywolaj $pol 'Execute' @("SELECT TOP 5 * FROM [$($k[0])] WHERE LTRIM(RTRIM([$($k[1])])) LIKE '$m'")
+            while (-not $rs.EOF) {
+                $opis += "--- $($k[0]).$($k[1])"
+                for ($i = 0; $i -lt $rs.Fields.Count; $i++) {
+                    $f = $rs.Fields.Item($i); $v = [string]$f.Value
+                    $opis += "$($f.Name) = $(if ($v.Length -gt 80) { $v.Substring(0, 80) } else { $v })"
+                    if ($v -match '^[1-9]\d{0,8}$' -and -not $numery.Contains($v)) { $numery[$v] = [string]$f.Name }
+                }
+                $rs.MoveNext()
+            }
+        } catch { $opis += "($($k[0]).$($k[1]): $($_.Exception.Message))" }
+    }
+    foreach ($a in [DBNull]::Value, 'szukany') {
+        try {
+            if ($a -eq 'szukany') { $a = [int]@($numery.Keys)[0] }
+            $ust = $d.PodajUstawieniaDrukowania($a); $opis += "--- ustawienia wydruku ($a)"
+            foreach ($c in (Get-Member -InputObject $ust -MemberType Property)) { $opis += "$($c.Name) = $($ust.($c.Name))   [$($c.Definition)]" }
+        } catch { $opis += "(ustawienia: $($_.Exception.Message))" }
+    }
+    $n = 0
+    foreach ($id in @($numery.Keys)[0..11]) {
+        if (-not $id) { continue }
+        $n++; $p = Join-Path $folder "proba-$n-nr-$id.pdf"
+        try { $d.DrukujDoPlikuWgWzorca([int]$id, $p, 0); $w = if (Test-Path $p) { "$((Get-Item $p).Length) bajtow" } else { 'nie powstal' } } catch { $w = $_.Exception.Message }
+        $opis += "proba-$n  nr $id  ($($numery[$id])): $w"; Write-Host "proba-$n  nr ${id}: $w"
+    }
+    $p = Join-Path $folder 'wzorzec-opis.txt'
+    [IO.File]::WriteAllText($p, ($opis -join "`r`n"), [Text.Encoding]::UTF8)
+    Write-Host "Gotowe. Zobacz, ktora proba-... jest na dobrym wzorcu. Opis: $p" -ForegroundColor Yellow
+}
+
 function Pdf-Gotowej($u) {
     Write-Host '--- PDF GOTOWEJ FAKTURY --- Program niczego w Subiekcie nie zmienia.' -ForegroundColor Yellow
     $s = Uruchom-Subiekta
     $numer = (Read-Host 'Numer faktury (np. FS 74/12/2026)').Trim()
     if (-not $s.sub.SuDokumentyManager.Istnieje($numer)) { throw "W Subiekcie nie ma faktury $numer" }
     $d = $s.sub.SuDokumentyManager.Wczytaj($numer)
-    try { Zapisz-Pdf $numer (Pdf-Faktury $s.sub $u $d ([string]$d.WalutaSymbol)) }
+    try {
+        Zapisz-Pdf $numer (Pdf-Faktury $s.sub $u $d ([string]$d.WalutaSymbol))
+        if ((Read-Host 'Otworz ten PDF. Czy jest na dobrym wzorcu? (T/N)').Trim() -match '^[nN]') { Proby-Wzorca $s.sub $u $d }
+    }
     catch {
         # Zeby jedna proba wystarczyla: pokaz, jakie wzorce widac.
         Write-Host 'Nie udalo sie. Wzorce z "euro" albo "FS" w nazwie:'
