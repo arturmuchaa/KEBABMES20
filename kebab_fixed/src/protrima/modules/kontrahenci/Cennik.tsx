@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus, Save } from 'lucide-react'
+import { Pencil, Plus, Save } from 'lucide-react'
 import { useApp } from '../../shell/context'
 import { cennikApi, productTypesApi, recipesApi, type Cennik, type CennikPozycja, type CennikZmiana, type WalutaCennika } from '@/lib/api'
+import { zapomnijNazwyKlientow } from '@/lib/clientNames'
 import { dataKrotka } from './model'
 
 const klucz = (p: Pick<CennikPozycja, 'productTypeId' | 'recipeId'>) => `${p.productTypeId}|${p.recipeId}`
@@ -33,13 +34,14 @@ export function CennikZakladka({ clientId }: { clientId: string }) {
   const [dane, setDane] = useState<Cennik | null>(null)
   const [waluta, setWaluta] = useState<WalutaCennika>('PLN')
   const [wpisy, setWpisy] = useState<Record<string, string>>({})
+  const [nazwy, setNazwy] = useState<Record<string, string>>({})
   const [dodane, setDodane] = useState<CennikPozycja[]>([])
   const [historia, setHistoria] = useState<CennikZmiana[]>([])
   const [dodawanie, setDodawanie] = useState(false)
   const [busy, setBusy] = useState(false)
   const [blad, setBlad] = useState<string | null>(null)
 
-  const przyjmij = useCallback((c: Cennik) => { setDane(c); setWaluta(c.currency); setWpisy({}); setDodane([]) }, [])
+  const przyjmij = useCallback((c: Cennik) => { setDane(c); setWaluta(c.currency); setWpisy({}); setNazwy({}); setDodane([]) }, [])
   const wczytajHistorie = useCallback(() => { cennikApi.historia(clientId).then(setHistoria).catch(() => undefined) }, [clientId])
   useEffect(() => {
     cennikApi.get(clientId).then(przyjmij).catch(e => setBlad(e instanceof Error ? e.message : 'Nie udało się wczytać cen'))
@@ -48,7 +50,10 @@ export function CennikZakladka({ clientId }: { clientId: string }) {
 
   const pozycje = useMemo(() => [...(dane?.items ?? []), ...dodane], [dane, dodane])
   const pole = (p: CennikPozycja) => wpisy[klucz(p)] ?? doPolaCeny(p.price)
-  const zmienione = pozycje.filter(p => cenaZPola(pole(p)) !== p.price)
+  /** Nowa nazwa pozycji albo undefined, gdy jej nie zmieniono. */
+  const nowaNazwa = (p: CennikPozycja) => { const n = nazwy[klucz(p)]?.trim().toUpperCase(); return n === undefined || n === (p.ownName || p.name).toUpperCase() ? undefined : n }
+  const zmienione = pozycje.filter(p => cenaZPola(pole(p)) !== p.price || nowaNazwa(p) !== undefined)
+  const zNazwa = zmienione.some(p => nowaNazwa(p) !== undefined)
   const bledne = zmienione.filter(p => cenaZPola(pole(p)) === undefined)
   const bezCeny = pozycje.filter(p => p.price == null).length
 
@@ -56,9 +61,10 @@ export function CennikZakladka({ clientId }: { clientId: string }) {
     if (busy || bledne.length) return
     setBusy(true); setBlad(null)
     try {
-      const c = await cennikApi.zapisz(clientId, w, zmienione.map(p => ({ productTypeId: p.productTypeId, recipeId: p.recipeId, price: cenaZPola(pole(p)) ?? null })))
+      const c = await cennikApi.zapisz(clientId, w, zmienione.map(p => ({ productTypeId: p.productTypeId, recipeId: p.recipeId, price: cenaZPola(pole(p)) ?? null, ...(nowaNazwa(p) === undefined ? {} : { name: nowaNazwa(p) }) })))
+      if (zNazwa) zapomnijNazwyKlientow()
       przyjmij(c); wczytajHistorie()
-      app.toast({ kind: 'ok', title: zmienione.length ? 'Zapisano ceny' : `Faktury tego klienta w ${w}` })
+      app.toast({ kind: 'ok', title: zNazwa ? 'Zapisano nazwy i ceny' : zmienione.length ? 'Zapisano ceny' : `Faktury tego klienta w ${w}` })
     } catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się zapisać cen') }
     finally { setBusy(false) }
   }
@@ -84,7 +90,10 @@ export function CennikZakladka({ clientId }: { clientId: string }) {
             const zla = cenaZPola(pole(p)) === undefined
             return (
               <tr key={klucz(p)} className="row">
-                <td><b>{p.name}</b>
+                <td>{nazwy[klucz(p)] === undefined
+                  ? <span className="kh-nazwa"><b>{p.name}</b><button type="button" className="btn ghost icon sm" aria-label={`Zmień nazwę: ${p.name}`} data-tip="Zmień nazwę u tego klienta: na WZ, HDI i kartkach" onClick={() => setNazwy(s => ({ ...s, [klucz(p)]: p.ownName || p.name }))}><Pencil size={14} /></button></span>
+                  : <label className="kh-nazwa-f"><span className="faint">Nazwa u tego klienta na WZ, HDI i kartkach (puste = nazwa zwykła)</span>
+                    <input className="field kh-nazwa-in" autoFocus maxLength={80} value={nazwy[klucz(p)]} aria-label={`Nazwa u klienta: ${p.name}`} onChange={e => { const v = e.target.value; setNazwy(s => ({ ...s, [klucz(p)]: v })) }} /></label>}
                   {wlasnaNazwa(p) && <div className="faint">{p.productTypeName}, {p.recipeName}</div>}
                   <div className="faint">{opis(p)}</div></td>
                 <td className="num"><span className="wz-p-in"><input className={`field num${zla ? ' invalid' : ''}`} inputMode="decimal" placeholder="brak" value={pole(p)}
@@ -95,7 +104,7 @@ export function CennikZakladka({ clientId }: { clientId: string }) {
       </table>
       {bledne.length > 0 && <div className="note warn">Cena musi być liczbą większą od 0, najwyżej 4 miejsca po przecinku.</div>}
       <div className="row-wrap">
-        <button type="submit" className="btn primary" disabled={busy || !zmienione.length || bledne.length > 0}><Save size={15} />{zmienione.length ? `Zapisz ceny (${zmienione.length})` : 'Zapisz ceny'}</button>
+        <button type="submit" className="btn primary" disabled={busy || !zmienione.length || bledne.length > 0}><Save size={15} />{zmienione.length ? `${zNazwa ? 'Zapisz zmiany' : 'Zapisz ceny'} (${zmienione.length})` : 'Zapisz ceny'}</button>
         {!dodawanie && <button type="button" className="btn" onClick={() => setDodawanie(true)}><Plus size={15} />Dodaj rodzaj</button>}
       </div>
       {dodawanie && <DodajRodzaj zajete={new Set(pozycje.map(klucz))} onClose={() => setDodawanie(false)} onDodaj={p => { setDodane(d => [...d, p]); setDodawanie(false) }} />}

@@ -102,7 +102,7 @@ _TRUNCATE = [
     # `client_recipe_names` czyszczone RAZEM z klientami: własne nazwy receptur
     # odbiorcy przeciekały między testami (klienci po stałym id), więc dokument
     # kolejnego testu dostawał nazwę z poprzedniego.
-    "client_recipe_names",
+    "client_recipe_names", "client_product_names",
     # Rozrachunki z odbiorcami (24.09.2026) — WYMIENIONE WPROST, choć
     # `clients` i tak ciągnie je CASCADE. Jawny wpis mówi następnemu
     # czytającemu, że te tabele są czyszczone, zamiast kazać mu to

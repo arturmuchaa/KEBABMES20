@@ -75,6 +75,24 @@ def hdi_product_base(type_label: str, recipe_name: str, mode: str = "type_recipe
     return f"{t} {r}"
 
 
+def klucz_nazwy(product_type_id: Any, recipe_id: Any) -> str:
+    """Klucz własnej nazwy WYROBU (rodzaj + receptura) w mapie nazw odbiorcy."""
+    return f"{product_type_id or ''}|{recipe_id or ''}"
+
+
+def nazwa_u_odbiorcy(w: Dict[str, Any], doc_names: Optional[Dict[str, str]],
+                     nazwy: Optional[Dict[str, str]], mode: str = "type_recipe") -> str:
+    """Nazwa wyrobu bez wagi tak, jak zna ją TEN odbiorca — jedna reguła dla WZ, HDI i cennika.
+
+    Własna nazwa wyrobu wygrywa ze składaniem: nazwa wpisana przy samej recepturze doklejała się
+    do każdego rodzaju („KEBAB UDO KIRMIZI SEBZELI” przy wyrobie bez warzyw, 22.12.2026).
+    """
+    nazwy = nazwy or {}
+    return nazwy.get(klucz_nazwy(w.get("product_type_id"), w.get("recipe_id"))) or hdi_product_base(
+        (doc_names or {}).get(w.get("product_type_id") or "") or w.get("product_type_name") or "",
+        nazwy.get(w.get("recipe_id") or "") or w.get("recipe_name") or "", mode)
+
+
 def document_type_names() -> Dict[str, str]:
     """Mapa rodzaj_id → nazwa na dokumentach (puste pole = nazwa rodzaju)."""
     return {
@@ -128,11 +146,7 @@ def units_from_plan_lines(lines: List[Dict[str, Any]], shelf_by_recipe: Dict[str
         qty_done = int(line.get("qty_done") or 0)
         if qty_done <= 0:
             continue
-        name = hdi_product_base(
-            (doc_names or {}).get(line.get("product_type_id") or "")
-            or line.get("product_type_name") or "",
-            (recipe_names or {}).get(line.get("recipe_id") or "")
-            or line.get("recipe_name") or "", mode)
+        name = nazwa_u_odbiorcy(line, doc_names, recipe_names, mode)
         # Tuleja niestandardowa wchodzi do NAZWY, a nazwa jest kluczem
         # grupowania — dzięki temu 80 cm dostaje własną pozycję zamiast
         # scalać się z 65 cm w jedną liczbę sztuk.
@@ -189,11 +203,7 @@ def units_from_stock_portions(
         take = int(p.get("take") or 0)
         if take <= 0:
             continue
-        name = hdi_product_base(
-            (doc_names or {}).get(fg.get("product_type_id") or "")
-            or fg.get("product_type_name") or "",
-            (recipe_names or {}).get(fg.get("recipe_id") or "")
-            or fg.get("recipe_name") or "", mode)
+        name = nazwa_u_odbiorcy(fg, doc_names, recipe_names, mode)
         tul = tuleja_suffix(fg.get("packaging_name"))
         pd = _pd_iso(fg.get("produced_date"))
         bno = kebab_batch_wsad(fg.get("batch_no") or "")
@@ -368,10 +378,13 @@ CLIENT_COLS = ("id, name, address, city, nip, language, dest_name, dest_address,
 
 def client_recipe_names(client_id: str) -> Dict[str, str]:
     """Własne nazwy receptur odbiorcy: receptura → nazwa na JEGO dokumentach
-    („BEYAZ AFIYET" u POLATA schodzi jako samo „BEYAZ")."""
+    („BEYAZ AFIYET" u POLATA schodzi jako samo „BEYAZ"). Pod kluczem
+    `klucz_nazwy` są w tej samej mapie własne nazwy całych wyrobów."""
     if not client_id:
         return {}
-    return {
+    wyroby = {klucz_nazwy(r["product_type_id"], r["recipe_id"]): r["name"] for r in query_all(
+        "SELECT product_type_id, recipe_id, name FROM client_product_names WHERE client_id=%s", (client_id,))}
+    return wyroby | {
         r["recipe_id"]: (r.get("name") or "").strip()
         for r in query_all(
             "SELECT recipe_id, name FROM client_recipe_names WHERE client_id=%s",

@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 
 from app.db import cx_execute, cx_query_all, cx_query_one, query_all, query_one, transaction
-from app.services.hdi_service import hdi_product_base
+from app.services.hdi_service import client_recipe_names, klucz_nazwy, nazwa_u_odbiorcy
 from app.services.wz_service import naming_context
 from app.utils.ids import cuid
 
@@ -70,11 +70,12 @@ def cennik(client_id: str) -> Dict[str, Any]:
                                    AND p.recipe_id = r.recipe_id AND p.currency = %(w)s
          ORDER BY r.ostatnio DESC NULLS LAST, t.name, x.name""", {"c": client_id, "w": waluta})
     tryb, receptury, rodzaje = naming_context(client_id)
+    wlasne = client_recipe_names(client_id)
     return {"client_id": client_id, "currency": waluta, "items": [{
         "product_type_id": r["product_type_id"], "recipe_id": r["recipe_id"],
         "product_type_name": r["product_type_name"], "recipe_name": r["recipe_name"],
-        "name": hdi_product_base((rodzaje or {}).get(r["product_type_id"]) or r["product_type_name"],
-                                 (receptury or {}).get(r["recipe_id"]) or r["recipe_name"], tryb),
+        "name": nazwa_u_odbiorcy(r, rodzaje, receptury, tryb),
+        "own_name": wlasne.get(klucz_nazwy(r["product_type_id"], r["recipe_id"]), ""),
         "last_ordered_at": r["ostatnio"],
         "price": None if r["price"] is None else float(r["price"]),
         "updated_at": r["updated_at"], "updated_by": r["updated_by"] or "",
@@ -88,6 +89,11 @@ def zapisz_cennik(client_id: str, currency: str, items: List[Dict[str, Any]], op
     if waluta not in WALUTY:
         raise HTTPException(400, f"Nieznana waluta: {currency}")
     nowe = {(str(i.get("product_type_id") or ""), str(i.get("recipe_id") or "")): _cena(i.get("price")) for i in items or []}
+    # Nazwa przychodzi tylko, gdy ją zmieniono; pusta = wróć do nazwy składanej.
+    nazwy = {(str(i.get("product_type_id") or ""), str(i.get("recipe_id") or "")): " ".join(str(i["name"]).split()).upper()
+             for i in items or [] if i.get("name") is not None}
+    if any(len(n) > 80 for n in nazwy.values()):
+        raise HTTPException(400, "Nazwa może mieć najwyżej 80 znaków")
     with transaction() as conn:
         # Blokada klienta: dwa okna naraz nie mieszają historii.
         cx_query_one(conn, "SELECT id FROM clients WHERE id=%s FOR UPDATE", (client_id,))
@@ -96,6 +102,8 @@ def zapisz_cennik(client_id: str, currency: str, items: List[Dict[str, Any]], op
             conn, "SELECT product_type_id, recipe_id, price FROM client_prices WHERE client_id=%s AND currency=%s",
             (client_id, waluta))}
         for (typ, rec), cena in nowe.items():
+            if (typ, rec) in nazwy:
+                _zapisz_nazwe(conn, client_id, typ, rec, nazwy[(typ, rec)], operator)
             if stare.get((typ, rec)) == cena:
                 continue
             if cena is not None and not cx_query_one(
@@ -116,6 +124,14 @@ def zapisz_cennik(client_id: str, currency: str, items: List[Dict[str, Any]], op
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
                        (cuid(), client_id, typ, rec, waluta, stare.get((typ, rec)), cena, operator))
     return cennik(client_id)
+
+
+def _zapisz_nazwe(conn, client_id: str, typ: str, rec: str, nazwa: str, operator: str) -> None:
+    cx_execute(conn, "DELETE FROM client_product_names WHERE client_id=%s AND product_type_id=%s AND recipe_id=%s",
+               (client_id, typ, rec))
+    if nazwa:
+        cx_execute(conn, "INSERT INTO client_product_names (client_id, product_type_id, recipe_id, name, updated_by) "
+                         "VALUES (%s,%s,%s,%s,%s)", (client_id, typ, rec, nazwa, operator))
 
 
 def historia(client_id: str) -> List[Dict[str, Any]]:

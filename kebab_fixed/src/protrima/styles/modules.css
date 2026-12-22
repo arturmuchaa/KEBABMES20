@@ -1586,6 +1586,11 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .kh-ceny-g { gap: 12px; align-items: center; }
 .kh-ceny-t td { white-space: normal; vertical-align: middle; }
 .kh-ceny-t .wz-p-in .field { width: 96px; font-weight: 600; }
+.kh-nazwa { display: flex; align-items: center; gap: 4px; }
+.kh-nazwa .btn { height: 22px; width: 24px; min-height: 0; color: var(--ink-3); }
+.kh-ceny-t td { padding-top: 7px; padding-bottom: 7px; height: auto; }
+.kh-nazwa-f { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.kh-ceny-t .kh-nazwa-f .field { width: 100%; text-transform: uppercase; font-weight: 600; }
 .kh-ceny-d { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px; }
 .kh-ceny-d .field { flex: 1 1 180px; }
 .kh-ceny-h summary { cursor: pointer; color: var(--ink-2); }

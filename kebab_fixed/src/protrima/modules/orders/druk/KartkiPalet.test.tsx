@@ -48,6 +48,14 @@ describe('Kartki palet — treść', () => {
   })
 })
 
+describe('Kartki palet — własna nazwa wyrobu u klienta', () => {
+  it('zastępuje całą nazwę w każdym trybie, bez doklejania rodzaju', () => {
+    const wlasna = (_c: unknown, rid: string | undefined, fb: string) => (rid?.endsWith('|r-beyaz') ? 'KEBAB TAVUK BIALY' : fb)
+    for (const tryb of ['recipe', 'type', 'type_recipe'] as const)
+      expect(zbudujKartki(order, [1], n => n, wlasna, { tryb })[0].recipeHeader).toBe('KEBAB TAVUK BIALY')
+  })
+})
+
 describe('Kartki palet — nazwa i treść wybierane przy druku', () => {
   const k = (opcje: Parameters<typeof zbudujKartki>[4]) => zbudujKartki(order, [1, 2], nazwy.klient, nazwy.receptura, { rodzajNa: n => (n === 'KEBAB UDO 100%' ? 'KEBAB UDO' : n), ...opcje })
   it('domyślnie jak dotąd: nazwa z kartoteki i receptura', () => {

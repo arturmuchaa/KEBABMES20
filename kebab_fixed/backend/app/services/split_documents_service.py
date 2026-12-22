@@ -27,7 +27,7 @@ from app.db import atomic_operation, cx_execute, cx_query_all, cx_query_one, que
 from app.logging_config import get_logger
 from app.services import cmr_service, hdi_service
 from app.services.document_naming import tuleja_suffix
-from app.services.hdi_service import hdi_product_base
+from app.services.hdi_service import nazwa_u_odbiorcy
 from app.services.loading_service import _order_buyer
 from app.services.order_stock_service import picks_for_order
 from app.services.orders_service import zamknij_wyslane_zamowienia
@@ -270,11 +270,7 @@ def _pozycje_niefakturowane(order: Dict[str, Any],
         qty = int(l.get("qty") or 0) - int(l.get("qty_invoice") or 0)
         if qty <= 0:
             continue
-        name = hdi_product_base(
-            (doc_names or {}).get(l.get("product_type_id") or "")
-            or l.get("product_type_name") or "",
-            (recipe_names or {}).get(l.get("recipe_id") or "")
-            or l.get("recipe_name") or "", mode) or "Kebab"
+        name = nazwa_u_odbiorcy(l, doc_names, recipe_names, mode) or "Kebab"
         kgpu = float(l.get("kg_per_unit") or 0)
         items.append({
             "name": (f"{name} {_fmt_kg(kgpu)}kg" if kgpu > 0 else name)

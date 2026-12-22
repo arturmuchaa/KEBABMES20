@@ -14,6 +14,7 @@ class PozycjaCennika(BaseModel):
     product_type_id: str
     recipe_id: str
     price: Optional[Union[float, str]] = None
+    name: Optional[str] = None
 
 
 class ZapisCennika(BaseModel):

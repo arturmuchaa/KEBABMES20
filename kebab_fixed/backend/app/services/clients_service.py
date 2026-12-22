@@ -47,7 +47,12 @@ def list_clients() -> List[Dict]:
                                                         'name', n.name)
                                      ORDER BY n.recipe_id)
                       FROM client_recipe_names n WHERE n.client_id = c.id),
-                   '[]'::jsonb) AS hdi_recipe_names
+                   '[]'::jsonb) AS hdi_recipe_names,
+               COALESCE(
+                   (SELECT jsonb_agg(jsonb_build_object('product_type_id', p.product_type_id,
+                                                        'recipe_id', p.recipe_id, 'name', p.name))
+                      FROM client_product_names p WHERE p.client_id = c.id),
+                   '[]'::jsonb) AS product_names
           FROM clients c
          WHERE c.active = true
          ORDER BY c.name

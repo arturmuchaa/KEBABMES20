@@ -56,6 +56,16 @@ describe('Ceny klienta', () => {
     fireEvent.click(screen.getByRole('button', { name: 'PLN' }))
     await waitFor(() => expect(api.zapisz).toHaveBeenCalledWith('c1', 'PLN', []))
   })
+  it('nazwa u klienta zmienia się tylko przy tym jednym rodzaju', async () => {
+    mount()
+    await pole('KEBAB t1 r1')
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień nazwę: KEBAB t1 r1' }))
+    const n = screen.getByLabelText('Nazwa u klienta: KEBAB t1 r1') as HTMLInputElement
+    expect((screen.getByRole('button', { name: 'Zapisz ceny' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(n, { target: { value: 'kebab tavuk czerwony' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz zmiany (1)' }))
+    await waitFor(() => expect(api.zapisz).toHaveBeenCalledWith('c1', 'EUR', [{ productTypeId: 't1', recipeId: 'r1', price: 2.85, name: 'KEBAB TAVUK CZERWONY' }]))
+  })
   it('dodaje rodzaj, którego klient jeszcze nie zamawiał', async () => {
     mount()
     await pole('KEBAB t1 r1')

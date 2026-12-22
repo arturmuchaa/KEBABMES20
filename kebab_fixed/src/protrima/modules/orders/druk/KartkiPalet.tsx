@@ -8,6 +8,7 @@ import { kg, type Order } from '../../../data/model'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { PROBA_DRUK_KARTEK } from '../../../proba'
 import { useClientNames, useClientRecipeNames } from '@/lib/clientNames'
+import { kluczWyrobu } from '@/lib/kluczWyrobu'
 import { buildCartonLabelContent, cartonLabelTotalKg, formatKgCompact } from '@/features/labels/cartonLabelLines'
 import { palletQrPayload } from '@/features/labels/cartonQr'
 import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
@@ -47,8 +48,10 @@ export function wyrobyPalet(order: Order, numery: number[],
   for (const p of order.pallets.filter(x => numery.includes(x.no))) for (const it of p.items) {
     const l = linie.get(it.lineId)
     if (!l) continue
-    if (l.product && l.product !== '—') rodzaje.add(rodzajNa(l.product))
-    const r = recepturaNa({ id: order.client.id, name: order.client.name }, l.recipeId, l.recipe ?? '')
+    const k = { id: order.client.id, name: order.client.name }
+    const wlasna = recepturaNa(k, kluczWyrobu(l.productTypeId, l.recipeId), '')
+    if (!wlasna && l.product && l.product !== '—') rodzaje.add(rodzajNa(l.product))
+    const r = wlasna || recepturaNa(k, l.recipeId, l.recipe ?? '')
     if (r) receptury.add(r)
   }
   return { rodzaje: [...rodzaje].sort(), receptury: [...receptury].sort() }
@@ -70,8 +73,11 @@ export function zbudujKartki(order: Order, numery: number[], klientNa: (n: strin
   return numery.map(nr => order.pallets.find(p => p.no === nr)).filter((p): p is NonNullable<typeof p> => !!p).map(p => {
     const items = p.items.map(it => {
       const l = linie.get(it.lineId)
-      const n = nazwaNaKartce(l?.product && l.product !== '—' ? rodzajNa(l.product) : '',
-        recepturaNa({ id: order.client.id, name: order.client.name }, l?.recipeId, l?.recipe ?? ''), opcje)
+      const k = { id: order.client.id, name: order.client.name }
+      // Własna nazwa wyrobu to cała nazwa — rodzaju już nie doklejamy.
+      const wlasna = recepturaNa(k, kluczWyrobu(l?.productTypeId, l?.recipeId), '')
+      const n = nazwaNaKartce(!wlasna && l?.product && l.product !== '—' ? rodzajNa(l.product) : '',
+        wlasna || recepturaNa(k, l?.recipeId, l?.recipe ?? ''), opcje)
       return { qty: it.qty, kgPerUnit: Number(l?.kgPerUnit ?? 0), recipeName: n.nazwa, packagingName: l?.packaging ?? '', rodzaj: n.rodzaj, receptura: n.receptura }
     })
     const { recipeHeader, lines } = buildCartonLabelContent(items)

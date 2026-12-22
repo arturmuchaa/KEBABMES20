@@ -12,12 +12,13 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { clientsApi } from '@/lib/api'
+import { kluczWyrobu } from '@/lib/kluczWyrobu'
 
 /** Wyszukiwarka nazw zbudowana raz z kartoteki odbiorców. */
 export interface ClientNameIndex {
   /** pełna nazwa firmy → nazwa handlowa */
   display: Map<string, string>
-  /** id odbiorcy → (id receptury → własna nazwa) */
+  /** id odbiorcy → (id receptury albo „rodzaj|receptura” → własna nazwa) */
   recipeNames: Map<string, Map<string, string>>
   /** pełna nazwa firmy → id odbiorcy; nazwy niejednoznaczne NIE trafiają tu */
   idByName: Map<string, string>
@@ -25,6 +26,9 @@ export interface ClientNameIndex {
 
 /** Odbiorca, dla którego pytamy o nazwę — id jest pewne, nazwa to ostatnia deska. */
 export interface ClientRef { id?: string | null; name?: string | null }
+
+/** Po zmianie nazwy w kartotece następna kartka ma ją wczytać od nowa. */
+export function zapomnijNazwyKlientow() { _cache = null; _loading = null }
 
 let _cache: ClientNameIndex | null = null
 let _loading: Promise<ClientNameIndex> | null = null
@@ -54,6 +58,10 @@ export function buildClientNameIndex(list: any[]): ClientNameIndex {
       const rid = (n?.recipeId ?? n?.recipe_id ?? '').trim()
       const nazwa = (n?.name ?? '').trim()
       if (rid && nazwa) wlasne.set(rid, nazwa)
+    }
+    for (const n of (c?.productNames ?? c?.product_names ?? [])) {
+      const nazwa = (n?.name ?? '').trim()
+      if (nazwa) wlasne.set(kluczWyrobu(n.productTypeId ?? n.product_type_id, n.recipeId ?? n.recipe_id), nazwa)
     }
     if (id && wlasne.size) recipeNames.set(id, wlasne)
   }

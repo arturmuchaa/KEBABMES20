@@ -33,7 +33,7 @@ from app.services.order_stock_service import (
 from app.services.settings_service import get_company
 from app.services.document_naming import tuleja_suffix
 from app.services.hdi_service import (client_naming, document_type_names,
-                                      hdi_product_base)
+                                      nazwa_u_odbiorcy)
 from app.utils.containers import (
     ASSET_TYPES, containers_for_kg, normalize_nip, prorate_containers,
 )
@@ -301,11 +301,7 @@ def nazwa_wyrobu_na_wz(
     pokazujemy), RECEPTURA własną nazwą odbiorcy, gdy ją ma, tryb
     z kartoteki. Waga małym „kg" — zapis WZ.
     """
-    baza = hdi_product_base(
-        (doc_names or {}).get(fg.get("product_type_id") or "")
-        or fg.get("product_type_name") or "",
-        (recipe_names or {}).get(fg.get("recipe_id") or "") or fg.get("recipe_name") or "",
-        mode) or "Wyrób"
+    baza = nazwa_u_odbiorcy(fg, doc_names, recipe_names, mode) or "Wyrób"
     kg = float(fg.get("kg_per_unit") or 0)
     return f"{baza} {_fmt_kg(kg)}kg" if kg > 0 else baza
 
@@ -422,11 +418,7 @@ def build_goods_wz_lines(
         count = int(g.get("count") or 0)
         kgpu = float(fg.get("kg_per_unit") or 0)
         line: Dict[str, Any] = {
-            "name": (hdi_product_base(
-                (doc_names or {}).get(fg.get("product_type_id") or "")
-                or fg.get("product_type_name") or "",
-                (recipe_names or {}).get(fg.get("recipe_id") or "")
-                or fg.get("recipe_name") or "", mode) or "Kebab")
+            "name": (nazwa_u_odbiorcy(fg, doc_names, recipe_names, mode) or "Kebab")
                 + tuleja_suffix(fg.get("packaging_name")),
             "qty": count,
             "unit": "szt",
@@ -1629,11 +1621,7 @@ def build_order_wz_lines(
         # dokumenty pokazywały ten sam wyrób tak samo. Tuleja niestandardowa
         # wchodzi do nazwy, więc 80 cm dostaje własną pozycję (nazwa jest
         # częścią klucza grupowania niżej).
-        name = hdi_product_base(
-            (doc_names or {}).get(line.get("product_type_id") or "")
-            or line.get("product_type_name") or "",
-            (recipe_names or {}).get(line.get("recipe_id") or "")
-            or line.get("recipe_name") or "", mode) or "Kebab"
+        name = nazwa_u_odbiorcy(line, doc_names, recipe_names, mode) or "Kebab"
         # Dopisek tulei idzie na SAM KONIEC, za wagą: „KEBAB MIX 30kg (80cm)".
         # Wchodzi do klucza grupowania, więc 80 cm dostaje własną pozycję.
         tul = tuleja_suffix(line.get("packaging_name"))
@@ -1686,11 +1674,7 @@ def build_stock_wz_lines(
         take = int(p.get("take") or 0)
         if take <= 0:
             continue
-        name = hdi_product_base(
-            (doc_names or {}).get(fg.get("product_type_id") or "")
-            or fg.get("product_type_name") or "",
-            (recipe_names or {}).get(fg.get("recipe_id") or "")
-            or fg.get("recipe_name") or "", mode) or "Kebab"
+        name = nazwa_u_odbiorcy(fg, doc_names, recipe_names, mode) or "Kebab"
         tul = tuleja_suffix(fg.get("packaging_name"))
         kgpu = float(fg.get("kg_per_unit") or 0)
         ln: Dict[str, Any] = {

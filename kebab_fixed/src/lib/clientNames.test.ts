@@ -77,3 +77,12 @@ describe('resolveClientName — nazwa handlowa', () => {
     expect(resolveClientName(idx, 'NOWY KLIENT')).toBe('NOWY KLIENT')
   })
 })
+
+describe('własna nazwa całego wyrobu (22.12.2026)', () => {
+  it('dotyczy jednego rodzaju; drugi z tą samą recepturą ma nazwę receptury', async () => {
+    const { kluczWyrobu } = await import('./kluczWyrobu')
+    const idx = buildClientNameIndex([{ id: 'c1', name: 'TESTOWY', hdiRecipeNames: [], productNames: [{ productTypeId: 't1', recipeId: 'r1', name: 'KEBAB TAVUK CZERWONY' }] }])
+    const na = (t: string) => resolveRecipeName(idx, { id: 'c1' }, kluczWyrobu(t, 'r1'), '')
+    expect([na('t1'), na('t2'), resolveRecipeName(idx, { id: 'c1' }, 'r1', 'CZERWONA')]).toEqual(['KEBAB TAVUK CZERWONY', '', 'CZERWONA'])
+  })
+})

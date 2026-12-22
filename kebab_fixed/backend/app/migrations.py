@@ -2282,6 +2282,16 @@ _DDL: list[str] = [
         changed_at      TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
     "CREATE INDEX IF NOT EXISTS ix_client_price_history ON client_price_history (client_id, changed_at DESC)",
+    # Własna nazwa WYROBU u odbiorcy (rodzaj + receptura) — na WZ, HDI, kartkach i w cenniku (22.12.2026).
+    """CREATE TABLE IF NOT EXISTS client_product_names (
+        client_id       TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        product_type_id TEXT NOT NULL,
+        recipe_id       TEXT NOT NULL,
+        name            TEXT NOT NULL CHECK (name <> ''),
+        updated_by      TEXT NOT NULL DEFAULT '',
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (client_id, product_type_id, recipe_id)
+    )""",
     # Faktury wystawiane w Subiekcie GT z papierów kursu (22.12.2026).
     """CREATE TABLE IF NOT EXISTS subiekt_polaczenie (
         id           INTEGER PRIMARY KEY CHECK (id = 1),

@@ -6,6 +6,7 @@
  * Kartka kartonu = ten sam wydruk co kartka palety, w stopce „MAGAZYN”,
  * kod `SCARTON|<id>` (StockCartonLabelPage).
  */
+import { kluczWyrobu } from '@/lib/kluczWyrobu'
 import type { OrphanPallet, StockCarton, StockCartonCreateDto } from '@/lib/api'
 import { formatCartonNo } from '@/lib/unitLocation'
 import { zlozNazweWyrobu } from '@/features/wz/nazwaWyrobu'
@@ -61,7 +62,7 @@ export function kartkaKartonu(c: StockCarton, klientNa: (n: string) => string,
   opcje: OpcjeKartki = {}): Kartka {
   const items = c.lines.length
     ? c.lines.map(l => {
-      const n = nazwaNaKartce(l.productTypeName ? (opcje.rodzajNa ?? (x => x))(l.productTypeName) : '',
+      const n = nazwaNaKartce(l.productTypeName && !wlasnaNazwaWyrobu(c, l, recepturaNa) ? (opcje.rodzajNa ?? (x => x))(l.productTypeName) : '',
         recepturaKartonu(c, l, recepturaNa), opcje)
       return { qty: l.targetQty, kgPerUnit: l.kgPerUnit, packagingName: l.packagingName, recipeName: n.nazwa, rodzaj: n.rodzaj, receptura: n.receptura }
     })
@@ -80,7 +81,12 @@ export function kartkaKartonu(c: StockCarton, klientNa: (n: string) => string,
 
 const recepturaKartonu = (c: StockCarton, l: StockCarton['lines'][number],
   recepturaNa: (k: { id?: string; name?: string }, recipeId: string | undefined, fallback: string) => string) =>
-  (c.clientName ? recepturaNa({ id: c.clientId, name: c.clientName }, l.recipeId, l.recipeName) : l.recipeName)
+  wlasnaNazwaWyrobu(c, l, recepturaNa) || (c.clientName ? recepturaNa({ id: c.clientId, name: c.clientName }, l.recipeId, l.recipeName) : l.recipeName)
+
+/** Cała nazwa wyrobu wpisana u klienta — wtedy rodzaju już nie doklejamy. */
+const wlasnaNazwaWyrobu = (c: StockCarton, l: StockCarton['lines'][number],
+  recepturaNa: (k: { id?: string; name?: string }, recipeId: string | undefined, fallback: string) => string) =>
+  (c.clientName ? recepturaNa({ id: c.clientId, name: c.clientName }, kluczWyrobu(l.productTypeId, l.recipeId), '') : '')
 
 /** Rodzaje i receptury kartonu (przed zamianą) — do pól zamiany przy druku. */
 export function wyrobyKartonu(c: StockCarton,
@@ -88,7 +94,7 @@ export function wyrobyKartonu(c: StockCarton,
   rodzajNa: (n: string) => string = n => n) {
   const rodzaje = new Set<string>(), receptury = new Set<string>()
   for (const l of c.lines) {
-    if (l.productTypeName) rodzaje.add(rodzajNa(l.productTypeName))
+    if (l.productTypeName && !wlasnaNazwaWyrobu(c, l, recepturaNa)) rodzaje.add(rodzajNa(l.productTypeName))
     const r = recepturaKartonu(c, l, recepturaNa)
     if (r) receptury.add(r)
   }
