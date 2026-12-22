@@ -27,21 +27,24 @@ function Wczytaj-Ustawienia {
 }
 
 # Serwer ma wlasny certyfikat: ufamy dokladnie temu jednemu, zadnemu innemu obcemu.
-function Zaufaj-Certyfikatowi([string]$odcisk) {
+function Zaufaj-Certyfikatowi([string]$odcisk, [string]$adres) {
     if (-not $odcisk) { return }
     if (-not ('ProtrimaCert' -as [type])) {
         Add-Type -TypeDefinition @"
-using System; using System.Net.Security; using System.Security.Cryptography; using System.Security.Cryptography.X509Certificates;
+using System; using System.Net; using System.Net.Security; using System.Security.Cryptography; using System.Security.Cryptography.X509Certificates;
 public static class ProtrimaCert {
-    public static string Odcisk = "";
+    public static string Odcisk = "", Serwer = "";
     public static bool Sprawdz(object s, X509Certificate c, X509Chain l, SslPolicyErrors e) {
         if (c == null) return false;
+        HttpWebRequest r = s as HttpWebRequest;
+        if (r != null && r.RequestUri.Host != Serwer) return e == SslPolicyErrors.None;
         using (SHA256 h = SHA256.Create()) { return BitConverter.ToString(h.ComputeHash(c.GetRawCertData())).Replace("-", "") == Odcisk; }
     }
     public static RemoteCertificateValidationCallback Funkcja() { return new RemoteCertificateValidationCallback(Sprawdz); }
 }
 "@
     }
+    [ProtrimaCert]::Serwer = ([uri]$adres).Host
     [ProtrimaCert]::Odcisk = $odcisk.ToUpperInvariant() -replace '[^0-9A-F]', ''
     [Net.ServicePointManager]::ServerCertificateValidationCallback = [ProtrimaCert]::Funkcja()
 }
@@ -69,6 +72,18 @@ function Znajdz-Klienta($sub, $klient) {
 # Porownanie nazw bez wzgledu na wielkosc liter i spacje.
 function Sama-Tresc([object]$t) { return (([string]$t).ToUpperInvariant() -replace '\s', '') }
 
+# Sredni kurs NBP (tabela A) z ostatniego dnia roboczego PRZED dzisiejszym - swieta i weekendy NBP pomija sam.
+function Kurs-Nbp([string]$waluta) {
+    $od = (Get-Date).AddDays(-14).ToString('yyyy-MM-dd'); $do = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')
+    try {
+        $o = Invoke-RestMethod -Method Get -Uri "https://api.nbp.pl/api/exchangerates/rates/a/$waluta/$od/$do/?format=json" -TimeoutSec 20
+        $r = @($o.rates)[-1]
+        $w = @{ kurs = [decimal]$r.mid; data = [datetime]::ParseExact([string]$r.effectiveDate, 'yyyy-MM-dd', $kultura) }
+    } catch { throw "Nie udalo sie pobrac kursu NBP (sprawdz internet): $($_.Exception.Message)" }
+    if ($w.kurs -le 1) { throw 'NBP podal dziwny kurs - faktura nie zostala wystawiona' }
+    return $w
+}
+
 function Kwota([object]$v) { return [Math]::Round([decimal]$v, 2, [MidpointRounding]::AwayFromZero) }
 
 # Zwraca wynik. $stan.zapis = $true od chwili, gdy faktura MOGLA juz powstac.
@@ -87,8 +102,9 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             $d.WalutaSymbol = $z.waluta
             $d.WalutaTabelaBanku = 1
             $d.WalutaTypKursu = 1
-            $d.PobierzKursWaluty()
-            if ([decimal]$d.WalutaKurs -le 1) { throw 'Subiekt nie ma kursu waluty na ten dzien - pobierz kursy NBP i sprobuj ponownie' }
+            $k = Kurs-Nbp $z.waluta
+            $d.WalutaDataKursu = $k.data
+            $d.WalutaKurs = [double]$k.kurs
         }
         # Ta sama nazwa na fakturze i ta sama cena = jedna pozycja z suma kilogramow.
         $grupy = [ordered]@{}
@@ -110,6 +126,9 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
         $d.SkutekMagazynowy = $false
         $d.Przelicz()
         $netto = Kwota $d.WartoscNetto; $brutto = Kwota $d.WartoscBrutto
+        if ($z.waluta -ne 'PLN' -and ([decimal]$d.WalutaKurs -ne $k.kurs -or ([datetime]$d.WalutaDataKursu).Date -ne $k.data)) {
+            throw "Subiekt nie przyjal kursu NBP $($k.kurs) z $($k.data.ToString('yyyy-MM-dd')) - faktura nie zostala wystawiona"
+        }
         # Kontrola przed zapisem: inna kwota, waluta albo VAT = faktura nie powstaje.
         if ([Math]::Abs($netto - (Kwota $z.netto)) -gt 0.05) { throw "Subiekt policzyl $netto netto, a w PROTRIMIE jest $($z.netto) - faktura nie zostala wystawiona" }
         if ([string]$d.WalutaSymbol -ne $z.waluta) { throw "Subiekt ustawil inna walute: $($d.WalutaSymbol)" }
@@ -245,6 +264,7 @@ function Faktura-Reczna($u) {
 }
 
 function Praca {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $u = Wczytaj-Ustawienia
     if ($Reczna) { Faktura-Reczna $u; return }
     if ($u.adres -notmatch '^https://') { throw 'Adres PROTRIMY musi zaczynac sie od https://' }
@@ -253,8 +273,7 @@ function Praca {
         if (-not $u.kod) { throw 'Nie podano kodu polaczenia' }
         $u | ConvertTo-Json | Set-Content $plikUstawien -Encoding UTF8
     }
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Zaufaj-Certyfikatowi $u.certyfikat
+    Zaufaj-Certyfikatowi $u.certyfikat $u.adres
     $s = Uruchom-Subiekta
     Zapisz-Dziennik "Polaczono z Subiektem ($($s.podmiot)). Zostaw to okno otwarte."
     $cisza = $false; $obieg = 0

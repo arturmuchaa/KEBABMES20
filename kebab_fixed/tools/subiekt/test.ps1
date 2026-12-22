@@ -9,7 +9,7 @@ class Dok {
   [int]$Identyfikator = 77;
   [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1; [object]$WalutaDataKursu = [datetime]'2026-12-21'
   [object]$Pozycje = [Lista]::new(); [bool]$SkutekMagazynowy = $true; [double]$WartoscNetto; [double]$WartoscBrutto; [object]$PlatnoscGotowkaKwota; [int]$PlatnoscKredytId; [object]$PlatnoscKredytTermin; [double]$PlatnoscKredytKwota; [string]$NumerPelny
-  [void] PobierzKursWaluty() { $this.WalutaKurs = $global:kurs }
+  [void] PobierzKursWaluty() { throw 'nie uzywamy' }
   [void] Przelicz() { $n = 0; $b = 0; foreach ($p in $this.Pozycje.l) { $w = $p.IloscJm * $p.CenaNettoPrzedRabatem * $global:mnoznik; $n += $w; $b += $w * $(if ($p.VatId -eq 7) { 1 } else { 1.05 }) }; $this.WartoscNetto = $n; $this.WartoscBrutto = $b }
   [void] Zapisz() { if ($global:awaria) { throw 'padl prad' }; $global:zapisane += $this; $this.SkutekMagazynowy = $global:rusza; $this.NumerPelny = "FS $($global:zapisane.Count)/12/2026" }
   [void] DrukujDoPliku([string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, '%PDF-1.4') }
@@ -24,6 +24,9 @@ class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { ret
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
 function Start-Sleep { }
 function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers, $TimeoutSec)
+  if ($Uri -match 'api.nbp.pl') {
+    $global:nbp = $Uri; if ($global:kurs -eq 0) { throw 'brak sieci' }
+    return [pscustomobject]@{ rates = @([pscustomobject]@{ effectiveDate = '2026-12-18'; mid = 4.447 }, [pscustomobject]@{ effectiveDate = '2026-12-21'; mid = $global:kurs }) } }
   if ($global:zlyKod) { $w = [Exception]::new('401'); $w | Add-Member Response ([pscustomobject]@{ StatusCode = 401 }); throw $w }
   if ($global:bezSieci -gt 0 -and $Uri -notmatch 'pobierz') { $global:bezSieci--; throw 'siec' }
   $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
@@ -46,7 +49,8 @@ Sprawdz 'WDT EUR: waluta, rodzaj, VAT 0, bez magazynu' ($d.WalutaSymbol -eq 'EUR
 Sprawdz 'numer, kwota i PDF odeslane' ($o.uri -eq 'https://przyklad.test/api/subiekt-agent/z1/wynik' -and $o.c.numer -eq 'FS 1/12/2026' -and $o.c.brutto -eq '980' -and $o.c.pdf -and $o.kod -eq 'tajny')
 Bieg (Zlecenie @{ waluta = 'PLN'; wdt = $false }); Sprawdz 'krajowa PLN z VAT' ($global:zapisane[0].WalutaSymbol -eq 'PLN' -and $global:odebrane[0].c.brutto -eq '1029')
 $global:mnoznik = 1.1; Bieg (Zlecenie @{}); Sprawdz 'inna kwota = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $false); $global:mnoznik = 1
-$global:kurs = 1; Bieg (Zlecenie @{}); Sprawdz 'brak kursu = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'kurs'); $global:kurs = 4.4
+$global:kurs = 0; Bieg (Zlecenie @{}); Sprawdz 'brak kursu NBP = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'kursu NBP'); $global:kurs = 4.429
+Bieg (Zlecenie @{}); Sprawdz 'kurs NBP z ostatniego dnia roboczego przed dzisiaj' ($global:zapisane[0].WalutaKurs -eq 4.429 -and $global:zapisane[0].WalutaDataKursu -eq [datetime]'2026-12-21' -and $global:nbp -match ((Get-Date).AddDays(-1).ToString('yyyy-MM-dd') + '/\?format'))
 Bieg (Zlecenie @{ klient = @{ nazwa = 'X'; nip = 'DE111'; kraj = 'DE' } }); Sprawdz 'nieznany NIP = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'nie ma klienta')
 $global:kartoteka = @{ 'DE999999999' = 'DE123' }; Bieg (Zlecenie @{}); Sprawdz 'symbol jak NIP, ale inny NIP = nie zapisuje' ($global:zapisane.Count -eq 0); $global:kartoteka = @{ '999999999' = '999999999' }
 Bieg (Zlecenie @{}); Sprawdz 'NIP w Subiekcie bez liter kraju' ($global:zapisane.Count -eq 1)
