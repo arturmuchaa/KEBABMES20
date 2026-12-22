@@ -1,0 +1,118 @@
+"""Faktury przez Subiekta GT: biuro (`/api/faktury-subiekt`) i program przy Subiekcie (`/api/subiekt-agent`).
+
+Trasy programu nie mają sesji użytkownika — każda sprawdza własny kod połączenia
+(nagłówek `X-Subiekt-Token`), dlatego w `auth/permissions.py` są „public".
+"""
+from typing import Any, List, Optional, Union
+
+from fastapi import APIRouter, Depends, Header, Request, Response
+from pydantic import BaseModel
+
+from app.routes.biuro import _operator
+from app.services import faktury_subiekt_service as svc
+
+router = APIRouter(prefix="/api/faktury-subiekt", tags=["faktury-subiekt"])
+
+
+class Wysylka(BaseModel):
+    loading_id: str
+    order_id: str
+    cel_kg: float
+
+
+class PozycjaFaktury(BaseModel):
+    product_type_id: str
+    recipe_id: str
+    price: Optional[Union[float, str]] = None
+    zapisz: bool = False
+
+
+class Zlecenie(Wysylka):
+    currency: str
+    lines: List[PozycjaFaktury]
+
+
+class Rozstrzygniecie(BaseModel):
+    numer: Optional[str] = None
+    brutto: Optional[Union[float, str]] = None
+
+
+@router.get("/stan")
+def stan():
+    return svc.stan()
+
+
+@router.post("/polacz")
+def polacz(request: Request):
+    return svc.polacz(_operator(request))
+
+
+@router.post("/propozycja")
+def propozycja(dto: Wysylka):
+    return svc.propozycja(dto.loading_id, dto.order_id, dto.cel_kg)
+
+
+@router.post("")
+def zlec(dto: Zlecenie, request: Request):
+    return svc.zlec(dto.loading_id, dto.order_id, dto.cel_kg, dto.currency, [l.model_dump() for l in dto.lines], _operator(request))
+
+
+@router.get("/kurs/{loading_id}")
+def kurs(loading_id: str):
+    return svc.faktury_kursu(loading_id)
+
+
+@router.post("/{faktura_id}/anuluj")
+def anuluj(faktura_id: str):
+    return svc.anuluj(faktura_id)
+
+
+@router.post("/{faktura_id}/rozstrzygnij")
+def rozstrzygnij(faktura_id: str, dto: Rozstrzygniecie):
+    return svc.rozstrzygnij(faktura_id, dto.numer, dto.brutto)
+
+
+@router.get("/{faktura_id}/pdf")
+def pdf(faktura_id: str):
+    p = svc.pdf(faktura_id)
+    return Response(p["pdf"], media_type="application/pdf", headers={"Cache-Control": "no-store"})
+
+
+def _token(x_subiekt_token: Optional[str] = Header(default=None)) -> None:
+    svc.sprawdz_token(x_subiekt_token)
+
+
+agent_router = APIRouter(prefix="/api/subiekt-agent", tags=["subiekt-agent"], dependencies=[Depends(_token)])
+
+
+class Zgloszenie(BaseModel):
+    podmiot: str = ""
+
+
+class Wynik(BaseModel):
+    numer: str
+    netto: Any
+    brutto: Any
+    termin: Optional[str] = None
+    pdf: Optional[str] = None
+    uwaga: str = ""
+
+
+class Blad(BaseModel):
+    komunikat: str
+    mogla_powstac: bool
+
+
+@agent_router.post("/pobierz")
+def pobierz(dto: Zgloszenie):
+    return {"zlecenie": svc.pobierz(dto.podmiot)}
+
+
+@agent_router.post("/{faktura_id}/wynik")
+def wynik(faktura_id: str, dto: Wynik):
+    return svc.wynik(faktura_id, dto.model_dump())
+
+
+@agent_router.post("/{faktura_id}/blad")
+def blad(faktura_id: str, dto: Blad):
+    return svc.blad(faktura_id, dto.komunikat, dto.mogla_powstac)

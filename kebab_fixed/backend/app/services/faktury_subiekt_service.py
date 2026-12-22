@@ -1,0 +1,353 @@
+"""Faktury wystawiane w Subiekcie GT z papierów kursu (22.12.2026).
+
+PROTRIMA zleca fakturę, mały program na komputerze z Subiektem (`tools/subiekt`)
+odbiera zlecenie, wystawia ją przez Sferę i odsyła numer, kwotę i PDF.
+
+Zasada nadrzędna: NIGDY dwie faktury za jedną wysyłkę. Zlecenie wydajemy
+programowi dokładnie raz. Gdy nie wiadomo, czy Subiekt zdążył zapisać
+(przerwane połączenie, zgaszony komputer), zlecenie staje na
+`do_sprawdzenia` i rozstrzyga je człowiek — samo się nie ponawia.
+
+System nigdy nie wysyła faktury do KSeF: robi to biuro w Subiekcie, gdy
+u klienta wszystko się zgadza.
+"""
+import base64
+import binascii
+import hashlib
+import hmac
+import json
+import secrets
+from collections import OrderedDict
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any, Dict, List, Optional
+
+from fastapi import HTTPException
+
+from app.db import cx_execute, cx_query_one, execute, query_all, query_one, transaction
+from app.logging_config import get_logger
+from app.services import cennik_service
+from app.services.adresy import KRAJE_UE
+from app.services.order_split import podziel_pozycje
+from app.utils.ids import cuid
+
+logger = get_logger(__name__)
+
+#: Po tylu minutach bez odpowiedzi nie wiadomo, czy faktura powstała.
+MINUTY_NA_ODPOWIEDZ = 5
+#: Program zgłasza się co kilka sekund; dłuższa cisza = niepołączony.
+SEKUNDY_POLACZENIA = 60
+_MAX_PDF = 10 * 1024 * 1024
+_ZAJMUJE = ("czeka", "w_toku", "wystawiona", "do_sprawdzenia")
+_POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, lines, net_value, status, "
+         "invoice_no, invoice_net, invoice_vat, invoice_gross, due_date, error, (pdf IS NOT NULL) AS has_pdf, "
+         "created_at, created_by, issued_at")
+
+
+# ── Połączenie z programem przy Subiekcie ──────────────────────────────
+
+def _skrot(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def polacz(operator: str) -> Dict[str, str]:
+    """Nowy kod połączenia; poprzedni od razu przestaje działać. Kod widać tylko raz."""
+    token = secrets.token_urlsafe(32)
+    execute("""INSERT INTO subiekt_polaczenie (id, token_hash, created_by) VALUES (1,%s,%s)
+               ON CONFLICT (id) DO UPDATE SET token_hash=EXCLUDED.token_hash, created_by=EXCLUDED.created_by,
+                   created_at=now(), last_seen_at=NULL, podmiot=''""", (_skrot(token), operator))
+    return {"token": token}
+
+
+def sprawdz_token(token: Optional[str]) -> None:
+    r = query_one("SELECT token_hash FROM subiekt_polaczenie WHERE id=1")
+    if not token or not r or not hmac.compare_digest(r["token_hash"], _skrot(token)):
+        raise HTTPException(401, "Nieprawidłowy kod połączenia z PROTRIMĄ")
+
+
+def stan() -> Dict[str, Any]:
+    r = query_one("""SELECT podmiot, last_seen_at, COALESCE(last_seen_at > now() - make_interval(secs => %s), false) AS polaczony
+                       FROM subiekt_polaczenie WHERE id=1""", (SEKUNDY_POLACZENIA,))
+    return {"skonfigurowany": bool(r), "polaczony": bool(r and r["polaczony"]),
+            "podmiot": (r or {}).get("podmiot") or "", "ostatnio": (r or {}).get("last_seen_at")}
+
+
+# ── Propozycja: co i po ile na fakturze ────────────────────────────────
+
+def _pozycja_kursu(loading_id: str, order_id: str) -> Dict[str, Any]:
+    r = query_one("""SELECT lo.pozycje, lo.document_snapshot, lo.wz_status, o.client_id, o.client_name, o.order_no,
+                            c.country, c.nip, c.vat_ue_status, c.invoice_currency, c.rozl_termin_fv
+                       FROM loading_orders lo JOIN client_orders o ON o.id=lo.order_id
+                       LEFT JOIN clients c ON c.id=o.client_id
+                      WHERE lo.loading_id=%s AND lo.order_id=%s""", (loading_id, order_id))
+    if not r:
+        raise HTTPException(404, "Zamówienie nie należy do tego kursu")
+    if not r["client_id"]:
+        raise HTTPException(409, "Zamówienie nie ma klienta z kartoteki")
+    return r
+
+
+def _json(v: Any) -> Any:
+    return json.loads(v) if isinstance(v, str) else v
+
+
+def _linie_wysylki(r: Dict[str, Any], order_id: str) -> List[Dict[str, Any]]:
+    """Co wyjechało, rozłożone na pozycje zamówienia — jak w dokumentach, ale bez zapisu."""
+    from app.services.shipment_documents import _allocate
+    snapshot = _json(r["document_snapshot"])
+    if snapshot and snapshot.get("lines") is not None:
+        return snapshot["lines"]
+    porcje = []
+    for p in _json(r["pozycje"]) or []:
+        szt = int(p.get("szt") or 0)
+        fg = p.get("goods") or query_one("SELECT * FROM finished_goods WHERE id=%s", (p.get("stock_id"),))
+        if not fg or szt <= 0:
+            raise HTTPException(409, "Niepełny zapis załadunku — brak identyfikacji partii")
+        porcje.append({"fg": {**fg, "batch_no": p.get("batch_no"), "kg_per_unit": p.get("kg_per_unit")}, "take": szt})
+    return _allocate(query_all("SELECT * FROM client_order_lines WHERE order_id=%s ORDER BY id", (order_id,)), porcje)
+
+
+def _kg_pozycji(r: Dict[str, Any], order_id: str, cel_kg: float) -> "OrderedDict[tuple, Decimal]":
+    """Kilogramy na fakturę na rodzaj + recepturę — tym samym podziałem co WZ, HDI i CMR."""
+    sprzedaz = [l for l in _linie_wysylki(r, order_id) if not l.get("usluga")]
+    podzial = {w["id"]: int(w["qty_invoice"]) for w in podziel_pozycje(
+        [{"id": l["id"], "qty": int(l["qty"] or 0), "kg_per_unit": float(l["kg_per_unit"] or 0)} for l in sprzedaz], cel_kg)["lines"]}
+    out: "OrderedDict[tuple, Decimal]" = OrderedDict()
+    for l in sorted(sprzedaz, key=lambda l: (l.get("position") or 0, str(l["id"]))):
+        kg = podzial[l["id"]] * Decimal(str(l["kg_per_unit"] or 0))
+        if kg > 0:
+            k = (l.get("product_type_id") or "", l.get("recipe_id") or "")
+            out[k] = out.get(k, Decimal(0)) + kg
+    return out
+
+
+def _vat(r: Dict[str, Any]) -> Dict[str, Any]:
+    """WDT tylko dla UE z AKTYWNYM VAT UE; nieaktywny = faktura z VAT, spoza UE = ręcznie."""
+    kraj = (r.get("country") or "PL").upper()
+    if kraj == "PL":
+        return {"wdt": False, "powod": ""}
+    if kraj not in KRAJE_UE:
+        raise HTTPException(409, "Klient spoza Unii — eksport wystaw ręcznie w Subiekcie")
+    if r.get("vat_ue_status") == "aktywny":
+        return {"wdt": True, "powod": ""}
+    if r.get("vat_ue_status") == "nieaktywny":
+        return {"wdt": False, "powod": "VAT UE nieaktywny — faktura z VAT, nie WDT"}
+    raise HTTPException(409, "VAT UE klienta nie jest sprawdzony — sprawdź go, zanim wystawisz fakturę")
+
+
+def propozycja(loading_id: str, order_id: str, cel_kg: float) -> Dict[str, Any]:
+    r = _pozycja_kursu(loading_id, order_id)
+    kg = _kg_pozycji(r, order_id, cel_kg)
+    if not kg:
+        raise HTTPException(409, "Nic nie idzie na fakturę")
+    c = cennik_service.cennik(r["client_id"])
+    ceny = {(p["product_type_id"], p["recipe_id"]): p for p in c["items"]}
+    nazwy = {(l.get("product_type_id") or "", l.get("recipe_id") or ""):
+             f"{l.get('product_type_name') or ''} {l.get('recipe_name') or ''}".strip() for l in _linie_wysylki(r, order_id)}
+    return {"loading_id": loading_id, "order_id": order_id, "client_id": r["client_id"], "client_name": r["client_name"],
+            "currency": c["currency"], **_vat(r), "kg": float(sum(kg.values())),
+            "lines": [{"product_type_id": t, "recipe_id": rec, "name": (ceny.get((t, rec)) or {}).get("name") or nazwy[(t, rec)],
+                       "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]}
+
+
+# ── Zlecenie z biura ───────────────────────────────────────────────────
+
+def _oznacz_przerwane() -> None:
+    execute("""UPDATE faktury_subiekt SET status='do_sprawdzenia',
+                      error='Program przy Subiekcie nie odpowiedział — sprawdź w Subiekcie, czy faktura powstała'
+                WHERE status='w_toku' AND claimed_at < now() - make_interval(mins => %s)""", (MINUTY_NA_ODPOWIEDZ,))
+
+
+def _faktura(faktura_id: str) -> Dict[str, Any]:
+    r = query_one(f"SELECT {_POLA} FROM faktury_subiekt WHERE id=%s", (faktura_id,))
+    if not r:
+        raise HTTPException(404, "Nie ma takiego zlecenia faktury")
+    return r
+
+
+def faktury_kursu(loading_id: str) -> List[Dict[str, Any]]:
+    """Ostatnie zlecenie każdego odbiorcy kursu (anulowane pomijamy)."""
+    _oznacz_przerwane()
+    return query_all(f"""SELECT DISTINCT ON (order_id) {_POLA} FROM faktury_subiekt
+                          WHERE loading_id=%s AND status<>'anulowana' ORDER BY order_id, created_at DESC, id""", (loading_id,))
+
+
+def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
+         lines: List[Dict[str, Any]], operator: str) -> Dict[str, Any]:
+    """Zleć fakturę. Kilogramy liczy serwer; z okna przychodzą tylko ceny."""
+    _oznacz_przerwane()
+    if currency not in cennik_service.WALUTY:
+        raise HTTPException(400, f"Nieznana waluta: {currency}")
+    if not stan()["polaczony"]:
+        raise HTTPException(409, "Program przy Subiekcie nie jest połączony — włącz komputer z Subiektem")
+    p = propozycja(loading_id, order_id, cel_kg)
+    ceny = {(str(l.get("product_type_id") or ""), str(l.get("recipe_id") or "")): l for l in lines or []}
+    pozycje, netto = [], Decimal(0)
+    for l in p["lines"]:
+        cena = cennik_service._cena((ceny.get((l["product_type_id"], l["recipe_id"])) or {}).get("price"))
+        if cena is None:
+            raise HTTPException(400, f"Brak ceny: {l['name']}")
+        netto += (Decimal(str(l["kg"])) * cena).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        pozycje.append({**l, "price": float(cena)})
+    fid = cuid()
+    with transaction() as conn:
+        # Blokada odbiorcy kursu: dwa kliknięcia albo dwa komputery = jedna faktura.
+        poz = cx_query_one(conn, "SELECT wz_status FROM loading_orders WHERE loading_id=%s AND order_id=%s FOR UPDATE",
+                           (loading_id, order_id))
+        jest = cx_query_one(conn, "SELECT invoice_no FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s AND status = ANY(%s)",
+                            (loading_id, order_id, list(_ZAJMUJE)))
+        if jest:
+            raise HTTPException(409, f"Ta wysyłka ma już fakturę {jest['invoice_no'] or 'w trakcie wystawiania'}")
+        if (poz or {}).get("wz_status") == "wystawiony":
+            raise HTTPException(409, "Dokumenty tego odbiorcy są już wystawione — fakturę wystaw w Subiekcie")
+        cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg,
+                                lines, net_value, status, created_by)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s)""",
+                   (fid, loading_id, order_id, p["client_id"], p["client_name"], currency, p["wdt"], cel_kg, p["kg"],
+                    json.dumps(pozycje), netto, operator))
+    do_cennika = [{**l, "price": l["price"]} for l in pozycje
+                  if (ceny[(l["product_type_id"], l["recipe_id"])]).get("zapisz")]
+    if do_cennika:
+        cennik_service.zapisz_cennik(p["client_id"], currency, do_cennika, operator)
+    logger.info("faktura_subiekt.zlecona", extra={"faktura_id": fid, "loading_id": loading_id, "order_id": order_id})
+    return _faktura(fid)
+
+
+def anuluj(faktura_id: str) -> Dict[str, Any]:
+    """Wycofaj zlecenie, którego program jeszcze nie wziął albo które się nie udało."""
+    r = query_one("UPDATE faktury_subiekt SET status='anulowana' WHERE id=%s AND status IN ('czeka','blad') RETURNING id", (faktura_id,))
+    if not r:
+        _faktura(faktura_id)
+        raise HTTPException(409, "Tego zlecenia nie można już wycofać")
+    return _faktura(faktura_id)
+
+
+def rozstrzygnij(faktura_id: str, numer: Optional[str], brutto: Any = None) -> Dict[str, Any]:
+    """Człowiek sprawdził w Subiekcie: jest (podaje numer i kwotę) albo nie ma (można wystawić ponownie)."""
+    _oznacz_przerwane()
+    numer = (numer or "").strip()
+    if numer:
+        kwota = _kwota(brutto, "kwota brutto")
+        r = query_one("""UPDATE faktury_subiekt SET status='wystawiona', invoice_no=%s, invoice_gross=%s, error='', issued_at=now()
+                          WHERE id=%s AND status='do_sprawdzenia' RETURNING id""", (numer, kwota, faktura_id))
+    else:
+        r = query_one("UPDATE faktury_subiekt SET status='anulowana' WHERE id=%s AND status='do_sprawdzenia' RETURNING id", (faktura_id,))
+    if not r:
+        _faktura(faktura_id)
+        raise HTTPException(409, "To zlecenie nie wymaga sprawdzenia")
+    return _faktura(faktura_id)
+
+
+def pdf(faktura_id: str) -> Dict[str, Any]:
+    r = query_one("SELECT invoice_no, pdf FROM faktury_subiekt WHERE id=%s", (faktura_id,))
+    if not r or r["pdf"] is None:
+        raise HTTPException(404, "Nie ma PDF tej faktury — wydrukuj ją z Subiekta")
+    return {"numer": r["invoice_no"], "pdf": bytes(r["pdf"])}
+
+
+# ── Program przy Subiekcie ─────────────────────────────────────────────
+
+def pobierz(podmiot: str = "") -> Optional[Dict[str, Any]]:
+    """Znak życia programu i — jeśli czeka — jedno zlecenie. Każde wydajemy tylko raz."""
+    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s WHERE id=1", ((podmiot or "")[:120],))
+    r = query_one("""UPDATE faktury_subiekt SET status='w_toku', claimed_at=now()
+                      WHERE id=(SELECT id FROM faktury_subiekt WHERE status='czeka' ORDER BY created_at, id
+                                 LIMIT 1 FOR UPDATE SKIP LOCKED)
+                  RETURNING id, client_id, currency, wdt, lines, net_value""")
+    if not r:
+        return None
+    k = query_one("SELECT name, nip, country, rozl_termin_fv FROM clients WHERE id=%s", (r["client_id"],)) or {}
+    return {"id": r["id"], "waluta": r["currency"], "wdt": bool(r["wdt"]), "netto": float(r["net_value"]),
+            "termin_dni": int(k.get("rozl_termin_fv") or 0),
+            "klient": {"nazwa": k.get("name") or "", "nip": k.get("nip") or "", "kraj": k.get("country") or "PL"},
+            "pozycje": [{"nazwa": l["name"], "kg": l["kg"], "cena": l["price"]} for l in _json(r["lines"])]}
+
+
+def _kwota(v: Any, co: str) -> Decimal:
+    try:
+        d = Decimal(str(v).replace(",", ".").replace(" ", ""))
+        if not d.is_finite() or d <= 0:
+            raise ValueError
+    except (ArithmeticError, ValueError):
+        raise HTTPException(400, f"Nieprawidłowa {co}")
+    return d.quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def wynik(faktura_id: str, dane: Dict[str, Any]) -> Dict[str, Any]:
+    """Faktura powstała. Powtórzone zgłoszenie tego samego numeru niczego nie zmienia."""
+    numer = str(dane.get("numer") or "").strip()
+    if not numer:
+        raise HTTPException(400, "Brak numeru faktury")
+    brutto = _kwota(dane.get("brutto"), "kwota brutto")
+    netto = _kwota(dane.get("netto"), "kwota netto")
+    termin = None
+    if dane.get("termin"):
+        try:
+            termin = date.fromisoformat(str(dane["termin"])[:10])
+        except ValueError:
+            raise HTTPException(400, "Nieprawidłowy termin płatności")
+    plik = None
+    if dane.get("pdf"):
+        try:
+            plik = base64.b64decode(dane["pdf"], validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(400, "Nieprawidłowy plik PDF")
+        if not plik.startswith(b"%PDF") or len(plik) > _MAX_PDF:
+            raise HTTPException(400, "Nieprawidłowy plik PDF")
+    r = query_one("""UPDATE faktury_subiekt SET status='wystawiona', invoice_no=%s, invoice_net=%s, invoice_gross=%s,
+                            invoice_vat=%s, due_date=%s, pdf=COALESCE(%s, pdf), error=%s, issued_at=COALESCE(issued_at, now())
+                      WHERE id=%s AND (status IN ('w_toku','do_sprawdzenia') OR (status='wystawiona' AND invoice_no=%s)) RETURNING id""",
+                  (numer, netto, brutto, brutto - netto, termin, plik, str(dane.get("uwaga") or "")[:500], faktura_id, numer))
+    if not r:
+        _faktura(faktura_id)
+        raise HTTPException(409, "To zlecenie jest już zamknięte")
+    logger.info("faktura_subiekt.wystawiona", extra={"faktura_id": faktura_id, "numer": numer})
+    return {"ok": True}
+
+
+def blad(faktura_id: str, komunikat: str, mogla_powstac: bool) -> Dict[str, Any]:
+    r = query_one("UPDATE faktury_subiekt SET status=%s, error=%s WHERE id=%s AND status='w_toku' RETURNING id",
+                  ("do_sprawdzenia" if mogla_powstac else "blad", (komunikat or "Nieznany błąd Subiekta")[:500], faktura_id))
+    if not r:
+        _faktura(faktura_id)
+        raise HTTPException(409, "To zlecenie jest już zamknięte")
+    logger.warning("faktura_subiekt.blad", extra={"faktura_id": faktura_id, "mogla_powstac": mogla_powstac})
+    return {"ok": True}
+
+
+# ── Papiery kursu i rozrachunki ────────────────────────────────────────
+
+def sprawdz_decyzje(loading_id: str, decyzje: List[Dict[str, Any]]) -> None:
+    """Papiery nie mogą rozjechać się z wystawioną fakturą: ten sam numer i te same kilogramy."""
+    po = {f["order_id"]: f for f in faktury_kursu(loading_id)}
+    for d in decyzje or []:
+        f = po.get(str(d.get("order_id") or ""))
+        if not f or f["status"] == "blad":
+            continue
+        kto = f["client_name"] or "odbiorca"
+        if f["status"] != "wystawiona":
+            raise HTTPException(409, f"{kto}: faktura jest w trakcie wystawiania w Subiekcie — poczekaj na numer")
+        if abs(float(d.get("cel_kg") or 0) - float(f["cel_kg"])) > 1e-6 or str(d.get("invoice_no") or "").strip() != f["invoice_no"]:
+            raise HTTPException(409, f"{kto}: faktura {f['invoice_no']} jest na {float(f['kg']):g} kg — papiery muszą mieć ten sam numer i te same kilogramy")
+
+
+def dopisz_kwoty(loading_id: str) -> None:
+    """Kwoty faktur z Subiekta do rozrachunków (pierwsze wpisanie kwoty FV z kursu). Nigdy nie blokuje papierów."""
+    from app.services.rozliczenia_service import edytuj_dokument
+    for f in query_all("SELECT client_id, currency, invoice_no, invoice_gross, due_date FROM faktury_subiekt "
+                       "WHERE loading_id=%s AND status='wystawiona' AND invoice_gross IS NOT NULL", (loading_id,)):
+        try:
+            d = query_one("SELECT id, waluta FROM rozl_dokumenty WHERE client_id=%s AND numer=%s AND zrodlo='kurs' "
+                          "AND kwota IS NULL AND usuniety_at IS NULL", (f["client_id"], f["invoice_no"]))
+            if not d:
+                continue
+            if d["waluta"] != f["currency"]:
+                # Kwota w złej walucie zafałszowałaby saldo — zostaje „czeka na kwotę".
+                logger.warning("faktura_subiekt.inna_waluta_salda", extra={"numer": f["invoice_no"]})
+                continue
+            zmiany: Dict[str, Any] = {"kwota": f["invoice_gross"]}
+            if f["due_date"]:
+                zmiany["termin"] = f["due_date"].isoformat()
+            edytuj_dokument(d["id"], zmiany, "Subiekt")
+        except Exception:
+            logger.exception("faktura_subiekt.kwota_do_salda", extra={"numer": f["invoice_no"]})

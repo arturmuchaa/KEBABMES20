@@ -23,6 +23,7 @@ if TEST_DATABASE_URL:
 
 # Tabele czyszczone przed każdym testem integracyjnym (CASCADE łapie zależne).
 _TRUNCATE = [
+    "faktury_subiekt", "subiekt_polaczenie",
     "inwentaryzacja_wiersze", "inwentaryzacje",
     "zamkniecie_dnia_wpisy", "zamkniecie_dnia",
     "vat_ue_checks",

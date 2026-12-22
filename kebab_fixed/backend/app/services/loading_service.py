@@ -972,8 +972,12 @@ def wystaw_z_kursu(loading_id: str, decyzje: List[Dict[str, Any]],
     ostrzeżenie — nigdy blokada.
     """
     from app.services.vat_ue_service import dopelnij_kurs
+    from app.services import faktury_subiekt_service
+    faktury_subiekt_service.sprawdz_decyzje(loading_id, decyzje)
     dopelnij_kurs(loading_id, operator)
-    return _wystaw_z_kursu_atomowo(loading_id, decyzje, forma_cmr, hdi_fv)
+    wynik = _wystaw_z_kursu_atomowo(loading_id, decyzje, forma_cmr, hdi_fv)
+    faktury_subiekt_service.dopisz_kwoty(loading_id)
+    return wynik
 
 
 @atomic_operation

@@ -108,6 +108,7 @@ def create_app() -> FastAPI:
         druk,
         biuro,
         cennik,
+        faktury_subiekt,
         label_designs,
         live,
         suppliers,
@@ -268,10 +269,12 @@ def create_app() -> FastAPI:
         druk,
         biuro,
         cennik,
+        faktury_subiekt,
         label_designs,
         live,
     ):
         app.include_router(getattr(mod, "router", mod))
+    app.include_router(faktury_subiekt.agent_router)
 
     # ── Root + SPA fallback ───────────────────────────────────────
     _dist = str(settings.dist_dir)

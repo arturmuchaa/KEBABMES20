@@ -27,6 +27,9 @@ PUBLIC_PREFIXES = (
     # nigdy nie mógł zadziałać.
     "/api/desktop-updates",
     "/api/admin/desktop-updates",
+    # Program przy Subiekcie: bez sesji, każda trasa sprawdza własny kod
+    # połączenia (X-Subiekt-Token) w `routes/faktury_subiekt.py`.
+    "/api/subiekt-agent",
 )
 
 # Endpointy dostępne każdemu zalogowanemu

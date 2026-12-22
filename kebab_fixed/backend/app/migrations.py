@@ -2282,6 +2282,43 @@ _DDL: list[str] = [
         changed_at      TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
     "CREATE INDEX IF NOT EXISTS ix_client_price_history ON client_price_history (client_id, changed_at DESC)",
+    # Faktury wystawiane w Subiekcie GT z papierów kursu (22.12.2026).
+    """CREATE TABLE IF NOT EXISTS subiekt_polaczenie (
+        id           INTEGER PRIMARY KEY CHECK (id = 1),
+        token_hash   TEXT NOT NULL,
+        podmiot      TEXT NOT NULL DEFAULT '',
+        last_seen_at TIMESTAMPTZ,
+        created_by   TEXT NOT NULL DEFAULT '',
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    """CREATE TABLE IF NOT EXISTS faktury_subiekt (
+        id            TEXT PRIMARY KEY,
+        loading_id    TEXT NOT NULL,
+        order_id      TEXT NOT NULL,
+        client_id     TEXT NOT NULL,
+        client_name   TEXT NOT NULL DEFAULT '',
+        currency      TEXT NOT NULL CHECK (currency IN ('PLN','EUR')),
+        wdt           BOOLEAN NOT NULL,
+        cel_kg        NUMERIC(12,3) NOT NULL,
+        kg            NUMERIC(12,3) NOT NULL,
+        lines         JSONB NOT NULL,
+        net_value     NUMERIC(14,2) NOT NULL,
+        status        TEXT NOT NULL CHECK (status IN ('czeka','w_toku','wystawiona','blad','do_sprawdzenia','anulowana')),
+        invoice_no    TEXT NOT NULL DEFAULT '',
+        invoice_net   NUMERIC(14,2),
+        invoice_vat   NUMERIC(14,2),
+        invoice_gross NUMERIC(14,2),
+        due_date      DATE,
+        pdf           BYTEA,
+        error         TEXT NOT NULL DEFAULT '',
+        created_by    TEXT NOT NULL DEFAULT '',
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+        claimed_at    TIMESTAMPTZ,
+        issued_at     TIMESTAMPTZ
+    )""",
+    # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_faktury_subiekt_wysylka ON faktury_subiekt (loading_id, order_id) "
+    "WHERE status IN ('czeka','w_toku','wystawiona','do_sprawdzenia')",
     # Historia sprawdzeń = dowód dla urzędu przy WDT 0 %: numer potwierdzenia
     # VIES i do jakiej wysyłki (kurs / zamówienie / WZ) sprawdzenie należy.
     """CREATE TABLE IF NOT EXISTS vat_ue_checks (
