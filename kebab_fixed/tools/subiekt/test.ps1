@@ -23,6 +23,7 @@ class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { ret
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
 function Start-Sleep { }
 function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers, $TimeoutSec)
+  if ($global:zlyKod) { $w = [Exception]::new('401'); $w | Add-Member Response ([pscustomobject]@{ StatusCode = 401 }); throw $w }
   if ($global:bezSieci -gt 0 -and $Uri -notmatch 'pobierz') { $global:bezSieci--; throw 'siec' }
   $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
   if ($Uri -match 'pobierz') { $z = $global:kolejka; $global:kolejka = $null; return [pscustomobject]@{ zlecenie = $z } }
@@ -50,4 +51,9 @@ $global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do s
 $global:bezPdf = $true; Bieg (Zlecenie @{}); Sprawdz 'bez PDF numer i tak wraca' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'PDF'); $global:bezPdf = $false
 $global:bezSieci = 2; Bieg (Zlecenie @{}) 3; Sprawdz 'zerwany internet: numer wraca, jedna faktura' ($global:zapisane.Count -eq 1 -and @($global:odebrane).Count -eq 1 -and $global:odebrane[0].c.numer -eq 'FS 1/12/2026')
 Sprawdz 'nic nie zostalo do wyslania' (@(Get-ChildItem "$global:prac/wyslane" -Filter *.json).Count -eq 0)
+Sprawdz 'certyfikat: przyjmuje tylko ten wpisany' ([ProtrimaCert]::Odcisk.Length -eq 64 -and -not [ProtrimaCert]::Sprawdz($null, $null, $null, 'None'))
+$c = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=obcy', [Security.Cryptography.RSA]::Create(2048), 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([DateTimeOffset]::Now, [DateTimeOffset]::Now.AddDays(1))
+$przed = [ProtrimaCert]::Sprawdz($null, $c, $null, 'None'); [ProtrimaCert]::Odcisk = $c.GetCertHashString('SHA256')
+Sprawdz 'certyfikat: obcy odrzucony, znany przyjety' (-not $przed -and [ProtrimaCert]::Sprawdz($null, $c, $null, 'RemoteCertificateChainErrors'))
+$global:zlyKod = $true; Bieg $null 3; Sprawdz 'zly kod: program prosi o nowy' (-not (Get-Content "$global:prac/ustawienia.json" -Raw | ConvertFrom-Json).kod)
 Write-Host "razem: $script:ile"; if ($global:zle) { exit 1 }

@@ -1,0 +1,159 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { FileText, Plug } from 'lucide-react'
+import { useApp, Dialog } from '../../shell/context'
+import { FlagIcon } from '../../ui/Glyphs'
+import { kg } from '../../data/model'
+import { fakturySubiektApi, type FakturaSubiekt, type PropozycjaFaktury, type StanSubiekta, type WalutaCennika } from '@/lib/api'
+import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
+
+const kwota = (n: number, w: string) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as never })} ${w === 'EUR' ? '€' : 'zł'}`
+const komunikat = (e: unknown, domyslny: string) => (e instanceof Error ? e.message : domyslny)
+/** Zaokrąglenie pozycji do groszy jak na serwerze i w Subiekcie. */
+const wartosc = (kilo: number, cena: number) => Math.round((kilo * cena + Number.EPSILON) * 100) / 100
+
+/** Faktury kursu i połączenie z Subiektem; częściej pytamy tylko, gdy coś się wystawia. */
+export function useFakturyKursu(kursId: string, active: boolean) {
+  const [lista, setLista] = useState<FakturaSubiekt[]>([])
+  const [stan, setStan] = useState<StanSubiekta | null>(null)
+  const odswiez = useCallback(async () => {
+    const [f, s] = await Promise.all([fakturySubiektApi.kurs(kursId).catch(() => null), fakturySubiektApi.stan().catch(() => null)])
+    if (f) setLista(f)
+    if (s) setStan(s)
+  }, [kursId])
+  const trwa = lista.some(f => f.status === 'czeka' || f.status === 'w_toku')
+  useEffect(() => { if (active) void odswiez() }, [active, odswiez])
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => void odswiez(), trwa ? 2000 : 20000)
+    return () => clearInterval(t)
+  }, [active, trwa, odswiez])
+  return { lista, stan, odswiez }
+}
+type Faktury = ReturnType<typeof useFakturyKursu>
+
+export function StanSubiektaChip({ stan, onZmiana }: { stan: StanSubiekta | null; onZmiana: () => Promise<void> }) {
+  const [okno, setOkno] = useState(false)
+  if (!stan) return null
+  return <>
+    <button type="button" className="btn sm ghost" onClick={() => setOkno(true)}>
+      <Plug size={14} />{stan.polaczony ? 'Subiekt połączony' : stan.skonfigurowany ? 'Subiekt niepołączony' : 'Połącz Subiekta'}</button>
+    {okno && <PolaczenieDialog stan={stan} onClose={() => { setOkno(false); void onZmiana() }} />}
+  </>
+}
+
+function PolaczenieDialog({ stan, onClose }: { stan: StanSubiekta; onClose: () => void }) {
+  const [kod, setKod] = useState<string | null>(null)
+  const [blad, setBlad] = useState<string | null>(null)
+  const nowy = () => { setBlad(null); fakturySubiektApi.polacz().then(r => setKod(r.token)).catch(e => setBlad(komunikat(e, 'Nie udało się utworzyć kodu'))) }
+  return (
+    <Dialog title="Połączenie z Subiektem" icon={<Plug size={20} />} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose} data-autofocus>Zamknij</button>{!kod && <button className="btn primary" onClick={nowy}>{stan.skonfigurowany ? 'Nowy kod połączenia' : 'Utwórz kod połączenia'}</button>}</>}>
+      {!kod && (stan.polaczony ? <p>Połączono{stan.podmiot ? <> z bazą <b>{stan.podmiot}</b></> : ''}. Faktury można wystawiać z papierów kursu.</p>
+        : <p>Na komputerze z Subiektem musi być otwarty program <b>START FAKTURY</b>. Bez niego faktury nie da się wystawić stąd.</p>)}
+      {blad && <div className="note crit" role="alert">{blad}</div>}
+      {kod ? <><p>Skopiuj ten kod i wklej go w programie START FAKTURY na komputerze z Subiektem. Pokazujemy go tylko teraz.</p><div className="fs-kod" aria-label="Kod połączenia">{kod}</div></>
+        : stan.skonfigurowany && <p className="muted">Nowy kod odłącza komputer połączony poprzednim kodem.</p>}
+    </Dialog>
+  )
+}
+
+/** Przy odbiorcy: przycisk „Wystaw w Subiekcie” albo stan jego faktury. */
+export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktury }: { kursId: string; orderId: string; klient: string; celKg: number; faktura?: FakturaSubiekt; faktury: Faktury }) {
+  const app = useApp()
+  const [okno, setOkno] = useState<'wystaw' | 'sprawdz' | null>(null)
+  if (!faktury.stan?.skonfigurowany && !faktura) return null
+  const zamknij = () => { setOkno(null); void faktury.odswiez() }
+  const wycofaj = () => { fakturySubiektApi.anuluj(faktura!.id).then(() => faktury.odswiez()).catch(e => { app.toast({ kind: 'warn', title: 'Nie wycofano faktury', detail: komunikat(e, '') }); void faktury.odswiez() }) }
+  const st = faktura?.status
+  return <>
+    <span className="fs-stan" aria-live="polite">
+      {(!faktura || st === 'blad') && <button type="button" className="btn" disabled={!faktury.stan?.polaczony} onClick={() => setOkno('wystaw')} aria-label={`Wystaw fakturę w Subiekcie, ${klient}`}
+        data-tip={faktury.stan?.polaczony ? 'ceny z cennika klienta, można je zmienić' : 'na komputerze z Subiektem uruchom START FAKTURY'}><FileText size={15} />{st === 'blad' ? 'Wystaw ponownie' : 'Wystaw w Subiekcie'}</button>}
+      {st === 'czeka' && <><span className="tag info">czeka na Subiekta</span><button type="button" className="btn sm ghost" onClick={wycofaj}>Wycofaj</button></>}
+      {st === 'w_toku' && <span className="tag info">Subiekt wystawia…</span>}
+      {st === 'wystawiona' && <span className="tag ok">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (wydrukuj z Subiekta)'}</span>}
+      {st === 'do_sprawdzenia' && <button type="button" className="btn" onClick={() => setOkno('sprawdz')}><FlagIcon level="warn" size={15} />Sprawdź fakturę w Subiekcie</button>}
+    </span>
+    {st === 'blad' && <div className="note crit" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="crit" size={15} /><div><b>Faktura nie powstała.</b> {faktura!.error}</div></div>}
+    {okno === 'wystaw' && <WystawDialog kursId={kursId} orderId={orderId} klient={klient} celKg={celKg} onClose={zamknij} />}
+    {okno === 'sprawdz' && faktura && <SprawdzDialog f={faktura} onClose={zamknij} />}
+  </>
+}
+
+function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: string; orderId: string; klient: string; celKg: number; onClose: () => void }) {
+  const [p, setP] = useState<PropozycjaFaktury | null>(null)
+  const [waluta, setWaluta] = useState<WalutaCennika>('PLN')
+  const [ceny, setCeny] = useState<string[]>([])
+  const [zapisz, setZapisz] = useState(false)
+  const [blad, setBlad] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
+  useEffect(() => {
+    fakturySubiektApi.propozycja(kursId, orderId, celKg).then(r => { setP(r); setWaluta(r.currency); setCeny(r.lines.map(l => doPolaCeny(l.price))) })
+      .catch(e => setBlad(komunikat(e, 'Nie udało się przygotować faktury')))
+  }, [kursId, orderId, celKg])
+  const wpisane = ceny.map(cenaZPola)
+  const komplet = !!p && wpisane.every(c => typeof c === 'number')
+  const netto = p ? p.lines.reduce((s, l, i) => s + (typeof wpisane[i] === 'number' ? wartosc(l.kg, wpisane[i] as number) : 0), 0) : 0
+  // Ceny innej niż cennikowa waluty nie porównujemy z cennikiem.
+  const inne = !!p && p.lines.some((l, i) => typeof wpisane[i] === 'number' && (waluta !== p.currency || wpisane[i] !== l.price))
+  const zmienWalute = (w: WalutaCennika) => { if (w === waluta || !p) return; setWaluta(w); setCeny(p.lines.map(l => (w === p.currency ? doPolaCeny(l.price) : ''))) }
+  const wystaw = async () => {
+    if (!p || !komplet || lock.current) return
+    lock.current = true; setBusy(true); setBlad(null)
+    try {
+      await fakturySubiektApi.zlec(kursId, orderId, celKg, waluta, p.lines.map((l, i) => ({ productTypeId: l.productTypeId, recipeId: l.recipeId, price: wpisane[i] as number, zapisz: zapisz && inne })))
+      onClose()
+    } catch (e) { setBlad(komunikat(e, 'Nie udało się zlecić faktury')); lock.current = false; setBusy(false) }
+  }
+  return (
+    <Dialog title={`Faktura: ${klient}`} icon={<FileText size={20} />} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Wróć</button><button className="btn primary" disabled={!komplet || busy} onClick={() => void wystaw()}>{busy ? 'Wysyłam…' : 'Wystaw w Subiekcie'}</button></>}>
+      {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{blad}</div></div>}
+      {!p && !blad && <p className="muted">Przygotowuję fakturę…</p>}
+      {p && <>
+        <div className="row-wrap">
+          <div className="seg" role="group" aria-label="Waluta faktury">{(['PLN', 'EUR'] as const).map(w => <button key={w} type="button" aria-pressed={waluta === w} onClick={() => zmienWalute(w)}>{w}</button>)}</div>
+          <span className={p.wdt ? 'tag info' : 'tag outline'}>{p.wdt ? 'WDT, VAT 0 %' : 'z VAT'}</span>
+          {p.powod && <span className="tag warn">{p.powod}</span>}
+        </div>
+        <table className="tbl fs-tbl" aria-label="Pozycje faktury">
+          <thead><tr><th>Rodzaj kebabu</th><th className="num">Ilość</th><th className="num">Cena netto</th><th className="num">Wartość netto</th></tr></thead>
+          <tbody>{p.lines.map((l, i) => {
+            const c = wpisane[i], zla = c === undefined
+            return (
+              <tr key={`${l.productTypeId}|${l.recipeId}`} className="row">
+                <td className="strong">{l.name}</td><td className="num">{kg(l.kg)}</td>
+                <td className="num"><span className="wz-p-in"><input className={`field num${zla ? ' invalid' : ''}`} inputMode="decimal" value={ceny[i]} placeholder="wpisz" aria-label={`Cena za kg: ${l.name}`} aria-invalid={zla}
+                  {...(i === 0 ? { 'data-autofocus': true } : {})} onFocus={e => e.currentTarget.select()} onChange={e => { const v = e.target.value; setCeny(s => s.map((x, j) => (j === i ? v : x))) }} /><span>{waluta === 'EUR' ? '€' : 'zł'}/kg</span></span></td>
+                <td className="num">{typeof c === 'number' ? kwota(wartosc(l.kg, c), waluta) : '—'}</td>
+              </tr>)
+          })}</tbody>
+        </table>
+        <div className="fs-suma"><span className="muted">{kg(p.kg)}, razem netto</span><b>{kwota(netto, waluta)}</b></div>
+        {inne && <label className="ko-chk"><input type="checkbox" className="cbx" checked={zapisz} onChange={e => setZapisz(e.target.checked)} /> Zapisz te ceny w cenniku klienta</label>}
+        {!komplet && <p className="muted">Wpisz cenę przy każdej pozycji.</p>}
+      </>}
+    </Dialog>
+  )
+}
+
+/** Nie wiadomo, czy faktura powstała (np. zgasł komputer) — rozstrzyga człowiek po sprawdzeniu w Subiekcie. */
+function SprawdzDialog({ f, onClose }: { f: FakturaSubiekt; onClose: () => void }) {
+  const [numer, setNumer] = useState(''); const [brutto, setBrutto] = useState('')
+  const [blad, setBlad] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const b = Number(brutto.replace(/\s/g, '').replace(',', '.'))
+  const zapisz = (n: string | null) => { setBusy(true); setBlad(null); fakturySubiektApi.rozstrzygnij(f.id, n, n ? b : null).then(onClose).catch(e => { setBlad(komunikat(e, 'Nie zapisano')); setBusy(false) }) }
+  return (
+    <Dialog title={`Sprawdź fakturę: ${f.clientName}`} icon={<FlagIcon level="warn" size={20} />} onClose={onClose}
+      footer={<><button className="btn" disabled={busy} onClick={() => zapisz(null)}>Nie ma jej w Subiekcie</button><button className="btn primary" disabled={busy || !numer.trim() || !(b > 0)} onClick={() => zapisz(numer.trim())}>Jest, zapisz numer</button></>}>
+      <p>{f.error}</p>
+      <p>Otwórz Subiekta i poszukaj faktury dla tego klienta na <b>{kwota(f.netValue, f.currency)}</b> netto. Dopiero potem wybierz, żeby nie powstały dwie.</p>
+      {blad && <div className="note crit" role="alert">{blad}</div>}
+      <div className="row-wrap">
+        <label className="fld"><span className="label">Numer z Subiekta</span><input className="field" value={numer} placeholder="FS 11/12/2026" onChange={e => setNumer(e.target.value)} data-autofocus /></label>
+        <label className="fld"><span className="label">Kwota brutto ({f.currency})</span><input className="field num" inputMode="decimal" value={brutto} onChange={e => setBrutto(e.target.value)} /></label>
+      </div>
+    </Dialog>
+  )
+}

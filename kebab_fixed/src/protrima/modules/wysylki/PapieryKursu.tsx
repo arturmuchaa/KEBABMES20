@@ -14,6 +14,7 @@ import {
 } from './kurs'
 import { PapierChip, useZaznaczonePapiery, zapiszPapiery } from './Papiery'
 import { SaldoNaWz } from './SaldoNaWz'
+import { FakturaOdbiorcy, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 
 const dzisIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -81,8 +82,27 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   useEffect(() => { void wczytaj() }, [wczytaj])
   useEffect(() => { carriersApi.list().then(setCarriers).catch(() => setCarriers([])) }, [])
 
+  const faktury = useFakturyKursu(kursId, active)
+  // Numer z Subiekta sam wchodzi do papierów; kilogramy zostają takie jak na fakturze.
+  useEffect(() => {
+    const gotowe = faktury.lista.filter(f => f.status === 'wystawiona')
+    if (!gotowe.length || !kurs) return
+    setDecyzje(s => {
+      let zmiana = false
+      const n = { ...s }
+      for (const f of gotowe) {
+        const p = kurs.pozycje.find(x => x.order_id === f.orderId)
+        if (!p) continue
+        const d = n[f.orderId] ?? PUSTA_DECYZJA
+        if (d.fakturaNr === f.invoiceNo && Math.abs(kgNaFakture(p, d) - f.celKg) < 1e-6) continue
+        n[f.orderId] = { ...wpiszKg(p, d, 'fv', String(f.celKg).replace('.', ',')), fakturaNr: f.invoiceNo }; zmiana = true
+      }
+      return zmiana ? n : s
+    })
+  }, [faktury.lista, kurs])
+  const wTrakcie = faktury.lista.some(f => f.status === 'czeka' || f.status === 'w_toku' || f.status === 'do_sprawdzenia')
   const czekajace = doWystawienia(kurs)
-  const wynik = useMemo(() => zamowieniaDoWystawienia(kurs, decyzje), [kurs, decyzje])
+  const wynik = useMemo(() => (wTrakcie ? { blad: 'Poczekaj na numer faktury z Subiekta.' } : zamowieniaDoWystawienia(kurs, decyzje)), [kurs, decyzje, wTrakcie])
   const wszystkiePapiery = useMemo(() => papieryKursu(kurs, dzisIso(), 'wszystkie'), [kurs])
 
   // Do zaznaczania: każdy papier kursu (raz), także zestawienie należności odbiorcy z WZ.
@@ -139,8 +159,9 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
 
           {czekajace.length > 0 && <>
             <div className="sect-h"><h3><Truck size={16} style={{ verticalAlign: -3 }} /> Do wystawienia · {czekajace.length}</h3>
-              <span className="sub">przy każdym odbiorcy wpisz kilogramy na fakturę albo na WZ — drugie pole policzy się samo</span></div>
-            {czekajace.map(p => <KartaOdbiorcy key={p.order_id} p={p} vatUe={plakietka(p)} d={decyzje[p.order_id] ?? PUSTA_DECYZJA} zmien={d => setDecyzje(s => ({ ...s, [p.order_id]: d }))} />)}
+              <span className="sub">przy każdym odbiorcy wpisz kilogramy na fakturę albo na WZ — drugie pole policzy się samo</span>
+              <span style={{ marginLeft: 'auto' }}><StanSubiektaChip stan={faktury.stan} onZmiana={faktury.odswiez} /></span></div>
+            {czekajace.map(p => <KartaOdbiorcy key={p.order_id} p={p} kursId={kursId} faktury={faktury} vatUe={plakietka(p)} d={decyzje[p.order_id] ?? PUSTA_DECYZJA} zmien={d => setDecyzje(s => ({ ...s, [p.order_id]: d }))} />)}
             <div className="box ov-card">
               <h4>Dane na listy przewozowe (CMR) — wspólne dla kursu</h4>
               <div className="kurs-tr">
@@ -218,7 +239,7 @@ const opisUkladu = (p: PozycjaKursu, d: Decyzja) => {
  * Jeden odbiorca kursu: szybki wybór (całość na fakturę / podział / całość na WZ)
  * i dwa połączone pola kg — wpis w jednym przelicza drugie z tego, co wyjechało.
  */
-function KartaOdbiorcy({ p, d, zmien, vatUe }: { p: PozycjaKursu; d: Decyzja; zmien: (d: Decyzja) => void; vatUe?: React.ReactNode }) {
+function KartaOdbiorcy({ p, d, zmien, vatUe, kursId, faktury }: { p: PozycjaKursu; kursId: string; faktury: ReturnType<typeof useFakturyKursu>; d: Decyzja; zmien: (d: Decyzja) => void; vatUe?: React.ReactNode }) {
   const kto = p.client_name ?? ''
   const u = uklad(p, d)
   const fv = kgNaFakture(p, d), wz = kgNaWz(p, d)
@@ -226,6 +247,9 @@ function KartaOdbiorcy({ p, d, zmien, vatUe }: { p: PozycjaKursu; d: Decyzja; zm
   const baza = kgSprzedazy(p), usluga = p.kg_usluga ?? 0
   const procFv = baza > 0 ? Math.min(100, Math.max(0, (fv / baza) * 100)) : 0
   const ustaw = (patch: Partial<Decyzja>) => zmien({ ...d, ...patch })
+  const faktura = faktury.lista.find(f => f.orderId === p.order_id)
+  // Od zlecenia faktury jej kilogramów nie można już zmienić w papierach.
+  const zamkniete = !!faktura && faktura.status !== 'blad'
   const glowka = <div className="ko-h"><b>{p.client_name || '—'}</b><span className="muted">{p.order_no}</span>
     <span className="ko-kg">wyjechało <b>{kg(p.kg_zaladowane)}</b> · {num(p.zaladowano.length)} poz.
       {usluga > 0 && <> · <span className="tag info" data-tip="Towar usługobiorcy: WM i osobne HDI „usługa”, bez WZ i faktury">w tym usługa {kg(usluga)}</span></>}</span>
@@ -240,7 +264,7 @@ function KartaOdbiorcy({ p, d, zmien, vatUe }: { p: PozycjaKursu; d: Decyzja; zm
     <div className="box kurs-odb" aria-label={`Odbiorca ${kto}`}>
       {glowka}
       {usluga > 0 && <div className="faint ko-nota ko-usluga">Na fakturę i WZ dzielisz tylko sprzedaż: {kg(baza)}. Usługa {kg(usluga)} dostaje osobne HDI usługa.</div>}
-      <div className="ko-podzial">
+      <fieldset className="ko-podzial ko-fs" disabled={zamkniete}>
         <div className="seg" role="group" aria-label={`Faktura i WZ — ${kto}`}>
           <button type="button" aria-pressed={u === 'fv'} onClick={() => zmien(calosc(p, d, 'fv'))}>Całość na fakturę</button>
           <button type="button" aria-pressed={u === 'podzial'} onClick={() => { if (u !== 'podzial') zmien(wpiszKg(p, d, 'fv', String(Math.round(baza / 2)))) }}>Podział</button>
@@ -256,12 +280,13 @@ function KartaOdbiorcy({ p, d, zmien, vatUe }: { p: PozycjaKursu; d: Decyzja; zm
           <div className="ko-bar"><span className="ko-bar-fv" style={{ width: `${procFv}%` }} /></div>
           <div className="ko-bar-l"><span>faktura {kg(fv)}</span><span>WZ {kg(wz)}</span></div>
         </div>
-      </div>
+      </fieldset>
       <div className="ko-f">
         {u !== 'wz'
           ? <>
             <label className="fld"><span className="label">Nr faktury (CMR, pole 5)</span>
-              <input className="field" value={d.fakturaNr} placeholder="FV 11/10/2026" onChange={e => ustaw({ fakturaNr: e.target.value })} aria-label={`Nr faktury, ${kto}`} /></label>
+              <input className="field" value={d.fakturaNr} readOnly={zamkniete} placeholder="FV 11/10/2026" onChange={e => ustaw({ fakturaNr: e.target.value })} aria-label={`Nr faktury, ${kto}`} /></label>
+            <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} faktura={faktura} faktury={faktury} />
             <label className="ko-chk"><input type="checkbox" className="cbx" checked={d.hdiFv} onChange={e => ustaw({ hdiFv: e.target.checked })} />HDI także do faktury <span className="faint">(drugie, obok HDI na całość)</span></label>
           </>
           : <span className="muted ko-nota">Całość na WZ: powstanie WZ dla klienta, HDI i CMR na całość — bez dokumentów do faktury.</span>}

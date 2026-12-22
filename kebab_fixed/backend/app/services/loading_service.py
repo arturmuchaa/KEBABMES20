@@ -848,6 +848,10 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
                 "SELECT id, number, scope FROM cmr_documents WHERE order_id=%s "
                 "AND (loading_id=%s OR (loading_id IS NULL AND %s)) ORDER BY created_at", (oid, loading_id, legacy_scope)),
             "palety": palety_kursu_service.druki_palet(oid, loading_id),
+            # Faktura z Subiekta do druku razem z kompletem (22.12.2026).
+            "faktura": query_one(
+                "SELECT id, invoice_no AS number FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s "
+                "AND status='wystawiona' AND pdf IS NOT NULL", (loading_id, oid)),
         })
     return {**kurs, "pozycje": pozycje}
 

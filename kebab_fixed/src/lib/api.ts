@@ -3292,6 +3292,31 @@ export const cennikApi = {
     currency: h.currency, oldPrice: h.old_price ?? null, newPrice: h.new_price ?? null, changedBy: h.changed_by ?? '', changedAt: h.changed_at,
     productTypeName: h.product_type_name ?? '', recipeName: h.recipe_name ?? '' }))),
 }
+/** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
+export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana'
+export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string }
+export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; kg: number; price: number | null }
+export interface PropozycjaFaktury { clientName: string; currency: WalutaCennika; wdt: boolean; powod: string; kg: number; lines: PozycjaFaktury[] }
+export interface StanSubiekta { skonfigurowany: boolean; polaczony: boolean; podmiot: string; ostatnio: string | null }
+const mapFakturaSubiekt = (r: any): FakturaSubiekt => ({ id: r.id, orderId: r.order_id, clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt,
+  celKg: Number(r.cel_kg ?? 0), kg: Number(r.kg ?? 0), netValue: Number(r.net_value ?? 0), status: r.status, invoiceNo: r.invoice_no ?? '',
+  gross: r.invoice_gross == null ? null : Number(r.invoice_gross), hasPdf: !!r.has_pdf, error: r.error ?? '' })
+export const fakturySubiektApi = {
+  stan: () => get<any>('/faktury-subiekt/stan').then((r): StanSubiekta => ({ skonfigurowany: !!r.skonfigurowany, polaczony: !!r.polaczony, podmiot: r.podmiot ?? '', ostatnio: r.ostatnio ?? null })),
+  polacz: () => post<{ token: string }>('/faktury-subiekt/polacz', {}),
+  propozycja: (loadingId: string, orderId: string, celKg: number) =>
+    post<any>('/faktury-subiekt/propozycja', { loading_id: loadingId, order_id: orderId, cel_kg: celKg }).then((r): PropozycjaFaktury => ({
+      clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt, powod: r.powod ?? '', kg: Number(r.kg),
+      lines: (r.lines ?? []).map((l: any): PozycjaFaktury => ({ productTypeId: l.product_type_id, recipeId: l.recipe_id, name: l.name ?? '', kg: Number(l.kg), price: l.price ?? null })) })),
+  zlec: (loadingId: string, orderId: string, celKg: number, currency: WalutaCennika, lines: Array<{ productTypeId: string; recipeId: string; price: number; zapisz: boolean }>) =>
+    post<any>('/faktury-subiekt', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, currency,
+      lines: lines.map(l => ({ product_type_id: l.productTypeId, recipe_id: l.recipeId, price: l.price, zapisz: l.zapisz })) }).then(mapFakturaSubiekt),
+  kurs: (loadingId: string) => get<any[]>(`/faktury-subiekt/kurs/${encodeURIComponent(loadingId)}`).then(r => (Array.isArray(r) ? r : []).map(mapFakturaSubiekt)),
+  anuluj: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/anuluj`, {}).then(mapFakturaSubiekt),
+  rozstrzygnij: (id: string, numer: string | null, brutto: number | null) =>
+    post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/rozstrzygnij`, { numer, brutto }).then(mapFakturaSubiekt),
+  pdfUrl: (id: string) => `${BASE}/faktury-subiekt/${encodeURIComponent(id)}/pdf`,
+}
 export const companyApi = {
   gus: (nip: string) => get<NipCompany>(`/gus/${encodeURIComponent(nip)}`),
   vies: (vat: string) => get<ViesCompany>(`/vies/lookup?vat=${encodeURIComponent(vat)}`),

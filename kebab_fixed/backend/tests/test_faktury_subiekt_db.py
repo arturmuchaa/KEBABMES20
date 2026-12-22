@@ -70,6 +70,8 @@ def test_od_zlecenia_do_papierow_i_salda(kurs):
     [w] = svc.faktury_kursu(kurs)
     assert (w["status"], w["invoice_no"], w["has_pdf"]) == ("wystawiona", "FS 1/12/2026", True)
     assert svc.pdf(f["id"])["pdf"].startswith(b"%PDF")
+    from app.services.loading_service import zaladunek
+    assert zaladunek(kurs)["pozycje"][0]["faktura"] == {"id": f["id"], "number": "FS 1/12/2026"}  # do druku z kompletem
 
     wystaw_z_kursu(kurs, [{"order_id": "o1", "cel_kg": 300.0, "invoice_no": "FS 1/12/2026"}], FORMA)
     [r] = query_all("SELECT numer, kwota, termin, stan_zrodla, kg FROM rozl_dokumenty WHERE zrodlo='kurs'")

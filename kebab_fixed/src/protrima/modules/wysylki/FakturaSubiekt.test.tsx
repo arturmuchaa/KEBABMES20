@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import React from 'react'
+import { AppCtx, type AppApi } from '../../shell/context'
+
+/** Faktury z papierów kursu przez Subiekta (22.12.2026). Dane fikcyjne. */
+const fs = vi.hoisted(() => ({ stan: vi.fn(), polacz: vi.fn(), propozycja: vi.fn(), zlec: vi.fn(), kurs: vi.fn(), anuluj: vi.fn(), rozstrzygnij: vi.fn(), pdfUrl: (id: string) => `/fv/${id}` }))
+const zal = vi.hoisted(() => ({ get: vi.fn(), wystaw: vi.fn() }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), fakturySubiektApi: fs, zaladunkiApi: zal, carriersApi: { list: () => Promise.resolve([]) }, vatUeApi: { sprawdzKurs: () => Promise.resolve([]) } }))
+vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh: () => Promise.resolve() }) }))
+import { PapieryKursu } from './PapieryKursu'
+import { papieryPozycji } from './kurs'
+
+const KURS = { id: 'k1', plate: 'KR 1', finished_at: null, printed_at: null, pozycje: [
+  { order_id: 'o1', order_no: 'T/1', client_id: 'c1', client_name: 'TESTOWY GMBH', wz_status: 'do_wystawienia', kg_zaladowane: 1000, zaladowano: [], wz: [], hdi: [], cmr: [] }] }
+const F = { id: 'f1', orderId: 'o1', clientName: 'TESTOWY GMBH', currency: 'EUR', wdt: true, celKg: 600, kg: 600, netValue: 1920, status: 'wystawiona', invoiceNo: 'FS 1/12/2026', gross: 1920, hasPdf: true, error: '' }
+const PROP = { clientName: 'TESTOWY GMBH', currency: 'EUR', wdt: true, powod: '', kg: 1000, lines: [
+  { productTypeId: 't1', recipeId: 'r1', name: 'MIX CZERWONA', kg: 600, price: 3.2 }, { productTypeId: 't2', recipeId: 'r1', name: 'YAPRAK CZERWONA', kg: 400, price: null }] }
+let cmds: Array<{ id: string; disabled?: boolean }> = []
+const mount = () => render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><PapieryKursu kursId="k1" active setCmds={c => { cmds = c }} onDone={() => {}} /></AppCtx.Provider>)
+const wystawBtn = () => screen.findByRole('button', { name: 'Wystaw fakturę w Subiekcie, TESTOWY GMBH' }) as Promise<HTMLButtonElement>
+afterEach(cleanup)
+beforeEach(() => {
+  [fs, zal].forEach(o => Object.values(o).forEach(f => 'mockReset' in f && (f as ReturnType<typeof vi.fn>).mockReset()))
+  zal.get.mockResolvedValue(KURS); fs.kurs.mockResolvedValue([]); fs.propozycja.mockResolvedValue(PROP); fs.zlec.mockResolvedValue(F)
+  fs.stan.mockResolvedValue({ skonfigurowany: true, polaczony: true, podmiot: 'TEST', ostatnio: null })
+})
+
+describe('Faktura w Subiekcie', () => {
+  it('ceny z cennika, brakującą trzeba wpisać; zapis do cennika tylko na życzenie', async () => {
+    mount(); fireEvent.click(await wystawBtn())
+    const okno = await screen.findByRole('dialog')
+    const zlec = await within(okno).findByRole('button', { name: 'Wystaw w Subiekcie' }) as HTMLButtonElement
+    expect((await within(okno).findByLabelText('Cena za kg: MIX CZERWONA') as HTMLInputElement).value).toBe('3,20')
+    expect(zlec.disabled).toBe(true)
+    fireEvent.change(within(okno).getByLabelText('Cena za kg: YAPRAK CZERWONA'), { target: { value: '4' } })
+    expect(within(okno).getByText(/^3\s?520,00 €$/)).toBeTruthy()
+    fireEvent.click(zlec); fireEvent.click(zlec)
+    await waitFor(() => expect(fs.zlec).toHaveBeenCalledTimes(1))
+    expect(fs.zlec).toHaveBeenCalledWith('k1', 'o1', 1000, 'EUR', [
+      { productTypeId: 't1', recipeId: 'r1', price: 3.2, zapisz: false }, { productTypeId: 't2', recipeId: 'r1', price: 4, zapisz: false }])
+  })
+  it('zmiana waluty czyści ceny z drugiej waluty', async () => {
+    mount(); fireEvent.click(await wystawBtn())
+    const p = await screen.findByLabelText('Cena za kg: MIX CZERWONA') as HTMLInputElement
+    fireEvent.click(screen.getByRole('button', { name: 'PLN' }))
+    expect(p.value).toBe('')
+  })
+  it('numer i kilogramy z faktury wchodzą do papierów i są zablokowane', async () => {
+    fs.kurs.mockResolvedValue([F]); mount()
+    await waitFor(async () => expect((await screen.findByLabelText('Nr faktury, TESTOWY GMBH') as HTMLInputElement).value).toBe('FS 1/12/2026'))
+    const kg = screen.getByLabelText('kg na fakturę, TESTOWY GMBH') as HTMLInputElement
+    expect(kg.value).toBe('600')
+    expect(kg.closest('fieldset')!.disabled).toBe(true)
+    expect(cmds.find(c => c.id === 'issue')!.disabled).toBe(false)
+  })
+  it('dopóki Subiekt wystawia, kompletu nie można wystawić', async () => {
+    fs.kurs.mockResolvedValue([{ ...F, status: 'w_toku', invoiceNo: '' }]); mount()
+    await screen.findByText('Subiekt wystawia…')
+    expect(cmds.find(c => c.id === 'issue')!.disabled).toBe(true)
+  })
+  it('niepewna faktura: numer z Subiekta albo potwierdzenie, że jej nie ma', async () => {
+    fs.kurs.mockResolvedValue([{ ...F, status: 'do_sprawdzenia', invoiceNo: '', error: 'Zgasł prąd' }]); fs.rozstrzygnij.mockResolvedValue(F); mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Sprawdź fakturę w Subiekcie/ }))
+    const jest = screen.getByRole('button', { name: 'Jest, zapisz numer' }) as HTMLButtonElement
+    expect(jest.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Numer z Subiekta'), { target: { value: 'FS 9/12/2026' } })
+    fireEvent.change(screen.getByLabelText('Kwota brutto (EUR)'), { target: { value: '1 920,00' } })
+    fireEvent.click(jest)
+    await waitFor(() => expect(fs.rozstrzygnij).toHaveBeenCalledWith('f1', 'FS 9/12/2026', 1920))
+  })
+  it('błąd Subiekta widać i można ponowić; niepołączony Subiekt blokuje przycisk', async () => {
+    fs.kurs.mockResolvedValue([{ ...F, status: 'blad', invoiceNo: '', error: 'Nie ma klienta o tym NIP' }])
+    fs.stan.mockResolvedValue({ skonfigurowany: true, polaczony: false, podmiot: '', ostatnio: null }); mount()
+    expect(await screen.findByText(/Nie ma klienta o tym NIP/)).toBeTruthy()
+    expect((await wystawBtn()).disabled).toBe(true)
+  })
+  it('bez połączenia z Subiektem papiery działają jak dotąd', async () => {
+    fs.stan.mockResolvedValue({ skonfigurowany: false, polaczony: false, podmiot: '', ostatnio: null }); mount()
+    await screen.findByRole('button', { name: 'Połącz Subiekta' })
+    expect(screen.queryByRole('button', { name: /Wystaw fakturę w Subiekcie/ })).toBeNull()
+    expect((screen.getByLabelText('Nr faktury, TESTOWY GMBH') as HTMLInputElement).readOnly).toBe(false)
+  })
+  it('PDF faktury jest w komplecie do druku', () => {
+    const p = papieryPozycji({ ...KURS.pozycje[0], faktura: { id: 'f1', number: 'FS 1/12/2026' } })
+    expect(p).toMatchObject([{ key: 'fv-f1', etykieta: 'Faktura', numer: 'FS 1/12/2026', url: '/fv/f1' }])
+  })
+})

@@ -5,14 +5,14 @@
  * faktury tego odbiorcy (pole 5 CMR) i czy drukuje HDI także do faktury.
  * Wystawienie robi serwer jedną operacją (`zaladunkiApi.wystaw`).
  */
-import { cmrApi, containersApi, fetchBlob, hdiApi, openDocumentBlob, rozliczeniaPdf, wzApi, type DrukPalet } from '@/lib/api'
+import { cmrApi, containersApi, fakturySubiektApi, fetchBlob, hdiApi, openDocumentBlob, rozliczeniaPdf, wzApi, type DrukPalet } from '@/lib/api'
 import { drukuj } from '@/lib/print'
 import { doBase64 } from '@/lib/druk/base64'
 import type { RodzajDruku } from '@/lib/druk/rodzaje'
 
 export interface DokKursu { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; date?: string | null; status?: string | null; loading_status?: string | null }
 /** Tyle wystarczy, żeby złożyć listę papierów: pozycja kursu albo dokumenty zamówienia. */
-export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz'>
+export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'faktura'>
 export interface PozycjaKursu {
   order_id: string
   order_no: string | null
@@ -37,6 +37,8 @@ export interface PozycjaKursu {
   kg_fv_podzial?: number | null
   /** Druk „WZ na PALETY” — palety zwrotne, które wyjechały tym kursem do klienta. */
   palety?: DrukPalet[]
+  /** Faktura wystawiona w Subiekcie z tego kursu — tylko gdy jest jej PDF. */
+  faktura?: { id: string; number: string } | null
 }
 export interface Kurs { id: string; plate: string; finished_at: string | null; printed_at: string | null; pozycje: PozycjaKursu[] }
 
@@ -126,6 +128,7 @@ export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
     ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number) })),
     ...p.hdi.map(d => ({ data: d.date, key: `hdi-${d.id}`, etykieta: d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', numer: d.number, url: hdiApi.pdfUrl(d.id), plik: plik('HDI', d.number) })),
     ...p.cmr.map(d => ({ data: d.date, key: `cmr-${d.id}`, etykieta: d.scope === 'fv' ? 'CMR do faktury' : 'CMR na drogę', numer: d.number, url: cmrApi.pdfUrl(d.id), plik: plik('CMR', d.number) })),
+    ...(p.faktura ? [{ data: null, key: `fv-${p.faktura.id}`, etykieta: 'Faktura', numer: p.faktura.number, url: fakturySubiektApi.pdfUrl(p.faktura.id), plik: plik('FAKTURA', p.faktura.number) }] : []),
     ...(p.palety ?? []).map(d => ({ data: d.date, key: `palety-${d.id}`, etykieta: 'WZ na palety', numer: d.number, url: containersApi.pdfUrl(d.id), plik: plik('PALETY', d.number) })),
   ]
 }

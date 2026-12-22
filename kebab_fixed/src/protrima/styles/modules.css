@@ -663,6 +663,14 @@ div.pstage { cursor: default; }
 .kurs-odb .ko-f { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
 /* Podział faktura / WZ: szybki wybór, dwa połączone pola i pasek proporcji. */
 .kurs-odb .ko-podzial { display: grid; grid-template-columns: auto 130px 130px minmax(180px, 1fr); align-items: end; gap: 14px; }
+.kurs-odb .ko-fs { border: 0; margin: 0; padding: 0; min-width: 0; }
+.kurs-odb .ko-fs:disabled { opacity: .65; }
+.fs-stan { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ctl-h); flex-wrap: wrap; }
+.fs-tbl td { white-space: normal; vertical-align: middle; }
+.fs-tbl .wz-p-in .field { width: 96px; font-weight: 600; }
+.fs-suma { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; }
+.fs-suma b { font-size: 20px; }
+.fs-kod { font-family: var(--mono, monospace); font-size: var(--fs-md); padding: 10px 12px; background: var(--surface-sunk); border-radius: 6px; user-select: all; overflow-wrap: anywhere; }
 .kurs-odb .ko-in { display: inline-flex; align-items: center; gap: 6px; }
 .kurs-odb .ko-in .field { width: 100%; min-width: 0; }
 .kurs-odb .ko-in .unit { color: var(--ink-3); font-size: var(--fs-sm); }

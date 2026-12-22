@@ -18,12 +18,32 @@ function Zapisz-Dziennik([string]$t) {
 }
 
 function Wczytaj-Ustawienia {
-    $u = @{ adres = ''; kod = ''; towar = 'KEBAB  Z KURCZAKA'; vat_wdt_id = 7; platnosc_id = 1 }
+    $u = @{ adres = 'https://91.98.105.107:8443'; certyfikat = '4C0778463D6F6F7B72752B9EE20EAF51012E223AEF7CC3901455FAB0A521210A'; kod = ''; towar = 'KEBAB  Z KURCZAKA'; vat_wdt_id = 7; platnosc_id = 1 }
     if (Test-Path $plikUstawien) {
         $j = Get-Content $plikUstawien -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($k in @($u.Keys)) { if ($null -ne $j.$k) { $u[$k] = $j.$k } }
     }
     return $u
+}
+
+# Serwer ma wlasny certyfikat: ufamy dokladnie temu jednemu, zadnemu innemu obcemu.
+function Zaufaj-Certyfikatowi([string]$odcisk) {
+    if (-not $odcisk) { return }
+    if (-not ('ProtrimaCert' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System; using System.Net.Security; using System.Security.Cryptography; using System.Security.Cryptography.X509Certificates;
+public static class ProtrimaCert {
+    public static string Odcisk = "";
+    public static bool Sprawdz(object s, X509Certificate c, X509Chain l, SslPolicyErrors e) {
+        if (c == null) return false;
+        using (SHA256 h = SHA256.Create()) { return BitConverter.ToString(h.ComputeHash(c.GetRawCertData())).Replace("-", "") == Odcisk; }
+    }
+    public static RemoteCertificateValidationCallback Funkcja() { return new RemoteCertificateValidationCallback(Sprawdz); }
+}
+"@
+    }
+    [ProtrimaCert]::Odcisk = $odcisk.ToUpperInvariant() -replace '[^0-9A-F]', ''
+    [Net.ServicePointManager]::ServerCertificateValidationCallback = [ProtrimaCert]::Funkcja()
 }
 
 function Czysty-Nip([string]$n) { return ($n.ToUpperInvariant() -replace '[^A-Z0-9]', '') }
@@ -146,8 +166,11 @@ function Praca {
         Write-Host '--- FAKTURA PROBNA --- Uzyj firmy TESTOWEJ w Subiekcie, nie prawdziwej.' -ForegroundColor Yellow
         $s = Uruchom-Subiekta
         if ($s.podmiot) { Write-Host "Baza Subiekta: $($s.podmiot)" -ForegroundColor Yellow }
+        else { Write-Host 'Nie umiem odczytac nazwy firmy. Sprawdz ja w oknie Subiekta, zanim potwierdzisz.' -ForegroundColor Yellow }
         if ((Read-Host 'Czy to na pewno firma TESTOWA? Wpisz TAK') -cne 'TAK') { Write-Host 'Przerwane, nic nie wystawiono.'; return }
-        $nip = Read-Host 'NIP klienta (np. z zagranicy, z literami kraju)'
+        $nip = Read-Host 'NIP klienta z tej firmy testowej (zagraniczny z literami kraju)'
+        $t = Read-Host "Symbol towaru z firmy testowej (sam Enter = $($u.towar))"
+        if ($t.Trim()) { $u.towar = $t.Trim() }
         $wdt = (Read-Host 'WDT w euro? (T/N)') -match '^[tT]'
         $z = @{ klient = @{ nazwa = 'proba'; nip = $nip; kraj = 'PL' }; wdt = $wdt; waluta = $(if ($wdt) { 'EUR' } else { 'PLN' }); termin_dni = 7; netto = 660
                 pozycje = @(@{ kg = 100; cena = 3.2 }, @{ kg = 100; cena = 3.4 }) }
@@ -160,13 +183,14 @@ function Praca {
         }
         return
     }
-    if (-not $u.adres -or -not $u.kod) {
-        $u.adres = (Read-Host 'Adres PROTRIMY (z okna Subiekt w PROTRIMIE)').Trim()
-        $u.kod = (Read-Host 'Kod polaczenia (z okna Subiekt w PROTRIMIE)').Trim()
-        if ($u.adres -notmatch '^https://') { throw 'Adres musi zaczynac sie od https://' }
+    if ($u.adres -notmatch '^https://') { throw 'Adres PROTRIMY musi zaczynac sie od https://' }
+    if (-not $u.kod) {
+        $u.kod = (Read-Host 'Kod polaczenia (PROTRIMA: Papiery kursu, przycisk Polacz Subiekta)').Trim()
+        if (-not $u.kod) { throw 'Nie podano kodu polaczenia' }
         $u | ConvertTo-Json | Set-Content $plikUstawien -Encoding UTF8
     }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Zaufaj-Certyfikatowi $u.certyfikat
     $s = Uruchom-Subiekta
     Zapisz-Dziennik "Polaczono z Subiektem ($($s.podmiot)). Zostaw to okno otwarte."
     $cisza = $false; $obieg = 0
@@ -189,6 +213,8 @@ function Praca {
                 Wyslij-Zalegle $u
             }
         } catch {
+            $kod = 0; try { $kod = [int]$_.Exception.Response.StatusCode } catch { }
+            if ($kod -eq 401) { $u.kod = ''; $u | ConvertTo-Json | Set-Content $plikUstawien -Encoding UTF8; throw 'PROTRIMA nie przyjela kodu polaczenia. Uruchom program jeszcze raz i wpisz nowy kod.' }
             if (-not $cisza) { Zapisz-Dziennik "Brak polaczenia z PROTRIMA: $($_.Exception.Message)"; $cisza = $true }
         }
         $obieg++
