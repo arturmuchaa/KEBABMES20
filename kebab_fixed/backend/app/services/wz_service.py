@@ -39,6 +39,7 @@ from app.utils.containers import (
 )
 from app.utils.meat_lots import raw_batch_no_from_lot
 from app.utils.ids import cuid, now_iso
+from app.utils.nazwy import nazwa_klienta
 from app.utils.pallets import pallet_containers
 from app.utils.stock import create_stock_movement
 
@@ -647,7 +648,7 @@ def _insert_wz(conn, *, source_type, source_id, seller, buyer, valued, lines,
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'wstepny',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
            RETURNING id""",
         (wid, number, seq, ym, source_type, source_id, json.dumps(seller),
-         buyer.get("name"), buyer.get("address"), buyer.get("nip"), valued,
+         nazwa_klienta(buyer.get("name")), buyer.get("address"), buyer.get("nip"), valued,
          json.dumps(lines), total, place, issued, released, notes,
          (currency or "PLN").upper(), eur_rate,
          int(pallets_h1 or 0), int(pallets_other or 0),
@@ -794,7 +795,7 @@ def generate_wz(
                     """UPDATE wz_documents SET buyer_name=%s, buyer_address=%s,
                        buyer_nip=%s, valued=%s, lines=%s, total_value=%s, place=%s,
                        issued_date=%s, release_date=%s, notes=%s WHERE id=%s RETURNING id""",
-                    (buyer.get("name"), buyer.get("address"), buyer.get("nip"),
+                    (nazwa_klienta(buyer.get("name")), buyer.get("address"), buyer.get("nip"),
                      valued, json.dumps(lines), total, place_val, issued, released,
                      notes, existing["id"]),
                 )

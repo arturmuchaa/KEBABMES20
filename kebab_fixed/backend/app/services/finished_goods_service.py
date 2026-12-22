@@ -593,13 +593,14 @@ def _juz_przypisane_cx(conn, order_no: str, linia) -> int:
     return int(float((row or {}).get("q") or 0))
 
 
-def _odetnij_czesc_wiersza_cx(conn, wiersz, ile: int, order_no: str) -> None:
+def _odetnij_czesc_wiersza_cx(conn, wiersz, ile: int, order_no: str) -> str:
     """Dzieli wiersz magazynu: część idzie na pilniejsze zamówienie.
 
     Ten sam zabieg co przy wydaniu części partii na WZ — źródło maleje,
     a odcięta część powstaje jako nowy wiersz z tą samą partią i produkcją,
-    więc identyfikowalność zostaje nietknięta.
+    więc identyfikowalność zostaje nietknięta. Zwraca id nowego wiersza.
     """
+    nowy_id = cuid()
     kgpu = float(wiersz["kg_per_unit"] or 0)
     cx_execute(
         conn,
@@ -624,7 +625,8 @@ def _odetnij_czesc_wiersza_cx(conn, wiersz, ile: int, order_no: str) -> None:
                   seasoned_batch_nos, source_production_id, source_mixing_ids,
                   source_seasoned_ids, source_deboning_ids, now()
            FROM finished_goods WHERE id=%s""",
-        (cuid(), order_no, ile, round(ile * kgpu, 3), ile, wiersz["id"]))
+        (nowy_id, order_no, ile, round(ile * kgpu, 3), ile, wiersz["id"]))
+    return nowy_id
 
 
 def _create_finished_good(conn, dto: FinishedGoodCreate) -> Dict:

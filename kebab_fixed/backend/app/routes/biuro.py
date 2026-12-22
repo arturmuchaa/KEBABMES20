@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.auth.audit import _subject_label
 from app.services import biuro_zamowienia_service as svc
+from app.services import wyrob_przeniesienie_service as wyrob
 
 router = APIRouter(prefix="/api/biuro", tags=["biuro"])
 
@@ -69,6 +70,21 @@ class Przeniesienie(BaseModel):
     target_order_id: str
     zrodlo: str
     items: List[PozycjaPrzeniesienia]
+
+
+class SztukiWyrobu(BaseModel):
+    goods_id: str
+    qty: int = Field(ge=0)
+
+
+class PrzeniesienieWyrobu(BaseModel):
+    items: List[SztukiWyrobu]
+
+
+@router.post("/zamowienia/{order_id}/przenies-wyrob")
+def przenies_wyrob(order_id: str, dto: PrzeniesienieWyrobu, request: Request):
+    """Sztuki z wyrobu gotowego do tego zamówienia — bez tworzenia kartonu."""
+    return wyrob.przenies_wyrob(order_id, [i.model_dump() for i in dto.items], _operator(request))
 
 
 @router.get("/kursy-otwarte")

@@ -2467,6 +2467,7 @@ def _run_migrations_locked() -> None:
     _backfill_seasoned_pallets()
     _backfill_pallet_mixed_at()
     _mark_pallets_without_label()
+    _nazwy_klientow_wielkimi()
     logger.info("migrations.done")
 
 
@@ -4071,3 +4072,38 @@ def _backfill_vehicle_loading_orders() -> None:
         )
     except Exception as exc:  # pragma: no cover - log i idziemy dalej
         logger.warning("migrations.backfill_vehicle_loading_orders", extra={"error": str(exc)})
+
+
+def _nazwy_klientow_wielkimi() -> None:
+    """Nazwy klientów WIELKIMI literami w całej bazie (właściciel 22.12.2026).
+
+    Rozrachunki, pokrycie zamówień i szablony etykiet dopasowują po nazwie,
+    więc kartoteka i wszystkie kopie zmieniają się w JEDNEJ transakcji — sama
+    kartoteka odcięłaby klientów od ich WZ i etykiet. Migawki wystawionych
+    dokumentów (JSON w HDI, CMR, etykietach) zostają, jak je wystawiono.
+    Chodzi przy każdym starcie; po pierwszym razie nie ma czego zmieniać.
+    """
+    kopie = [(t, "client_name") for t in (
+        "client_orders", "finished_goods", "finished_units", "production_plan_lines", "stock_cartons",
+        "cartons", "orphan_pallets", "dispatches", "cold_storage_weighings", "hdi_documents", "cmr_documents")]
+    kopie += [("wz_documents", "buyer_name"), ("container_partners", "name"), ("recall_recipients", "name"),
+              ("clients", "display_name"), ("clients", "dest_name"), ("clients", "name")]
+    # `ß` zostaje bez względu na locale bazy — ta sama reguła co `nazwa_klienta`.
+    def wielkie(k: str) -> str:
+        return f"replace(upper({k}), 'ẞ', 'ß')"
+
+    try:
+        with transaction() as conn:
+            cx_execute(conn, "SELECT pg_advisory_xact_lock(202612220001)")
+            # Najpierw szablony: `client_id` bywa tam nazwą — rozpoznajemy ją po starej kartotece.
+            cx_execute(conn, f"""
+                UPDATE label_templates t SET client_id = {wielkie('t.client_id')}
+                 WHERE t.client_id <> {wielkie('t.client_id')}
+                   AND EXISTS (SELECT 1 FROM clients c WHERE t.client_id IN (c.name, c.display_name))
+                   AND NOT EXISTS (SELECT 1 FROM label_templates x
+                                    WHERE x.client_id = {wielkie('t.client_id')} AND x.recipe_id = t.recipe_id)""")
+            for tabela, kolumna in kopie:
+                cx_execute(conn, f"UPDATE {tabela} SET {kolumna} = {wielkie(kolumna)} "
+                                 f"WHERE {kolumna} <> {wielkie(kolumna)}")
+    except Exception as exc:  # pragma: no cover - log i idziemy dalej
+        logger.warning("migrations.nazwy_klientow_wielkimi", extra={"error": str(exc)})

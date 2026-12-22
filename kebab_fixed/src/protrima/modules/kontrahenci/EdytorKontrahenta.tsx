@@ -70,6 +70,7 @@ export function EdytorKontrahenta({ rodzaj, start, id, onClose, onZapisany }: {
   )
   const przejmij = (nowe: Formularz) => {
     const kraj = krajDlaFormularza(nowe)
+    nowe = { ...nowe, name: nowe.name.toUpperCase() }
     setF(odbiorca && !nowe.language ? { ...nowe, language: jezykZKraju(kraj) } : nowe)
   }
   const ustawNazweReceptury = (i: number, p: Partial<{ recipeId: string; name: string }>) =>
@@ -95,7 +96,7 @@ export function EdytorKontrahenta({ rodzaj, start, id, onClose, onZapisany }: {
 
         <section className="kh-sekcja" aria-label="Firma"><h3>Firma</h3>
           <div className="kh-siatka">
-            {pole('name', 'Pełna nazwa', { wide: true, hint: 'jak w rejestrze — idzie na dokumenty i wykazy HACCP', autoFocus: !id })}
+            {pole('name', 'Pełna nazwa', { wide: true, upper: true, hint: 'jak w rejestrze — idzie na dokumenty i wykazy HACCP', autoFocus: !id })}
             {pole('displayName', 'Nazwa wyświetlana', { ph: 'np. YALCIN', upper: true, hint: 'krótka nazwa na listach biura' })}
             {pole('nip', odbiorca && krajDlaFormularza(f) !== 'PL' ? 'VAT UE' : 'NIP / VAT UE', { ph: 'PL: 10 cyfr, UE: z kodem kraju' })}
             {pole('regon', 'REGON')}
@@ -151,7 +152,7 @@ export function EdytorKontrahenta({ rodzaj, start, id, onClose, onZapisany }: {
           </section>
           <section className="kh-sekcja" aria-label="Miejsce przeznaczenia"><h3>Miejsce przeznaczenia <span className="muted">puste = adres odbiorcy</span></h3>
             <div className="kh-siatka">
-              {pole('destName', 'Nazwa miejsca')}
+              {pole('destName', 'Nazwa miejsca', { upper: true })}
               {pole('destAddress', 'Adres miejsca', { wide: true })}
               {pole('destCity', 'Kod i miasto miejsca')}
             </div>

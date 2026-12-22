@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link2, MoveRight, Truck, PackagePlus, QrCode, ClipboardCheck, Search, ChevronDown, ChevronRight, X, Maximize2, Minimize2, ExternalLink, PanelRight, PanelBottom, Rows3, Lock, Snowflake, Layers, ArrowUp, ArrowDown, FileText, Package, PenLine, Plus } from 'lucide-react'
+import { ArrowRightLeft, Link2, MoveRight, Truck, PackagePlus, QrCode, ClipboardCheck, Search, ChevronDown, ChevronRight, X, Maximize2, Minimize2, ExternalLink, PanelRight, PanelBottom, Rows3, Lock, Snowflake, Layers, ArrowUp, ArrowDown, FileText, Package, PenLine, Plus } from 'lucide-react'
 import { useApp, Menu, useMenu, CommandBar, wierszMenu, type Cmd } from '../../shell/context'
 import { useOrders } from '../../data/store'
 import { computeMetrics, fmtDate, kg, num, relDay, isClosed, lineMissing, type Order } from '../../data/model'
@@ -7,6 +7,7 @@ import { posKg, daysLeft, STOCK_STATUS, type StockPos } from '../../data/stock'
 import { FlagIcon } from '../../ui/Glyphs'
 import { W_STARYM_MES } from '../../proba'
 import { PoprawWyrobDialog, blokadaPoprawki } from './PoprawWyrob'
+import { PrzeniesWyrobDialog } from './PrzeniesWyrob'
 import { useDock } from '../../shell/useDock'
 import { StanDlaKlientaDialog, klientPozycji, WOLNE } from './StanDlaKlienta'
 import { SzkieletWierszy } from '../../ui/Szkielet'
@@ -83,6 +84,7 @@ export function FinishedGoods({ cmd, active, setCtx, setCmds }: { cmd: { n: numb
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [popraw, setPopraw] = useState<string | null>(null)
   const [dodaj, setDodaj] = useState(false)
+  const [przenies, setPrzenies] = useState<string[] | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [tab, setTab] = useState<Tab>('details')
   const [maxed, setMaxed] = useState(false)
@@ -166,6 +168,8 @@ export function FinishedGoods({ cmd, active, setCtx, setCmds }: { cmd: { n: numb
   const cmds = useMemo<Cmd[]>(() => [
     { id: 'dodaj', group: 1, label: 'Dodaj wyrób', icon: <Plus size={17} />, kbd: 'Ctrl+N', primary: true, tip: 'Wpisz wyrób z produkcji — z zamówień albo ręcznie, z kilkoma partiami', run: () => setDodaj(true) },
     { id: 'alloc', group: 2, label: 'Kto czeka na ten wyrób', icon: <Link2 size={17} />, disabled: !sp, run: () => setTab('alloc') },
+    { id: 'przenies', group: 2, label: zaznaczone.length ? `Przenieś do zamówienia… (${zaznaczone.length})` : 'Przenieś do zamówienia…', icon: <ArrowRightLeft size={17} />, disabled: !sp && !zaznaczone.length,
+      tip: 'Daj sztuki innemu zamówieniu, także innego klienta — bez tworzenia kartonu', run: () => setPrzenies(zaznaczone.length ? zaznaczone : sp ? [sp.id] : null) },
     { id: 'issue', group: 3, label: 'Wydaj', icon: <Truck size={17} />, disabled: !sp && !zaznaczone.length, menu: [
       { label: zaznaczone.length ? `Wystaw WZ z zaznaczonych (${zaznaczone.length})` : 'Wystaw WZ z tej pozycji', icon: <FileText size={15} />, disabled: !zaznaczone.length && !sp, onSelect: () => doWz(zaznaczone.length ? zaznaczone : sp ? [sp.id] : []) },
       { label: 'Wydanie WZ z zamówienia', icon: <Truck size={15} />, disabled: !sp?.orderId, onSelect: () => sp?.orderId && app.gotoOrders({ select: sp.orderId, tab: 'shipping', view: 'active' }) },
@@ -370,6 +374,7 @@ export function FinishedGoods({ cmd, active, setCtx, setCmds }: { cmd: { n: numb
       {packMenu.anchor && <Menu anchor={packMenu.anchor} onClose={packMenu.close} items={[{ header: 'Opakowanie' }, ...packOpts.map(t => ({ label: t || '(bez opakowania)', checked: packs.includes(t), onSelect: () => setPacks(a => a.includes(t) ? a.filter(x => x !== t) : [...a, t]) }))]} />}
       {okresMenu.anchor && <Menu anchor={okresMenu.anchor} onClose={okresMenu.close} items={[{ header: 'Data produkcji' }, ...(Object.keys(OKRES) as Array<Exclude<Okres, ''>>).map(k => ({ label: OKRES[k], checked: okres === k, onSelect: () => setOkres(k) }))]} />}
       {dodaj && <DodajWyrobDialog onClose={() => setDodaj(false)} />}
+      {przenies && <PrzeniesWyrobDialog ids={przenies} stock={stock} onClose={() => { setPrzenies(null); setChecked(new Set()) }} />}
       {popraw && (() => { const r = rows.find(x => x.p.id === popraw); return r ? <PoprawWyrobDialog p={r.p} onClose={() => setPopraw(null)} /> : null })()}
       {stanOpen && <StanDlaKlientaDialog stock={stock} start={stanStart || klient} onClose={() => { setStanOpen(false); setStanStart('') }} />}
       {ctxMenu && (() => {
@@ -383,6 +388,9 @@ export function FinishedGoods({ cmd, active, setCtx, setCmds }: { cmd: { n: numb
           ...(k !== WOLNE ? [{ label: `Pokaż cały wyrób: ${k}`, onSelect: () => setKlient(k) }, { label: `Stan dla klienta: ${k}…`, onSelect: () => { setStanStart(k); setStanOpen(true) } }] : []),
           { sep: true },
           { label: 'Kto czeka na ten wyrób', onSelect: () => setTab('alloc') },
+          checked.has(r.p.id) && checked.size > 1
+            ? { label: `Przenieś zaznaczone do zamówienia (${zaznaczone.length})…`, onSelect: () => setPrzenies(zaznaczone) }
+            : { label: 'Przenieś do zamówienia…', onSelect: () => setPrzenies([r.p.id]) },
           { label: 'Popraw rodzaj / recepturę…', disabled: !!blokadaPoprawki(r.p), onSelect: () => setPopraw(r.p.id) },
           checked.has(r.p.id) && checked.size > 1
             ? { label: `Wystaw WZ z zaznaczonych (${zaznaczone.length})…`, onSelect: () => doWz(zaznaczone) }

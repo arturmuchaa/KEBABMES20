@@ -1,6 +1,8 @@
 from typing import List
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from app.utils.nazwy import nazwa_klienta
 
 
 class ClientRecipeName(BaseModel):
@@ -42,3 +44,5 @@ class ClientCreate(BaseModel):
     halal_supervision: bool = False
     # Produkujemy dla niego także na usługę — w zamówieniu pole „Usługa" przy pozycji.
     uslugi: bool = False
+
+    _wielkie = field_validator("name", "display_name", "dest_name")(nazwa_klienta)

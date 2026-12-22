@@ -15,6 +15,7 @@ from app.db import cx_execute, cx_query_all, cx_query_one, query_all, query_one
 from app.logging_config import get_logger
 from app.utils.containers import normalize_name, normalize_nip
 from app.utils.ids import cuid, now_iso
+from app.utils.nazwy import nazwa_klienta
 
 logger = get_logger(__name__)
 
@@ -43,7 +44,7 @@ def _find_or_create(conn, *, nip: str, name: str, address: str = "") -> str:
         conn,
         "INSERT INTO container_partners (id, nip, name, address, created_at) "
         "VALUES (%s,%s,%s,%s,%s)",
-        (pid, nip or None, (name or "").strip() or "(bez nazwy)", address or "", now_iso()))
+        (pid, nip or None, nazwa_klienta(name) or "(bez nazwy)", address or "", now_iso()))
     logger.info("containers.partner.created", extra={"partner_id": pid, "partner_nip": nip})
     return pid
 

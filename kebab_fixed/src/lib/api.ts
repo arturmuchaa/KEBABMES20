@@ -5291,6 +5291,11 @@ export const biuroApi = {
       }),
   usunKartonMagazynowy: (cartonId: string) =>
     req<{ ok: boolean; cartonNo: string; unitsReleased: number }>('DELETE', `/biuro/kartony-magazynowe/${encodeURIComponent(cartonId)}`),
+  /** Pojedyncze sztuki z wyrobu gotowego do innego zamówienia — bez kartonu (właściciel 22.12.2026). */
+  przeniesWyrob: (orderId: string, items: Array<{ goodsId: string; qty: number }>) =>
+    req<{ ok: boolean; targetOrderId: string; targetOrderNo: string; qty: number }>('POST', `/biuro/zamowienia/${encodeURIComponent(orderId)}/przenies-wyrob`, {
+      items: items.map(i => ({ goods_id: i.goodsId, qty: i.qty })),
+    }),
   /** Całe palety (także zważone) do innego zamówienia klienta albo do nowego; stare kartki działają dalej. */
   przeniesPalety: (orderId: string, body: { palletIds: string[]; targetOrderId?: string; newDeliveryDate?: string }) =>
     req<WynikPrzeniesieniaPalet>('POST', `/biuro/zamowienia/${encodeURIComponent(orderId)}/przenies-palety`, {
