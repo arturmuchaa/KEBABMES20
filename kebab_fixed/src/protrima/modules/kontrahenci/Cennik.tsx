@@ -16,6 +16,13 @@ export function cenaZPola(t: string): number | null | undefined {
 }
 const zl = (n: number | null, w: string) => (n == null ? 'brak' : `${doPolaCeny(n)} ${w}`)
 
+/** Klient ma na dokumentach inną nazwę niż w naszej kartotece — pokaż też naszą. */
+const wlasnaNazwa = (p: CennikPozycja) => p.name !== `${p.productTypeName} ${p.recipeName}`
+const opis = (p: CennikPozycja) => [
+  p.lastOrderedAt ? `ostatnio zamówiony ${dataKrotka(p.lastOrderedAt)}` : 'jeszcze niezamawiany',
+  p.price != null && p.updatedAt ? `cena z ${dataKrotka(p.updatedAt)}, ${p.updatedBy}` : '',
+].filter(Boolean).join(' · ')
+
 /**
  * Ceny klienta (22.12.2026): netto za kg na rodzaj z recepturą, bez względu na wagę
  * sztuki i tuleję. Lista sama pokazuje to, co klient zamawiał; cena podpowiada się
@@ -70,18 +77,18 @@ export function CennikZakladka({ clientId }: { clientId: string }) {
       <p className="muted kh-vat-opis">Cena netto za kilogram. Podpowie się na fakturze i tam można ją zmienić. Puste pole = cenę wpisujesz przy fakturze.</p>
       {blad && <div className="note crit" role="alert">{blad}</div>}
       <table className="tbl kh-ceny-t" aria-label="Ceny klienta">
-        <thead><tr><th>Rodzaj kebabu</th><th className="num">Cena netto</th><th>Ostatnio zamówiony</th><th>Zmieniono</th></tr></thead>
+        <thead><tr><th>Rodzaj kebabu</th><th className="num">Cena netto</th></tr></thead>
         <tbody>
-          {!pozycje.length && <tr><td colSpan={4} className="muted">Klient nic jeszcze nie zamawiał. Dodaj rodzaj, żeby wpisać cenę.</td></tr>}
+          {!pozycje.length && <tr><td colSpan={2} className="muted">Klient nic jeszcze nie zamawiał. Dodaj rodzaj, żeby wpisać cenę.</td></tr>}
           {pozycje.map(p => {
             const zla = cenaZPola(pole(p)) === undefined
             return (
               <tr key={klucz(p)} className="row">
-                <td><b>{p.name}</b><div className="faint">{p.productTypeName} · {p.recipeName}</div></td>
+                <td><b>{p.name}</b>
+                  {wlasnaNazwa(p) && <div className="faint">{p.productTypeName}, {p.recipeName}</div>}
+                  <div className="faint">{opis(p)}</div></td>
                 <td className="num"><span className="wz-p-in"><input className={`field num${zla ? ' invalid' : ''}`} inputMode="decimal" placeholder="brak" value={pole(p)}
                   aria-label={`Cena za kg: ${p.name}`} aria-invalid={zla} onFocus={e => e.currentTarget.select()} onChange={e => { const v = e.target.value; setWpisy(s => ({ ...s, [klucz(p)]: v })) }} /><span>{waluta === 'EUR' ? '€' : 'zł'}/kg</span></span></td>
-                <td className="tnum">{p.lastOrderedAt ? dataKrotka(p.lastOrderedAt) : <span className="faint">—</span>}</td>
-                <td className="muted">{p.price != null && p.updatedAt ? `${dataKrotka(p.updatedAt)} ${p.updatedBy}` : ''}</td>
               </tr>)
           })}
         </tbody>
