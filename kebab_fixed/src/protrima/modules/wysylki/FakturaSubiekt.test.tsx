@@ -16,7 +16,7 @@ const KURS = { id: 'k1', plate: 'KR 1', finished_at: null, printed_at: null, poz
   { order_id: 'o1', order_no: 'T/1', client_id: 'c1', client_name: 'TESTOWY GMBH', wz_status: 'do_wystawienia', kg_zaladowane: 1000, zaladowano: [], wz: [], hdi: [], cmr: [] }] }
 const F = { id: 'f1', orderId: 'o1', clientName: 'TESTOWY GMBH', currency: 'EUR', wdt: true, celKg: 600, kg: 600, netValue: 1920, status: 'wystawiona', invoiceNo: 'FS 1/12/2026', gross: 1920, hasPdf: true, error: '' }
 const PROP = { clientName: 'TESTOWY GMBH', currency: 'EUR', wdt: true, powod: '', kg: 1000, lines: [
-  { productTypeId: 't1', recipeId: 'r1', name: 'MIX CZERWONA', kg: 600, price: 3.2 }, { productTypeId: 't2', recipeId: 'r1', name: 'YAPRAK CZERWONA', kg: 400, price: null }] }
+  { productTypeId: 't1', recipeId: 'r1', name: 'MIX CZERWONA', invoiceName: 'Kebab mrożony kurczak / Frozen kebab chicken', kg: 600, price: 3.2 }, { productTypeId: 't2', recipeId: 'r1', name: 'YAPRAK CZERWONA', invoiceName: 'Kebab mrożony yaprak / Frozen kebab yaprak', kg: 400, price: null }] }
 let cmds: Array<{ id: string; disabled?: boolean }> = []
 const mount = () => render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><PapieryKursu kursId="k1" active setCmds={c => { cmds = c }} onDone={() => {}} /></AppCtx.Provider>)
 const wystawBtn = () => screen.findByRole('button', { name: 'Wystaw fakturę w Subiekcie, TESTOWY GMBH' }) as Promise<HTMLButtonElement>
@@ -24,7 +24,7 @@ afterEach(cleanup)
 beforeEach(() => {
   [fs, zal].forEach(o => Object.values(o).forEach(f => 'mockReset' in f && (f as ReturnType<typeof vi.fn>).mockReset()))
   zal.get.mockResolvedValue(KURS); fs.kurs.mockResolvedValue([]); fs.propozycja.mockResolvedValue(PROP); fs.zlec.mockResolvedValue(F)
-  fs.stan.mockResolvedValue({ skonfigurowany: true, polaczony: true, podmiot: 'TEST', ostatnio: null })
+  fs.stan.mockResolvedValue({ wlaczone: true, skonfigurowany: true, polaczony: true, podmiot: 'TEST', ostatnio: null })
 })
 
 describe('Faktura w Subiekcie', () => {
@@ -34,6 +34,7 @@ describe('Faktura w Subiekcie', () => {
     const zlec = await within(okno).findByRole('button', { name: 'Wystaw w Subiekcie' }) as HTMLButtonElement
     expect((await within(okno).findByLabelText('Cena za kg: MIX CZERWONA') as HTMLInputElement).value).toBe('3,20')
     expect(zlec.disabled).toBe(true)
+    expect(within(okno).getByText('Kebab mrożony yaprak / Frozen kebab yaprak')).toBeTruthy()
     fireEvent.change(within(okno).getByLabelText('Cena za kg: YAPRAK CZERWONA'), { target: { value: '4' } })
     expect(within(okno).getByText(/^3\s?520,00 €$/)).toBeTruthy()
     fireEvent.click(zlec); fireEvent.click(zlec)
@@ -72,15 +73,21 @@ describe('Faktura w Subiekcie', () => {
   })
   it('błąd Subiekta widać i można ponowić; niepołączony Subiekt blokuje przycisk', async () => {
     fs.kurs.mockResolvedValue([{ ...F, status: 'blad', invoiceNo: '', error: 'Nie ma klienta o tym NIP' }])
-    fs.stan.mockResolvedValue({ skonfigurowany: true, polaczony: false, podmiot: '', ostatnio: null }); mount()
+    fs.stan.mockResolvedValue({ wlaczone: true, skonfigurowany: true, polaczony: false, podmiot: '', ostatnio: null }); mount()
     expect(await screen.findByText(/Nie ma klienta o tym NIP/)).toBeTruthy()
     expect((await wystawBtn()).disabled).toBe(true)
   })
   it('bez połączenia z Subiektem papiery działają jak dotąd', async () => {
-    fs.stan.mockResolvedValue({ skonfigurowany: false, polaczony: false, podmiot: '', ostatnio: null }); mount()
+    fs.stan.mockResolvedValue({ wlaczone: true, skonfigurowany: false, polaczony: false, podmiot: '', ostatnio: null }); mount()
     await screen.findByRole('button', { name: 'Połącz Subiekta' })
     expect(screen.queryByRole('button', { name: /Wystaw fakturę w Subiekcie/ })).toBeNull()
     expect((screen.getByLabelText('Nr faktury, TESTOWY GMBH') as HTMLInputElement).readOnly).toBe(false)
+  })
+  it('przed włączeniem na serwerze nic o Subiekcie nie widać', async () => {
+    fs.stan.mockResolvedValue({ wlaczone: false, skonfigurowany: true, polaczony: true, podmiot: '', ostatnio: null }); mount()
+    await screen.findByLabelText('Nr faktury, TESTOWY GMBH')
+    await waitFor(() => expect(fs.stan).toHaveBeenCalled())
+    expect(screen.queryByText(/Subiek/)).toBeNull()
   })
   it('PDF faktury jest w komplecie do druku', () => {
     const p = papieryPozycji({ ...KURS.pozycje[0], faktura: { id: 'f1', number: 'FS 1/12/2026' } })

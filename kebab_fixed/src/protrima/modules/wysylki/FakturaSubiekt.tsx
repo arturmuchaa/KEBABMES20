@@ -33,7 +33,7 @@ type Faktury = ReturnType<typeof useFakturyKursu>
 
 export function StanSubiektaChip({ stan, onZmiana }: { stan: StanSubiekta | null; onZmiana: () => Promise<void> }) {
   const [okno, setOkno] = useState(false)
-  if (!stan) return null
+  if (!stan?.wlaczone) return null
   return <>
     <button type="button" className="btn sm ghost" onClick={() => setOkno(true)}>
       <Plug size={14} />{stan.polaczony ? 'Subiekt połączony' : stan.skonfigurowany ? 'Subiekt niepołączony' : 'Połącz Subiekta'}</button>
@@ -61,7 +61,7 @@ function PolaczenieDialog({ stan, onClose }: { stan: StanSubiekta; onClose: () =
 export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, faktura, faktury }: { kursId: string; orderId: string; klient: string; celKg: number; faktura?: FakturaSubiekt; faktury: Faktury }) {
   const app = useApp()
   const [okno, setOkno] = useState<'wystaw' | 'sprawdz' | null>(null)
-  if (!faktury.stan?.skonfigurowany && !faktura) return null
+  if (!(faktury.stan?.wlaczone && faktury.stan.skonfigurowany) && !faktura) return null
   const zamknij = () => { setOkno(null); void faktury.odswiez() }
   const wycofaj = () => { fakturySubiektApi.anuluj(faktura!.id).then(() => faktury.odswiez()).catch(e => { app.toast({ kind: 'warn', title: 'Nie wycofano faktury', detail: komunikat(e, '') }); void faktury.odswiez() }) }
   const st = faktura?.status
@@ -123,7 +123,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, onClose }: { kursId: str
             const c = wpisane[i], zla = c === undefined
             return (
               <tr key={`${l.productTypeId}|${l.recipeId}`} className="row">
-                <td className="strong">{l.name}</td><td className="num">{kg(l.kg)}</td>
+                <td><b>{l.name}</b><div className="fs-nazwa">{l.invoiceName}</div></td><td className="num">{kg(l.kg)}</td>
                 <td className="num"><span className="wz-p-in"><input className={`field num${zla ? ' invalid' : ''}`} inputMode="decimal" value={ceny[i]} placeholder="wpisz" aria-label={`Cena za kg: ${l.name}`} aria-invalid={zla}
                   {...(i === 0 ? { 'data-autofocus': true } : {})} onFocus={e => e.currentTarget.select()} onChange={e => { const v = e.target.value; setCeny(s => s.map((x, j) => (j === i ? v : x))) }} /><span>{waluta === 'EUR' ? '€' : 'zł'}/kg</span></span></td>
                 <td className="num">{typeof c === 'number' ? kwota(wartosc(l.kg, c), waluta) : '—'}</td>

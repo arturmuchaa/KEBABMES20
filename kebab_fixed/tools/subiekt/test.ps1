@@ -3,8 +3,8 @@ $src = $PSScriptRoot; $script:ile = 0
 $e = $null; $t = $null
 [void][Management.Automation.Language.Parser]::ParseFile("$src/faktury.ps1", [ref]$t, [ref]$e); if ($e) { $e; exit 1 }
 function Sprawdz($opis, $ok) { $script:ile++; if (-not $ok) { Write-Host "NIE: $opis"; $global:zle = $true } else { Write-Host "ok: $opis" } }
-class Poz { [double]$IloscJm; [double]$CenaNettoPrzedRabatem; [int]$VatId = 3 }
-class Lista { [Collections.ArrayList]$l = @(); [object] Dodaj($s) { $p = [Poz]::new(); [void]$this.l.Add($p); return $p } }
+class Poz { [string]$TowarNazwa; [string]$Jm = 'Kg'; [double]$IloscJm; [double]$CenaNettoPrzedRabatem; [int]$VatId = 3 }
+class Lista { [Collections.ArrayList]$l = @(); [object] Dodaj($s) { $p = [Poz]::new(); $p.TowarNazwa = $global:towary[$s]; $p.Jm = $global:jm; [void]$this.l.Add($p); return $p } }
 class Dok {
   [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1
   [object]$Pozycje = [Lista]::new(); [bool]$SkutekMagazynowy = $true; [double]$WartoscNetto; [double]$WartoscBrutto; [object]$PlatnoscGotowkaKwota; [int]$PlatnoscKredytId; [object]$PlatnoscKredytTermin; [double]$PlatnoscKredytKwota; [string]$NumerPelny
@@ -17,7 +17,7 @@ class Dok {
 class Men { [object] DodajFS() { return [Dok]::new() } }
 class Kh { [int]$Identyfikator = 20; [string]$NIP; [void] Zamknij() { } }
 class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
-class Tow { [bool] Istnieje($s) { return $s -eq 'KEBAB  Z KURCZAKA' } }
+class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
 class Sub { [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
 class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { return [Sub]::new() } }
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
@@ -28,8 +28,10 @@ function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers,
   $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
   if ($Uri -match 'pobierz') { $z = $global:kolejka; $global:kolejka = $null; return [pscustomobject]@{ zlecenie = $z } }
   $global:odebrane += [pscustomobject]@{ uri = $Uri; c = $c; kod = $Headers['X-Subiekt-Token'] }; return $c }
+$kur = "Kebab mro$([char]0x17C)ony kurczak / Frozen kebab chicken"; $global:jm = 'Kg'
+$global:towary = @{ 'KEBAB KURCZAK' = $kur.ToUpper(); 'KEBAB YAPRAK' = 'Kebab yaprak' }
 function Zlecenie($zmiany) { $h = @{ id = 'z1'; waluta = 'EUR'; wdt = $true; netto = 980.0; termin_dni = 7; klient = @{ nazwa = 'TESTOWY'; nip = 'DE 999.999.999'; kraj = 'DE' }
-  pozycje = @(@{ nazwa = 'A'; kg = 100; cena = 3.2 }, @{ nazwa = 'B'; kg = 100; cena = 3.2 }, @{ nazwa = 'C'; kg = 100; cena = 3.4 }) }; foreach ($k in $zmiany.Keys) { $h[$k] = $zmiany[$k] }; return ($h | ConvertTo-Json -Depth 5 | ConvertFrom-Json) }
+  pozycje = @(@{ symbol = 'KEBAB KURCZAK'; nazwa = $kur; kg = 100; cena = 3.2 }, @{ symbol = 'KEBAB KURCZAK'; nazwa = $kur; kg = 100; cena = 3.2 }, @{ symbol = 'KEBAB YAPRAK'; nazwa = 'Kebab yaprak'; kg = 100; cena = 3.4 }) }; foreach ($k in $zmiany.Keys) { $h[$k] = $zmiany[$k] }; return ($h | ConvertTo-Json -Depth 5 | ConvertFrom-Json) }
 function Bieg($z, $obiegi = 1) {
   $global:kolejka = $z; $global:odebrane = @(); $global:zapisane = @(); $global:zamkniete = 0
   . "$global:prac/faktury.ps1" -MaksObiegow $obiegi 6>$null }
@@ -47,6 +49,11 @@ $global:kurs = 1; Bieg (Zlecenie @{}); Sprawdz 'brak kursu = nie zapisuje' ($glo
 Bieg (Zlecenie @{ klient = @{ nazwa = 'X'; nip = 'DE111'; kraj = 'DE' } }); Sprawdz 'nieznany NIP = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'nie ma klienta')
 $global:kartoteka = @{ 'DE999999999' = 'DE123' }; Bieg (Zlecenie @{}); Sprawdz 'symbol jak NIP, ale inny NIP = nie zapisuje' ($global:zapisane.Count -eq 0); $global:kartoteka = @{ '999999999' = '999999999' }
 Bieg (Zlecenie @{}); Sprawdz 'NIP w Subiekcie bez liter kraju' ($global:zapisane.Count -eq 1)
+Bieg (Zlecenie @{ pozycje = @(@{ symbol = 'KEBAB KURCZAK'; nazwa = $kur; kg = 100; cena = 3 }, @{ symbol = 'KEBAB YAPRAK'; nazwa = 'Kebab yaprak'; kg = 100; cena = 3 }); netto = 600 })
+Sprawdz 'ta sama cena, inne mieso = osobne pozycje' ($global:zapisane.Count -eq 1 -and $global:zapisane[0].Pozycje.l.Count -eq 2)
+$global:towary['KEBAB YAPRAK'] = 'Cos innego'; Bieg (Zlecenie @{}); Sprawdz 'inna nazwa towaru = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'ma byc')
+$global:towary.Remove('KEBAB YAPRAK'); Bieg (Zlecenie @{}); Sprawdz 'brak towaru = nie zapisuje i mowi jaki' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'KEBAB YAPRAK'); $global:towary['KEBAB YAPRAK'] = 'Kebab yaprak'
+$global:jm = 'szt.'; Bieg (Zlecenie @{}); Sprawdz 'towar w sztukach = nie zapisuje' ($global:zapisane.Count -eq 0); $global:jm = 'Kg'
 $global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do sprawdzenia' ($global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $true); $global:awaria = $false
 $global:bezPdf = $true; Bieg (Zlecenie @{}); Sprawdz 'bez PDF numer i tak wraca' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'PDF'); $global:bezPdf = $false
 $global:bezSieci = 2; Bieg (Zlecenie @{}) 3; Sprawdz 'zerwany internet: numer wraca, jedna faktura' ($global:zapisane.Count -eq 1 -and @($global:odebrane).Count -eq 1 -and $global:odebrane[0].c.numer -eq 'FS 1/12/2026')

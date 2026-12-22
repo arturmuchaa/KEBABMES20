@@ -20,6 +20,7 @@ def kurs(db):
     k = _kurs_do_wystawienia()      # 10 szt × 30 kg, klient c1
     execute("INSERT INTO product_types (id, name) VALUES ('tx','KEBAB TESTOWY') ON CONFLICT DO NOTHING")
     execute("INSERT INTO recipes (id, name) VALUES ('r1','CZERWONA') ON CONFLICT DO NOTHING")
+    execute("""UPDATE product_types SET components='[{"name":"Mięso z/s","pct":95},{"name":"Filet z kurczaka","pct":5}]' """)
     execute("UPDATE clients SET country='DE', nip='DE999999999', vat_ue_status='aktywny' WHERE id='c1'")
     svc.polacz("test")
     svc.pobierz("TEST")             # znak życia programu
@@ -169,3 +170,32 @@ def test_trasy_programu_wymagaja_kodu_a_biura_logowania(kurs):
     assert r.status_code == 200 and r.json() == {"zlecenie": None}
     assert c.get("/api/faktury-subiekt/stan").status_code == 401
     assert svc.stan()["polaczony"] is True
+
+
+@pytest.mark.parametrize("rodzaj,sklad,symbol", [
+    ("KEBAB MIX", [("Mięso z/s", 80), ("Filet z kurczaka", 20)], "KEBAB KURCZAK"),
+    ("KEBAB HINDI", [("Mięso z indyka", 95), ("Filet z mostka wołowego", 5)], "KEBAB INDYK"),
+    ("KEBAB KIYMA", [("Wołowina 80/20", 100)], "KEBAB WOLOWINA"),
+    ("KEBAB YAPRAK", [("Filet z mostka wołowego", 100)], "KEBAB YAPRAK"),
+    ("NOWY", [("Ryba", 100)], None), ("NOWY", [], None),
+])
+def test_nazwa_na_fakturze_wedlug_miesa(rodzaj, sklad, symbol):
+    from app.services.nazwy_faktury import nazwa_na_fakturze
+    n = nazwa_na_fakturze(rodzaj, [{"name": a, "pct": b} for a, b in sklad])
+    assert (n or {}).get("symbol") == symbol
+
+
+def test_nazwy_mieszcza_sie_w_subiekcie():
+    from app.services.nazwy_faktury import NAZWY
+    assert all(len(n["nazwa"]) <= 50 and len(n["symbol"]) <= 20 for n in NAZWY.values())
+
+
+def test_program_dostaje_nazwe_z_faktury_a_nieznane_mieso_zatrzymuje(kurs):
+    assert svc.propozycja(kurs, "o1", 300)["lines"][0]["invoice_name"] == "Kebab mrożony kurczak / Frozen kebab chicken"
+    _zlec(kurs)
+    [p] = svc.pobierz()["pozycje"]
+    assert (p["symbol"], p["nazwa"]) == ("KEBAB KURCZAK", "Kebab mrożony kurczak / Frozen kebab chicken")
+    execute("UPDATE product_types SET components='[]'")
+    with pytest.raises(HTTPException) as e:
+        svc.propozycja(kurs, "o1", 300)
+    assert e.value.status_code == 409

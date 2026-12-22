@@ -668,6 +668,7 @@ div.pstage { cursor: default; }
 .fs-stan { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ctl-h); flex-wrap: wrap; }
 .fs-tbl td { white-space: normal; vertical-align: middle; }
 .fs-tbl .wz-p-in .field { width: 96px; font-weight: 600; }
+.fs-nazwa { font-size: var(--fs-xs); color: var(--ink-3); }
 .fs-suma { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; }
 .fs-suma b { font-size: 20px; }
 .fs-kod { font-family: var(--mono, monospace); font-size: var(--fs-md); padding: 10px 12px; background: var(--surface-sunk); border-radius: 6px; user-select: all; overflow-wrap: anywhere; }

@@ -6,6 +6,7 @@ Trasy programu nie mają sesji użytkownika — każda sprawdza własny kod poł
 from typing import Any, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.routes.biuro import _operator
@@ -82,7 +83,13 @@ def _token(x_subiekt_token: Optional[str] = Header(default=None)) -> None:
     svc.sprawdz_token(x_subiekt_token)
 
 
-agent_router = APIRouter(prefix="/api/subiekt-agent", tags=["subiekt-agent"], dependencies=[Depends(_token)])
+class _JsonUtf8(JSONResponse):
+    """PowerShell 5.1 bez podanego kodowania czyta odpowiedź jako Latin-1 i psuje polskie litery."""
+    media_type = "application/json; charset=utf-8"
+
+
+agent_router = APIRouter(prefix="/api/subiekt-agent", tags=["subiekt-agent"], dependencies=[Depends(_token)],
+                         default_response_class=_JsonUtf8)
 
 
 class Zgloszenie(BaseModel):

@@ -16,6 +16,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import os
 import secrets
 from collections import OrderedDict
 from datetime import date
@@ -28,6 +29,7 @@ from app.db import cx_execute, cx_query_one, execute, query_all, query_one, tran
 from app.logging_config import get_logger
 from app.services import cennik_service
 from app.services.adresy import KRAJE_UE
+from app.services.nazwy_faktury import nazwa_na_fakturze
 from app.services.order_split import podziel_pozycje
 from app.utils.ids import cuid
 
@@ -68,7 +70,8 @@ def sprawdz_token(token: Optional[str]) -> None:
 def stan() -> Dict[str, Any]:
     r = query_one("""SELECT podmiot, last_seen_at, COALESCE(last_seen_at > now() - make_interval(secs => %s), false) AS polaczony
                        FROM subiekt_polaczenie WHERE id=1""", (SEKUNDY_POLACZENIA,))
-    return {"skonfigurowany": bool(r), "polaczony": bool(r and r["polaczony"]),
+    # Do udanej próby na prawdziwym Subiekcie biuro nie widzi przycisków; włącza je serwer, bez nowej PROTRIMY.
+    return {"wlaczone": os.environ.get("FAKTURY_SUBIEKT") == "1", "skonfigurowany": bool(r), "polaczony": bool(r and r["polaczony"]),
             "podmiot": (r or {}).get("podmiot") or "", "ostatnio": (r or {}).get("last_seen_at")}
 
 
@@ -144,9 +147,17 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float) -> Dict[str, Any]:
     ceny = {(p["product_type_id"], p["recipe_id"]): p for p in c["items"]}
     nazwy = {(l.get("product_type_id") or "", l.get("recipe_id") or ""):
              f"{l.get('product_type_name') or ''} {l.get('recipe_name') or ''}".strip() for l in _linie_wysylki(r, order_id)}
+    na_fakturze = {}
+    for t in {t for t, _ in kg}:
+        rodzaj = query_one("SELECT name, components FROM product_types WHERE id=%s", (t,)) or {}
+        na_fakturze[t] = nazwa_na_fakturze(rodzaj.get("name"), rodzaj.get("components"))
+        if not na_fakturze[t]:
+            raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}” — "
+                                     "uzupełnij skład mięsa w rodzaju kebabu albo wystaw tę fakturę w Subiekcie")
     return {"loading_id": loading_id, "order_id": order_id, "client_id": r["client_id"], "client_name": r["client_name"],
             "currency": c["currency"], **_vat(r), "kg": float(sum(kg.values())),
             "lines": [{"product_type_id": t, "recipe_id": rec, "name": (ceny.get((t, rec)) or {}).get("name") or nazwy[(t, rec)],
+                       "invoice_name": na_fakturze[t]["nazwa"], "symbol": na_fakturze[t]["symbol"],
                        "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]}
 
 
@@ -260,7 +271,7 @@ def pobierz(podmiot: str = "") -> Optional[Dict[str, Any]]:
     return {"id": r["id"], "waluta": r["currency"], "wdt": bool(r["wdt"]), "netto": float(r["net_value"]),
             "termin_dni": int(k.get("rozl_termin_fv") or 0),
             "klient": {"nazwa": k.get("name") or "", "nip": k.get("nip") or "", "kraj": k.get("country") or "PL"},
-            "pozycje": [{"nazwa": l["name"], "kg": l["kg"], "cena": l["price"]} for l in _json(r["lines"])]}
+            "pozycje": [{"nazwa": l["invoice_name"], "symbol": l["symbol"], "kg": l["kg"], "cena": l["price"]} for l in _json(r["lines"])]}
 
 
 def _kwota(v: Any, co: str) -> Decimal:

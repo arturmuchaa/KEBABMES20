@@ -18,7 +18,7 @@ function Zapisz-Dziennik([string]$t) {
 }
 
 function Wczytaj-Ustawienia {
-    $u = @{ adres = 'https://91.98.105.107:8443'; certyfikat = '4C0778463D6F6F7B72752B9EE20EAF51012E223AEF7CC3901455FAB0A521210A'; kod = ''; towar = 'KEBAB  Z KURCZAKA'; vat_wdt_id = 7; platnosc_id = 1 }
+    $u = @{ adres = 'https://91.98.105.107:8443'; certyfikat = '4C0778463D6F6F7B72752B9EE20EAF51012E223AEF7CC3901455FAB0A521210A'; kod = ''; vat_wdt_id = 7; platnosc_id = 1 }
     if (Test-Path $plikUstawien) {
         $j = Get-Content $plikUstawien -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($k in @($u.Keys)) { if ($null -ne $j.$k) { $u[$k] = $j.$k } }
@@ -66,12 +66,17 @@ function Znajdz-Klienta($sub, $klient) {
     throw "W Subiekcie nie ma klienta o NIP $($klient.nip) ($($klient.nazwa))"
 }
 
+# Porownanie nazw bez wzgledu na wielkosc liter i spacje.
+function Sama-Tresc([object]$t) { return (([string]$t).ToUpperInvariant() -replace '\s', '') }
+
 function Kwota([object]$v) { return [Math]::Round([decimal]$v, 2, [MidpointRounding]::AwayFromZero) }
 
 # Zwraca wynik. $stan.zapis = $true od chwili, gdy faktura MOGLA juz powstac.
 function Wystaw-Fakture($sub, $u, $z, $stan) {
     $idKlienta = Znajdz-Klienta $sub $z.klient
-    if (-not $sub.Towary.Istnieje($u.towar)) { throw "W Subiekcie nie ma towaru o symbolu '$($u.towar)'" }
+    foreach ($p in $z.pozycje) {
+        if (-not $sub.Towary.Istnieje($p.symbol)) { throw "W Subiekcie nie ma towaru o symbolu '$($p.symbol)' (nazwa: $($p.nazwa)). Zaloz go kopia obecnego towaru i sprobuj ponownie" }
+    }
     $d = $sub.SuDokumentyManager.DodajFS()
     try {
         $d.KontrahentId = $idKlienta
@@ -87,14 +92,18 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
         # Ta sama nazwa na fakturze i ta sama cena = jedna pozycja z suma kilogramow.
         $grupy = [ordered]@{}
         foreach ($p in $z.pozycje) {
-            $c = ([decimal]$p.cena).ToString('0.0000', $kultura)
+            $c = "$($p.symbol)|" + ([decimal]$p.cena).ToString('0.0000', $kultura)
             if (-not $grupy.Contains($c)) { $grupy[$c] = [decimal]0 }
             $grupy[$c] += [decimal]$p.kg
         }
         foreach ($c in $grupy.Keys) {
-            $poz = $d.Pozycje.Dodaj($u.towar)
+            $symbol, $cena = $c -split '\|'
+            $poz = $d.Pozycje.Dodaj($symbol)
+            $nazwa = [string](@($z.pozycje | Where-Object { $_.symbol -eq $symbol })[0].nazwa)
+            if ($nazwa -and (Sama-Tresc $poz.TowarNazwa) -ne (Sama-Tresc $nazwa)) { throw "Towar '$symbol' nazywa sie w Subiekcie '$($poz.TowarNazwa)', a na fakturze ma byc '$nazwa' - popraw nazwe towaru w Subiekcie" }
+            if ([string]$poz.Jm -notmatch '^kg\.?$') { throw "Towar '$symbol' ma w Subiekcie jednostke '$($poz.Jm)' zamiast kg - popraw towar w Subiekcie" }
             $poz.IloscJm = [double]$grupy[$c]
-            $poz.CenaNettoPrzedRabatem = [double][decimal]::Parse($c, $kultura)
+            $poz.CenaNettoPrzedRabatem = [double][decimal]::Parse($cena, $kultura)
             if ($z.wdt) { $poz.VatId = [int]$u.vat_wdt_id }
         }
         $d.SkutekMagazynowy = $false
@@ -169,11 +178,11 @@ function Praca {
         else { Write-Host 'Nie umiem odczytac nazwy firmy. Sprawdz ja w oknie Subiekta, zanim potwierdzisz.' -ForegroundColor Yellow }
         if ((Read-Host 'Czy to na pewno firma TESTOWA? Wpisz TAK') -cne 'TAK') { Write-Host 'Przerwane, nic nie wystawiono.'; return }
         $nip = Read-Host 'NIP klienta z tej firmy testowej (zagraniczny z literami kraju)'
-        $t = Read-Host "Symbol towaru z firmy testowej (sam Enter = $($u.towar))"
-        if ($t.Trim()) { $u.towar = $t.Trim() }
+        $t = (Read-Host 'Symbol towaru z firmy testowej (sam Enter = KEBAB KURCZAK)').Trim()
+        if (-not $t) { $t = 'KEBAB KURCZAK' }
         $wdt = (Read-Host 'WDT w euro? (T/N)') -match '^[tT]'
         $z = @{ klient = @{ nazwa = 'proba'; nip = $nip; kraj = 'PL' }; wdt = $wdt; waluta = $(if ($wdt) { 'EUR' } else { 'PLN' }); termin_dni = 7; netto = 660
-                pozycje = @(@{ kg = 100; cena = 3.2 }, @{ kg = 100; cena = 3.4 }) }
+                pozycje = @(@{ symbol = $t; nazwa = ''; kg = 100; cena = 3.2 }, @{ symbol = $t; nazwa = ''; kg = 100; cena = 3.4 }) }
         $stan = @{ zapis = $false }
         $w = Wystaw-Fakture $s.sub $u $z $stan
         Zapisz-Dziennik "PROBA: wystawiono $($w.numer), netto $($w.netto), brutto $($w.brutto) $($z.waluta) $($w.uwaga)"
