@@ -739,6 +739,21 @@ def validate_weighing_consistency(
 # ── Twarde walidacje serwerowe (frontend to tylko pierwsza linia) ─────────
 
 
+def termin_miesa(batch: Optional[Dict]) -> Optional[str]:
+    """Termin mięsa z rozbioru = termin partii z przyjęcia.
+
+    Rozbiór nie przedłuża ważności: „przyjęcie + 7 dni" drukowało na zawieszce
+    29.12 dla partii ważnej do 26.12. Siedem dni zostaje tylko dla partii,
+    której przy przyjęciu nie wpisano terminu.
+    """
+    b = batch or {}
+    if b.get("expiry_date"):
+        return str(b["expiry_date"])[:10]
+    if not b.get("received_date"):
+        return None
+    return (date.fromisoformat(str(b["received_date"])[:10]) + timedelta(days=7)).isoformat()
+
+
 def validate_batch_expiry(expiry_date, today: date | None = None):
     """HACCP: partia przeterminowana (termin < dziś) nie wchodzi do rozbioru.
 
@@ -1239,17 +1254,7 @@ def create_deboning_entry(
             source_id=entry_id,
         )
 
-        # Compute meat_stock expiry
-        recv = batch.get("received_date")
-        if recv:
-            try:
-                exp = (
-                    datetime.fromisoformat(str(recv)) + timedelta(days=7)
-                ).date().isoformat()
-            except Exception:
-                exp = batch.get("expiry_date")
-        else:
-            exp = batch.get("expiry_date")
+        exp = termin_miesa(batch)
 
         meat_stock_id = cuid()
         cx_execute(
@@ -1402,14 +1407,7 @@ def _add_meat_to_lot(conn, entry: Dict, kg_meat: float, entry_id: str,
     batch = cx_query_one(
         conn, "SELECT * FROM raw_batches WHERE id=%s", (entry["raw_batch_id"],)
     )
-    recv = batch.get("received_date") if batch else None
-    if recv:
-        try:
-            exp = (datetime.fromisoformat(str(recv)) + timedelta(days=7)).date().isoformat()
-        except Exception:
-            exp = batch.get("expiry_date") if batch else None
-    else:
-        exp = batch.get("expiry_date") if batch else None
+    exp = termin_miesa(batch)
 
     mat_id, mat_name, suffix = MEAT_TYPES[meat_type]
     meat_lot_no = f"{entry['raw_batch_no']}{suffix}"
