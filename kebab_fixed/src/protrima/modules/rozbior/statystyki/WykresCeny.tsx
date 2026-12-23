@@ -40,9 +40,8 @@ export function WykresCeny({ h }: { h: RozbiorHistoria }) {
         <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label={`Od ${krotkaData(dni[0].data)} do ${krotkaData(ost.data)}: najtaniej ${zl(Math.min(...vals))} zł, najdrożej ${zl(Math.max(...vals))} zł, ostatnio ${zl(ost.meatCostPerKg)} zł`}>
           {osie.map(v => <g key={v}><line x1={pl} x2={W - pr} y1={y(v)} y2={y(v)} stroke="var(--line-soft)" /><text x={pl - 8} y={y(v) + 4} textAnchor="end">{zl(v)}</text></g>)}
           <line x1={pl} x2={W - pr} y1={y(srednia)} y2={y(srednia)} stroke="var(--ink-3)" strokeWidth="1.2" strokeDasharray="6 4" />
-          <polygon fill="var(--accent-tint)" opacity=".6" points={`${x(0).toFixed(1)},${H - pb} ${vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} ${x(dni.length - 1).toFixed(1)},${H - pb}`} />
-          <polyline fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round" points={vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} />
-          <circle cx={x(dni.length - 1)} cy={y(ost.meatCostPerKg)} r="5.5" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" />
+          <polyline fill="none" stroke="var(--accent)" strokeWidth="1.75" strokeLinejoin="round" points={vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} />
+          <circle cx={x(dni.length - 1)} cy={y(ost.meatCostPerKg)} r="4.5" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" />
           <text className="ost" x={x(dni.length - 1) + 9} y={y(ost.meatCostPerKg) + 4}>{zl(ost.meatCostPerKg)}</text>
           {podpisy.map(p => <text key={p.i} x={x(p.i)} y={H - 4} textAnchor={p.i === 0 ? 'start' : 'middle'}>{p.t}</text>)}
           {dni.map((d, i) => <rect key={d.data} className="cel" x={x(i) - pol / 2} y={0} width={pol} height={H - pb + 4} data-tip={`${krotkaData(d.data)}: 1 kg mięsa ${zl(d.meatCostPerKg)} zł, ćwiartka ${zl(d.pricePerKg)} zł`} />)}

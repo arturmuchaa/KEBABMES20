@@ -23,7 +23,8 @@ function Ekran({ active = true, onPartia = vi.fn() }: { active?: boolean; onPart
   return <AppCtx.Provider value={app}><PasekOkresu st={st} onDrukuj={() => setN(x => x + 1)} /><Statystyki active={active} st={st} onPartia={onPartia} setCtx={setCtx} druk={n} /><footer>{ctx}</footer></AppCtx.Provider>
 }
 const mount = (p: { active?: boolean; onPartia?: (n: string) => void } = {}) => render(<Ekran {...p} />)
-const gotowe = () => screen.findByRole('heading', { name: '1 kg mięsa kosztuje dziś 7,10 zł' })
+const liczby = () => [...document.querySelectorAll('.sr-liczby > div')].map(tekst)
+const gotowe = () => screen.findByText('7,10 zł')
 const tekst = (e: Element) => (e.textContent ?? '').replace(/\u00a0/g, ' ')
 
 beforeEach(() => {
@@ -41,7 +42,9 @@ describe('Statystyki rozbioru', () => {
   it('na górze cena 1 kg mięsa i powód zmiany; tabela porównuje z historią', async () => {
     mount()
     await gotowe()
-    expect(screen.getByText('45 gr drożej niż wczoraj, bo ćwiartka była po 4,20 zł zamiast 4,00 zł.')).toBeTruthy()
+    // Kolejność właściciela: ćwiartka, mięso, procent, cena.
+    expect(liczby()).toEqual(['Ćwiartka pobrana6 300 kgpo 4,20 zł za kg', 'Mięso4 000 kg127 kg mniej niż zwykle', 'Mięso z ćwiartki63,5%zwykle 65,5%',
+      '1 kg mięsa7,10 zł45 gr drożej niż wczoraj, bo ćwiartka była po 4,20 zł zamiast 4,00 zł'])
     const t = screen.getByRole('table', { name: /Cena 1 kg mięsa w porównaniu/ })
     const wiersze = within(t).getAllByRole('row').map(tekst)
     expect(wiersze[1]).toBe('Dziś4,2063,57,10')
@@ -67,7 +70,7 @@ describe('Statystyki rozbioru', () => {
   it('okres kilku dni: bez kolumny „wczoraj”, zwykła ilość ćwiartki na dzień', async () => {
     deb.historia.mockResolvedValue({ ...HISTORIA, od: '2026-11-22', okres: { ...HISTORIA.okres, od: '2026-11-22' } })
     mount()
-    await screen.findByRole('heading', { name: '1 kg mięsa kosztował średnio 7,10 zł' })
+    await gotowe()
     const t = screen.getByRole('table', { name: 'Ile wyszło z ćwiartki' })
     expect(tekst(within(t).getByText('Ćwiartka pobrana').closest('tr')!)).toMatch(/kg \/dzień$/)
     expect(within(t).queryByText('wczoraj')).toBeNull()
@@ -159,7 +162,7 @@ describe('Statystyki rozbioru', () => {
     await gotowe()
     deb.stats.mockReturnValueOnce(new Promise(() => {}))
     fireEvent.click(screen.getByRole('button', { name: 'Miesiąc' }))
-    await waitFor(() => expect(screen.queryByRole('heading', { name: /7,10 zł/ })).toBeNull())
+    await waitFor(() => expect(screen.queryByText('7,10 zł')).toBeNull())
   })
 
   it('Drukuj → arkusz A4 z ceną i tabelami', async () => {

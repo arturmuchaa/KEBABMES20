@@ -10,8 +10,8 @@ import { Pusto } from '../../../ui/Pusto'
 import { SzkieletBloku } from '../../../ui/Szkielet'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { okres } from './model'
-import { jedenDzien, kgC, kgP, krotkaData, nazwaWybranego, proc1, procPola, zdanieCeny, zdanieMiesa, zeZnakiem, zl, type Zdanie } from './historia'
-import { BlokCeny, TabelaBilansu, TabelaCen, Trojkat } from './Tabele'
+import { jedenDzien, kgC, kgP, krotkaData, nazwaWybranego, proc1, procPola, zdanieCeny, zdanieMiesa, zeZnakiem, zl } from './historia'
+import { Liczby, TabelaBilansu, TabelaCen, Trojkat } from './Tabele'
 import { WykresCeny } from './WykresCeny'
 import type { StanOkresu } from './PasekOkresu'
 
@@ -21,7 +21,7 @@ const FRAKCJA = { meat: 'mięso', backs: 'grzbiety', bones: 'kości' } as const
 
 /**
  * Statystyki rozbioru (układ zatwierdzony przez właściciela 22.12.2026): na górze
- * cena 1 kg mięsa z porównaniem do historii i ile wyszło z ćwiartki, pod spodem
+ * cztery liczby, pod nimi cena na tle historii i ile wyszło z ćwiartki, niżej
  * stanowiska oraz partie i dostawcy. Kilogramy z tego samego liczenia co płace.
  */
 export function Statystyki({ active, st, onPartia, setCtx, druk = 0 }: {
@@ -64,9 +64,10 @@ export function Statystyki({ active, st, onPartia, setCtx, druk = 0 }: {
   const wTrakcie = !!s.live
   return (
     <div className="sr-ekran">
+      {!pusto && <section className="sr-p" aria-label="Podsumowanie"><Liczby h={h} dzis={teraz} powod /></section>}
       <div className="sr-2">
         <section className="sr-p" aria-label="Cena">
-          <BlokCeny h={h} dzis={teraz} />
+          <div className="sr-ph"><h3>Cena na tle historii</h3></div>
           <TabelaCen h={h} dzis={teraz} />
           {h.okres.kgBezCeny > 0 && <div className="sr-przyp"><Trojkat /><span className="uwaga">{kgC(h.okres.kgBezCeny)} kg ćwiartki bez ceny.</span> Wpisz ją w Przyjęciach surowca.</div>}
         </section>
@@ -74,7 +75,7 @@ export function Statystyki({ active, st, onPartia, setCtx, druk = 0 }: {
           {pusto
             ? <Pusto ikona={<BarChart3 size={22} />} tytul={!jedenDzien(h) ? 'W tym okresie nie było rozbioru' : wTrakcie ? 'Dziś nic jeszcze nie zważono' : 'W tym dniu nie było rozbioru'}>
               {wTrakcie && s.live!.openTakes.length ? `Na hali ${ile(s.live!.openTakes.length, 'pobranie czeka', 'pobrania czekają', 'pobrań czeka')} na wagę.` : 'Wybierz inny dzień strzałkami u góry.'}</Pusto>
-            : <><Naglowek z={zdanieMiesa(h)} /><TabelaBilansu h={h} dzis={teraz} pelna wTrakcie={wTrakcie} /></>}
+            : <><div className="sr-ph"><h3>Ile wyszło z ćwiartki</h3></div><TabelaBilansu h={h} dzis={teraz} pelna wTrakcie={wTrakcie} /></>}
         </section>
       </div>
       {(!pusto || wTrakcie) && <div className="sr-2 rowno">
@@ -99,13 +100,6 @@ export function Statystyki({ active, st, onPartia, setCtx, druk = 0 }: {
     </div>
   )
 }
-
-const Naglowek = ({ z }: { z: Zdanie }) => <div className={`sr-zdanie ${z.ton ?? 'zwykle'}`}>{z.naglowek && <h2>{z.naglowek}</h2>}{z.opis && <p>{z.opis}</p>}</div>
-
-/** Kilogramy mięsa ponad średnią (zielono) albo poniżej (czerwono), zawsze ze znakiem. */
-const Odchylenie = ({ v }: { v: number }) => { const t = zeZnakiem(v); return <span className={`sr-ton ${t[0] === '+' ? 'dobrze' : t[0] === '−' ? 'zle' : 'zwykle'}`}>{t}</span> }
-
-const Odchylenie1 = ({ v }: { v: number }) => { const t = zeZnakiem(v, 1); return <span className={`sr-ton ${t[0] === '+' ? 'dobrze' : t[0] === '−' ? 'zle' : 'zwykle'}`}>{t}</span> }
 
 type KolPrac = 'workerName' | 'kgQuarter' | 'kgMeat' | 'avgYield' | 'okresKg' | 'dwaTygodnieKg' | 'kgPerHour'
 function Pracownicy({ s, h, teraz }: { s: DeboningStats; h: RozbiorHistoria; teraz: Date }) {
@@ -138,8 +132,8 @@ function Pracownicy({ s, h, teraz }: { s: DeboningStats; h: RozbiorHistoria; ter
                 tabIndex={zDniami ? 0 : undefined} onKeyDown={zDniami ? e => { if (e.key === 'Enter') setOtwarty(otw ? null : w.workerId) } : undefined}>
                 <td><b>{w.workerName}</b>{w.crewSize > 1 && <span className="slaby"> para</span>}{uwagi && <span aria-label={uwagi} data-tip={uwagi}> <Trojkat /></span>}</td>
                 <td className="r">{kgC(w.kgQuarter)}</td><td className="r">{kgP(w.kgMeat)}</td><td className="r"><b>{proc1(w.avgYield)}%</b></td>
-                <td className="r l">{w.okresKg == null ? '' : <Odchylenie v={w.okresKg} />}</td>
-                <td className="r l" style={{ width: 56 }}>{w.dwaTygodnieKg == null ? '' : <Odchylenie v={w.dwaTygodnieKg} />}</td>
+                <td className="r l">{w.okresKg == null ? '' : zeZnakiem(w.okresKg)}</td>
+                <td className="r l" style={{ width: 56 }}>{w.dwaTygodnieKg == null ? '' : zeZnakiem(w.dwaTygodnieKg)}</td>
                 <td>{w.dwaTygodnieKg != null && <span className="sr-odch" aria-hidden="true"><i className={w.dwaTygodnieKg > 0 ? 'dobrze' : 'zle'} style={{ left: `${w.dwaTygodnieKg > 0 ? 50 : 50 - proc}%`, width: `${proc}%` }} /></span>}</td>
                 <td className="r l">{kgC(w.kgPerHour)}</td>
               </tr>
@@ -165,8 +159,8 @@ function Partie({ h, teraz, onPartia }: { h: RozbiorHistoria; teraz: Date; onPar
     const y = procPola(w, 'kgMeat')
     return (
       <tr key={klucz}><td className="sr-part">{nazwa}</td><td className="r">{kgC(w.kgQuarter)}</td><td className="r"><b>{proc1(y)}%</b></td>
-        <td className="r" data-tip={opis}>{y != null && sr > 0 && <Odchylenie1 v={y - sr} />}</td>
-        <td className="r">{proc1(w.backsPct)}%</td><td className="r">{proc1(w.bonesPct)}%</td><td className="r l">{zl(w.pricePerKg)}</td><td className="r"><b className={tani ? 'sr-ton dobrze' : undefined} data-tip={tani ? 'Najtańsze mięso ze wszystkich dostawców' : undefined}>{tani && '▼ '}{zl(w.meatCostPerKg)}</b></td></tr>
+        <td className="r" data-tip={opis}>{y != null && sr > 0 && zeZnakiem(y - sr, 1)}</td>
+        <td className="r">{proc1(w.backsPct)}%</td><td className="r">{proc1(w.bonesPct)}%</td><td className="r l">{zl(w.pricePerKg)}</td><td className="r"><b data-tip={tani ? 'Najtańsze mięso ze wszystkich dostawców' : undefined}>{tani && '▼ '}{zl(w.meatCostPerKg)}</b></td></tr>
     )
   }
   return (
