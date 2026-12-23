@@ -40,6 +40,15 @@ describe('zakładka Palety', () => {
     expect(api.list).not.toHaveBeenCalled()
   })
 
+  it('nasze i usługa tego samego wyrobu: na kafelku jeden wiersz 90 × 10 kg', () => {
+    const raw = { id: 'o9', order_no: 'T/Z/9', client_name: 'T', status: 'confirmed', lines: ['a', 'b'].map(id => ({ id, qty: 45, kg_per_unit: 10, recipe_id: 'k', recipe_name: 'KIRMIZI', product_type_name: 'UDO', usluga: id === 'b' })) }
+    const p = [{ id: 'p', palletNo: 19, cartonNo: '001292', notes: '', status: 'created', items: [{ orderLineId: 'a', qty: 45 }, { orderLineId: 'b', qty: 45 }] }]
+    const o = mapujZamowienie(mapClientOrder(raw), { clients: [], pallets: { o9: p as never }, wz: [], planByLine: {} })
+    const { container } = render(<AppCtx.Provider value={app}><PalletsTab order={o} /></AppCtx.Provider>)
+    const w = [...container.querySelectorAll('.pal ul li')].map(e => (e.textContent ?? '').replace(/\u00a0/g, ' '))
+    expect(w).toHaveLength(1); expect(w[0]).toMatch(/^90 × 10 kg .*KIRMIZI.*900/)
+  })
+
   it('tuleja przy pozycji: ten sam kebab z różnymi tulejami rozróżniony na rozpisce i na karcie palety', () => {
     const RAW2 = { id: 'o2', order_no: 'T/Z/2', client_name: 'T', status: 'confirmed', lines: [
       { id: 'a', qty: 20, kg_per_unit: 15, recipe_id: 'b', recipe_name: 'BEYAZ', product_type_name: 'UDO', packaging_name: 'METAL 65CM' },

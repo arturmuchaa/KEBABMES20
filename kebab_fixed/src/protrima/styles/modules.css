@@ -25,6 +25,17 @@ button.pstage:hover { background: var(--row-hover); }
 .pstage.warn .node { background: var(--warn-tint); }
 .pstage.crit .node { background: var(--crit-tint); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px color-mix(in srgb, var(--crit) 22%, transparent); }
 button.pstage:hover .node { box-shadow: 0 0 0 3px var(--accent-tint-2); transform: scale(1.06); }
+/* Kropka działu na Pulpicie: w trakcie · przerwa · zakończone · nie rozpoczęte; „stan” = etap bez pracy (magazyn, zamówienia). */
+.stan-k { display: inline-block; flex: none; width: 13px; height: 13px; border-radius: 50%; }
+.stan-k.trwa { background: var(--ok); box-shadow: 0 0 0 5px color-mix(in srgb, var(--ok) 18%, transparent); }
+.stan-k.przerwa { background: var(--warn); box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 18%, transparent); }
+.stan-k.koniec { background: var(--accent); }
+.stan-k.czeka { border: 2px solid var(--ink-4); background: var(--surface); }
+.stan-k.stan { width: 7px; height: 7px; background: var(--ink-4); }
+.p-line .legend i.stan-k { width: 10px; height: 10px; border-radius: 50%; margin: 0 2px 0 0; vertical-align: -1px; box-shadow: none; }
+.p-line .pstage .node { background: var(--surface); }
+.pst-dnia { min-height: 1.35em; font-size: var(--fs-sm); line-height: 1.35; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
+.pst-dnia.trwa { color: var(--ok-ink); } .pst-dnia.przerwa { color: var(--warn-ink); } .pst-dnia.koniec { color: var(--accent-ink); } .pst-dnia.czeka { font-weight: 400; }
 .pstage .pn { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .pstage .pv { display: flex; align-items: baseline; gap: 5px; margin-top: 2px; font-size: calc(var(--fs-fig) + 2px); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .pstage .pv small { font-size: var(--fs-md); font-weight: 500; color: var(--ink-3); letter-spacing: 0; }

@@ -41,9 +41,12 @@ def _rozpis_bez_skanow(kind: str, cid: str) -> List[Dict[str, Any]]:
         rows = query_all("SELECT target_qty AS qty, kg_per_unit, recipe_name, product_type_name, packaging_name, packed_qty "
                          "FROM stock_carton_lines WHERE carton_id=%s ORDER BY id", (cid,))
     else:
-        rows = query_all("SELECT pi.qty, l.kg_per_unit, l.recipe_name, l.product_type_name, l.packaging_name "
+        # Nasze i usługowe sztuki tego samego wyrobu leżą razem — jeden wiersz.
+        rows = query_all("SELECT CASE WHEN MIN(pi.qty) > 0 THEN SUM(pi.qty)::int ELSE 0 END AS qty, l.kg_per_unit, "
+                         "l.recipe_name, l.product_type_name, l.packaging_name "
                          "FROM order_pallet_items pi JOIN client_order_lines l ON l.id=pi.order_line_id "
-                         "WHERE pi.pallet_id=%s ORDER BY l.position, pi.id", (cid,))
+                         "WHERE pi.pallet_id=%s GROUP BY l.kg_per_unit, l.recipe_name, l.product_type_name, "
+                         "l.packaging_name ORDER BY MIN(l.position), l.kg_per_unit DESC", (cid,))
     if not rows or any(int(r['qty'] or 0) <= 0 or float(r['kg_per_unit'] or 0) <= 0
                        or int(r.get('packed_qty') or 0) != 0 for r in rows):
         return []

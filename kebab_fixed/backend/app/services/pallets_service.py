@@ -332,7 +332,7 @@ def slad_skanowania(order_id: str) -> List[Dict]:
     # leżeć na palecie. Sortowanie po `position` linii, a nie po wadze —
     # biuro układa rozpis w swojej kolejności i ma ją rozpoznać.
     pozycje = query_all(
-        """SELECT i.pallet_id, i.qty, l.kg_per_unit,
+        """SELECT i.pallet_id, SUM(i.qty)::int AS qty, l.kg_per_unit,
                   COALESCE(pt.name, '') AS rodzaj,
                   COALESCE(r.name, '')  AS receptura
              FROM order_pallet_items i
@@ -340,8 +340,8 @@ def slad_skanowania(order_id: str) -> List[Dict]:
              LEFT JOIN recipes r       ON r.id = l.recipe_id
              LEFT JOIN product_types pt ON pt.id = l.product_type_id
             WHERE i.pallet_id = ANY(%s)
-            ORDER BY i.pallet_id, COALESCE(l.position, 0),
-                     l.kg_per_unit DESC, i.id""",
+            GROUP BY i.pallet_id, l.kg_per_unit, pt.name, r.name
+            ORDER BY i.pallet_id, MIN(COALESCE(l.position, 0)), l.kg_per_unit DESC""",
         (ids,))
     sklad_wg_palety: Dict[str, List[Dict]] = {}
     for poz in pozycje:
@@ -451,10 +451,12 @@ def _pallet_with_items(order_id: str, pallet_no: int) -> Dict:
     if not pallet:
         raise HTTPException(404, f"Paleta P{pallet_no} nie istnieje dla tego zamówienia")
     items = query_all(
-        """SELECT pi.qty, l.kg_per_unit, l.recipe_name, l.product_type_name, l.packaging_name
+        """SELECT SUM(pi.qty)::int AS qty, l.kg_per_unit, l.recipe_name, l.product_type_name, l.packaging_name
            FROM order_pallet_items pi
            LEFT JOIN client_order_lines l ON l.id = pi.order_line_id
-           WHERE pi.pallet_id = %s""",
+           WHERE pi.pallet_id = %s
+           GROUP BY l.kg_per_unit, l.recipe_name, l.product_type_name, l.packaging_name
+           ORDER BY MIN(l.position), l.kg_per_unit DESC""",
         (pallet["id"],),
     )
     order = query_one(

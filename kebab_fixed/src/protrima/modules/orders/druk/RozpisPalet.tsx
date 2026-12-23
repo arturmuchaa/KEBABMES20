@@ -13,6 +13,7 @@
  */
 import React from 'react'
 import type { OrderPallet } from '@/lib/api'
+import { scalPozycje } from '@/lib/scalPozycje'
 import type { ClientOrder } from '@/lib/mockApi'
 
 const nf = (n: number, d = 0) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d === 0 ? 3 : d }).format(n).replace(/^(-?\d)(\d{3})(?=,|$)/, '$1 $2')
@@ -58,15 +59,12 @@ export function RozpisPalet({ o, pallets, nowaStrona, dlaKlienta = false }: {
         return (
           <div key={p.id ?? p.palletNo} className="dk-pal-card">
             <div className="dk-pal-h"><b>PALETA P{p.palletNo}</b><span>{nf(p.items.reduce((s, it) => s + it.qty, 0))} szt. · {nf(kgP, 1)} kg</span></div>
-            {p.items.map((it, i) => {
-              const l = linia(it.orderLineId)
-              return (
-                <div key={i} className="dk-pal-l">
-                  <span><b>{it.qty} ×</b> {l ? `${nf(l.kgPerUnit)} kg ${l.recipeName || l.productTypeName}` : '—'}</span>
-                  <span>{nf(it.qty * (l?.kgPerUnit ?? 0), 1)} kg</span>
-                </div>
-              )
-            })}
+            {scalPozycje(p.items, it => linia(it.orderLineId), l => `${l.kgPerUnit}|${l.productTypeName}|${l.recipeName}|${l.packagingName ?? ''}`).map(({ qty, linia: l, id }) => (
+              <div key={id} className="dk-pal-l">
+                <span><b>{qty} ×</b> {l ? `${nf(l.kgPerUnit)} kg ${l.recipeName || l.productTypeName}` : '—'}</span>
+                <span>{nf(qty * (l?.kgPerUnit ?? 0), 1)} kg</span>
+              </div>
+            ))}
             {!dlaKlienta && p.notes && <div className="dk-mut" style={{ fontStyle: 'italic' }}>{p.notes}</div>}
           </div>
         )

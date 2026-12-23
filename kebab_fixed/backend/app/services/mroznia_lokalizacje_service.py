@@ -83,12 +83,13 @@ def plan():
             ORDER BY kg DESC, recipe, product, packaging
         """, (ids, ids)) if ids else []
         planned = cx_query_all(conn, """
-            SELECT 'order' AS kind, pi.pallet_id AS id, pi.qty, l.kg_per_unit::float AS kg,
+            SELECT 'order' AS kind, pi.pallet_id AS id, SUM(pi.qty)::int AS qty, l.kg_per_unit::float AS kg,
                    l.recipe_name AS recipe, l.product_type_name AS product, l.packaging_name AS packaging
             FROM order_pallet_items pi JOIN client_order_lines l ON l.id=pi.order_line_id
             WHERE pi.pallet_id=ANY(%s)
               AND NOT EXISTS (SELECT 1 FROM finished_units fu WHERE fu.pallet_id=pi.pallet_id)
               AND NOT EXISTS (SELECT 1 FROM warehouse_events e WHERE e.container_id=pi.pallet_id AND e.action='unpack')
+            GROUP BY pi.pallet_id, l.kg_per_unit, l.recipe_name, l.product_type_name, l.packaging_name
             UNION ALL
             SELECT 'stock', l.carton_id, l.target_qty, l.kg_per_unit::float,
                    l.recipe_name, l.product_type_name, l.packaging_name

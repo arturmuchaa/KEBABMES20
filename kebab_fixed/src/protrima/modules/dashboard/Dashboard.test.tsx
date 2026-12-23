@@ -10,7 +10,7 @@ const pusto = vi.hoisted(() => () => Promise.resolve([]))
 const api = vi.hoisted(() => ({
   plans: { list: vi.fn() }, seasoned: { list: vi.fn() }, sessions: { pending: vi.fn() }, checks: { pending: vi.fn() },
   kursy: { doWydruku: vi.fn() }, deb: { stats: vi.fn(), historia: vi.fn() }, wz: { stanSurowca: vi.fn() },
-  biuro: { zaladunekNaZywo: vi.fn(), kursyOtwarte: vi.fn() },
+  biuro: { zaladunekNaZywo: vi.fn(), kursyOtwarte: vi.fn(), statusyDnia: vi.fn() },
 }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object),
   productionPlansApi: api.plans, seasonedMeatApi: api.seasoned, productionSessionsApi: api.sessions, receptionChecksApi: api.checks,
@@ -29,7 +29,7 @@ const app = { toast: vi.fn(), openModule: vi.fn(), openOrder: vi.fn(), appRef: {
 beforeEach(() => {
   kanal.l?.reset()
   for (const o of Object.values(api)) for (const f of Object.values(o)) (f as ReturnType<typeof vi.fn>).mockReset().mockImplementation(pusto)
-  api.deb.stats.mockResolvedValue(STATS); api.deb.historia.mockResolvedValue(HISTORIA); api.wz.stanSurowca.mockResolvedValue(STAN)
+  api.deb.stats.mockResolvedValue(STATS); api.deb.historia.mockResolvedValue(HISTORIA); api.wz.stanSurowca.mockResolvedValue(STAN); api.biuro.statusyDnia.mockResolvedValue(null)
 })
 afterEach(cleanup)
 
@@ -60,5 +60,20 @@ describe('Pulpit', () => {
     render(<AppCtx.Provider value={app}><Dashboard active setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>)
     expect(await screen.findByText('Dziś jeszcze nic nie zważono')).toBeTruthy()
     expect(tekst(screen.getByRole('region', { name: 'Rozbiór dziś' }))).toContain('1 kg mięsa–6,65')
+  })
+  it('kropki działów: w trakcie, przerwa, zakończone, nie rozpoczęte', async () => {
+    const t = (h: number, m: number) => new Date(2026, 11, 22, h, m).toISOString()
+    api.biuro.statusyDnia.mockResolvedValue({
+      przyjecia: { stan: 'koniec', od: t(6, 0), ostatnio: t(8, 40), dostaw: 2 },
+      rozbior: { stan: 'trwa', od: t(6, 5), ostatnio: t(12, 0), cwiartkaKg: 7905, miesoKg: 5237 },
+      masowanie: { stan: 'przerwa', od: t(6, 0), ostatnio: t(11, 10) },
+      realizacja: { stan: 'koniec', od: t(6, 0), ostatnio: t(13, 5), zrodlo: 'mroznia' },
+      wysylki: { stan: 'czeka', od: null, ostatnio: null, zaladowaneKg: 0, autaDoZaladunku: 1 },
+    })
+    render(<AppCtx.Provider value={app}><Dashboard active setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>)
+    const p = await screen.findByRole('region', { name: 'Przebieg dnia' })
+    await waitFor(() => expect(tekst(p)).toContain('Rozbiórw trakcie od 06:05'))
+    for (const x of ['Przyjęcie surowcaostatnia dostawa 08:40', 'Masowanieprzerwa od 11:10', 'Produkcjazakończone 13:05', 'Wysyłkanie rozpoczęte', '1 auto do załadunku', '2dostawy dziś']) expect(tekst(p)).toContain(x)
+    expect([...p.querySelectorAll('.pstage .stan-k')].map(e => e.className.split(' ')[1])).toEqual(['koniec', 'trwa', 'przerwa', 'koniec', 'stan', 'stan', 'czeka'])
   })
 })

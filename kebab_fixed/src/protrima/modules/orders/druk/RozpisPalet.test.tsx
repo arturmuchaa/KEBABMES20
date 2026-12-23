@@ -37,6 +37,12 @@ describe('rozpis palet — zawsze na jednej stronie', () => {
     expect(sekcja.querySelectorAll('.dk-pal-card')).toHaveLength(21)
     expect(screen.getByText('PALETA P21')).toBeTruthy()
   })
+  it('nasze i usługa tego samego wyrobu w jednym wierszu: 90 × 10 kg', () => {
+    const o = mapClientOrder({ id: 'o1', order_no: 'Z/1', client_id: 'c1', client_name: 'KLIENT', status: 'confirmed', lines: ['a', 'b'].map(id => ({
+      id, qty: 45, kg_per_unit: 10, recipe_name: 'KIRMIZI', product_type_name: 'KEBAB UDO 100%', packaging_name: 'KARTON 50CM', usluga: id === 'b' })) })
+    const { container } = render(<RozpisPalet o={o} pallets={[{ id: 'p', palletNo: 19, notes: '', items: [{ orderLineId: 'a', qty: 45 }, { orderLineId: 'b', qty: 45 }] }]} />)
+    expect([...container.querySelectorAll('.dk-pal-l')].map(e => (e.textContent ?? '').replace(/\u00a0/g, ' '))).toEqual(['90 × 10 kg KIRMIZI900,0 kg'])
+  })
   it('na małym zamówieniu bez wymuszonej nowej strony', () => {
     render(<RozpisPalet o={zamowienie(3)} pallets={palety(2)} />)
     expect(screen.getByRole('region', { name: 'Rozpis palet' }).className).not.toContain('dk-page')

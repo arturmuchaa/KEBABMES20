@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.auth.audit import _subject_label
 from app.services import biuro_zamowienia_service as svc
+from app.services import statusy_dnia_service as statusy
 from app.services import ujecie_kartonu_service as ujecie
 from app.services import wyrob_przeniesienie_service as wyrob
 
@@ -101,6 +102,12 @@ def przenies_wyrob(order_id: str, dto: PrzeniesienieWyrobu, request: Request):
 @router.get("/kursy-otwarte")
 def kursy_otwarte():
     return svc.kursy_otwarte()
+
+
+@router.get("/statusy-dnia")
+def statusy_dnia():
+    """Kropki działów na Pulpicie: w trakcie, przerwa, zakończone, nie rozpoczęte."""
+    return statusy.statusy_dnia()
 
 
 @router.get("/zaladunek-na-zywo")

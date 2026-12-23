@@ -5402,7 +5402,19 @@ export interface WynikKursu {
   ok: boolean; plate?: string
   orders: Array<{ order_id: string; order_no: string; client_name: string; pallets: number; skipped?: string; wz_number?: string | null; wz_status?: string; hdi_number?: string | null; hdi_error?: string | null }>
 }
+export type StanDzialu = 'trwa' | 'przerwa' | 'koniec' | 'czeka'
+export interface StatusDzialu { stan: StanDzialu; od: string | null; ostatnio: string | null }
+/** Kropki działów na Pulpicie — z zapisów hali z dziś. */
+export interface StatusyDnia {
+  przyjecia: StatusDzialu & { dostaw: number }
+  rozbior: StatusDzialu & { cwiartkaKg: number; miesoKg: number }
+  masowanie: StatusDzialu
+  /** `mroznia` = hala nie skanuje sztuk, godziny z kartonów wstawianych do mroźni. */
+  realizacja: StatusDzialu & { zrodlo: 'sztuki' | 'mroznia' }
+  wysylki: StatusDzialu & { zaladowaneKg: number; autaDoZaladunku: number }
+}
 export const biuroApi = {
+  statusyDnia: () => req<StatusyDnia>('GET', '/biuro/statusy-dnia'),
   kursyOtwarte: () => req<KursOtwarty[]>('GET', '/biuro/kursy-otwarte'),
   /** Pulpit: auta, które się teraz ładują (postęp palet/kg, zamówienia, klienci). */
   zaladunekNaZywo: () => req<ZaladunekAuta[]>('GET', '/biuro/zaladunek-na-zywo'),

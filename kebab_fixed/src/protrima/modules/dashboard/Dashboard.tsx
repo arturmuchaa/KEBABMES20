@@ -8,7 +8,8 @@ import { posKg } from '../../data/stock'
 import { FlagIcon, StageNode, LEVEL_WORD } from '../../ui/Glyphs'
 import { useApi } from '@/hooks/useApi'
 import { useNaZywo } from '@/hooks/useNaZywo'
-import { productionPlansApi, productionSessionsApi, receptionChecksApi, seasonedMeatApi, zaladunkiApi, type ZaladunekDoWydruku } from '@/lib/api'
+import { biuroApi, productionPlansApi, productionSessionsApi, receptionChecksApi, seasonedMeatApi, zaladunkiApi, type StatusyDnia, type ZaladunekDoWydruku } from '@/lib/api'
+import { opisStatusu, STAN_DZIALU } from './statusyDnia'
 import { wProtrima } from '../../shell/modules'
 import { odm, ile } from '../../data/tekst'
 import { wariant } from '../../warianty'
@@ -42,14 +43,15 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
   const pendingRes = useApi(() => productionSessionsApi.pending())
   const haccpRes = useApi(() => receptionChecksApi.pending(14))
   const kursyRes = useApi(() => zaladunkiApi.doWydruku())
-  const zrodla = { plansRes, seasonedRes, pendingRes, haccpRes, kursyRes }
+  const statusyRes = useApi(() => biuroApi.statusyDnia())
+  const zrodla = { plansRes, seasonedRes, pendingRes, haccpRes, kursyRes, statusyRes }
   const zrodlaRef = useRef(zrodla); zrodlaRef.current = zrodla
   useNaZywo(['plan', 'przyjecia', 'rozbior', 'zamowienia', 'zaladunek'], () => Object.values(zrodlaRef.current).forEach(r => r.refetch()),
     { aktywny: active, minOdstepMs: 2000 })
 
   const ext: Ext = {
     plans: plansRes.data ?? [], seasoned: seasonedRes.data ?? [],
-    pending: pendingRes.data?.length ?? 0, haccp: haccpRes.data?.length ?? 0, kursy: kursyRes.data ?? [],
+    pending: pendingRes.data?.length ?? 0, haccp: haccpRes.data?.length ?? 0, kursy: kursyRes.data ?? [], statusy: statusyRes.data ?? null,
     stockKg: stock.reduce((a, p) => a + posKg(p), 0), allocKg: stock.reduce((a, p) => a + (p.orderNo ? posKg(p) : 0), 0),
   }
 
@@ -86,7 +88,7 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
 
 interface Ext {
   plans: PlanLite[]; seasoned: SeasonedLite[]; pending: number; haccp: number; kursy: ZaladunekDoWydruku[]
-  stockKg: number; allocKg: number
+  stockKg: number; allocKg: number; statusy: StatusyDnia | null
 }
 
 const planKg = (p: PlanLite) => p.lines.reduce((a, l) => a + l.qty * l.kgPerUnit, 0)
@@ -106,15 +108,17 @@ function ProcessPanel({ open, ext }: { open: Open; ext: Ext }) {
   const missing = open.filter(x => x.o.status !== 'draft').reduce((a, x) => a + x.m.missingKg, 0)
   const zBrakiem = open.filter(x => x.m.missingKg > 0 && x.o.status !== 'draft').length
   const doWyst = ext.kursy.filter(k => k.doWystawienia).length
+  const dostaw = ext.statusy?.przyjecia.dostaw ?? 0, wys = ext.statusy?.wysylki
   // Każdy etap: liczba + DWA fakty w dwóch liniach (pierwszy mówi, co znaczy liczba; przy uwadze — powód).
   // `zero` = licznik zaległości: zero to dobra wiadomość, więc przygaszone (nie dotyczy postępu produkcji).
   const stages: Array<{ key: string; name: string; value: string; unit?: string; sub: [string, string?]; level: 'ok' | 'warn' | 'crit' | 'idle'; progress?: number; zero?: boolean; tip?: string }> = [
-    { key: 'przyjecia', name: ETAP['przyjecia'], value: String(ext.haccp), unit: odm(ext.haccp, 'dostawa', 'dostawy', 'dostaw'), sub: ext.haccp ? ['bez kompletu kontroli HACCP', 'z ostatnich 14 dni'] : ['kontrole HACCP kompletne', 'ostatnie 14 dni'], level: ext.haccp ? 'warn' : 'ok', zero: ext.haccp === 0 },
-    { key: 'masowanie', name: ETAP['masowanie'], value: num(meat), unit: 'kg', sub: ['mięsa do zmasowania', `wolne przyprawione ${num(seasonedFree)} kg`], tip: `Mięso przyprawione: wolne ${num(seasonedFree)} z ${num(seasonedAll)} kg w magazynie`, level: meat > 0 ? 'warn' : 'ok', zero: meat === 0 },
-    { key: 'realizacja', name: ETAP['realizacja'], value: num(pd), unit: 'kg', sub: plans.length ? [`z ${num(pk)} kg w planach w toku`, ext.pending ? `${ext.pending} ${odm(ext.pending, 'sesja', 'sesje', 'sesji')} do potwierdzenia` : 'sesje potwierdzone'] : ['brak planów w toku'], level: ext.pending ? 'warn' : plans.length ? 'ok' : 'idle', progress: pk ? pd / pk : undefined },
+    { key: 'przyjecia', name: ETAP['przyjecia'], value: String(dostaw), unit: `${odm(dostaw, 'dostawa', 'dostawy', 'dostaw')} dziś`, sub: ext.haccp ? [`${ext.haccp} bez kontroli HACCP`, 'ostatnie 14 dni'] : ['kontrole HACCP kompletne', 'ostatnie 14 dni'], level: ext.haccp ? 'warn' : 'ok', zero: dostaw === 0 },
+    { key: 'rozbior', name: 'Rozbiór', value: num(ext.statusy?.rozbior.miesoKg ?? 0), unit: 'kg', sub: ['mięsa dziś', `z ${num(ext.statusy?.rozbior.cwiartkaKg ?? 0)} kg ćwiartki`], level: 'ok', zero: !ext.statusy?.rozbior.miesoKg },
+    { key: 'masowanie', name: ETAP['masowanie'], value: num(meat), unit: 'kg', sub: ['mięsa do zmasowania', `przyprawione ${num(seasonedFree)} kg`], tip: `Mięso przyprawione: wolne ${num(seasonedFree)} z ${num(seasonedAll)} kg w magazynie`, level: meat > 0 ? 'warn' : 'ok', zero: meat === 0 },
+    { key: 'realizacja', name: ETAP['realizacja'], value: num(pd), unit: 'kg', sub: plans.length ? [`z ${num(pk)} kg w planach`, ext.pending ? `${ext.pending} ${odm(ext.pending, 'sesja', 'sesje', 'sesji')} do potwierdzenia` : 'sesje potwierdzone'] : ['brak planów w toku'], level: ext.pending ? 'warn' : plans.length ? 'ok' : 'idle', progress: pk ? pd / pk : undefined },
     { key: 'magazyn-wg', name: ETAP['magazyn-wg'], value: num(ext.stockKg), unit: 'kg', sub: [`przydzielone ${num(ext.allocKg)} kg`, `wolne ${num(ext.stockKg - ext.allocKg)} kg`], level: 'ok' },
     { key: 'zamowienia', name: ETAP['zamowienia'], value: num(missing), unit: 'kg', sub: missing > 0 ? ['wyrobu brakuje', `w ${zBrakiem} ${odm(zBrakiem, 'zamówieniu', 'zamówieniach', 'zamówieniach')}`] : ['zamówienia mają komplet wyrobu'], tip: 'Liczone z otwartych zamówień, bez szkiców', level: missing > 0 ? 'warn' : 'ok', zero: missing === 0 },
-    { key: 'wysylki', name: ETAP['wysylki'], value: String(ext.kursy.length), unit: odm(ext.kursy.length, 'kurs', 'kursy', 'kursów'), sub: ext.kursy.length ? ['po załadunku', doWyst ? `${doWyst} do wystawienia papierów` : 'papiery wystawione'] : ['brak kursów do wydruku'], level: ext.kursy.some(k => k.rozjazd) ? 'crit' : doWyst ? 'warn' : 'ok', zero: ext.kursy.length === 0 },
+    { key: 'wysylki', name: ETAP['wysylki'], value: num(wys?.zaladowaneKg ?? 0), unit: 'kg', sub: [wys?.autaDoZaladunku ? `${ile(wys.autaDoZaladunku, 'auto', 'auta', 'aut')} do załadunku` : 'załadowane dziś', doWyst ? `${ile(doWyst, 'kurs', 'kursy', 'kursów')} bez papierów` : 'papiery wystawione'], level: ext.kursy.some(k => k.rozjazd) ? 'crit' : doWyst ? 'warn' : 'ok', zero: !wys?.zaladowaneKg },
   ]
   // Dokąd prowadzi etap: własny ekran PROTRIMA, a Wysyłka — panel kursów niżej na Pulpicie.
   // Etap bez ekranu w PROTRIMA nie udaje przycisku (bez najechania, dymek mówi, gdzie to jest).
@@ -127,19 +131,20 @@ function ProcessPanel({ open, ext }: { open: Open; ext: Ext }) {
         <h2>Przebieg dnia</h2>
         <span className="sub">od przyjęcia surowca do wysyłki — kliknij etap, aby przejść do modułu</span>
         <span className="tools legend">
-          <span><StageNode level="ok" size={11} /> w normie</span>
-          <span><StageNode level="warn" size={11} /> wymaga uwagi</span>
-          <span><StageNode level="crit" size={11} /> krytyczne</span>
+          {(['trwa', 'przerwa', 'koniec', 'czeka'] as const).map(k => <span key={k}><i className={`stan-k ${k}`} aria-hidden="true" /> {STAN_DZIALU[k]}</span>)}
         </span>
       </div>
       <div className="pline">
         {stages.map(s => {
           const go = cel(s.key)
-          const label = `${s.name}: ${s.value} ${s.unit ?? ''}, ${LEVEL_WORD[s.level]}. ${s.sub.filter(Boolean).join(', ')}`
-          const dymek = `${s.sub.filter(Boolean).join(' · ')}${s.tip ? `\n${s.tip}` : ''}`
+          const st = ext.statusy?.[s.key as keyof StatusyDnia]
+          const stan = opisStatusu(s.key, st)
+          const label = `${s.name}${stan ? `, ${stan}` : ''}: ${s.value} ${s.unit ?? ''}, ${LEVEL_WORD[s.level]}. ${s.sub.filter(Boolean).join(', ')}`
+          const dymek = `${s.sub.filter(Boolean).join(' · ')}${s.tip ? `\n${s.tip}` : ''}${s.key === 'realizacja' && ext.statusy?.realizacja.zrodlo === 'mroznia' && st?.od ? '\nGodziny z kartonów wstawianych do mroźni — hala nie skanuje sztuk' : ''}`
           const tresc = <>
             <span className="rail" />
-            <span className="ph"><span className="node"><StageNode level={s.level} /></span><span className="pn">{s.name}</span></span>
+            <span className="ph"><span className="node"><i className={`stan-k ${st?.stan ?? 'stan'}`} /></span><span className="pn">{s.name}</span></span>
+            <span className={`pst-dnia ${st?.stan ?? ''}`}>{stan}</span>
             <span className={`pv num${s.zero ? ' zero' : ''}`}>{s.value}<small>{s.unit}</small></span>
             <span className="ps"><span>{s.sub[0]}</span>{s.sub[1] && <span>{s.sub[1]}</span>}</span>
             {s.progress !== undefined && <span className="pb"><i style={{ width: `${Math.min(100, s.progress * 100)}%` }} /></span>}

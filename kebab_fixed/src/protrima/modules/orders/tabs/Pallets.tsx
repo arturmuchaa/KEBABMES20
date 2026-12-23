@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { scalPozycje } from '@/lib/scalPozycje'
 import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut, Split, Warehouse, PackageMinus } from 'lucide-react'
 import { useApp, Dialog } from '../../../shell/context'
 import { useOrders } from '../../../data/store'
@@ -275,8 +276,8 @@ function PalletCard({ order, p, sel, marked, onSelect, onMark }: { order: Order;
         <input type="checkbox" className="cbx" checked={marked} onChange={onMark} onClick={e => e.stopPropagation()} aria-label={`Zaznacz paletę ${p.no} (wydruk kartek, przeniesienie)`} />
       </div>
       <ul>
-        {p.items.map(it => { const l = order.lines.find(x => x.id === it.lineId); return (
-          <li key={it.lineId}><span>{l ? <><Rodzaj p={l.product} />{l.recipe} {l.kgPerUnit} kg<Tuleja n={l.packaging} /></> : 'pozycja usunięta'} × {it.qty}</span><span>{l ? kg(it.qty * l.kgPerUnit) : '—'}</span></li>) })}
+        {scalPozycje(p.items, it => order.lines.find(x => x.id === it.lineId), l => `${l.kgPerUnit}|${l.product}|${l.recipeId}|${l.recipe}|${l.packaging ?? ''}`).map(({ qty, linia: l, id }) => (
+          <li key={id}><span>{l ? <><b>{qty} × {l.kgPerUnit} kg</b> <Rodzaj p={l.product} />{l.recipe}<Tuleja n={l.packaging} /></> : `${qty} × pozycja usunięta`}</span><span>{l ? kg(qty * l.kgPerUnit) : '—'}</span></li>))}
       </ul>
       {p.nowaKartka ? <div className="pprint warn-ink strong">wydrukuj nową kartkę</div> : p.printedAt
         ? <div className="pprint">{`wydrukowano ${p.printedAt}${p.printedBy ? ` · ${p.printedBy}` : ''}${(p.printCount ?? 0) > 1 ? ` · ${p.printCount}×` : ''}`}</div>
