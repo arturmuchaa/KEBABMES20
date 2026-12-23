@@ -60,6 +60,15 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
       setTrafienia(t); setLaduje(false)
     } catch (e) { setBlad(String((e as Error).message || e)); setLaduje(false) }
   }
+  // „Karta partii” w Stanie surowca: numer czeka w pamięci sesji, moduł otwiera go od razu.
+  useEffect(() => {
+    if (!active) return
+    const p = sessionStorage.getItem('sledzenie:partia')
+    if (!p) return
+    sessionStorage.removeItem('sledzenie:partia')
+    setQ(p); setSzukane(p); setWynik(null)
+    void otworz({ typ: 'wsad', klucz: p, opis: '' })
+  }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
   const naKlawiszu = (e: React.KeyboardEvent) => {
     if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); poleRef.current?.focus(); poleRef.current?.select() }
   }

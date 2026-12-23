@@ -1,143 +1,181 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react'
-import React from 'react'
+import React, { useState } from 'react'
 import { AppCtx, type AppApi } from '../../../shell/context'
 
-/** Statystyki rozbioru (spec 2026-11-28 §B). Dane fikcyjne w kształcie odpowiedzi serwera. */
-const deb = vi.hoisted(() => ({ stats: vi.fn() }))
+/** Statystyki rozbioru (układ zatwierdzony 22.12.2026). Dane fikcyjne w kształcie odpowiedzi serwera. */
+const deb = vi.hoisted(() => ({ stats: vi.fn(), historia: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), deboningApi: deb }))
+const druk = vi.hoisted(() => ({ drukuj: vi.fn() }))
+vi.mock('@/lib/print', async (orig) => ({ ...(await orig() as object), ...druk }))
 const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
 vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { Statystyki } from './Statystyki'
-
-import { STATS, PUSTE } from './fixture'
+import { PasekOkresu, useOkresRozbioru } from './PasekOkresu'
+import { STATS, PUSTE, HISTORIA, HISTORIA_PUSTA } from './fixture'
 
 const app = { toast: vi.fn(), openModule: vi.fn() } as unknown as AppApi
-const mount = (p: { active?: boolean; onPartia?: (n: string) => void } = {}) =>
-  render(<AppCtx.Provider value={app}><Statystyki active={p.active ?? true} onPartia={p.onPartia ?? vi.fn()} /></AppCtx.Provider>)
+function Ekran({ active = true, onPartia = vi.fn() }: { active?: boolean; onPartia?: (n: string) => void }) {
+  const st = useOkresRozbioru()
+  const [n, setN] = useState(0)
+  const [ctx, setCtx] = useState<React.ReactNode>(null)
+  return <AppCtx.Provider value={app}><PasekOkresu st={st} onDrukuj={() => setN(x => x + 1)} /><Statystyki active={active} st={st} onPartia={onPartia} setCtx={setCtx} druk={n} /><footer>{ctx}</footer></AppCtx.Provider>
+}
+const mount = (p: { active?: boolean; onPartia?: (n: string) => void } = {}) => render(<Ekran {...p} />)
+const gotowe = () => screen.findByText('1 kg mięsa kosztuje dziś 7,10 zł')
+const tekst = (e: Element) => (e.textContent ?? '').replace(/\u00a0/g, ' ')
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.setSystemTime(new Date(2026, 10, 28, 10, 0))
-  deb.stats.mockReset()
+  deb.stats.mockReset().mockResolvedValue(STATS)
+  deb.historia.mockReset().mockResolvedValue(HISTORIA)
+  druk.drukuj.mockReset().mockResolvedValue(undefined)
   kanal.l?.reset()
-  deb.stats.mockResolvedValue(STATS)
-  Element.prototype.scrollIntoView = vi.fn()
-  // recharts ResponsiveContainer — jsdom nie ma ResizeObserver
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver
 })
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('Statystyki rozbioru', () => {
-  it('KPI: wydajność z/s z deltą do tego samego dnia tydzień temu', async () => {
+  it('na górze cena 1 kg mięsa i powód zmiany; tabela porównuje z historią', async () => {
     mount()
-    expect(await screen.findByText('64,1%')).toBeTruthy()
-    expect(screen.getByText('+1,2 p.p.')).toBeTruthy()
+    await gotowe()
+    expect(screen.getByText('45 gr drożej niż wczoraj, bo ćwiartka była po 4,20 zł zamiast 4,00 zł.')).toBeTruthy()
+    const t = screen.getByRole('table', { name: /Cena 1 kg mięsa w porównaniu/ })
+    const wiersze = within(t).getAllByRole('row').map(tekst)
+    expect(wiersze[1]).toBe('Dziś4,2063,57,10')
+    expect(wiersze[2]).toBe('Wczoraj, 27.114,0065,06,6545 gr drożej')
+    expect(wiersze[5]).toMatch(/^Październik.*6,5060 gr drożej$/)
     expect(deb.stats).toHaveBeenCalledWith('2026-11-28', '2026-11-28', true)
-    expect(screen.getByText(/na żywo/)).toBeTruthy()
+    expect(deb.historia).toHaveBeenCalledWith('2026-11-28', '2026-11-28')
   })
 
-  it('„z wagi” z liczbą ręcznych; klik przewija do listy ważeń ręcznych', async () => {
+  it('bilans: kg, % z ćwiartki, najniżej i najwyżej, wczoraj; w trakcie dnia brak = jeszcze niezważone', async () => {
     mount()
-    const z = await screen.findByRole('button', { name: /97,4% z wagi · 4 ręcznie/ })
-    fireEvent.click(z)
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
-    expect(screen.getByRole('heading', { name: /Ważenia ręczne/ })).toBeTruthy()
+    await gotowe()
+    const t = screen.getByRole('table', { name: 'Ile wyszło z ćwiartki' })
+    expect(tekst(t)).toContain('najniżej i najwyżej z 7 dni')
+    expect(tekst(within(t).getByText('Mięso').closest('tr')!)).toBe('Mięso4 000 kg63,5%65,066,065,5%65,0%')
+    expect(within(t).getByText('Jeszcze niezważone')).toBeTruthy()
+    expect(within(t).getAllByRole('img')).toHaveLength(5)
   })
 
-  it('pusty dzień', async () => {
-    deb.stats.mockResolvedValue(PUSTE)
+  it('okres kilku dni: bez kolumny „wczoraj” i bez paska przy kg ćwiartki', async () => {
+    deb.historia.mockResolvedValue({ ...HISTORIA, od: '2026-11-22', okres: { ...HISTORIA.okres, od: '2026-11-22' } })
+    mount()
+    await screen.findByText('1 kg mięsa kosztował średnio 7,10 zł')
+    const t = screen.getByRole('table', { name: 'Ile wyszło z ćwiartki' })
+    expect(within(t).getAllByRole('img')).toHaveLength(4)
+    expect(within(t).queryByText('wczoraj')).toBeNull()
+  })
+
+  it('pasek stanu: ludzie, ważenia ręczne, hasło 0099, na żywo', async () => {
+    mount()
+    await gotowe()
+    await screen.findByText('Na żywo')
+    const s = tekst(document.querySelector('footer')!)
+    expect(s).toContain('Dziś 2 osoby na 2 stanowiskach')
+    expect(s).toContain('Ważenia ręczne 4, hasło 0099 1, poprawki 2, usunięte wpisy 0')
+  })
+
+  it('dzień bez rozbioru: komunikat, a historia cen zostaje', async () => {
+    deb.stats.mockResolvedValue(PUSTE); deb.historia.mockResolvedValue(HISTORIA_PUSTA)
     mount()
     expect(await screen.findByText('W tym dniu nie było rozbioru')).toBeTruthy()
+    expect(screen.getByText('Wczoraj, 27.11')).toBeTruthy()
   })
 
-  it('tryb nieznany, gdy hala nie zapisała sposobu ważenia', async () => {
-    deb.stats.mockResolvedValue({ ...STATS, weighing: { ...STATS.weighing, autoPct: null, manualCount: 0 } })
+  it('rano, zanim coś zważono: pobrania czekają na wagę', async () => {
+    deb.stats.mockResolvedValue({ ...PUSTE, live: STATS.live }); deb.historia.mockResolvedValue(HISTORIA_PUSTA)
     mount()
-    expect(await screen.findByText('tryb nieznany')).toBeTruthy()
+    expect(await screen.findByText('Dziś nic jeszcze nie zważono')).toBeTruthy()
+    expect(tekst(screen.getByRole('region', { name: 'W toku na hali' }))).toContain('1 pobranie czeka na wagę mięsa, 150 kg ćwiartki')
   })
 
-  it('„7 dni” pyta o ostatnie 7 dni', async () => {
+  it('ćwiartka bez ceny → wyjątek z wagą', async () => {
+    deb.historia.mockResolvedValue({ ...HISTORIA, okres: { ...HISTORIA.okres, kgBezCeny: 1500 } })
     mount()
-    await screen.findByText('64,1%')
+    expect(tekst(await screen.findByText(/ćwiartki bez ceny/))).toBe('1 500 kg ćwiartki bez ceny.')
+  })
+
+  it('„7 dni” i strzałki pytają o właściwy okres', async () => {
+    mount()
+    await gotowe()
     fireEvent.click(screen.getByRole('button', { name: '7 dni' }))
-    await waitFor(() => expect(deb.stats).toHaveBeenLastCalledWith('2026-11-22', '2026-11-28', true))
+    await waitFor(() => expect(deb.historia).toHaveBeenLastCalledWith('2026-11-22', '2026-11-28'))
+    fireEvent.click(screen.getByRole('button', { name: 'Dziś' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Poprzedni okres' }))
+    await waitFor(() => expect(deb.stats).toHaveBeenLastCalledWith('2026-11-27', '2026-11-27', true))
+    expect(screen.getByText('piątek, 27 listopada')).toBeTruthy()
   })
 
   it('na żywo: zmiana na hali → odświeża od razu; nieaktywna karta nie słucha', async () => {
     const { unmount } = mount({ active: false })
-    await screen.findByText('64,1%')
+    await gotowe()
     expect(kanal.l.ile('rozbior')).toBe(0)
     unmount()
     deb.stats.mockClear()
-    mount({ active: true })
-    await screen.findByText('64,1%')
-    expect(screen.getByText('na żywo')).toBeTruthy()
+    mount()
+    await gotowe()
     act(() => kanal.l.emit('rozbior'))
     await waitFor(() => expect(deb.stats).toHaveBeenCalledTimes(2))
-  })
-
-  it('brak połączenia na żywo → napis „odświeżane co minutę”', async () => {
-    mount()
-    await screen.findByText('64,1%')
     act(() => kanal.l.ustawStan('offline'))
-    expect(screen.getByText('odświeżane co minutę')).toBeTruthy()
+    expect(screen.getByText('Odświeżane co minutę')).toBeTruthy()
   })
 
-  it('archiwalny okres nie słucha zmian', async () => {
+  it('archiwalny dzień nie słucha zmian', async () => {
     mount()
-    await screen.findByText('64,1%')
-    fireEvent.click(screen.getByRole('button', { name: 'Wczoraj' }))
+    await gotowe()
+    fireEvent.click(screen.getByRole('button', { name: 'Poprzedni okres' }))
     await waitFor(() => expect(kanal.l.ile('rozbior')).toBe(0))
   })
 
-  it('pracownicy: ręczne ważenia i furtki; klik w partię → korekty partii', async () => {
+  it('pracownicy: odchylenie kg, wyjątek przy ważeniu ręcznym i haśle 0099; klik w partię → korekty', async () => {
     const onPartia = vi.fn()
     mount({ onPartia })
     const prac = await screen.findByRole('region', { name: 'Pracownicy' })
-    const jan = within(prac).getByText('JAN TESTOWY').closest('tr')!
-    expect(within(jan).getByText('3')).toBeTruthy()          // ręczne ważenia
-    const adam = within(prac).getByText('ADAM PRZYKŁADOWY').closest('tr')!
-    expect(within(adam).getAllByText('1').length).toBe(2)     // 1 ręczne + 1 furtka 0099
+    expect(tekst(within(prac).getByText('JAN TESTOWY').closest('tr')!)).toContain('+26+120')
+    expect(within(prac).getByLabelText('3 ważenia ręczne, 96 kg')).toBeTruthy()
+    expect(within(prac).getByLabelText('1 ważenie ręczne, 30 kg; hasło 0099: 1')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Partia 850' }))
     expect(onPartia).toHaveBeenCalledWith('850')
   })
 
+  it('pracownicy: sortowanie po kliknięciu nagłówka', async () => {
+    mount()
+    const prac = await screen.findByRole('region', { name: 'Pracownicy' })
+    const pierwszy = () => tekst(within(prac).getAllByRole('row')[1])
+    expect(pierwszy()).toContain('JAN TESTOWY')
+    fireEvent.click(within(prac).getByRole('button', { name: 'Stanowisko' }))
+    expect(pierwszy()).toContain('ADAM PRZYKŁADOWY')
+  })
+
   it('zmiana okresu: stare liczby nie stoją pod nowym okresem w trakcie liczenia', async () => {
     mount()
-    await screen.findByText('64,1%')
-    let oddaj: (v: unknown) => void = () => {}
-    deb.stats.mockReturnValueOnce(new Promise(r => { oddaj = r }))
+    await gotowe()
+    deb.stats.mockReturnValueOnce(new Promise(() => {}))
     fireEvent.click(screen.getByRole('button', { name: 'Miesiąc' }))
-    await waitFor(() => expect(screen.queryByText('64,1%')).toBeNull())
-    await act(async () => { oddaj({ ...STATS, summary: { ...STATS.summary, meatByType: { ...STATS.summary.meatByType, zs: { kgQuarter: 6000, kgMeat: 3900, yieldPct: 65 } } } }) })
-    expect(await screen.findByText('65%')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText(/7,10 zł/)).toBeNull())
   })
 
-  it('okres z samym b/s: wydajność z/s pusta, nie b/s pod etykietą z/s', async () => {
-    deb.stats.mockResolvedValue({ ...STATS, summary: { ...STATS.summary, avgYield: 52, meatByType: { zs: { kgQuarter: 0, kgMeat: 0, yieldPct: null }, bs: { kgQuarter: 300, kgMeat: 156, yieldPct: 52 } } } })
+  it('Drukuj → arkusz A4 z ceną i tabelami', async () => {
+    let arkusz = ''
+    druk.drukuj.mockImplementation(async () => { arkusz = tekst(document.querySelector('.print-sheet')!) })
     mount()
-    const kafel = (await screen.findByText('Wydajność z/s')).closest('.rs-kpi')!
-    expect(within(kafel as HTMLElement).getByText('—')).toBeTruthy()
+    await gotowe()
+    fireEvent.click(screen.getByRole('button', { name: 'Drukuj' }))
+    await waitFor(() => expect(druk.drukuj).toHaveBeenCalledWith({ rodzaj: 'inne', tytul: 'Rozbiór 2026-11-28' }))
+    expect(arkusz).toContain('Rozbiór, 28.11.2026')
+    expect(arkusz).toContain('JAN TESTOWY')
+    await waitFor(() => expect(document.querySelector('.print-sheet')).toBeNull())
   })
 
-  it('na żywo: pobrania w toku', async () => {
+  it('błąd serwera → komunikat i ponowienie', async () => {
+    deb.historia.mockRejectedValueOnce(new Error('brak połączenia'))
     mount()
-    expect(await screen.findByText(/1 pobranie w toku/)).toBeTruthy()
-  })
-  it('ubytki i nadwyżki osobno (po partiach); bez sekcji Przebieg', async () => {
-    deb.stats.mockResolvedValue({ ...STATS, byBatch: [
-      { ...STATS.byBatch[0], batchNo: '850', missingKg: 300, missingPct: 4.8 },
-      { ...STATS.byBatch[0], batchNo: '851', missingKg: -42.5, missingPct: -0.7 },
-    ] })
-    mount()
-    const kafle = await screen.findByRole('region', { name: 'Najważniejsze liczby' })
-    const ub = within(kafle).getByLabelText('Ubytek 300 kg')
-    const nd = within(kafle).getByLabelText('Nadwyżka 42,5 kg')
-    expect(ub.textContent).toContain('1 partia')
-    expect(nd.textContent).toContain('1 partia')
-    expect(screen.getByRole('region', { name: 'Partie' }).textContent).toContain('+42,5 kg')
-    expect(screen.queryByRole('region', { name: 'Przebieg' })).toBeNull()
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+    await gotowe()
   })
 })

@@ -764,6 +764,9 @@ export const deboningApi = {
   // Agregaty biura (monitoring rozbioru) — zakres dat po created_at.
   stats: (from: string, to: string, extended = false) =>
     get<DeboningStats>(`/deboning/stats?date_from=${from}&date_to=${to}${extended ? '&extended=true' : ''}`),
+  /** Cena 1 kg mięsa i wydajność na tle poprzednich dni, tygodnia i miesięcy. */
+  historia: (from: string, to: string) =>
+    get<RozbiorHistoria>(`/deboning/historia?date_from=${from}&date_to=${to}`),
   // Dziennik ważeń mięsa — porcje pobrań z pełnym audytem wagi (brutto/tary/netto)
   weighings: (from: string, to: string) =>
     get<{ data: any[] }>(`/deboning/weighings?date_from=${from}&date_to=${to}`),
@@ -819,6 +822,40 @@ export interface WorkerEntriesSummary {
 export interface DeboningWeighingFraction {
   auto: { n: number; kg: number }; manual: { n: number; kg: number }; unknown: { n: number; kg: number }; office: { kg: number }
 }
+/** Rozliczenie wycinka rozbioru: dzień, okres, partia albo dostawca. */
+export interface RozbiorWycinek {
+  kgQuarter: number; kgMeat: number; kgBacks: number; kgBones: number
+  /** Dodatnie = brakuje na wadze, ujemne = nadwyżka nad wagę z dokumentu dostawcy. */
+  missingKg: number
+  avgYield: number | null; backsPct: number | null; bonesPct: number | null; missingPct: number | null
+  /** Średnia cena ćwiartki (ważona kg) i cena 1 kg mięsa: ćwiartka + robocizna, bez przychodu z ubocznych. */
+  pricePerKg: number | null; meatCostPerKg: number | null
+  /** Kilogramy ćwiartki z partii bez ceny — nie wchodzą do cen. */
+  kgBezCeny: number
+}
+export type RozbiorOkres = RozbiorWycinek & { klucz: string; od: string; do: string }
+export interface RozbiorHistoria {
+  od: string; do: string
+  okres: RozbiorOkres
+  /** poprzedni (dzień pracy), tydzien, miesiac0 (bieżący) … miesiac3. */
+  okresy: RozbiorOkres[]
+  /** Do 25 dni pracy przed okresem + dni okresu, rosnąco. */
+  dni: (RozbiorWycinek & { data: string })[]
+  partie: (RozbiorWycinek & { partia: string; dostawca: string })[]
+  dostawcy: (RozbiorWycinek & { dostawca: string; partieMin: number | null; partieMax: number | null })[]
+  dostawcyOd: string
+  /** Kg mięsa więcej/mniej, niż dałaby średnia tych samych partii. */
+  stanowiska: { workerId: string; okresKg: number; dwaTygodnieKg: number }[]
+  stanowiskaOd: string
+}
+export interface PozycjaSurowca {
+  id: string; ids: string[]; typ: 'raw' | 'meat' | 'seasoned' | 'byproduct'
+  towar: string; partia: string; dostawca: string
+  przyjeto: string | null; termin: string | null; poTerminie: boolean; mrozone: boolean
+  przychodKg: number | null; stanKg: number; zarezerwowanoKg: number; pojemniki: number | null
+  cena: number | null; cenaZRozbioru: boolean
+}
+export interface StanSurowca { dzis: string; zuzyteDni: number; pozycje: PozycjaSurowca[] }
 export interface DeboningStats {
   summary: {
     quarters: number; kgQuarter: number; kgMeat: number; kgBacks: number
@@ -1133,6 +1170,8 @@ export const meatStockApi = {
       return { data: items.map(mapMeatStock) } as { data: MeatStock[] }
     }),
   byId: (id: string) => get<any>(`/meat-stock/${id}`).then(mapMeatStock),
+  /** Korekta stanu po przeliczeniu: `kg` to RÓŻNICA (ujemna = ubyło). */
+  adjust: (id: string, dto: { kg: number; reason: string }) => post<any>(`/meat-stock/${id}/adjust`, dto),
 }
 
 // ─── Palety mięsa z ważenia zbiorczego ────────────────────────
@@ -3703,6 +3742,7 @@ export const wzApi = {
   stockFg: (clientId = '') =>
     get<any[]>(`/wz/stock/finished-goods${clientId ? `?client_id=${encodeURIComponent(clientId)}` : ''}`),
   stockRaw: () => get<any[]>('/wz/stock/raw'),
+  stanSurowca: (zuzyte = false) => get<StanSurowca>(`/wz/stock/stan-surowca${zuzyte ? '?zuzyte=true' : ''}`),
   stockRawCard: (stockType: string, stockId: string) =>
     get<any>(`/wz/stock/raw/card?stock_type=${encodeURIComponent(stockType)}&stock_id=${encodeURIComponent(stockId)}`),
   createManual: (body: {

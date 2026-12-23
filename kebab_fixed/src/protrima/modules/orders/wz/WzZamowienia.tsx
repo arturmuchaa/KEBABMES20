@@ -10,7 +10,7 @@ import { VatUeBadge } from '../../kontrahenci/VatUeBadge'
 import { OTHER_CARRIER_KINDS } from '@/lib/containers'
 import {
   bezCeny, cenaDlaGrupy, cenaDlaWszystkich, cudzeRezerwacje, doDto, grupyCen, ilosc, masa, sumy, vatDlaWszystkich, walidacja, wartosc,
-  wspolnaCena, wspolnyVat, zPicks, klientZWyboru, nabywcaZKlienta, zMagazynu, zNabywca, zNazwami, zeStatusemVatUe, wartoscDodatkowej,
+  wspolnaCena, wspolnyVat, zPicks, klientZWyboru, nabywcaZKlienta, zMagazynu, zNabywca, zNazwami, zeStatusemVatUe, wartoscDodatkowej, zKg, zSurowca, iloscDodatkowej, type PartiaDoWz,
   type FgStock, type FormWz, type KlientWz, type WierszWz, type WierszDodatkowy, type Wybor,
 } from './model'
 import { PozycjaDodatkowaForm } from './PozycjaDodatkowa'
@@ -26,10 +26,11 @@ const zl = (n: number, cur: string) => `${new Intl.NumberFormat('pl-PL', { minim
  *  - z zamówienia (`orderId`): `wzApi.fromOrderPicks` (wiersze magazynu wg FEFO),
  *    zapis z orderId — dokument wiąże się z zamówieniem;
  *  - z magazynu (`wybor`): zaznaczone wiersze Wyrobu gotowego, odbiorca z kartoteki,
- *    nazwy pozycji wg kartoteki odbiorcy, zapis BEZ orderId (jak stary „Wystaw WZ”).
+ *    nazwy pozycji wg kartoteki odbiorcy, zapis BEZ orderId (jak stary „Wystaw WZ”);
+ *  - ze Stanu surowca (`surowiec`): zaznaczone partie ćwiartki, mięsa, grzbietów i kości.
  * Zapis: `wzApi.createManual` — rozchód i ruchy magazynowe robi serwer.
  */
-export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orderId?: string; wybor?: Wybor[]; active: boolean; setCmds: (c: Cmd[]) => void; onDone: () => void }) {
+export function WzZamowienia({ orderId, wybor, surowiec, active, setCmds, onDone }: { orderId?: string; wybor?: Wybor[]; surowiec?: string[]; active: boolean; setCmds: (c: Cmd[]) => void; onDone: () => void }) {
   const app = useApp()
   const { refresh } = useOrders()
   const [f, setF] = useState<FormWz | null>(null)
@@ -53,22 +54,28 @@ export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orde
   const [vatUeLad, setVatUeLad] = useState(false)
   /** Status, według którego stoją domyślne stawki w wierszach. */
   const vatUeStawki = useRef('')
+  const surKey = surowiec?.join(',')
   const wyborKey = (wybor ?? []).map(w => `${w.id}:${w.qty}`).join(',')
 
   // Nazwy pozycji zależą od kartoteki odbiorcy — po jego wyborze magazyn czytamy na nowo.
   const nazwyDla = useCallback((id: string) => {
+    if (surKey !== undefined) return
     wzApi.stockFg(id).then(fg => setF(x => (x ? zNazwami(x, fg as FgStock[]) : x))).catch(() => undefined)
-  }, [])
+  }, [surKey])
   const wczytaj = useCallback(() => {
     setLoadErr(null)
     if (orderId) {
       wzApi.fromOrderPicks(orderId).then(d => { const z = zPicks(d, dzisIso()); setF(zeStatusemVatUe(z.form, '', vatUeStawki.current)); setMeta({ orderNo: z.orderNo, brakuje: z.brakuje }); setKlientZam(z.clientId || '') })
         .catch(e => setLoadErr(e instanceof Error ? e.message : 'Nie udało się wczytać pozycji zamówienia'))
     } else {
-      Promise.all([clientsApi.list(), wzApi.stockFg()]).then(([cl, fg]) => {
+      Promise.all([clientsApi.list(), surowiec ? wzApi.stockRaw() : wzApi.stockFg()]).then(([cl, fg]) => {
         const kl = (cl as Array<KlientWz & { active?: boolean }>).filter(c => c.active !== false)
           .sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name, 'pl'))
         setKlienci(kl)
+        if (surowiec) {
+          setF(x => { const n = zSurowca(fg as PartiaDoWz[], surowiec, dzisIso()); return zeStatusemVatUe(x ? zNabywca(n, x.buyer) : n, '', vatUeStawki.current) })
+          return
+        }
         const w = wybor ?? []
         let form = zMagazynu(fg as FgStock[], w, dzisIso())
         const k = klientZWyboru(fg as FgStock[], w, kl)
@@ -78,7 +85,7 @@ export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orde
       }).catch(e => setLoadErr(e instanceof Error ? e.message : 'Nie udało się wczytać magazynu'))
     }
     wzApi.nextNumber().then(n => setNextNo(n.number)).catch(() => undefined)
-  }, [orderId, wyborKey, nazwyDla]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orderId, wyborKey, surKey, nazwyDla]) // eslint-disable-line react-hooks/exhaustive-deps
   const wybierzKlienta = (id: string) => {
     setKlientId(id)
     const c = klienci.find(x => x.id === id)
@@ -130,7 +137,7 @@ export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orde
       const doc = await wzApi.createManual(doDto(f, orderId || undefined))
       setSaved(doc)
       await refresh().catch(() => undefined)
-      app.toast({ kind: 'ok', title: `Wystawiono ${doc.number}`, detail: `${f.rows.length} poz. · ${kg(sumy(f).kg)} — towar zdjęty ze stanu.` })
+      app.toast({ kind: 'ok', title: `Wystawiono ${doc.number}`, detail: `${pozycji(f)} poz. · ${kg(sumy(f).kg + sumy(f).kgDodatkowe)} — towar zdjęty ze stanu.` })
     } catch (e) {
       setBlad(e instanceof Error ? e.message : 'Błąd wystawiania WZ')
     } finally { lock.current = false; setSaving(false) }
@@ -151,7 +158,7 @@ export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orde
     { id: 'pdf', group: 1, label: 'Otwórz PDF', icon: <FileDown size={17} />, primary: true, run: () => void pdf() },
     { id: 'close', group: 2, label: 'Zamknij', icon: <X size={17} />, run: onDone },
   ] : [
-    { id: 'issue', group: 1, label: 'Wystaw WZ', icon: <FileText size={17} />, primary: true, kbd: 'Ctrl+Enter', disabled: !f || saving || !f.rows.length, run: () => void zapiszRef.current() },
+    { id: 'issue', group: 1, label: 'Wystaw WZ', icon: <FileText size={17} />, primary: true, kbd: 'Ctrl+Enter', disabled: !f || saving || !(f.zSurowca ? f.dodatkowe?.length : f.rows.length), run: () => void zapiszRef.current() },
     { id: 'reload', group: 2, label: 'Wczytaj ponownie', icon: <RefreshCw size={17} />, opt: true, disabled: saving, run: wczytaj },
     { id: 'close', group: 3, label: 'Zamknij bez wystawienia', icon: <X size={17} />, run: onDone },
   ], [saved, f, saving, wczytaj, onDone]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -163,14 +170,14 @@ export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orde
     return () => window.removeEventListener('keydown', key)
   }, [active, saved])
 
-  const title = zMag ? 'WZ z magazynu' : `WZ — ${meta?.orderNo ?? 'zamówienie'}`
+  const title = surowiec ? 'WZ surowca' : zMag ? 'WZ z magazynu' : `WZ — ${meta?.orderNo ?? 'zamówienie'}`
   if (saved) return (
     <>
       <CommandBar title={title} count="wystawiony" cmds={cmds} />
       <div className="placeholder"><div className="ph-card">
         <CheckCircle2 size={34} color="var(--ok)" />
         <h2>Wystawiono {saved.number}</h2>
-        <p className="muted">{saved.buyer_name} · {f?.rows.length ?? 0} poz. · {f ? kg(sumy(f).kg) : ''}{saved.valued ? ` · ${zl(saved.total_value ?? 0, saved.currency ?? 'PLN')}` : ' · bez cen'}</p>
+        <p className="muted">{saved.buyer_name} · {f ? pozycji(f) : 0} poz. · {f ? kg(sumy(f).kg + sumy(f).kgDodatkowe) : ''}{saved.valued ? ` · ${zl(saved.total_value ?? 0, saved.currency ?? 'PLN')}` : ' · bez cen'}</p>
         {PROBA && <div className="note info"><FlagIcon level="info" size={15} /><div>Dokument jest na KOPII bazy — nie używaj go w obrocie. Towar zszedł ze stanu kopii.</div></div>}
         <div className="row-wrap"><button className="btn primary" onClick={() => void pdf()}><FileDown size={15} />Otwórz PDF</button><button className="btn" onClick={onDone}>Zamknij</button></div>
       </div></div>
@@ -213,6 +220,7 @@ export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orde
               </div>
             </div>
 
+            {f.zSurowca ? <PozycjeSurowca f={f} cur={cur} setF={setF} onWartosciowy={on => upd({ valued: on })} onKurs={() => void kurs()} /> : <>
             <div className="sect-h"><h3>Pozycje z magazynu</h3><span className="sub">{zMag ? 'zaznaczone w Wyrobie gotowym' : 'wiersze magazynu wg FEFO dobrane przez serwer'} · {num(s!.szt)} szt. · {kg(s!.kg)}</span>
               <div className="tools">
                 <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" className="cbx" checked={f.valued} onChange={e => wartosciowy(e.target.checked)} />Dokument wartościowy</label>
@@ -248,6 +256,7 @@ export function WzZamowienia({ orderId, wybor, active, setCmds, onDone }: { orde
             </table></div>
 
             <PozycjeDodatkowe f={f} cur={cur} onDodaj={r => setOknoDod(r)} onUsun={id => upd({ dodatkowe: (f.dodatkowe ?? []).filter(w => w.lineId !== id) })} />
+            </>}
 
             <div className="sect-h"><h3>Transport</h3><span className="sub">palety na całym dokumencie; pojemniki puste = suma z pozycji</span></div>
             <div className="box" style={{ padding: 12, display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'end' }}>
@@ -334,6 +343,54 @@ function KartaCen({ f, setF, cenaRef, onKurs }: {
       </div>
     </div>
   )
+}
+
+/** Ile pozycji ma dokument (wyrób i dodatkowe). */
+const pozycji = (f: FormWz) => f.rows.length + (f.dodatkowe?.length ?? 0)
+
+/** Uboczne ważone co 0,5 kg — zaokrąglone „444” przy 443,5 kg nie dałoby się wydać. */
+const kg1 = (n: number) => `${new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 3 }).format(n)} kg`
+
+/** Pozycje WZ ze Stanu surowca: kg, pojemniki i cena wpisywane w wierszu. */
+function PozycjeSurowca({ f, cur, setF, onWartosciowy, onKurs }: { f: FormWz; cur: string; setF: React.Dispatch<React.SetStateAction<FormWz | null>>; onWartosciowy: (on: boolean) => void; onKurs: () => void }) {
+  const d = f.dodatkowe ?? [], s = sumy(f)
+  const zmien = (id: string, fn: (w: WierszDodatkowy) => WierszDodatkowy) => setF(x => x ? { ...x, dodatkowe: (x.dodatkowe ?? []).map(w => w.lineId === id ? fn(w) : w) } : x)
+  const upd = (p: Partial<FormWz>) => setF(x => x ? { ...x, ...p } : x)
+  return <>
+    <div className="sect-h"><h3>Partie surowca</h3><span className="sub">zaznaczone w Stanie surowca, {kg1(s.kgDodatkowe)}</span>
+      <div className="tools">
+        {f.valued && <>
+          <div className="seg" role="group" aria-label="Waluta">{(['PLN', 'EUR'] as const).map(c => <button key={c} type="button" aria-pressed={cur === c} onClick={() => upd({ currency: c })}>{c}</button>)}</div>
+          {cur === 'EUR' && <><input className="field num w-num" placeholder="4,25" value={f.eurRateStr} onChange={e => upd({ eurRateStr: e.target.value })} aria-label="Kurs EUR" /><button className="btn sm" type="button" onClick={onKurs}>Kurs NBP</button></>}
+        </>}
+        <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" className="cbx" checked={f.valued} onChange={e => onWartosciowy(e.target.checked)} />Dokument wartościowy</label>
+      </div>
+    </div>
+    <div className="box"><table className="tbl" aria-label="Partie surowca na dokumencie">
+      <thead><tr><th>Towar</th><th>Partia</th><th className="num">Wolne</th><th className="num">Wydać kg</th><th className="num">Pojemniki</th>
+        {f.valued && <><th className="num">Cena / kg</th><th className="num">VAT</th><th className="num">Wartość</th></>}<th style={{ width: 40 }} /></tr></thead>
+      <tbody>
+        {d.length === 0 && <tr><td colSpan={9}><div className="empty">Zaznaczonych partii nie ma już na magazynie.</div></td></tr>}
+        {d.map(w => {
+          const opis = `${w.name}, partia ${w.batchNo ?? '—'}`
+          return (
+            <tr key={w.lineId} className="row editing">
+              <td className="strong">{w.name}</td><td className="code">{w.batchNo ?? '—'}</td><td className="num">{kg1(w.wolneKg ?? 0)}</td>
+              <td className="num"><input className={`field num w-num${iloscDodatkowej(w) > (w.wolneKg ?? 0) + 1e-6 || !(iloscDodatkowej(w) > 0) ? ' invalid' : ''}`} inputMode="decimal" value={w.qtyStr} onChange={e => zmien(w.lineId, x => zKg(x, e.target.value))} aria-label={`Wydać kg, ${opis}`} /></td>
+              <td className="num"><input className="field num w-num" inputMode="numeric" value={w.pojemnikiStr ?? ''} onChange={e => zmien(w.lineId, x => ({ ...x, pojemnikiStr: e.target.value }))} aria-label={`Pojemniki, ${opis}`} /></td>
+              {f.valued && <>
+                <td className="num"><input className="field num w-num" inputMode="decimal" value={w.priceStr} onChange={e => zmien(w.lineId, x => ({ ...x, priceStr: e.target.value }))} aria-label={`Cena za kg, ${opis}`} /></td>
+                <td className="num"><select className="field" style={{ width: 'auto', height: 28 }} value={w.vatRate} onChange={e => zmien(w.lineId, x => ({ ...x, vatRate: Number(e.target.value) }))} aria-label={`VAT, ${opis}`}>{STAWKI_VAT.map(v => <option key={v} value={v}>{v}%</option>)}</select></td>
+                <td className="num">{zl(wartoscDodatkowej(w), cur)}</td>
+              </>}
+              <td><button className="btn ghost icon sm" style={{ width: 28 }} onClick={() => upd({ dodatkowe: d.filter(x => x.lineId !== w.lineId) })} aria-label={`Usuń z dokumentu: ${opis}`}><Trash2 size={15} /></button></td>
+            </tr>
+          )
+        })}
+      </tbody>
+      {d.length > 0 && <tfoot><tr><td colSpan={3}>Razem</td><td className="num">{kg1(s.kgDodatkowe)}</td><td />{f.valued && <><td /><td /><td className="num">{zl(s.vat?.netto ?? 0, cur)}</td></>}<td /></tr></tfoot>}
+    </table></div>
+  </>
 }
 
 const zajete = (d?: WierszDodatkowy[]) => (d ?? []).reduce<Record<string, number>>((a, w) => {

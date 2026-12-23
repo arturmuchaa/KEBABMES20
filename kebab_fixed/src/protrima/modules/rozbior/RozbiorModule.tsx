@@ -12,6 +12,7 @@ import {
   type UsunietyWpis, type WpisRozbioru,
 } from './model'
 import { Statystyki } from './statystyki/Statystyki'
+import { PasekOkresu, useOkresRozbioru } from './statystyki/PasekOkresu'
 
 type Widok = 'partie' | 'usuniete'
 type Okno = { rodzaj: 'pracownik' | 'kg' | 'usun'; w: WpisRozbioru } | { rodzaj: 'przywroc'; u: UsunietyWpis } | null
@@ -38,6 +39,8 @@ const liczba = (s: string) => { const v = parseFloat(s.replace(/\s/g, '').replac
 export function RozbiorModule({ active, setCtx, setCmds, poczatek = 'statystyki' }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void; poczatek?: 'statystyki' | 'korekty' }) {
   const app = useApp()
   const [zakladka, setZakladka] = useState<'statystyki' | 'korekty'>(poczatek)
+  const okresSt = useOkresRozbioru()
+  const [druk, setDruk] = useState(0)
   const [widok, setWidok] = useState<Widok>('partie')
   const [szukaj, setSzukaj] = useState('')
   const panelRes = useApi(() => deboningEntriesApi.panel(60))
@@ -80,24 +83,24 @@ export function RozbiorModule({ active, setCtx, setCmds, poczatek = 'statystyki'
   ], [odswiez])
   useEffect(() => { if (active) setCmds(cmds) }, [active, cmds, setCmds])
   useEffect(() => {
-    if (!active) return
+    if (!active || zakladka !== 'korekty') return
     setCtx(<span>Partie z rozbiorem <b>{num(partie.length)}</b> · usunięte (14 dni) <b>{num((usunieteRes.data ?? []).length)}</b>{doPrzywrocenia ? <> · do przywrócenia <b>{doPrzywrocenia}</b></> : null}</span>)
-  }, [active, partie.length, usunieteRes.data, doPrzywrocenia, setCtx])
+  }, [active, zakladka, partie.length, usunieteRes.data, doPrzywrocenia, setCtx])
 
   const poZapisie = (tytul: string, detail?: string) => { app.toast({ kind: 'ok', title: tytul, detail }); setOkno(null); odswiez() }
   const ludzie = (ludzieRes.data ?? []) as Array<{ id: string; name: string; role?: string; active?: boolean }>
 
   return (
     <>
-      <CommandBar title="Rozbiór" count={zakladka === 'statystyki' ? 'statystyki — dziś na żywo i dni archiwalne' : 'korekty biura — pracownik, usunięcie, przywrócenie'} cmds={cmds} />
+      <CommandBar title="Rozbiór" cmds={zakladka === 'korekty' ? cmds : []}
+        widoki={<div className="seg" role="group" aria-label="Zakładka rozbioru">
+          <button type="button" aria-pressed={zakladka === 'statystyki'} onClick={() => setZakladka('statystyki')}>Statystyki</button>
+          <button type="button" aria-pressed={zakladka === 'korekty'} onClick={() => setZakladka('korekty')}>Korekty</button>
+        </div>}
+        right={zakladka === 'statystyki' ? <PasekOkresu st={okresSt} onDrukuj={() => setDruk(n => n + 1)} /> : undefined} />
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-        <div className="dock-pad rz">
-          <div className="seg rz-zakladki" role="group" aria-label="Zakładka rozbioru">
-            <button type="button" aria-pressed={zakladka === 'statystyki'} onClick={() => setZakladka('statystyki')}>Statystyki</button>
-            <button type="button" aria-pressed={zakladka === 'korekty'} onClick={() => setZakladka('korekty')}>Korekty</button>
-          </div>
-          {zakladka === 'statystyki' && <Statystyki active={active} onPartia={no => { setSzukaj(no); setWidok('partie'); setZakladka('korekty') }} />}
-          {zakladka === 'korekty' && <>
+        {zakladka === 'statystyki' && <Statystyki active={active} st={okresSt} setCtx={setCtx} druk={druk} onPartia={no => { setSzukaj(no); setWidok('partie'); setZakladka('korekty') }} />}
+        {zakladka === 'korekty' && <div className="dock-pad rz">
           <div className="rz-bar">
             <div className="seg" role="group" aria-label="Widok rozbioru">
               <button type="button" aria-pressed={widok === 'partie'} onClick={() => setWidok('partie')}>Partie i wpisy</button>
@@ -139,8 +142,7 @@ export function RozbiorModule({ active, setCtx, setCmds, poczatek = 'statystyki'
                   </tr>
                 ))}</tbody>
               </table></div>)}
-          </>}
-        </div>
+        </div>}
       </div>
 
       {okno?.rodzaj === 'pracownik' && <ZmienPracownika w={okno.w} ludzie={ludzie} onClose={() => setOkno(null)} onDone={(z, na) => poZapisie(`Wpis przeniesiony na ${na}`, `z ${z} · wagi i stany bez zmian`)} />}

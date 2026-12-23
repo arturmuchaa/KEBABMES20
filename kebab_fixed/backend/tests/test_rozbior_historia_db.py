@@ -124,12 +124,15 @@ def test_pobranie_w_toku_nie_wchodzi(db):
 
 def test_dostawcy_z_calej_historii_dni(db):
     _dwa_dni()
+    _partia("853", 4.0, "Dostawca C"); _partia("854", 4.0, "Dostawca C")
+    _wpis("2026-11-20", "853", 1000, 660); _wpis("2026-11-20", "854", 30, 25)  # resztka nie rozciąga rozrzutu
     d = {x["dostawca"]: x for x in historia("2026-11-20", "2026-11-20")["dostawcy"]}
     a = d["Dostawca A"]
     assert (a["kgQuarter"], a["kgMeat"], a["kgBacks"], a["kgBones"]) == (1500, 985, 190, 160)
     assert a["pricePerKg"] == 4.0
     assert a["meatCostPerKg"] == round((6000 + 500 + 300) / 985, 4)
     assert a["partieMin"] == a["partieMax"] == 65.7
+    assert d["Dostawca C"]["partieMin"] == d["Dostawca C"]["partieMax"] == 66.0
 
 
 def test_stanowiska_kg_wiecej_lub_mniej_niz_z_tych_samych_partii(db):

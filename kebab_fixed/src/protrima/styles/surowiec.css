@@ -1,0 +1,139 @@
+/* ==========================================================================
+   Rozbiór i surowiec (22.12.2026, właściciel: „w stylu magazynowym ala Subiekt,
+   nie za kolorowo”). Tabele z cienkimi liniami, atrament i szarość; kolor akcentu
+   tylko dla zaznaczenia, bursztyn z trójkątem tylko dla wyjątków.
+   ========================================================================== */
+.sr-ekran { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.sr-ekran > * { flex: none; }
+.sr-2 { display: grid; gap: 12px; align-items: stretch; grid-template-columns: 552px minmax(0, 1fr); }
+.sr-2.rowno { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); align-items: start; }
+.sr-kol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sr-zdanie { padding: 2px 2px 0; min-width: 0; }
+.sr-zdanie h2 { font-size: 20px; font-weight: 600; letter-spacing: -.012em; margin: 0; line-height: 1.25; }
+.sr-zdanie p { margin: 3px 0 0; color: var(--ink-2); font-size: 14px; }
+
+.sr-p { background: var(--surface); border-radius: var(--r-md); box-shadow: var(--e1); overflow: hidden; overflow-x: auto; min-width: 0; }
+.sr-ph { display: flex; align-items: baseline; gap: 9px; padding: 9px 14px 7px; }
+.sr-ph h3 { font-size: 14.5px; font-weight: 600; margin: 0; white-space: nowrap; }
+.sr-ph > span { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sr-ph > .btn { margin-left: auto; align-self: center; flex: none; }
+
+.sr-t { width: 100%; border-collapse: separate; border-spacing: 0; }
+.sr-t th { font-weight: 500; font-size: 12.5px; color: var(--ink-3); text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--line); background: var(--surface-alt); white-space: nowrap; }
+.sr-t td { padding: 0 7px; height: 25px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.sr-t tbody:last-child tr:last-child td { border-bottom: 0; }
+.sr-t th:first-child, .sr-t td:first-child { padding-left: 14px; }
+.sr-t th:last-child, .sr-t td:last-child { padding-right: 14px; }
+.sr-t.duza td { height: 32px; padding-left: 10px; padding-right: 10px; }
+.sr-t.duza th { padding-left: 10px; padding-right: 10px; }
+.sr-t.duza td:first-child, .sr-t.duza th:first-child { padding-left: 14px; }
+.sr-t.duza td:last-child, .sr-t.duza th:last-child { padding-right: 14px; }
+.sr-t.pelna { height: 100%; }
+.sr-t .r { text-align: right; }
+.sr-t .c { text-align: center; }
+.sr-t .l { border-left: 1px solid var(--line); }
+.sr-t b { font-weight: 600; }
+.sr-t .duz { font-size: 16.5px; font-weight: 600; }
+.sr-t .naj { font-size: 20px; }
+.sr-t .gr td { background: var(--surface-alt); font-weight: 600; color: var(--ink-2); height: 23px; border-bottom: 1px solid var(--line); }
+.sr-t .sum td { background: var(--surface-alt); font-weight: 600; border-top: 1px solid var(--line); }
+.sr-t .wyb td { background: var(--surface-alt); font-weight: 600; font-size: 14.5px; border-bottom: 1px solid var(--line); }
+.sr-t tr.klik { cursor: pointer; }
+.sr-t tr.klik:hover td { background: var(--row-hover); }
+.sr-t tr.sel td, .sr-t tr.klik.sel:hover td { background: var(--accent-tint); }
+.sr-t tr.klik:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sr-ekran .slaby, .sr-t .slaby { color: var(--ink-3); }
+.sr-t .uwaga, .sr-p .uwaga { color: var(--warn-ink); font-weight: 600; }
+.sr-wi { width: 11px; height: 11px; fill: var(--warn); margin-right: 5px; vertical-align: -1px; }
+.sr-th { font: inherit; color: inherit; padding: 0; background: none; }
+.sr-th:hover { color: var(--ink-1); text-decoration: underline; }
+.sr-t .numer { font: inherit; font-weight: 600; color: var(--ink-1); background: none; padding: 0; text-decoration: underline transparent; text-underline-offset: 3px; }
+.sr-t .numer:hover, .sr-t .numer:focus-visible { text-decoration-color: currentColor; }
+.sr-part { max-width: 0; width: 34%; overflow: hidden; text-overflow: ellipsis; }
+.sr-przyp { padding: 6px 14px; font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--line-soft); }
+.sr-przew { max-height: 520px; overflow: auto; }
+.sr-przew th { position: sticky; top: 0; z-index: 1; }
+
+/* Pasek „najniżej – najwyżej”: szary zakres, jasna kreska = średnio, ciemna = teraz. */
+.sr-pasek { position: relative; display: inline-block; height: 18px; width: 150px; vertical-align: middle; }
+.sr-pasek::before { content: ""; position: absolute; left: 0; right: 0; top: 8.5px; height: 1px; background: var(--line); }
+.sr-pasek i { position: absolute; }
+.sr-pasek .z { top: 5px; height: 8px; background: #CFD6DF; border-radius: 2px; }
+.sr-pasek .s { top: 5px; height: 8px; width: 2px; margin-left: -1px; background: var(--surface); }
+.sr-pasek .t { top: 1px; height: 16px; width: 3px; margin-left: -1.5px; background: var(--ink-1); border-radius: 1px; }
+.sr-pasek .t.poza { background: var(--warn); }
+.sr-odch { position: relative; display: inline-block; width: 84px; height: 12px; vertical-align: middle; }
+.sr-odch i { position: absolute; top: 0; height: 12px; background: #8D99A8; }
+.sr-odch::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--line-strong); }
+
+.sr-wyk { position: relative; padding: 0 6px 4px; }
+.sr-wyk svg { display: block; width: 100%; }
+.sr-wyk text { font-family: var(--font-ui); font-size: 11.5px; fill: var(--ink-3); }
+.sr-wyk .ost { fill: var(--ink-1); font-weight: 600; font-size: 12.5px; }
+.sr-wyk rect.cel { fill: transparent; }
+.sr-wyk rect.cel:hover { fill: color-mix(in srgb, var(--ink-3) 10%, transparent); }
+.sr-podpis { padding: 5px 14px 0; font-size: 12.5px; color: var(--ink-3); }
+
+.sr-okres { display: flex; align-items: center; gap: 8px; }
+.sr-dzien { font-weight: 600; padding: 0 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sr-okres .field { width: 142px; }
+
+/* ─── Pulpit ─────────────────────────────────────────────────────────────── */
+.dash .p-surowiec { grid-column: 1 / -1; display: grid; gap: 14px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.dash .p-surowiec .sr-p { display: flex; flex-direction: column; }
+.dash .p-surowiec .sr-przyp { margin-top: auto; }
+
+/* ─── Stan surowca: towary po lewej, partie, na dole ruchy zaznaczonej partii ─ */
+.mag { flex: 1; min-height: 0; display: grid; grid-template-columns: 286px minmax(0, 1fr); gap: 12px; padding: 12px 16px 14px; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.mag > .sr-p, .mag-pr .sr-p { display: flex; flex-direction: column; min-height: 0; }
+.mag-lista { flex: 1; min-height: 0; overflow: auto; }
+.mag-lista th { position: sticky; top: 0; z-index: 2; }
+.mag-tow td { height: 31px; }
+.mag-tow td:first-child { white-space: normal; }
+.mag-tow tr.sel td { font-weight: 600; color: var(--accent-ink); }
+.mag-pr { display: grid; grid-template-rows: minmax(0, 1fr) 232px; gap: 12px; min-height: 0; min-width: 0; }
+.mag-pr .sr-t td { height: 26px; }
+.mag-pr .stan { font-size: 14.5px; font-weight: 600; }
+.mag-pr .cb { width: 34px; }
+.mag-dost { max-width: 0; width: 22%; overflow: hidden; text-overflow: ellipsis; }
+.mag-stopa { border-top: 1px solid var(--line); background: var(--surface-alt); padding: 7px 14px; display: flex; gap: 22px; font-size: 13px; color: var(--ink-2); }
+.mag-stopa b { color: var(--ink-1); font-weight: 600; }
+.mag-stopa .ukryte { margin-left: auto; }
+.mag-karta { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; flex: 1; }
+.mag-karta > div { overflow: auto; min-height: 0; }
+/* Długa nazwa odbiorcy skraca się — kolumny kg zawsze całe. */
+.mag-kto { max-width: 0; width: 34%; overflow: hidden; text-overflow: ellipsis; }
+.mag-dane { border-left: 1px solid var(--line); }
+.mag-dane td { height: 24px; }
+.mag-dane td:last-child { max-width: 176px; overflow: hidden; text-overflow: ellipsis; }
+.mag-ph { align-items: center; }
+.mag-ph .btn { margin-left: 0; }
+.mag-ph .odstep { margin-left: auto; }
+.sr-okres .field.mag-szukaj { width: 230px; }
+@media (max-width: 1599px) {
+  .sr-t.duza td, .sr-t.duza th { padding-left: 7px; padding-right: 7px; }
+  .sr-t.duza .sr-pasek { width: 104px !important; }
+  .sr-t .sr-odch { width: 56px; }
+  .sr-2 { grid-template-columns: 520px minmax(0, 1fr); }
+}
+@media (max-width: 1359px) {
+  .sr-2, .sr-2.rowno, .dash .p-surowiec { grid-template-columns: minmax(0, 1fr); }
+  .mag { grid-template-columns: 236px minmax(0, 1fr); }
+  .mag-karta { grid-template-columns: minmax(0, 1fr) 240px; }
+}
+
+/* Wydruk */
+.sr-druk h2 { font-size: 12pt; margin: 12px 0 5px; }
+.sr-druk p { margin: 0 0 6px; }
+@media print {
+  .print-sheet.sr-druk { font-size: 8.5pt; font-variant-numeric: tabular-nums; }
+  .print-sheet.sr-druk th, .print-sheet.sr-druk td { padding: 1.5px 6px; font-size: 8.5pt; }
+  .print-sheet.sr-druk .sr-p { border-radius: 0; box-shadow: none; overflow: visible; margin-top: 8px; }
+  .print-sheet.sr-druk .sr-ph { padding-left: 0; }
+  .print-sheet.sr-druk .sr-przew { max-height: none; overflow: visible; }
+  .print-sheet.sr-druk .sr-pasek { width: 110px !important; height: 12px; }
+  .print-sheet.sr-druk .sr-pasek::before { top: 5.5px; } .print-sheet.sr-druk .sr-pasek .z, .print-sheet.sr-druk .sr-pasek .s { top: 2px; } .print-sheet.sr-druk .sr-pasek .t { top: 0; height: 12px; }
+  .print-sheet.sr-druk .sr-pasek i, .print-sheet.sr-druk .sr-pasek::before, .print-sheet.sr-druk .sr-odch i, .print-sheet.sr-druk .sr-odch::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-sheet.sr-druk .r { text-align: right; }
+  .print-sheet.sr-druk .gr td, .print-sheet.sr-druk .sum td { font-weight: 700; }
+}

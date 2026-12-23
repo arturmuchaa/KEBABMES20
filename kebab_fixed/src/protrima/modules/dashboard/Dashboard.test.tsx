@@ -9,21 +9,27 @@ vi.mock('../../data/store', () => ({ useOrders: () => ({ orders: [], stock: [], 
 const pusto = vi.hoisted(() => () => Promise.resolve([]))
 const api = vi.hoisted(() => ({
   plans: { list: vi.fn() }, seasoned: { list: vi.fn() }, sessions: { pending: vi.fn() }, checks: { pending: vi.fn() },
-  kursy: { doWydruku: vi.fn() }, raw: { list: vi.fn(), materialTypes: vi.fn() }, deb: { list: vi.fn() }, meat: { list: vi.fn() },
+  kursy: { doWydruku: vi.fn() }, deb: { stats: vi.fn(), historia: vi.fn() }, wz: { stanSurowca: vi.fn() },
   biuro: { zaladunekNaZywo: vi.fn(), kursyOtwarte: vi.fn() },
 }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object),
   productionPlansApi: api.plans, seasonedMeatApi: api.seasoned, productionSessionsApi: api.sessions, receptionChecksApi: api.checks,
-  zaladunkiApi: api.kursy, rawBatchesApi: api.raw, deboningApi: api.deb, meatStockApi: api.meat, biuroApi: api.biuro }))
+  zaladunkiApi: api.kursy, deboningApi: api.deb, wzApi: api.wz, biuroApi: api.biuro }))
 const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import('@/lib/liveFake').fakeLive> }))
 vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { Dashboard } from './Dashboard'
+import { STATS, HISTORIA, HISTORIA_PUSTA, PUSTE } from '../rozbior/statystyki/fixture'
+
+const poz = (o: object) => ({ id: 'x', ids: ['x'], typ: 'meat', towar: 'Mięso z/s', partia: '1', dostawca: 'DOSTAWCA A', przyjeto: '2026-11-25', termin: '2026-12-02', poTerminie: false, mrozone: false,
+  przychodKg: 1000, stanKg: 400, zarezerwowanoKg: 0, pojemniki: null, cena: 7.5, cenaZRozbioru: true, ...o })
+const STAN = { dzis: '2026-11-28', zuzyteDni: 60, pozycje: [poz({ termin: '2026-11-29' }), poz({ id: 'y' }), poz({ id: 'z', termin: '2026-10-01', poTerminie: true, stanKg: 9000 })] }
+const tekst = (e: Element) => (e.textContent ?? '').replace(/\u00a0/g, ' ')
 
 const app = { toast: vi.fn(), openModule: vi.fn(), openOrder: vi.fn(), appRef: { current: null }, scale: 1 } as unknown as AppApi
 beforeEach(() => {
   kanal.l?.reset()
   for (const o of Object.values(api)) for (const f of Object.values(o)) (f as ReturnType<typeof vi.fn>).mockReset().mockImplementation(pusto)
-  api.raw.list.mockResolvedValue({ data: [] }); api.deb.list.mockResolvedValue({ data: [] }); api.meat.list.mockResolvedValue({ data: [] })
+  api.deb.stats.mockResolvedValue(STATS); api.deb.historia.mockResolvedValue(HISTORIA); api.wz.stanSurowca.mockResolvedValue(STAN)
 })
 afterEach(cleanup)
 
@@ -36,5 +42,21 @@ describe('Pulpit', () => {
     act(() => kanal.l.emit('plan'))
     await waitFor(() => expect(api.plans.list).toHaveBeenCalledTimes(2))
     expect(api.kursy.doWydruku).toHaveBeenCalledTimes(2)
+  })
+  it('cena 1 kg mięsa dziś z porównaniem i to, co leży w magazynie w terminie', async () => {
+    render(<AppCtx.Provider value={app}><Dashboard active setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>)
+    expect((await screen.findByTestId('cena-miesa-dzis')).textContent).toBe('7,10')
+    const r = tekst(screen.getByRole('region', { name: 'Rozbiór dziś' }))
+    expect(r).toContain('1 kg mięsa, zł7,106,656,806,756,50')
+    expect(r).toContain('Mięso4 000 kg63,5%')
+    await waitFor(() => expect(tekst(screen.getByRole('region', { name: 'Surowiec na magazynie' }))).toContain('Mięso z/s *800229.11jutro'))
+    screen.getByRole('button', { name: 'Stan surowca' }).click()
+    expect(app.openModule).toHaveBeenCalledWith('surowce')
+  })
+  it('rano przed pierwszym ważeniem: ceny z historii są, zamiast bilansu komunikat', async () => {
+    api.deb.stats.mockResolvedValue(PUSTE); api.deb.historia.mockResolvedValue(HISTORIA_PUSTA)
+    render(<AppCtx.Provider value={app}><Dashboard active setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>)
+    expect(await screen.findByText('Dziś jeszcze nic nie zważono')).toBeTruthy()
+    expect(tekst(screen.getByRole('region', { name: 'Rozbiór dziś' }))).toContain('1 kg mięsa, zł–6,65')
   })
 })

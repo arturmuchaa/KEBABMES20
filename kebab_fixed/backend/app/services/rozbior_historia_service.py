@@ -24,6 +24,7 @@ from app.db import query_all
 DNI_W_HISTORII = 25
 DWA_TYGODNIE = 14
 MIESIECY_WSTECZ = 3
+MIN_PARTIA_KG = 500
 
 
 def _f(v: Any) -> float:
@@ -221,7 +222,9 @@ def historia(date_from: str, date_to: str) -> Dict[str, Any]:
     partie_hist = {nr: _rozlicz(a, b, ceny) for nr, (a, b) in grupuj(w_hist, u_hist, lambda nr: nr).items()}
     dost = []
     for nazwa, (a, b) in grupuj(w_hist, u_hist, lambda nr: dostawcy.get(nr, "")).items():
-        yy = [partie_hist[nr]["avgYield"] for nr in {w["partia"] for w in a} if partie_hist[nr]["avgYield"] is not None]
+        moje = [partie_hist[nr] for nr in {w["partia"] for w in a} if partie_hist[nr]["avgYield"] is not None]
+        # Resztka partii (kilka pojemników) ma przypadkowy procent — nie wyznacza rozrzutu dostawcy.
+        yy = [p["avgYield"] for p in moje if p["kgQuarter"] >= MIN_PARTIA_KG] or [p["avgYield"] for p in moje]
         dost.append({"dostawca": nazwa, "partieMin": min(yy, default=None), "partieMax": max(yy, default=None),
                      **_rozlicz(a, b, ceny)})
     dost.sort(key=lambda x: -x["kgQuarter"])

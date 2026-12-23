@@ -17,6 +17,7 @@ import { OrderTab } from './modules/orders/OrderTab'
 import { FinishedGoods } from './modules/stock/FinishedGoods'
 import { PrzyjeciaModule } from './modules/przyjecia/PrzyjeciaModule'
 import { RozbiorModule } from './modules/rozbior/RozbiorModule'
+import { StanSurowca } from './modules/surowce/StanSurowca'
 import { RozrachunkiModule } from './modules/rozrachunki/RozrachunkiModule'
 import { RecepturyModule } from './modules/receptury/RecepturyModule'
 import { KontrahenciModule } from './modules/kontrahenci/KontrahenciModule'
@@ -241,6 +242,14 @@ function Shell() {
     wzWybor.current[id] = wybor
     openTab({ id, kind: 'wz-stock', key: id, title: 'WZ z magazynu', icon: FileText })
   }, [openTab])
+  const wzSurowiec = useRef<Record<string, string[]>>({})
+  const issueWzFromRaw = useCallback((ids: string[]) => {
+    if (!ids.length) return
+    wzSeq.current += 1
+    const id = `wz-stock:${wzSeq.current}`
+    wzSurowiec.current[id] = ids
+    openTab({ id, kind: 'wz-stock', key: id, title: 'WZ surowca', icon: FileText })
+  }, [openTab])
   const gotoOrders = useCallback((cmd: Omit<OrdersCmd, 'n'> = {}) => {
     openModule('zamowienia')
     setOrdersCmd({ ...cmd, n: Date.now() })
@@ -332,10 +341,10 @@ function Shell() {
   const stala = useStaleFunkcje()
 
   const api = useMemo<AppApi>(() => ({
-    openOrder, gotoOrders, gotoStock, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, printPallets, openKurs, issueWzFromStock, newReception, editReception, gotoReceptions, toast,
+    openOrder, gotoOrders, gotoStock, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,
     setStatusCtx: () => undefined,
     appRef, scale: vp.scale, prosty, panel, panelWybor, setPanel,
-  }), [openOrder, gotoOrders, gotoStock, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, printPallets, openKurs, issueWzFromStock, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
+  }), [openOrder, gotoOrders, gotoStock, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
 
   const badges = useMemo(() => {
     // Kolor licznika = najpoważniejsza sprawa: czerwony tylko, gdy jest coś krytycznego (UX-22).
@@ -455,7 +464,7 @@ function Shell() {
     ] },
   ]
 
-  const currentKey = activeTab.kind === 'module' ? activeTab.key : activeTab.kind === 'order' || activeTab.kind === 'new-order' || activeTab.kind === 'edit-order' || activeTab.kind === 'wz' || activeTab.kind === 'split' ? 'zamowienia' : activeTab.kind === 'new-reception' || activeTab.kind === 'edit-reception' ? 'przyjecia' : activeTab.kind === 'wz-stock' ? 'magazyn-wg' : activeTab.kind === 'kurs' ? 'wysylki' : ''
+  const currentKey = activeTab.kind === 'module' ? activeTab.key : activeTab.kind === 'order' || activeTab.kind === 'new-order' || activeTab.kind === 'edit-order' || activeTab.kind === 'wz' || activeTab.kind === 'split' ? 'zamowienia' : activeTab.kind === 'new-reception' || activeTab.kind === 'edit-reception' ? 'przyjecia' : activeTab.kind === 'wz-stock' ? (wzSurowiec.current[activeTab.id] ? 'surowce' : 'magazyn-wg') : activeTab.kind === 'kurs' ? 'wysylki' : ''
 
   const renderTab = (t: WTab) => {
     const setTabCtx = ctxFor(t.id)
@@ -465,6 +474,7 @@ function Shell() {
     const done = `done:${t.id}`
     if (t.kind === 'split') return <PapieryKursu kursId={kluczPrzed(t.key)} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); gotoOrders({ select: t.key, tab: 'documents' }) })} />
     if (t.kind === 'kurs') return <PapieryKursu kursId={t.key} active={isActive} setCmds={setCmds} onDone={stala(done, () => closeTab(t.id))} />
+    if (t.kind === 'wz-stock' && wzSurowiec.current[t.id]) return <WzZamowienia surowiec={wzSurowiec.current[t.id]} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); delete wzSurowiec.current[t.id]; openModule('surowce') })} />
     if (t.kind === 'wz-stock') return <WzZamowienia wybor={wzWybor.current[t.id] ?? []} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); delete wzWybor.current[t.id]; gotoStock() })} />
     if (t.kind === 'wz') return <WzZamowienia orderId={t.key} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); gotoOrders({ select: t.key, tab: 'documents' }) })} />
     if (t.kind === 'new-order' || t.kind === 'edit-order') return <OrderEditor tabId={t.id} active={isActive} setCmds={setCmds}
@@ -476,6 +486,7 @@ function Shell() {
     if (t.key === 'zamowienia') return <OrdersModule cmd={ordersCmd} active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'magazyn-wg') return <FinishedGoods cmd={stockCmd} active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'przyjecia') return <PrzyjeciaModule cmd={recCmd} active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'surowce') return <StanSurowca active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'rozbior') return <RozbiorModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'rozrachunki') return <RozrachunkiModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'receptury') return <RecepturyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />

@@ -42,12 +42,18 @@ export interface WierszDodatkowy {
   stockId?: string
   batchNo?: string
   wolneKg?: number
+  /** Pojemniki E2 z tą pozycją; puste = bez pojemników. */
+  pojemnikiStr?: string
+  /** Pojemniki całej partii — przy części kg liczba schodzi proporcjonalnie. */
+  pojemnikiPelne?: number
 }
 export interface FormWz {
   buyer: { name: string; address: string; nip: string }
   rows: WierszWz[]
   /** Pozycje dodatkowe — opcjonalne, żeby istniejące formularze działały bez zmian. */
   dodatkowe?: WierszDodatkowy[]
+  /** WZ ze Stanu surowca: dokument składa się z samych partii surowca. */
+  zSurowca?: boolean
   valued: boolean
   currency: 'PLN' | 'EUR'
   eurRateStr: string
@@ -187,13 +193,42 @@ export function zMagazynu(fg: FgStock[], wybor: Wybor[], dzis: string): FormWz {
   }
 }
 
+/** Wiersze ze starą stawką domyślną dostają nową. Pozycje dodatkowe w WZ z zamówienia mają stawkę wpisaną z ręki — bez zmian. */
+const zeStawka = (f: FormWz, stara: number, nowa: number): FormWz => {
+  const z = <T extends { vatRate: number }>(r: T): T => (r.vatRate === stara ? { ...r, vatRate: nowa } : r)
+  return { ...f, rows: f.rows.map(z), ...(f.zSurowca ? { dodatkowe: f.dodatkowe?.map(z) } : {}) }
+}
+
+/** Partia z `/wz/stock/raw` potrzebna do WZ ze Stanu surowca. */
+export interface PartiaDoWz { id: string; stock_type: 'raw' | 'meat' | 'byproduct'; internal_batch_no?: string | null; name: string; kg_available: number; kg_reserved?: number; containers?: number | null }
+const tekstLiczby = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',')
+/** WZ z partii zaznaczonych w Stanie surowca: cały wolny stan każdej, w kolejności zaznaczenia. */
+export function zSurowca(magazyn: PartiaDoWz[], ids: string[], dzis: string): FormWz {
+  const po = new Map(magazyn.map(p => [p.id, p]))
+  const dodatkowe = ids.flatMap((id): WierszDodatkowy[] => {
+    const p = po.get(id)
+    const wolne = p ? Math.max(0, Math.round((Number(p.kg_available) - Number(p.kg_reserved ?? 0)) * 1000) / 1000) : 0
+    if (!p || wolne <= .0005) return []
+    const poj = Number(p.containers ?? 0) || undefined
+    return [{ lineId: `s-${id}`, rodzaj: 'surowiec', name: p.name, qtyStr: tekstLiczby(wolne), unit: 'kg', priceStr: '', vatRate: stawkaVatDlaNabywcy(''),
+      stockType: p.stock_type, stockId: p.id, batchNo: p.internal_batch_no ?? undefined, wolneKg: wolne, pojemnikiPelne: poj, pojemnikiStr: poj ? String(poj) : '' }]
+  })
+  return { ...zMagazynu([], [], dzis), zSurowca: true, dodatkowe }
+}
+/** Zmiana kg pozycji surowca: pojemniki proporcjonalnie do wydawanej części. */
+export function zKg(w: WierszDodatkowy, qtyStr: string): WierszDodatkowy {
+  const kg = liczba(qtyStr)
+  if (!w.pojemnikiPelne || !w.wolneKg || !(kg > 0)) return { ...w, qtyStr }
+  return { ...w, qtyStr, pojemnikiStr: String(Math.min(w.pojemnikiPelne, Math.max(1, Math.round(w.pojemnikiPelne * kg / w.wolneKg)))) }
+}
+
 /**
  * Zmiana odbiorcy: nowy nabywca i stawka VAT z jego NIP-u — ale tylko w wierszach,
  * które miały stawkę domyślną poprzedniego nabywcy (poprawione ręcznie zostają).
  */
 export function zNabywca(f: FormWz, buyer: FormWz['buyer'], vatUePrzed?: string): FormWz {
   const stara = stawkaVatDlaNabywcy(f.buyer.nip, vatUePrzed), nowa = stawkaVatDlaNabywcy(buyer.nip)
-  return { ...f, buyer, rows: f.rows.map(r => (r.vatRate === stara ? { ...r, vatRate: nowa } : r)) }
+  return zeStawka({ ...f, buyer }, stara, nowa)
 }
 
 /**
@@ -204,7 +239,7 @@ export function zNabywca(f: FormWz, buyer: FormWz['buyer'], vatUePrzed?: string)
 export function zeStatusemVatUe(f: FormWz, przed: string, po: string): FormWz {
   const stara = stawkaVatDlaNabywcy(f.buyer.nip, przed), nowa = stawkaVatDlaNabywcy(f.buyer.nip, po)
   if (stara === nowa) return f
-  return { ...f, rows: f.rows.map(r => (r.vatRate === stara ? { ...r, vatRate: nowa } : r)) }
+  return zeStawka(f, stara, nowa)
 }
 
 /** Nazwy pozycji wg kartoteki odbiorcy (magazyn przeczytany z `client_id`). */
@@ -224,7 +259,8 @@ export function klientZWyboru(fg: FgStock[], wybor: Wybor[], klienci: KlientWz[]
 /** Komunikaty jak w starym formularzu WZ; '' = można wystawić. */
 export function walidacja(f: FormWz): string {
   if (!f.buyer.name.trim()) return 'Wpisz nazwę odbiorcy.'
-  if (!f.rows.length) return 'Dokument nie ma pozycji — nic nie leży na magazynie.'
+  if (!f.rows.length && f.zSurowca && !f.dodatkowe?.length) return 'Dokument nie ma pozycji. Zaznacz partie w Stanie surowca.'
+  if (!f.rows.length && !f.zSurowca) return 'Dokument nie ma pozycji — nic nie leży na magazynie.'
   if (f.rows.some(r => !(ilosc(r) > 0) || !Number.isInteger(ilosc(r)))) return 'Ilość każdej pozycji musi być liczbą całkowitą większą od zera.'
   const za = f.rows.filter(r => ilosc(r) > r.available)
   if (za.length) return `Ilość przekracza stan magazynowy: ${za.map(r => `${r.name} (${r.batchNo ?? '—'}) — na stanie ${r.available}`).join(', ')}`
@@ -257,7 +293,7 @@ export function sumy(f: FormWz) {
 }
 
 /** Ciało `wzApi.createManual` — pola jak w starym formularzu (palety na dokumencie, pojemniki: '' = auto). */
-type PozycjaDto = { stockType: 'fg' | 'reczna' | 'raw' | 'meat' | 'byproduct'; stockId?: string; lineId?: string; name: string; unit: string; qty: number; price: number; batchNo?: string; kgPerUnit?: number; vatRate?: number }
+type PozycjaDto = { stockType: 'fg' | 'reczna' | 'raw' | 'meat' | 'byproduct'; stockId?: string; lineId?: string; name: string; unit: string; qty: number; price: number; batchNo?: string; kgPerUnit?: number; vatRate?: number; containers?: number }
 
 export function doDto(f: FormWz, orderId?: string) {
   const intOrUndef = (s: string) => s.trim() === '' ? undefined : Math.max(0, Math.floor(liczba(s)))
@@ -272,7 +308,8 @@ export function doDto(f: FormWz, orderId?: string) {
       ? { stockType: 'reczna', lineId: w.lineId, name: w.name.trim(), unit: w.unit, qty: iloscDodatkowej(w),
           price: f.valued ? liczba(w.priceStr) : 0, vatRate: f.valued ? w.vatRate : undefined }
       : { stockType: w.stockType!, stockId: w.stockId!, lineId: w.lineId, name: w.name.trim(), unit: 'kg', qty: iloscDodatkowej(w),
-          price: f.valued ? liczba(w.priceStr) : 0, batchNo: w.batchNo, vatRate: f.valued ? w.vatRate : undefined }))),
+          price: f.valued ? liczba(w.priceStr) : 0, batchNo: w.batchNo, vatRate: f.valued ? w.vatRate : undefined,
+          ...(liczba(w.pojemnikiStr ?? '') > 0 ? { containers: Math.floor(liczba(w.pojemnikiStr!)) } : {}) }))),
     valued: f.valued,
     currency: f.currency,
     eurRate: f.valued && f.currency === 'EUR' && liczba(f.eurRateStr) > 0 ? liczba(f.eurRateStr) : null,

@@ -224,3 +224,44 @@ describe('WZ z zamówienia — VAT UE (27.11.2026)', () => {
     expect((screen.getByLabelText(/Ilość do wydania/) as HTMLInputElement).disabled).toBe(false)
   })
 })
+
+describe('WZ ze Stanu surowca', () => {
+  const RAW = [
+    { id: 'r1', stock_type: 'raw', internal_batch_no: '901', name: 'Ćwiartka z kurczaka', kg_available: 300, containers: 20 },
+    { id: 'm1', stock_type: 'meat', internal_batch_no: '885', name: 'Mięso z/s', kg_available: 500, kg_reserved: 120, containers: null },
+    { id: 'm2', stock_type: 'meat', internal_batch_no: '886', name: 'Mięso z/s', kg_available: 700, containers: null },
+  ]
+  const otworz = async () => {
+    wz.stockRaw.mockResolvedValue(RAW)
+    clients.list.mockResolvedValue([{ id: 'c7', name: 'ODBIORCA TESTOWY', address: 'POLNA 1', city: 'TESTOWO', nip: '1111111111', active: true }])
+    render(<AppCtx.Provider value={app}><WzZamowienia surowiec={['r1', 'm1']} active setCmds={c => { cmds = c }} onDone={vi.fn()} /></AppCtx.Provider>)
+    return await screen.findByLabelText('Wydać kg, Ćwiartka z kurczaka, partia 901') as HTMLInputElement
+  }
+  it('tylko zaznaczone partie, cały wolny stan bez rezerwacji; pojemniki schodzą z kg; zapis samych pozycji surowca', async () => {
+    wz.createManual.mockResolvedValue({ id: 'w9', number: 'WZ/8/12/26', buyer_name: 'ODBIORCA TESTOWY', valued: false, status: 'wstepny', lines: [], total_value: 0 })
+    const q = await otworz()
+    expect(q.value).toBe('300')
+    expect((screen.getByLabelText('Wydać kg, Mięso z/s, partia 885') as HTMLInputElement).value).toBe('380')
+    expect(screen.queryByText('886')).toBeNull()
+    fireEvent.change(q, { target: { value: '150' } })
+    expect((screen.getByLabelText('Pojemniki, Ćwiartka z kurczaka, partia 901') as HTMLInputElement).value).toBe('10')
+    fireEvent.change(screen.getByLabelText('Odbiorca z kartoteki'), { target: { value: 'c7' } })
+    run('issue')
+    await waitFor(() => expect(wz.createManual).toHaveBeenCalledTimes(1))
+    const dto = wz.createManual.mock.calls[0][0]
+    expect(dto.orderId).toBeUndefined()
+    expect(dto.items).toEqual([
+      expect.objectContaining({ stockType: 'raw', stockId: 'r1', qty: 150, unit: 'kg', batchNo: '901', containers: 10 }),
+      expect.objectContaining({ stockType: 'meat', stockId: 'm1', qty: 380 }),
+    ])
+    expect(dto.items[1].containers).toBeUndefined()
+  })
+  it('więcej niż wolne → nie zapisuje', async () => {
+    const q = await otworz()
+    fireEvent.change(screen.getByLabelText('Odbiorca z kartoteki'), { target: { value: 'c7' } })
+    fireEvent.change(q, { target: { value: '301' } })
+    run('issue')
+    expect(await screen.findByText(/partia 901 ma wolne 300 kg/)).toBeTruthy()
+    expect(wz.createManual).not.toHaveBeenCalled()
+  })
+})

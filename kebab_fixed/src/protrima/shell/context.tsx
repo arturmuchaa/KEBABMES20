@@ -36,6 +36,8 @@ export interface AppApi {
   openKurs(id: string, plate?: string): void
   /** WZ z zaznaczonych wierszy Wyrobu gotowego (bez zamówienia). */
   issueWzFromStock(wybor: Array<{ id: string; qty: number }>): void
+  /** WZ z zaznaczonych partii Stanu surowca (id wpisów magazynu). */
+  issueWzFromRaw(ids: string[]): void
   /** Kartki na palety zamówienia (wszystkie albo wskazane numery). */
   printPallets(orderId: string, palletNos?: number[]): void
   /** Nowe przyjęcie surowca (karta robocza). */
@@ -266,7 +268,7 @@ export interface Cmd {
  * `showKbd` — skróty widoczne na przyciskach (formularze pisane z klawiatury);
  * pozostałe paski pokazują skrót tylko w dymku.
  */
-export function CommandBar({ title, count, icon, cmds, right, showKbd }: { title: string; count?: React.ReactNode; icon?: React.ReactNode; cmds: Cmd[]; right?: React.ReactNode; showKbd?: boolean }) {
+export function CommandBar({ title, count, icon, cmds, right, showKbd, widoki }: { title: string; count?: React.ReactNode; icon?: React.ReactNode; cmds: Cmd[]; right?: React.ReactNode; showKbd?: boolean; /** Przełącznik widoków modułu, zaraz za tytułem. */ widoki?: React.ReactNode }) {
   const [open, setOpen] = useState<{ id: string; el: Element } | null>(null)
   const { prosty } = useApp()
   // Widok prosty: na pasku tylko główne polecenia; reszta zostaje w menu modułu i pod skrótami.
@@ -274,6 +276,7 @@ export function CommandBar({ title, count, icon, cmds, right, showKbd }: { title
   return (
     <div className="cmdbar" role="toolbar" aria-label={`Polecenia: ${title}`}>
       <div className="cmd-title">{icon}<h1>{title}</h1>{count !== undefined && <small>{count}</small>}</div>
+      {widoki}
       {visible.map((c, i) => (
         <React.Fragment key={c.id}>
           {i > 0 && visible[i - 1].group !== c.group && <span className="cmd-sep" />}

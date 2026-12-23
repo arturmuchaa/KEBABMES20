@@ -8,13 +8,9 @@ import { posKg } from '../../data/stock'
 import { FlagIcon, StageNode, LEVEL_WORD } from '../../ui/Glyphs'
 import { useApi } from '@/hooks/useApi'
 import { useNaZywo } from '@/hooks/useNaZywo'
-import { deboningApi, meatStockApi, productionPlansApi, productionSessionsApi, rawBatchesApi, receptionChecksApi, seasonedMeatApi, zaladunkiApi, type ZaladunekDoWydruku } from '@/lib/api'
-import { filterDeboningBatches } from '@/features/dashboard/dashboardLists'
-import { computeDisplayStatus } from '@/components/ui/badge'
-import type { RawBatch } from '@/types'
-import { fig } from '../../ui/Fig'
+import { productionPlansApi, productionSessionsApi, receptionChecksApi, seasonedMeatApi, zaladunkiApi, type ZaladunekDoWydruku } from '@/lib/api'
 import { wProtrima } from '../../shell/modules'
-import { odm, ile, krotkaNazwa } from '../../data/tekst'
+import { odm, ile } from '../../data/tekst'
 import { wariant } from '../../warianty'
 import { DoZrobieniaPanel } from './warianty/DoZrobienia'
 import { wierszeMiesa, type SeasonedLite } from './miesoPrzyprawione'
@@ -23,6 +19,7 @@ import { ZatwierdzeniaPanel } from './zatwierdzenia/Zatwierdzenia'
 import type { PlanZ, SesjaLite } from './zatwierdzenia/model'
 import { KursyNiezakonczone } from '../wysylki/KursyNiezakonczone'
 import { ZaladunekNaZywo } from './ZaladunekNaZywo'
+import { SurowiecPulpit } from './SurowiecPulpit'
 
 /** Wariant Pulpitu do porównania: A — „Wymaga uwagi”, B — „Do zrobienia teraz” (te same słowa co kolumna „Dalej”). */
 const W = wariant('pulpit')
@@ -45,21 +42,15 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
   const pendingRes = useApi(() => productionSessionsApi.pending())
   const haccpRes = useApi(() => receptionChecksApi.pending(14))
   const kursyRes = useApi(() => zaladunkiApi.doWydruku())
-  const batchRes = useApi(() => rawBatchesApi.list({ active_only: true, limit: 500 }))
-  const matTypesRes = useApi(() => rawBatchesApi.materialTypes())
-  const debRes = useApi(() => deboningApi.list())
-  const meatRes = useApi(() => meatStockApi.list())
-  const zrodla = { plansRes, seasonedRes, pendingRes, haccpRes, kursyRes, batchRes, debRes, meatRes }
+  const zrodla = { plansRes, seasonedRes, pendingRes, haccpRes, kursyRes }
   const zrodlaRef = useRef(zrodla); zrodlaRef.current = zrodla
   useNaZywo(['plan', 'przyjecia', 'rozbior', 'zamowienia', 'zaladunek'], () => Object.values(zrodlaRef.current).forEach(r => r.refetch()),
     { aktywny: active, minOdstepMs: 2000 })
-  const raw = useMemo(() => surowiec(batchRes.data?.data ?? [], (matTypesRes.data ?? []) as never[], (debRes.data?.data ?? []) as unknown[], (meatRes.data?.data ?? []) as Array<{ status?: string; kgAvailable: number; expiryDate?: string }>), [batchRes.data, matTypesRes.data, debRes.data, meatRes.data])
 
   const ext: Ext = {
     plans: plansRes.data ?? [], seasoned: seasonedRes.data ?? [],
     pending: pendingRes.data?.length ?? 0, haccp: haccpRes.data?.length ?? 0, kursy: kursyRes.data ?? [],
     stockKg: stock.reduce((a, p) => a + posKg(p), 0), allocKg: stock.reduce((a, p) => a + (p.orderNo ? posKg(p) : 0), 0),
-    raw,
   }
 
   const cmds = useMemo<Cmd[]>(() => [
@@ -76,17 +67,17 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
   return (
     <>
       <CommandBar title="Pulpit zakładu" count={`${longDate(TODAY)}${stamp ? ` · stan na ${stamp.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` : ''}`} cmds={cmds} />
-      {/* Kolejność = pytania biura rano: co się dzieje → co się pali i na kiedy → co wyjeżdża i co się robi → surowiec. */}
+      {/* Kolejność = pytania biura rano: co się dzieje → ile kosztuje mięso i co leży w magazynie → co się pali i na kiedy → co wyjeżdża. */}
       <div className="dash">
         <ZaladunekNaZywo active={active} />
         <ProcessPanel open={open} ext={ext} />
+        <SurowiecPulpit active={active} />
         <ZatwierdzeniaPanel sesje={(pendingRes.data ?? []) as SesjaLite[]} plany={(plansRes.data ?? []) as unknown as PlanZ[]} dzis={`${TODAY.getFullYear()}-${String(TODAY.getMonth() + 1).padStart(2, '0')}-${String(TODAY.getDate()).padStart(2, '0')}`}
           onZmiana={() => { void pendingRes.refetch(); void plansRes.refetch(); void seasonedRes.refetch() }} />
         {W === 'B' ? <DoZrobieniaPanel open={open} pending={ext.pending} haccp={ext.haccp} kursy={ext.kursy} /> : <AttentionPanel open={open} ext={ext} />}
         <DuePanel open={open} />
         <ShipmentsPanel kursy={ext.kursy} active={active} />
         <ProductionPanel plans={ext.plans} />
-        <RawPanel raw={raw} />
         <MaterialsPanel open={open} seasoned={ext.seasoned} />
       </div>
     </>
@@ -95,90 +86,9 @@ export function Dashboard({ active, setCtx, setCmds }: { active: boolean; setCtx
 
 interface Ext {
   plans: PlanLite[]; seasoned: SeasonedLite[]; pending: number; haccp: number; kursy: ZaladunekDoWydruku[]
-  stockKg: number; allocKg: number; raw: Surowiec
+  stockKg: number; allocKg: number
 }
 
-// ─── Ćwiartka i rozbiór — te same reguły co stary pulpit (DashboardPage) ──
-/** Ćwiartka pakowana po 15 kg na pojemnik (jak w starym MES). */
-const KG_POJEMNIK = 15
-interface Surowiec {
-  partie: RawBatch[]; kgCwiartki: number; pojemniki: number
-  dzisPobrano: number; dzisWpisow: number; dzisOtwarte: number; dzisMieso: number; wydajnosc: number | null
-  kgMiesa: number; kgMiesaPoTerminie: number; partiiPoTerminie: number; najblizszyTermin: string | null
-}
-const num0 = (v: unknown) => Number(v ?? 0) || 0
-function surowiec(batches: RawBatch[], typy: never[], deb: unknown[], meat: Array<{ status?: string; kgAvailable: number; expiryDate?: string }>): Surowiec {
-  // Partie, które idą na rozbiór (mięso z/s, filet itp. omija rozbiór) i nie są zużyte.
-  const partie = filterDeboningBatches(batches, typy).filter(b => computeDisplayStatus(b.expiryDate, Number(b.kgAvailable)) !== 'used')
-    .sort((a, b) => (a.expiryDate || '9').localeCompare(b.expiryDate || '9'))
-  const kgCwiartki = partie.reduce((s, b) => s + Number(b.kgAvailable), 0)
-  const dzis = new Date().toISOString().slice(0, 10)
-  const wpisy = deb.map(d => d as Record<string, unknown>).filter(d => String(d.createdAt ?? d.created_at ?? '').slice(0, 10) === dzis)
-  // Wydajność tylko z domkniętych wpisów — otwarte pobranie (mięso czeka na wagę) zaniżałoby procent.
-  const domkniete = wpisy.filter(d => (d.status ?? 'complete') === 'complete')
-  const pobranoDomk = domkniete.reduce((s, d) => s + num0(d.kgTaken ?? d.kg_taken), 0)
-  const mieso = domkniete.reduce((s, d) => s + num0(d.kgMeat ?? d.kg_meat), 0)
-  return {
-    partie, kgCwiartki, pojemniki: Math.ceil(kgCwiartki / KG_POJEMNIK),
-    dzisPobrano: wpisy.reduce((s, d) => s + num0(d.kgTaken ?? d.kg_taken), 0), dzisWpisow: wpisy.length,
-    dzisOtwarte: wpisy.length - domkniete.length, dzisMieso: mieso, wydajnosc: pobranoDomk > 0 ? mieso / pobranoDomk * 100 : null,
-    // Stan mięsa z/s jak w starym pulpicie, ale rozdzielony: partie po terminie, które nadal figurują jako dostępne, to sprawa do wyjaśnienia, nie zapas.
-    ...(() => {
-      const dost = meat.filter(m => m.status === 'AVAILABLE' && Number(m.kgAvailable) > 0)
-      const po = dost.filter(m => m.expiryDate && m.expiryDate.slice(0, 10) < dzis)
-      return { kgMiesa: dost.reduce((s, m) => s + Number(m.kgAvailable), 0) - po.reduce((s, m) => s + Number(m.kgAvailable), 0), kgMiesaPoTerminie: po.reduce((s, m) => s + Number(m.kgAvailable), 0), partiiPoTerminie: po.length }
-    })(),
-    najblizszyTermin: partie.find(b => b.expiryDate)?.expiryDate ?? null,
-  }
-}
-
-function RawPanel({ raw }: { raw: Surowiec }) {
-  const app = useApp()
-  const dzis = new Date(); dzis.setHours(0, 0, 0, 0)
-  const dniDo = (iso: string) => { const d = dataZApi(iso); return d ? Math.round((d.getTime() - dzis.getTime()) / 86_400_000) : null }
-  return (
-    <section className="panel p-raw" aria-label="Ćwiartka i rozbiór">
-      <div className="panel-h"><h2>Ćwiartka i rozbiór</h2><span className="sub">stan ćwiartki, rozbiór dziś, mięso z/s gotowe do masowania</span>
-        <span className="tools"><button className="btn sm ghost" onClick={() => app.openModule('rozbior')}>Rozbiór<ArrowRight size={14} /></button></span>
-      </div>
-      <div className="raw-grid">
-        <div className="raw-kpis">
-          <div className="kpi"><span className="k">Ćwiartka na stanie</span><span className="v fig">{fig(kg(raw.kgCwiartki))}</span><span className="s">≈ {num(raw.pojemniki)} pojemników · {raw.partie.length} {raw.partie.length === 1 ? 'partia' : 'partii'}</span></div>
-          <div className="kpi"><span className="k">Pobrano dziś do rozbioru</span><span className="v fig">{fig(kg(raw.dzisPobrano))}</span><span className="s">{raw.dzisWpisow} {raw.dzisWpisow === 1 ? 'pobranie' : 'pobrań'}{raw.dzisOtwarte > 0 ? ` · ${raw.dzisOtwarte} w toku` : ''}</span></div>
-          <div className="kpi"><span className="k">Mięso z/s dziś</span><span className="v fig">{fig(kg(raw.dzisMieso))}</span><span className="s">{raw.wydajnosc === null ? 'brak domkniętych wpisów' : (raw.wydajnosc < 60 || raw.wydajnosc > 71)
-            ? <span className="warn-ink" data-tip="Wydajność poza zwykłym zakresem 60–71% — sprawdź wpisy rozbioru"><StageNode level="warn" size={10} /> wydajność <b>{raw.wydajnosc.toFixed(1).replace('.', ',')}%</b> — poza normą</span>
-            : <>wydajność <b>{raw.wydajnosc.toFixed(1).replace('.', ',')}%</b></>}</span></div>
-          <div className="kpi"><span className="k">Mięso z/s w terminie</span><span className="v fig">{fig(kg(raw.kgMiesa))}</span><span className="s">{raw.partiiPoTerminie > 0
-            ? <span className="warn-ink" data-tip="Partie z datą przydatności w przeszłości, które w ewidencji nadal są dostępne — do wyjaśnienia w magazynie (korekta stanu w starym MES)"><StageNode level="warn" size={10} /> + {kg(raw.kgMiesaPoTerminie)} po terminie ({raw.partiiPoTerminie} {odm(raw.partiiPoTerminie, 'partia', 'partie', 'partii')})</span>
-            : 'gotowe do masowania'}</span></div>
-        </div>
-        <div className="raw-tbl">
-          <table className="tbl">
-            <thead><tr><th>Partia</th><th>Dostawca</th><th className="num">Przyjęto</th><th className="num">Zostało</th><th>Zużycie</th><th>Termin</th></tr></thead>
-            <tbody>
-              {raw.partie.length === 0 && <tr><td colSpan={6}><div className="empty">Brak ćwiartki na stanie.</div></td></tr>}
-              {raw.partie.map(b => {
-                const rec = Number(b.kgReceived) || 0, av = Number(b.kgAvailable) || 0
-                const used = rec > 0 ? Math.min(100, Math.max(0, (rec - av) / rec * 100)) : 0
-                const dd = b.expiryDate ? dniDo(b.expiryDate) : null
-                return (
-                  <tr key={b.id} className="row">
-                    <td className="code strong">{b.internalBatchNo || '—'}</td>
-                    <td className="ell" style={{ maxWidth: 200 }} title={b.supplierName || undefined}>{krotkaNazwa(b.supplierDisplayName || b.supplierName || '—')}</td>
-                    <td className="num">{kg(rec)}</td>
-                    <td className="num strong">{kg(av)}</td>
-                    <td><span className="reach ok"><span className="rt" aria-hidden="true"><i style={{ width: `${used}%` }} /></span><span className="rv">{pct(used)}</span></span></td>
-                    <td>{b.expiryDate ? <span className={dd !== null && dd < 0 ? 'crit-ink strong' : dd !== null && dd <= 3 ? 'warn-ink strong' : ''}>{fmtDate(dataZApi(b.expiryDate))}{dd !== null && <span className="sub">{dd < 0 ? `${ile(-dd, 'dzień', 'dni', 'dni')} po terminie` : dd === 0 ? 'dziś' : `za ${ile(dd, 'dzień', 'dni', 'dni')}`}</span>}</span> : '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  )
-}
 const planKg = (p: PlanLite) => p.lines.reduce((a, l) => a + l.qty * l.kgPerUnit, 0)
 const planDoneKg = (p: PlanLite) => p.lines.reduce((a, l) => a + Math.min(l.qtyDone, l.qty) * l.kgPerUnit, 0)
 /** Plany „w toku”: aktywne, nie zakończone; od najnowszej daty. */
@@ -429,7 +339,7 @@ function MaterialsPanel({ open, seasoned }: { open: Open; seasoned: SeasonedLite
   // Wyrób do zmasowania liczy backend z POKRYCIA zamówień; porównujemy go z wolnym mięsem przyprawionym tej receptury.
   const rows = wierszeMiesa(open.filter(x => x.o.status !== 'draft').flatMap(x => x.o.lines.map(line => ({ line, orderNo: x.o.no }))), seasoned)
   return (
-    <section className="panel" aria-label="Mięso przyprawione">
+    <section className="panel p-mat" aria-label="Mięso przyprawione">
       <div className="panel-h"><h2>Mięso przyprawione</h2><span className="sub">wolne w magazynie a wyrób do zrobienia z zamówień</span></div>
       <div className="panel-b">
         <table className="tbl">

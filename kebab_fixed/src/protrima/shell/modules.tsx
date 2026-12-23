@@ -42,7 +42,7 @@ export const AREAS: AreaDef[] = [
   ] },
   { key: 'magazyn', label: 'Magazyn', icon: Warehouse, modules: [
     { key: 'przyjecia', label: 'Przyjęcia surowca', icon: PackageOpen, info: ['Przyjęcie z kontrolą temperatury i HACCP', 'Rejestr przyjęć, przyjęcie DDFiP'] },
-    { key: 'surowce', label: 'Surowce', icon: Beef, info: ['Partie surowca, stany i rezerwacje'] },
+    { key: 'surowce', label: 'Stan surowca', icon: Beef },
     { key: 'polprodukty', label: 'Półprodukty', icon: Layers, info: ['Mięso przyprawione po masowaniu', 'Rezerwacje pod plan produkcji'] },
     { key: 'magazyn-wg', label: 'Wyrób gotowy', icon: Package, info: ['Stany z automatycznym łączeniem partii', 'Kartony magazynowe i przydział do zamówień'] },
     { key: 'palety', label: 'Palety i kartony', icon: Boxes, info: ['Stałe numery palet i kartonów', 'Skanowanie pakowania, mroźnia, załadunek'] },
@@ -72,7 +72,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia'])
+export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -87,7 +87,6 @@ export const JUZ_W_PROTRIMA: Record<string, Array<{ co: string; gdzie: string; i
   wysylki: [{ co: 'Papiery kursu po załadunku', gdzie: 'Pulpit → Kursy po załadunku', idz: { modul: 'pulpit' } }],
   palety: [{ co: 'Palety zamówienia, rozpis i kartki', gdzie: 'Zamówienia → panel zamówienia → Palety', idz: { modul: 'zamowienia' } },
     { co: 'Kartony magazynowe', gdzie: 'Wyrób gotowy → Kartony magazynowe', idz: { modul: 'magazyn-wg' } }],
-  surowce: [{ co: 'Dostawy i partie surowca', gdzie: 'Przyjęcia surowca', idz: { modul: 'przyjecia' } }],
 }
 
 export const ALL_MODULES: ModuleDef[] = [

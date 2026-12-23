@@ -21,6 +21,12 @@ describe('Śledzenie partii — ekran', () => {
   afterEach(cleanup)
   beforeEach(() => { sl.szukaj.mockReset(); sl.wynik.mockReset() })
 
+  it('partia przekazana ze Stanu surowca otwiera się sama', async () => {
+    sl.wynik.mockResolvedValue(WYNIK); sessionStorage.setItem('sledzenie:partia', '901')
+    mount()
+    await waitFor(() => expect(sl.wynik).toHaveBeenCalledWith('wsad', '901'))
+    expect(sessionStorage.getItem('sledzenie:partia')).toBeNull()
+  })
   it('jedno trafienie otwiera wynik od razu', async () => {
     sl.szukaj.mockResolvedValue([WYNIK.start]); sl.wynik.mockResolvedValue(WYNIK)
     mount(); wpisz('051126 683')

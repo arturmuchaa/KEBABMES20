@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({
   panel: vi.fn(), listByBatch: vi.fn(), deleted: vi.fn(), correct: vi.fn(), officeDelete: vi.fn(), restore: vi.fn(), corrections: vi.fn(),
 }))
 const ludzie = vi.hoisted(() => ({ list: vi.fn() }))
-const deb = vi.hoisted(() => ({ stats: vi.fn() }))
+const deb = vi.hoisted(() => ({ stats: vi.fn(), historia: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), deboningEntriesApi: api, usersApi: ludzie, deboningApi: deb }))
 import { RozbiorModule } from './RozbiorModule'
 import { akcjeWpisu, bilansWpisu, mapujWpis, opisKorekty, pracownicyRozbioru } from './model'
@@ -60,8 +60,9 @@ describe('Rozbiór — ekran', () => {
 
   it('domyślnie Statystyki; klik w partię przełącza na Korekty z filtrem tej partii', async () => {
     globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver
-    const { STATS } = await import('./statystyki/fixture')
-    deb.stats.mockResolvedValue({ ...STATS, byBatch: [{ ...STATS.byBatch[0], batchNo: '694' }] })
+    const { STATS, HISTORIA } = await import('./statystyki/fixture')
+    deb.stats.mockResolvedValue(STATS)
+    deb.historia.mockResolvedValue({ ...HISTORIA, partie: [{ ...HISTORIA.partie[0], partia: '694' }] })
     render(<AppCtx.Provider value={app}><RozbiorModule active setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>)
     expect(screen.getByRole('button', { name: 'Statystyki', pressed: true })).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: 'Partia 694' }))
