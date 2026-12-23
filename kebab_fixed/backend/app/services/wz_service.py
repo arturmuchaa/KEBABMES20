@@ -878,6 +878,91 @@ def stempluj_daty_surowca(lines: List[Dict[str, Any]]) -> None:
                 l["expiry_date"] = str(d.get("expiry_date") or "")[:10] or None
 
 
+def _uboczne_partii_cx(conn, sid: str) -> List[Dict[str, Any]]:
+    """Wszystkie ważenia tej samej partii i rodzaju co lot `sid` (wskazany pierwszy).
+
+    Hala waży kości i grzbiety pojedynczo, ale magazyn i dokumenty widzą
+    partię: pozycja WZ wskazuje jeden lot, a rozchód idzie z całej partii.
+    """
+    lot = cx_query_one(conn, "SELECT raw_batch_id, raw_batch_no, kind FROM byproduct_lots WHERE id=%s", (sid,))
+    if not lot:
+        raise HTTPException(400, "Pozycja magazynowa nie istnieje")
+    return cx_query_all(
+        conn,
+        "SELECT id, raw_batch_no, kind, kg, containers_available, status FROM byproduct_lots "
+        "WHERE kind=%s AND raw_batch_id IS NOT DISTINCT FROM %s AND raw_batch_no IS NOT DISTINCT FROM %s "
+        "ORDER BY (id=%s) DESC, created_at, id FOR UPDATE",
+        (lot["kind"], lot["raw_batch_id"], lot["raw_batch_no"], sid))
+
+
+def _pojemniki_ubocznych_cx(conn, sid: str, ile: int) -> None:
+    """Żywy licznik pojemników partii: `ile` > 0 zabrane, < 0 oddane."""
+    loty = [l for l in _uboczne_partii_cx(conn, sid) if l.get("containers_available") is not None]
+    if ile < 0:
+        cel = next((l for l in loty if l["status"] == "open"), loty[0] if loty else None)
+        if cel:
+            cx_execute(conn, "UPDATE byproduct_lots SET containers_available=containers_available+%s WHERE id=%s",
+                       (-ile, cel["id"]))
+        return
+    # Najpierw z ważeń wydanych w całości, potem z tych, które zostają.
+    for l in sorted(loty, key=lambda x: x["status"] == "open"):
+        n = min(ile, int(l["containers_available"] or 0))
+        if n > 0:
+            cx_execute(conn, "UPDATE byproduct_lots SET containers_available=containers_available-%s WHERE id=%s",
+                       (n, l["id"]))
+            ile -= n
+
+
+def _wydaj_uboczne_cx(conn, wz_id: str, sid: str, qty: float) -> Dict[str, Any]:
+    """Rozchód kg z całej partii, ważenie po ważeniu. Zwraca wskazany lot."""
+    loty = _uboczne_partii_cx(conn, sid)
+    otwarte = [l for l in loty if l["status"] == "open" and float(l["kg"] or 0) > 0]
+    avail = round(sum(float(l["kg"]) for l in otwarte), 3)
+    if avail + 1e-6 < qty:
+        what = "grzbietów" if loty[0]["kind"] == "backs" else "kości"
+        raise HTTPException(
+            400, f"Za mało {what} (partia {loty[0]['raw_batch_no']}): jest {avail:g} kg, potrzeba {qty:g}")
+    zostalo = qty
+    for l in otwarte:
+        kg = round(min(zostalo, float(l["kg"])), 3)
+        if kg <= 0:
+            break
+        # Lot wydany w całości → status 'shipped' (nie trafi do utylizacji).
+        cx_execute(
+            conn,
+            "UPDATE byproduct_lots SET kg=GREATEST(0, kg-%s), "
+            "status=CASE WHEN kg-%s <= 0.001 THEN 'shipped' ELSE status END WHERE id=%s",
+            (kg, kg, l["id"]))
+        create_stock_movement(
+            conn, product_type="byproduct", batch_id=l["id"], qty=kg,
+            movement_type="OUT", source_type="wz", source_id=wz_id)
+        zostalo = round(zostalo - kg, 3)
+    return loty[0]
+
+
+def _zwroc_uboczne_cx(conn, wz_id: str, sid: str, qty: float) -> None:
+    """Zwrot kg na te ważenia, z których zeszły na ten dokument (wg ruchów)."""
+    loty = _uboczne_partii_cx(conn, sid)
+    wydane = {r["batch_id"]: -float(r["qty"] or 0) for r in cx_query_all(
+        conn,
+        "SELECT batch_id, SUM(qty) AS qty FROM stock_movements WHERE product_type='byproduct' "
+        "AND source_type='wz' AND source_id=%s AND batch_id = ANY(%s) GROUP BY batch_id",
+        (wz_id, [l["id"] for l in loty]))}
+    podzial: Dict[str, float] = {}
+    for l in reversed(loty):
+        kg = round(min(qty, max(0.0, wydane.get(l["id"], 0.0))), 3)
+        if kg > 0:
+            podzial[l["id"]] = kg
+            qty = round(qty - kg, 3)
+    if qty > 0.0005:        # dokument bez pełnego śladu w ruchach
+        podzial[sid] = round(podzial.get(sid, 0.0) + qty, 3)
+    for lid, kg in podzial.items():
+        cx_execute(conn, "UPDATE byproduct_lots SET kg=kg+%s, status='open' WHERE id=%s", (kg, lid))
+        create_stock_movement(
+            conn, product_type="byproduct", batch_id=lid, qty=kg,
+            movement_type="CANCEL", source_type="wz", source_id=wz_id)
+
+
 def wydaj_surowiec(conn, wz_id: str, sel: Dict[str, Any]) -> Dict[str, Any]:
     """Rozchód jednej pozycji surowca na dokument `wz_id` (raw/meat/byproduct):
     kontrola wolnego stanu, zdjęcie stanu i ruch OUT. Zwraca pola do linii.
@@ -937,25 +1022,7 @@ def wydaj_surowiec(conn, wz_id: str, sel: Dict[str, Any]) -> Dict[str, Any]:
             (qty, sid))
 
     elif stype == "byproduct":
-        row = cx_query_one(
-            conn,
-            "SELECT id, raw_batch_no, kind, kg, containers_available "
-            "FROM byproduct_lots WHERE id=%s FOR UPDATE",
-            (sid,))
-        if not row:
-            raise HTTPException(400, "Pozycja magazynowa nie istnieje")
-        avail = float(row.get("kg") or 0)
-        what = "grzbietów" if row.get("kind") == "backs" else "kości"
-        if avail + 1e-6 < qty:
-            raise HTTPException(
-                400, f"Za mało {what} (partia {row.get('raw_batch_no')}): jest {avail} kg, potrzeba {qty}")
-        # Lot wydany w całości → status 'shipped' (nie trafi do utylizacji).
-        cx_execute(
-            conn,
-            "UPDATE byproduct_lots SET kg=GREATEST(0, kg-%s), "
-            "status=CASE WHEN kg-%s <= 0.001 THEN 'shipped' ELSE status END "
-            "WHERE id=%s",
-            (qty, qty, sid))
+        row = _wydaj_uboczne_cx(conn, wz_id, sid, qty)
         # Pojemniki fizycznie zabrane przez kierowcę — licznik na
         # magazynie schodzi RAZEM z kg (kierowca bierze 1 pojemnik
         # z partii 408 → 59 → 58), nie tylko kosmetycznie na WZ.
@@ -963,15 +1030,8 @@ def wydaj_surowiec(conn, wz_id: str, sel: Dict[str, Any]) -> Dict[str, Any]:
             cont_taken = int(sel.get("containers") or 0)
         except (TypeError, ValueError):
             cont_taken = 0
-        if cont_taken > 0 and row.get("containers_available") is not None:
-            cx_execute(
-                conn,
-                "UPDATE byproduct_lots SET containers_available=GREATEST(0, containers_available-%s) "
-                "WHERE id=%s",
-                (cont_taken, sid))
-        create_stock_movement(
-            conn, product_type="byproduct", batch_id=sid, qty=qty,
-            movement_type="OUT", source_type="wz", source_id=wz_id)
+        if cont_taken > 0:
+            _pojemniki_ubocznych_cx(conn, sid, cont_taken)
 
     else:
         raise HTTPException(400, f"Nieznany typ magazynu: {stype}")
@@ -997,18 +1057,10 @@ def zwroc_surowiec(conn, wz_id: str, line: Dict[str, Any], qty: Optional[float] 
             conn, product_type="meat", batch_id=sid, qty=qty,
             movement_type="CANCEL", source_type="wz", source_id=wz_id)
     elif stype == "byproduct":
+        _zwroc_uboczne_cx(conn, wz_id, sid, qty)
         cont = int(line.get("containers") or 0)
-        cx_execute(
-            conn,
-            "UPDATE byproduct_lots SET kg=kg+%s, status='open', "
-            "containers_available=CASE WHEN containers_available IS NOT NULL "
-            "THEN containers_available+%s ELSE containers_available END "
-            "WHERE id=%s",
-            (qty, cont, sid))
-        create_stock_movement(
-            conn, product_type="byproduct", batch_id=sid, qty=qty,
-            movement_type="CANCEL", source_type="wz", source_id=wz_id)
-
+        if cont > 0:
+            _pojemniki_ubocznych_cx(conn, sid, -cont)
 
 
 def create_manual_wz(
@@ -1333,11 +1385,7 @@ def update_wz_lines(wz_id: str, edits: List[Dict[str, Any]]) -> Dict[str, Any]:
                 old_cont = int(line.get("containers") or 0)
                 cont_diff = cont - old_cont  # dodatnie = bierzemy WIĘCEJ pojemników
                 if stype == "byproduct" and sid and cont_diff != 0:
-                    cx_execute(
-                        conn,
-                        "UPDATE byproduct_lots SET containers_available=GREATEST(0, containers_available-%s) "
-                        "WHERE id=%s AND containers_available IS NOT NULL",
-                        (cont_diff, sid))
+                    _pojemniki_ubocznych_cx(conn, sid, cont_diff)
                 if cont > 0:
                     line["containers"] = cont
                 else:
@@ -1372,11 +1420,18 @@ def update_wz_lines(wz_id: str, edits: List[Dict[str, Any]]) -> Dict[str, Any]:
                         line["qty"] = int(round(new_qty))
                         if kgpu > 0:
                             line["total_kg"] = round(new_qty * kgpu, 3)
-                    elif stype in ("raw", "meat", "byproduct"):
+                    elif stype == "byproduct":
+                        if diff > 0:
+                            _wydaj_uboczne_cx(conn, wz_id, sid, diff)
+                        else:
+                            _zwroc_uboczne_cx(conn, wz_id, sid, -diff)
+                        line["qty"] = new_qty
+                        if line.get("total_kg") is not None:
+                            line["total_kg"] = round(new_qty, 3)
+                    elif stype in ("raw", "meat"):
                         table, col = {
                             "raw": ("raw_batches", "kg_available"),
                             "meat": ("meat_stock", "kg_available"),
-                            "byproduct": ("byproduct_lots", "kg"),
                         }[stype]
                         st = cx_query_one(conn, f"SELECT {col} AS avail FROM {table} WHERE id=%s FOR UPDATE", (sid,))
                         if not st:
@@ -1387,11 +1442,6 @@ def update_wz_lines(wz_id: str, edits: List[Dict[str, Any]]) -> Dict[str, Any]:
                         # Ruch PRZED zmianą stanu (walidacja OUT mięsa czyta kg_available).
                         _ruch_korekty(conn, stype, sid, diff, wz_id)
                         cx_execute(conn, f"UPDATE {table} SET {col}=GREATEST(0, {col}-%s) WHERE id=%s", (diff, sid))
-                        if stype == "byproduct":
-                            # zwrot na lot > 0 → znowu otwarty; wyzerowany → shipped
-                            cx_execute(conn,
-                                "UPDATE byproduct_lots SET status=CASE WHEN kg <= 0.001 THEN 'shipped' ELSE 'open' END "
-                                "WHERE id=%s AND status IN ('open','shipped')", (sid,))
                         line["qty"] = new_qty
                         if line.get("total_kg") is not None:
                             line["total_kg"] = round(new_qty, 3)
@@ -2187,17 +2237,21 @@ def stock_raw() -> List[Dict[str, Any]]:
            LEFT JOIN batch_byproducts bb ON bb.raw_batch_id = l.raw_batch_id
            WHERE l.status='open' AND COALESCE(l.kg,0) > 0 AND l.kind IN ('backs','bones')
            ORDER BY l.created_at DESC""")
+    # Hala waży kości i grzbiety pojedynczo — magazyn i WZ widzą partię razem.
+    partie: Dict[tuple, List[Dict[str, Any]]] = {}
     for b in lots:
+        partie.setdefault((b.get("raw_batch_id"), b.get("raw_batch_no"), b["kind"]), []).append(b)
+    for grupa in partie.values():
+        # Pozycję reprezentuje największe ważenie; rozchód i tak idzie z całej partii.
+        b = max(grupa, key=lambda x: float(x["kg"]))
         # containers_available = ŻYWY licznik (maleje przy WZ, rośnie przy
         # dodaniu kolejnych palet na wadze) — fallback na sumę z palet TYLKO
         # dla lotów sprzed tej kolumny (nie powinno się zdarzać po migracji).
         pallets_list = b.get("backs_pallets") if b["kind"] == "backs" else b.get("bones_pallets")
-        if b.get("containers_available") is not None:
-            cont = int(b["containers_available"])
-        else:
-            cont = pallet_containers(pallets_list)
+        liczniki = [int(x["containers_available"]) for x in grupa if x.get("containers_available") is not None]
+        cont = sum(liczniki) if liczniki else pallet_containers(pallets_list)
         weighed_at = b.get("backs_at") if b["kind"] == "backs" else b.get("bones_at")
-        prod_date = str(weighed_at or b.get("created_at") or "")[:10] or None
+        prod_date = str(weighed_at or min(str(x.get("created_at") or "") for x in grupa))[:10] or None
         out.append({
             "id": b["id"], "stock_type": "byproduct",
             "internal_batch_no": b.get("raw_batch_no"),
@@ -2205,7 +2259,7 @@ def stock_raw() -> List[Dict[str, Any]]:
             # Krótka nazwa do HMI/MES; pełna (doc_name) idzie na WZ i HDI.
             "name": "Grzbiety" if b["kind"] == "backs" else "Kości",
             "doc_name": "Grzbiety z kurczaka" if b["kind"] == "backs" else "Kości z kurczaka",
-            "kg_available": b["kg"],
+            "kg_available": round(sum(float(x["kg"]) for x in grupa), 3),
             "containers": cont or None,
             # Jedna pozycja kreatora HMI = jedna paleta. Podpowiedź palet
             # dokumentu, żeby operator nie liczył ich drugi raz.

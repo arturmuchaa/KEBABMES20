@@ -40,14 +40,14 @@ _SOURCE_LABELS = {
 }
 
 
-def _movements(product_type: str, batch_id: str) -> List[Dict[str, Any]]:
+def _movements(product_type: str, batch_id: str | List[str]) -> List[Dict[str, Any]]:
     """Ruchy partii z etykietami dokumentów (rosnąco po dacie)."""
     rows = query_all(
         """SELECT id, qty, movement_type, source_type, source_id, created_at
            FROM stock_movements
-           WHERE product_type=%s AND batch_id=%s
+           WHERE product_type=%s AND batch_id = ANY(%s)
            ORDER BY created_at""",
-        (product_type, batch_id),
+        (product_type, [batch_id] if isinstance(batch_id, str) else batch_id),
     )
 
     # Dociągnij czytelne numery dokumentów jednym zapytaniem per typ.
@@ -312,23 +312,35 @@ def _card_byproduct(stock_id: str) -> Dict[str, Any]:
     if not lot:
         raise HTTPException(404, "Nie znaleziono lotu ubocznych")
     is_backs = lot["kind"] == "backs"
-    movements = _movements("byproduct", stock_id)
+    # Hala waży pojedynczo, karta pokazuje partię: jedno ważenie z sumą kg,
+    # a wydania na ten sam dokument w jednym wierszu.
+    loty = query_all(
+        "SELECT id, kg, status, created_at FROM byproduct_lots WHERE kind=%s "
+        "AND raw_batch_id IS NOT DISTINCT FROM %s AND raw_batch_no IS NOT DISTINCT FROM %s",
+        (lot["kind"], lot["raw_batch_id"], lot["raw_batch_no"]))
     weighed_at = lot.get("backs_at") if is_backs else lot.get("bones_at")
-    weighed_kg = lot.get("backs_kg") if is_backs else lot.get("bones_kg")
-    kg_now = float(lot.get("kg") or 0)
-    kg_out = round(sum(-m["qty"] for m in movements if m["qty"] < 0), 3)
+    kg_now = round(sum(float(l["kg"] or 0) for l in loty if l["status"] == "open"), 3)
+    movements: List[Dict[str, Any]] = []
+    po_dokumencie: Dict[tuple, Dict[str, Any]] = {}
+    for m in _movements("byproduct", [l["id"] for l in loty]):
+        if m["movement_type"] == "IN" and str(m["source_type"]).startswith("deboning"):
+            continue
+        klucz = (m["source_type"], m["movement_type"], m["ref_id"])
+        if m["ref_id"] and klucz in po_dokumencie:
+            po_dokumencie[klucz]["qty"] = round(po_dokumencie[klucz]["qty"] + m["qty"], 3)
+            continue
+        po_dokumencie[klucz] = m
+        movements.append(m)
 
-    # Rejestr nie ma IN dla ubocznych (powstają przy ważeniu na HMI) —
-    # dokładamy syntetyczny przychód, żeby historia zaczynała się od wagi.
-    kg_in = float(weighed_kg or 0) or round(kg_now + kg_out, 3)
+    kg_in = round(kg_now - sum(m["qty"] for m in movements), 3)
     if kg_in > 0:
         movements.insert(0, {
             "id": f"synthetic-{stock_id}",
-            "date": str(weighed_at or lot.get("created_at") or ""),
+            "date": str(min((l["created_at"] for l in loty if l.get("created_at")), default="") or weighed_at or ""),
             "movement_type": "IN",
             "qty": kg_in,
             "source_type": "deboning",
-            "label": "Ważenie zbiorcze na rozbiorze",
+            "label": "Ważenie na rozbiorze",
             "number": None,
             "detail": lot.get("operator"),
             "ref_kind": None,

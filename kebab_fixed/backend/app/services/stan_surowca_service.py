@@ -65,31 +65,16 @@ def _pozycja(typ: str, r: Dict[str, Any], **k) -> Dict[str, Any]:
 
 def _na_stanie() -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
-    uboczne: Dict[tuple, Dict[str, Any]] = {}
     for r in stock_raw():
-        typ, kg = r["stock_type"], float(r["kg_available"] or 0)
-        p = _pozycja(typ, r, towar=r["name"], partia=r["internal_batch_no"], dostawca=r.get("supplier_name") or "",
-                     przyjeto=r.get("production_date"), termin=r.get("expiry_date"), stanKg=_kg(kg),
-                     przychodKg=_kg(r.get("kg_initial")), zarezerwowanoKg=_kg(r.get("kg_reserved") or 0),
-                     pojemniki=r.get("containers"), mrozone=r.get("storage_state") == "mrozony")
-        if typ != "byproduct":
-            out.append(p)
-            continue
-        # Partia bywa ważona na raty — w magazynie to jedna pozycja; kartoteka z największego lotu.
-        p["termin"], p["_max"] = None, kg
-        u = uboczne.get((r["name"], r["internal_batch_no"]))
-        if not u:
-            uboczne[(r["name"], r["internal_batch_no"])] = p
-            continue
-        u["ids"].append(r["id"])
-        u["stanKg"] = _kg(u["stanKg"] + kg)
-        u["pojemniki"] = (u["pojemniki"] or 0) + (p["pojemniki"] or 0) or None
-        u["przyjeto"] = min(filter(None, (u["przyjeto"], p["przyjeto"])), default=None)
-        if kg > u["_max"]:
-            u["id"], u["_max"] = r["id"], kg
-    for u in uboczne.values():
-        u.pop("_max")
-        out.append(u)
+        typ = r["stock_type"]
+        out.append(_pozycja(
+            typ, r, towar=r["name"], partia=r["internal_batch_no"], dostawca=r.get("supplier_name") or "",
+            przyjeto=r.get("production_date"),
+            # Kości i grzbiety nie mają własnego terminu — termin ćwiartki ich nie dotyczy.
+            termin=None if typ == "byproduct" else r.get("expiry_date"),
+            stanKg=_kg(r["kg_available"] or 0), przychodKg=_kg(r.get("kg_initial")),
+            zarezerwowanoKg=_kg(r.get("kg_reserved") or 0), pojemniki=r.get("containers"),
+            mrozone=r.get("storage_state") == "mrozony"))
     return out
 
 

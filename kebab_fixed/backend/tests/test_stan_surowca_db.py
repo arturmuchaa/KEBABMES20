@@ -68,13 +68,13 @@ def test_po_terminie_oznaczone_dzisiejszy_termin_jeszcze_dobry(db):
     assert w["dzis"] == "2026-12-22"
 
 
-def test_kosci_jedna_pozycja_na_partie_ze_wszystkimi_lotami(db):
+def test_kosci_jedna_pozycja_na_partie_z_suma_wazen(db):
     _raw("801")
     _lot("801", "bones", 100, "k1", poj=5); _lot("801", "bones", 60, "k2", poj=3); _lot("801", "backs", 40, "g1")
     _lot("801", "bones", 0, "k3"); _lot("801", "other", 9)
     w = stan_surowca(DZIS)
     [k] = _po(w, "Kości")
-    assert (k["stanKg"], k["pojemniki"], sorted(k["ids"])) == (160, 8, ["k1", "k2"])
+    assert (k["stanKg"], k["pojemniki"], k["ids"]) == (160, 8, ["k1"])
     assert k["id"] == "k1"  # kartoteka największego lotu
     assert [p["stanKg"] for p in _po(w, "Grzbiety")] == [40]
     # Uboczne nie mają własnego terminu — termin ćwiartki ich nie dotyczy.
