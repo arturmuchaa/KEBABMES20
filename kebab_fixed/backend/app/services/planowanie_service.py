@@ -17,6 +17,7 @@ from app.db import execute, query_all, query_one
 from app.services import material_requirements_service as mrs
 from app.services.planowanie.mieso import bilans_miesa
 from app.services.planowanie.kalendarz import DZIALY, Kalendarz, domyslna_grupa, domyslnie_pracuje
+from app.services.planowanie.pokrycie import pokryj_masowaniem
 from app.services.planowanie.przydzial import (Potrzeba, Przydzial, bloki_z_rozpisu, przydziel,
                                                przytnij_do_wsadu, zaokraglij_wsady, zdejmij_pokryte)
 from app.services.planowanie.terminy import termin
@@ -141,9 +142,9 @@ def _grupy_receptur() -> Dict[str, Tuple[str, int]]:
             for r in query_all("SELECT id, name, grupa_kolejnosci FROM recipes")}
 
 
-def _masowanie_otwarte(dzis: date) -> Tuple[Dict[str, float], Dict[date, float]]:
-    """(wyrób per receptura z niewykonanej części, kg mięsa zajęte per dzień)."""
-    wyrob: Dict[str, float] = defaultdict(float)
+def _masowanie_otwarte(dzis: date) -> Tuple[Dict[str, Dict[date, float]], Dict[date, float]]:
+    """(wyrób per receptura i dzień z niewykonanej części, kg mięsa zajęte per dzień)."""
+    wyrob: Dict[str, Dict[date, float]] = defaultdict(lambda: defaultdict(float))
     dni: Dict[date, float] = defaultdict(float)
     for r in query_all(
         """SELECT recipe_id, plan_date, planned_output_kg, meat_kg, COALESCE(kg_done,0) AS kg_done, status
@@ -157,7 +158,7 @@ def _masowanie_otwarte(dzis: date) -> Tuple[Dict[str, float], Dict[date, float]]
             continue
         reszta = max(0.0, 1.0 - float(r['kg_done']) / meat)
         if r['recipe_id']:
-            wyrob[r['recipe_id']] += float(r['planned_output_kg'] or 0) * reszta
+            wyrob[r['recipe_id']][_d(r['plan_date']) or dzis] += float(r['planned_output_kg'] or 0) * reszta
         dni[_d(r['plan_date']) or dzis] += meat * reszta
     return dict(wyrob), dict(dni)
 
@@ -207,16 +208,18 @@ def _plany_aktywne_wyrob(dzis: date) -> Dict[str, float]:
     return dict(out)
 
 
-def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] = None
+def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] = None,
+             pozostale_do: Optional[date] = None
              ) -> Tuple[List[Potrzeba], List[dict], Dict[date, float]]:
     """Potrzeby (po pokryciu) + ostrzeżenia + kg mięsa już zajęte per dzień.
 
-    `pozostale` (opcjonalnie) dostaje pokrycie bez zamówienia per receptura (kg wyrobu)."""
+    `pozostale` (opcjonalnie) dostaje pokrycie bez zamówienia per receptura (kg wyrobu);
+    masowania po `pozostale_do` to plan do przodu, nie nadwyżka."""
     from app.services.orders_service import list_orders
 
     wyrob_mas, zajete = _masowanie_otwarte(dzis)
     pula: Dict[str, float] = defaultdict(float)
-    for zrodlo in (_przyprawione_wolne(dzis), _plany_aktywne_wyrob(dzis), wyrob_mas):
+    for zrodlo in (_przyprawione_wolne(dzis), _plany_aktywne_wyrob(dzis)):
         for rid, kg in zrodlo.items():
             pula[rid] += max(0.0, float(kg or 0))
 
@@ -261,6 +264,9 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
         rid = w['rid']
         pokryte = min(pula[rid], w['kg'])
         pula[rid] -= pokryte
+        t = termin(w['wyjazd'], kal, dzis)
+        # Po dacie wyjazdu zamówienie pojedzie, gdy będzie gotowe — pasuje każde masowanie.
+        pokryte += pokryj_masowaniem(wyrob_mas.get(rid, {}), w['kg'] - pokryte, t if w['wyjazd'] >= dzis else None)
         bloki = zdejmij_pokryte(bloki_z_rozpisu(w['linie'], palety.get(w['order']['id'], [])), pokryte)
         kg = sum(b.kg_wyrobu for b in bloki)
         if kg <= 0.05:
@@ -288,11 +294,13 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
             order_id=o['id'], order_no=o.get('order_no') or '', klient=o.get('client_name') or '',
             recipe_id=rid, recipe_name=nazwa, grupa=grupa, wyjazd=w['wyjazd'],
             kg_wyrobu=round(kg, 1), kg_miesa=kg_miesa,
-            termin=termin(w['wyjazd'], kal, dzis),
+            termin=t,
             linie=list(sztuki.values()), bloki=bloki,
             priorytet=int(o.get('priorytet') or 0),
         ))
     if pozostale is not None:
+        for rid, dni in wyrob_mas.items():
+            pula[rid] += sum(kg for d, kg in dni.items() if pozostale_do is None or d <= pozostale_do)
         pozostale.update({rid: kg for rid, kg in pula.items() if kg > 0.5})
     return wynik, ostrz, zajete
 
@@ -351,6 +359,15 @@ def _mieso_wg_dni(prz: List[Przydzial], dzis: date, dni_mas: List[date]) -> Tupl
     stan_all = mrs._stock_by_type()
     surowce = {raw: mt for mt, raw in mrs.MEAT_RAW_SOURCE.items()}
     stan = {k: v for k, v in stan_all.items() if k not in surowce}
+    # Zlecenia wyżej liczą się do potrzeb, więc mięso zarezerwowane pod nie
+    # wraca do stanu — inaczej to samo mięso odjęłoby się dwa razy.
+    for r in query_all(
+        """SELECT ms.material_type_id AS mt,
+                  SUM(GREATEST(0, l.kg_planned - COALESCE(l.kg_actual,0))) AS kg
+           FROM mixing_order_lots l JOIN mixing_orders o ON o.id = l.order_id JOIN meat_stock ms ON ms.id = l.meat_stock_id
+           WHERE o.status IN ('planned','confirmed','in_progress') AND o.plan_date >= %s
+           GROUP BY ms.material_type_id""", (dzis,)):
+        stan[r['mt']] = stan.get(r['mt'], 0.0) + float(r['kg'] or 0)
     cwiartka = {surowce[k]: v for k, v in stan_all.items() if k in surowce}
     bil = bilans_miesa(dni_mas, potrz, stan, cwiartka, uzysk)
     ostrz = []
@@ -824,18 +841,20 @@ def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
               f"przyprawionego w programie ({int(r['szt'])} szt.) — sprawdź, co poszło do produkcji, i wyjaśnij w zamknięciu dnia",
               partia=r['partia'])
     # 5. masownia na bieżąco: zamiana receptur / nadwyżka półproduktu
-    pozostale: Dict[str, float] = {}
-    potrzeby(dzis, kal, pozostale)
-    from app.services import material_requirements_service as _mrs
-    nadwyzka = {rid: _mrs.kg_meat_from_output(kg, _mrs.recipe_ingredients(rid)) for rid, kg in pozostale.items()}
     brak: Dict[str, float] = defaultdict(float)
+    na_kiedy = dzis          # najpóźniejsze masowanie, które jeszcze pomoże brakującym
     for p in prz:
         if p.dzien_masowania <= dzis + timedelta(days=3):
             brak[p.potrzeba.recipe_id] += p.kg_miesa
+            na_kiedy = max(na_kiedy, p.potrzeba.termin.masowanie or dzis)
+    pozostale: Dict[str, float] = {}
+    potrzeby(dzis, kal, pozostale, na_kiedy)
+    from app.services import material_requirements_service as _mrs
+    nadwyzka = {rid: _mrs.kg_meat_from_output(kg, _mrs.recipe_ingredients(rid)) for rid, kg in pozostale.items()}
     zlecenia = [{**r, 'rozpoczete': bool(r['rozpoczete'])} for r in query_all(
         """SELECT o.id, o.order_no, o.recipe_id, o.recipe_name, o.meat_kg, COALESCE(o.kg_done,0) AS kg_done, o.plan_date,
                   EXISTS (SELECT 1 FROM mixing_charges c WHERE c.order_id = o.id AND c.status <> 'cancelled') AS rozpoczete
-           FROM mixing_orders o WHERE o.status IN ('planned','confirmed') AND o.plan_date >= %s""", (dzis,))]
+           FROM mixing_orders o WHERE o.status IN ('planned','confirmed') AND o.plan_date BETWEEN %s AND %s""", (dzis, na_kiedy))]
     nazwy = {rid: n for rid, (n, _g) in _grupy_receptur().items()}
     for x in podpowiedzi_zamiany(zlecenia, nadwyzka, dict(brak), nazwy):
         zag.append(x)

@@ -9,6 +9,7 @@ Tu liczy to serwer, tą samą drogą co „Zapotrzebowanie na surowiec"
 Księgowania (rezerwacje, finish, undo, cancel) zostają w `mixing_service` —
 ten moduł niczego w nich nie zmienia.
 """
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
@@ -17,6 +18,8 @@ from app.db import cx_execute, cx_query_one, query_all, transaction
 from app.logging_config import get_logger
 from app.services import material_requirements_service as mrs
 from app.services.mixing_service import _today_iso, build_mixing_order
+from app.services.planowanie.pokrycie import pokryj_masowaniem
+from app.services.planowanie.terminy import termin
 
 logger = get_logger(__name__)
 
@@ -90,8 +93,11 @@ def mixing_demand(plan_date: Optional[str] = None) -> Dict[str, Any]:
     ile półproduktu brakuje i ile to mięsa. Sortowanie: najbliższy wyjazd.
     """
     from app.services.orders_service import list_orders
+    from app.services.planowanie_service import wczytaj_kalendarz
 
     pd = plan_date or _today_iso()
+    dzis = date.fromisoformat(_today_iso())
+    kal = wczytaj_kalendarz(dzis, dzis + timedelta(days=60))
     per: Dict[str, Dict[str, Any]] = {}
     for o in list_orders(None):
         if (o.get("status") or "") in ("done", "cancelled"):
@@ -123,9 +129,19 @@ def mixing_demand(plan_date: Optional[str] = None) -> Dict[str, Any]:
     wiersze: List[Dict[str, Any]] = []
     for rid, w in per.items():
         mas = masowania.get(rid, {"razem": 0.0, "dni": {}})
-        b = bilans_receptury(w["orderedKg"], wolne.get(rid, 0.0), plan_prod.get(rid, 0.0), mas["razem"])
-        mieso = mrs.kg_meat_from_output(b["brak"], mrs.recipe_ingredients(rid)) if b["brak"] > 0 else 0.0
         zam = sorted(w["orders"].values(), key=lambda z: (z["deliveryDate"] or "9999", z["orderNo"]))
+        # Liczą się tylko masowania, które zdążą na wyjazd (27.12 nie pokrywa 28.12).
+        na_stanie = max(0.0, wolne.get(rid, 0.0)) + max(0.0, plan_prod.get(rid, 0.0))
+        dni = {date.fromisoformat(d) if d else dzis: kg for d, kg in mas["dni"].items()}
+        z_masowania = 0.0
+        for z in zam:
+            k = min(na_stanie, z["kg"])
+            na_stanie -= k
+            wyjazd = date.fromisoformat(z["deliveryDate"]) if z["deliveryDate"] else None
+            t = termin(wyjazd, kal, dzis) if wyjazd and wyjazd >= dzis else None
+            z_masowania += pokryj_masowaniem(dni, z["kg"] - k, t)
+        b = bilans_receptury(w["orderedKg"], wolne.get(rid, 0.0), plan_prod.get(rid, 0.0), z_masowania)
+        mieso = mrs.kg_meat_from_output(b["brak"], mrs.recipe_ingredients(rid)) if b["brak"] > 0 else 0.0
         wiersze.append({
             "recipeId": rid,
             "recipeName": w["recipeName"],
