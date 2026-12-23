@@ -55,7 +55,15 @@ export function etykietaOkresu(o: RozbiorOkres, h: RozbiorHistoria, dzis: Date):
   return m[0].toUpperCase() + m.slice(1)
 }
 
-export interface Zdanie { naglowek: string; opis: string }
+/** Taniej = dobrze, drożej = źle; to samo zaokrąglenie do grosza co w `roznicaCeny`. */
+export type Ton = 'dobrze' | 'uwaga' | 'zle' | 'zwykle'
+export function tonCeny(a: number | null | undefined, b: number | null | undefined): Ton {
+  if (a == null || b == null) return 'zwykle'
+  const gr = Math.round(zaokr(a, 2) * 100) - Math.round(zaokr(b, 2) * 100)
+  return gr < 0 ? 'dobrze' : gr > 0 ? 'zle' : 'zwykle'
+}
+
+export interface Zdanie { naglowek: string; opis: string; ton?: Ton }
 
 /** Co bardziej ruszyło ceną mięsa: cena ćwiartki czy to, ile mięsa z niej wyszło. */
 function powod(a: RozbiorWycinek, b: RozbiorWycinek): string {
@@ -83,7 +91,7 @@ export function zdanieCeny(h: RozbiorHistoria, dzis: Date): Zdanie {
   if (!b || b.meatCostPerKg == null) return { naglowek, opis: '' }
   const kiedy = b.klucz !== 'poprzedni' ? `w ${W_MIES[nrMies(b.od)]}` : toWczoraj(b, h, dzis) ? 'wczoraj' : krotkaData(b.do)
   const r = roznicaCeny(a.meatCostPerKg, b.meatCostPerKg)
-  return { naglowek, opis: r === 'bez zmian' ? `Tyle samo co ${kiedy}.` : `${r} niż ${kiedy}${powod(a, b)}.` }
+  return { naglowek, ton: tonCeny(a.meatCostPerKg, b.meatCostPerKg), opis: r === 'bez zmian' ? `Tyle samo co ${kiedy}.` : `${r} niż ${kiedy}${powod(a, b)}.` }
 }
 
 export type KluczRozrzutu = 'kgQuarter' | 'kgMeat' | 'kgBacks' | 'kgBones' | 'nadwyzka'
@@ -101,7 +109,17 @@ export function rozrzut(h: RozbiorHistoria, k: KluczRozrzutu): Rozrzut | null {
   return { min: Math.min(...v), max: Math.max(...v), srednio, dni: d.length }
 }
 
-export const skala = (v: number, a: number, b: number) => b > a ? Math.max(0, Math.min(100, (v - a) / (b - a) * 100)) : 50
+/** Mniej mięsa: trochę = uwaga, dużo (od 1,5 punktu) = źle. */
+const tonMiesa = (roz: number): Ton => roz > 0 ? 'dobrze' : roz > -1.5 ? 'uwaga' : 'zle'
+
+/** Wynik słowami zamiast paska: „jak zwykle”, „trochę mniej”. Kolor ma tylko mięso — reszta to informacja. */
+export function ocena(k: KluczRozrzutu, v: number | null, srednio: number): { tekst: string; ton: Ton } | null {
+  if (v == null) return null
+  const roz = k === 'kgQuarter' ? (srednio ? (v - srednio) / srednio * 100 : 0) : zaokr(v, 1) - zaokr(srednio, 1)
+  if (Math.abs(roz) < (k === 'kgQuarter' ? 5 : .25)) return { tekst: 'jak zwykle', ton: 'zwykle' }
+  const duzo = Math.abs(roz) >= (k === 'kgQuarter' ? 25 : 1.5)
+  return { tekst: `${duzo ? 'dużo' : 'trochę'} ${roz > 0 ? 'więcej' : 'mniej'}`, ton: k === 'kgMeat' ? tonMiesa(roz) : 'zwykle' }
+}
 
 const MIEJSCE = ['', 'drugi ', 'trzeci ']
 export function zdanieMiesa(h: RozbiorHistoria): Zdanie {
@@ -110,7 +128,7 @@ export function zdanieMiesa(h: RozbiorHistoria): Zdanie {
   if (!r || r.dni < 5) return { naglowek: `Mięso: ${proc1(p)}% z ćwiartki`, opis: 'Za mało dni w historii, żeby porównać.' }
   const roz = zaokr(p, 1) - zaokr(r.srednio, 1), moc = Math.abs(roz)
   const kg = Math.abs((p - r.srednio) / 100 * h.okres.kgQuarter), strona = roz < 0 ? 'mniej' : 'więcej'
-  if (moc < .25) return { naglowek: `Mięsa tyle co zwykle: ${proc1(p)}%`, opis: `Średnio z ${r.dni} dni pracy: ${proc1(r.srednio)}%.` }
+  if (moc < .25) return { ton: 'zwykle', naglowek: `Mięsa tyle co zwykle: ${proc1(p)}%`, opis: `Średnio z ${r.dni} dni pracy: ${proc1(r.srednio)}%.` }
   let miejsce = ''
   if (jedenDzien(h)) {
     const inne = h.dni.filter(x => x.data !== h.od && x.kgQuarter > 0).map(x => procPola(x, 'kgMeat')!)
@@ -118,6 +136,7 @@ export function zdanieMiesa(h: RozbiorHistoria): Zdanie {
     if (przed < 3) miejsce = ` To ${MIEJSCE[przed]}${roz < 0 ? 'najsłabszy' : 'najlepszy'} wynik z ${inne.length + 1} dni pracy.`
   }
   return {
+    ton: tonMiesa(roz),
     naglowek: `Mięsa ${moc < 1.5 ? 'trochę' : 'dużo'} ${strona} niż zwykle: ${proc1(p)}% zamiast ${proc1(r.srednio)}%`,
     opis: `Z ${kgC(h.okres.kgQuarter)} kg ćwiartki to ${kgC(kg)} kg mięsa ${strona}.${miejsce}`,
   }

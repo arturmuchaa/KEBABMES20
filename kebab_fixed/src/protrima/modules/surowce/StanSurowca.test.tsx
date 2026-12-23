@@ -75,7 +75,7 @@ describe('Stan surowca', () => {
     mount()
     const r = await screen.findByRole('table', { name: 'Ruchy partii' })
     await within(r).findByText('ROZ/1')
-    expect(within(r).getAllByRole('row').slice(1).map(tekst)).toEqual([expect.stringMatching(/RozbiórROZ\/1JAN TESTOWY4 365300$/), expect.stringMatching(/Przyjęcie4 6654 665$/)])
+    expect(within(r).getAllByRole('row').slice(1).map(tekst)).toEqual([expect.stringMatching(/RozbiórROZ\/1JAN TESTOWY−4 365300$/), expect.stringMatching(/Przyjęcie\+4 6654 665$/)])
     expect(tekst(screen.getByRole('table', { name: 'Dane partii' }))).toBe('Partia dostawcyD-77Termin28.12')
   })
   it('kości ważone na raty: ruchy obu wpisów razem', async () => {

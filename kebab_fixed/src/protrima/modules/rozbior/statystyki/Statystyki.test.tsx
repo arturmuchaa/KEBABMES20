@@ -23,7 +23,7 @@ function Ekran({ active = true, onPartia = vi.fn() }: { active?: boolean; onPart
   return <AppCtx.Provider value={app}><PasekOkresu st={st} onDrukuj={() => setN(x => x + 1)} /><Statystyki active={active} st={st} onPartia={onPartia} setCtx={setCtx} druk={n} /><footer>{ctx}</footer></AppCtx.Provider>
 }
 const mount = (p: { active?: boolean; onPartia?: (n: string) => void } = {}) => render(<Ekran {...p} />)
-const gotowe = () => screen.findByText('1 kg mięsa kosztuje dziś 7,10 zł')
+const gotowe = () => screen.findByRole('heading', { name: '1 kg mięsa kosztuje dziś 7,10 zł' })
 const tekst = (e: Element) => (e.textContent ?? '').replace(/\u00a0/g, ' ')
 
 beforeEach(() => {
@@ -51,22 +51,25 @@ describe('Statystyki rozbioru', () => {
     expect(deb.historia).toHaveBeenCalledWith('2026-11-28', '2026-11-28')
   })
 
-  it('bilans: kg, % z ćwiartki, najniżej i najwyżej, wczoraj; w trakcie dnia brak = jeszcze niezważone', async () => {
+  it('bilans: kg, % z ćwiartki, wczoraj, zwykle i ocena słowami; w trakcie dnia brak = jeszcze niezważone', async () => {
     mount()
     await gotowe()
     const t = screen.getByRole('table', { name: 'Ile wyszło z ćwiartki' })
-    expect(tekst(t)).toContain('najniżej i najwyżej z 7 dni')
-    expect(tekst(within(t).getByText('Mięso').closest('tr')!)).toBe('Mięso4 000 kg63,5%65,066,065,5%65,0%')
-    expect(within(t).getByText('Jeszcze niezważone')).toBeTruthy()
-    expect(within(t).getAllByRole('img')).toHaveLength(5)
+    const mieso = within(t).getByText('Mięso').closest('tr')!
+    expect(tekst(mieso)).toBe('Mięso4 00063,5%65,0%65,5%dużo mniej')
+    expect(within(mieso).getByText('dużo mniej').className).toContain('zle')
+    expect(mieso.querySelector('[data-tip]')!.getAttribute('data-tip')).toBe('Z 7 dni pracy: najniżej 65,0%, najwyżej 66,0%')
+    // Dzień w toku: pobranej ćwiartki i niezważonej reszty nie oceniamy.
+    expect(tekst(within(t).getByText('Ćwiartka pobrana').closest('tr')!)).not.toMatch(/mniej|więcej|jak zwykle/)
+    expect(tekst(within(t).getByText('Jeszcze niezważone').closest('tr')!)).not.toMatch(/mniej|więcej|jak zwykle/)
   })
 
-  it('okres kilku dni: bez kolumny „wczoraj” i bez paska przy kg ćwiartki', async () => {
+  it('okres kilku dni: bez kolumny „wczoraj”, zwykła ilość ćwiartki na dzień', async () => {
     deb.historia.mockResolvedValue({ ...HISTORIA, od: '2026-11-22', okres: { ...HISTORIA.okres, od: '2026-11-22' } })
     mount()
-    await screen.findByText('1 kg mięsa kosztował średnio 7,10 zł')
+    await screen.findByRole('heading', { name: '1 kg mięsa kosztował średnio 7,10 zł' })
     const t = screen.getByRole('table', { name: 'Ile wyszło z ćwiartki' })
-    expect(within(t).getAllByRole('img')).toHaveLength(4)
+    expect(tekst(within(t).getByText('Ćwiartka pobrana').closest('tr')!)).toMatch(/kg \/dzień$/)
     expect(within(t).queryByText('wczoraj')).toBeNull()
   })
 
@@ -156,7 +159,7 @@ describe('Statystyki rozbioru', () => {
     await gotowe()
     deb.stats.mockReturnValueOnce(new Promise(() => {}))
     fireEvent.click(screen.getByRole('button', { name: 'Miesiąc' }))
-    await waitFor(() => expect(screen.queryByText(/7,10 zł/)).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /7,10 zł/ })).toBeNull())
   })
 
   it('Drukuj → arkusz A4 z ceną i tabelami', async () => {

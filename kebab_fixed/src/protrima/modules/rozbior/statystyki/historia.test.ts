@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { RozbiorHistoria, RozbiorWycinek } from '@/lib/api'
-import { etykietaOkresu, miesiacSlownie, nazwaWybranego, roznicaCeny, rozrzut, skala, zdanieCeny, zdanieMiesa } from './historia'
+import { etykietaOkresu, miesiacSlownie, nazwaWybranego, roznicaCeny, ocena, rozrzut, tonCeny, zdanieCeny, zdanieMiesa } from './historia'
 
 const DZIS = new Date(2026, 11, 22, 14, 0)
 const w = (q: number, proc: number, cena: number | null = 4.5, koszt: number | null = 7.8): RozbiorWycinek => {
@@ -47,7 +47,7 @@ describe('zdanieCeny', () => {
     const a = H(w(9000, 65, 4.5, 7.8), w(9000, 65, 4.4, 7.6), [], '2026-12-18', '2026-12-18')
     expect(zdanieCeny(a, DZIS).naglowek).toBe('1 kg mięsa kosztował 18.12 7,80 zł')
     const b = H(w(9000, 65, 4.5, 7.8), w(9000, 65, 4.4, 7.6), [], '2026-12-16', '2026-12-22')
-    expect(zdanieCeny(b, DZIS)).toEqual({ naglowek: '1 kg mięsa kosztował średnio 7,80 zł', opis: '21 gr drożej niż w listopadzie, bo z ćwiartki wyszło 65,0% mięsa zamiast 66,3%.' })
+    expect(zdanieCeny(b, DZIS)).toEqual({ ton: 'zle', naglowek: '1 kg mięsa kosztował średnio 7,80 zł', opis: '21 gr drożej niż w listopadzie, bo z ćwiartki wyszło 65,0% mięsa zamiast 66,3%.' })
   })
   it('bez ceny w przyjęciu mówi, co zrobić', () => {
     const z = zdanieCeny(H(w(9000, 65, null, null), w(9000, 65), []), DZIS)
@@ -74,7 +74,7 @@ describe('zdanieMiesa', () => {
   })
 })
 
-describe('rozrzut i skala', () => {
+describe('rozrzut', () => {
   it('najniżej, najwyżej i średnia ważona dni PRZED okresem', () => {
     const h = H(w(1000, 70), w(1000, 66), [{ data: '2026-12-20', ...w(1000, 64) }, { data: '2026-12-21', ...w(3000, 68) }, { data: '2026-12-22', ...w(1000, 70) }])
     expect(rozrzut(h, 'kgMeat')).toEqual({ min: 64, max: 68, srednio: 67, dni: 2 })
@@ -85,7 +85,6 @@ describe('rozrzut i skala', () => {
     const h = H(w(1000, 66), w(1000, 66), [{ data: '2026-12-21', ...w(1000, 66) }])
     expect(rozrzut(h, 'nadwyzka')!.srednio).toBeCloseTo(1)
   })
-  it('skala nigdy nie wychodzi poza pasek', () => { expect(skala(5, 10, 20)).toBe(0); expect(skala(25, 10, 20)).toBe(100); expect(skala(15, 10, 20)).toBe(50); expect(skala(1, 1, 1)).toBe(50) })
 })
 
 describe('opisy okresów', () => {
@@ -96,5 +95,24 @@ describe('opisy okresów', () => {
     expect(nazwaWybranego({ ...h, od: '2026-12-16' }, DZIS)).toBe('16–22.12')
     expect(nazwaWybranego({ ...h, od: '2026-11-28' }, DZIS)).toBe('28.11–22.12')
     expect(miesiacSlownie('2026-09-30')).toBe('wrzesień')
+  })
+})
+
+describe('kolor zawsze coś znaczy', () => {
+  it('taniej = dobrze, drożej = źle, ten sam grosz = bez koloru', () => {
+    expect(tonCeny(7.44, 7.76)).toBe('dobrze'); expect(tonCeny(7.44, 7.41)).toBe('zle')
+    expect(tonCeny(7.441, 7.4399)).toBe('zwykle'); expect(tonCeny(null, 7.4)).toBe('zwykle')
+  })
+  it('mięso: trochę mniej = uwaga, dużo mniej = źle, więcej = dobrze', () => {
+    expect(ocena('kgMeat', 66.2, 66.5)).toEqual({ tekst: 'trochę mniej', ton: 'uwaga' })
+    expect(ocena('kgMeat', 64.9, 66.5)).toEqual({ tekst: 'dużo mniej', ton: 'zle' })
+    expect(ocena('kgMeat', 67.1, 66.5)).toEqual({ tekst: 'trochę więcej', ton: 'dobrze' })
+    expect(ocena('kgMeat', 66.4, 66.5)).toEqual({ tekst: 'jak zwykle', ton: 'zwykle' })
+  })
+  it('kości, grzbiety, ćwiartka i nadwyżka bez koloru', () => {
+    expect(ocena('kgBones', 18.5, 16.3)).toEqual({ tekst: 'dużo więcej', ton: 'zwykle' })
+    expect(ocena('kgQuarter', 7900, 8000)?.tekst).toBe('jak zwykle')
+    expect(ocena('kgQuarter', 5000, 8000)).toEqual({ tekst: 'dużo mniej', ton: 'zwykle' })
+    expect(ocena('nadwyzka', null, 1)).toBeNull()
   })
 })

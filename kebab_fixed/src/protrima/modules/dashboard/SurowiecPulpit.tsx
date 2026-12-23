@@ -10,6 +10,7 @@ import { CenaPulpit, TabelaBilansu, Trojkat } from '../rozbior/statystyki/Tabele
 import { kgC, krotkaData } from '../rozbior/statystyki/historia'
 import { okres } from '../rozbior/statystyki/model'
 import { filtruj, grupy, najkrotszyTermin, terminOpis } from '../surowce/model'
+import { Termin } from '../surowce/Termin'
 
 /** Pulpit: cena i wynik rozbioru dziś oraz co leży w magazynie surowca (układ zatwierdzony 22.12.2026). */
 export function SurowiecPulpit({ active }: { active: boolean }) {
@@ -35,7 +36,7 @@ function RozbiorDzis({ active }: { active: boolean }) {
         {s && !nic && <span>{ile(s.summary.headcount, 'osoba', 'osoby', 'osób')} na {ile(s.summary.workers, 'stanowisku', 'stanowiskach', 'stanowiskach')}{ostatnie ? `, ostatnie ważenie ${new Date(ostatnie).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>}
         <button type="button" className="btn sm" onClick={() => app.openModule('rozbior')}>Statystyki</button></div>
       {res.error && !h ? <Blad tekst={res.error} onPonow={() => void res.refetch()} /> : !h || !s ? <SzkieletBloku linie={6} opis="Liczę rozbiór…" /> : <>
-        <CenaPulpit h={h} />
+        <CenaPulpit h={h} dzis={new Date()} />
         {nic ? <Pusto tytul="Dziś jeszcze nic nie zważono">{naHali.length ? `Na hali ${ile(naHali.length, 'pobranie czeka', 'pobrania czekają', 'pobrań czeka')} na wagę mięsa.` : 'Liczby pojawią się same po pierwszym ważeniu.'}</Pusto>
           : <TabelaBilansu h={h} dzis={new Date()} wTrakcie={!!s.live} />}
         {h.okres.kgBezCeny > 0 && <div className="sr-przyp"><Trojkat /><span className="uwaga">{kgC(h.okres.kgBezCeny)} kg ćwiartki bez ceny.</span> Wpisz ją w Przyjęciach surowca.</div>}
@@ -59,7 +60,7 @@ function Magazyn({ active }: { active: boolean }) {
           <tbody>{wiersze.map(g => {
             const t = najkrotszyTermin(g.poz), o = terminOpis(t, d.dzis)
             return <tr key={g.towar}><td><b>{g.towar}{g.towar === 'Mięso z/s' ? ' *' : ''}</b></td><td className="r duz">{kgC(g.kg)}</td><td className="r slaby">{g.poz.length}</td>
-              <td>{t ? krotkaData(t) : ''}</td><td className={o.uwaga ? 'uwaga' : 'slaby'}>{o.uwaga && <Trojkat />}{o.tekst}</td></tr>
+              <td>{t ? krotkaData(t) : ''}</td><td><Termin o={o} /></td></tr>
           })}</tbody>
         </table>
         {wiersze.some(g => g.towar === 'Mięso z/s') && <div className="sr-przyp">* według zapisów, do policzenia przy spisie</div>}

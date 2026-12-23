@@ -52,7 +52,7 @@ export function KartaPartii({ p, onZmiana, wersja }: { p: PozycjaSurowca; onZmia
                 {!k && <tr><td colSpan={7} className="slaby">Wczytuję ruchy…</td></tr>}
                 {k && !ruchy.length && <tr><td colSpan={7} className="slaby">Ta partia nie ma zapisanych ruchów.</td></tr>}
                 {ruchy.map(m => <tr key={m.id}><td>{krotkaData(dzienLokalny(m.date))} <span className="slaby">{godz(m.date)}</span></td><td>{m.label}</td><td>{m.number ?? ''}</td><td className="slaby mag-kto" data-tip={m.detail && m.detail.length > 14 ? m.detail : undefined}>{m.detail ?? ''}</td>
-                  <td className="r l">{m.przychod == null ? '' : kgP(m.przychod)}</td><td className="r">{m.rozchod == null ? '' : kgP(m.rozchod)}</td><td className="r"><b>{m.po < 0 ? '−' : ''}{kgP(m.po)}</b></td></tr>)}
+                  <td className="r l">{m.przychod == null ? '' : <span className="sr-ton dobrze">+{kgP(m.przychod)}</span>}</td><td className="r">{m.rozchod == null ? '' : <span className="sr-ton zle">−{kgP(m.rozchod)}</span>}</td><td className="r"><b>{m.po < 0 ? '−' : ''}{kgP(m.po)}</b></td></tr>)}
               </tbody></table>
             : <table className="sr-t" aria-label="Droga partii">
               <thead><tr><th>Etap</th><th>Numer</th><th>Kiedy</th><th className="r">kg</th><th>Uwagi</th></tr></thead>

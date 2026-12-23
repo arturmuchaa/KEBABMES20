@@ -8,8 +8,8 @@ import { CommandBar, useApp, type Cmd } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
 import { SzkieletBloku } from '../../ui/Szkielet'
 import { kgC, krotkaData, zl } from '../rozbior/statystyki/historia'
-import { Trojkat } from '../rozbior/statystyki/Tabele'
 import { KartaPartii } from './KartaPartii'
+import { Termin } from './Termin'
 import { csv, filtruj, grupy, listaTowarow, rozchod, sumaKg, terminOpis, type WidokStanu } from './model'
 
 const WIDOKI: [WidokStanu, string][] = [['stan', 'Na stanie'], ['po', 'Po terminie'], ['zuzyte', 'Zużyte']]
@@ -82,7 +82,7 @@ export function StanSurowca({ active, setCtx, setCmds }: { active: boolean; setC
             {!druk && <td className="cb" onClick={e => e.stopPropagation()}>{naWz(p) && !zuzyte && <input type="checkbox" className="cbx" checked={zazn.has(k)} onChange={() => zaznacz(p)} aria-label={`Zaznacz partię ${p.partia}, ${p.towar}`} />}</td>}
             <td><b>{p.partia}</b>{p.mrozone && <span className="slaby"> mrożone</span>}</td><td className="mag-dost">{p.dostawca}</td>
             <td>{p.przyjeto ? krotkaData(p.przyjeto) : ''}</td><td>{p.termin ? krotkaData(p.termin) : ''}</td>
-            <td className={t.uwaga ? 'uwaga' : 'slaby'}>{t.uwaga && !druk && <Trojkat />}{t.tekst}</td>
+            <td>{druk ? t.tekst : <Termin o={t} />}</td>
             <td className="r l">{p.przychodKg == null ? '' : kgC(p.przychodKg)}</td><td className="r">{rozchod(p) == null ? '' : kgC(rozchod(p))}</td><td className="r stan">{kgC(p.stanKg)}</td>
             <td className="r slaby">{p.pojemniki || ''}</td><td className="r l" data-tip={p.cenaZRozbioru && p.cena != null && !druk ? 'Ćwiartka i robocizna rozbioru' : undefined}>{p.cena == null ? '' : zl(p.cena)}</td>
           </tr>
@@ -98,7 +98,7 @@ export function StanSurowca({ active, setCtx, setCmds }: { active: boolean; setC
         widoki={<div className="seg" role="group" aria-label="Które partie">{WIDOKI.map(([k, n]) => <button key={k} type="button" aria-pressed={widok === k} onClick={() => zmienWidok(k)}>{n}</button>)}</div>}
         right={<div className="sr-okres">
           <input className="field mag-szukaj" value={szukaj} onChange={e => setSzukaj(e.target.value)} placeholder="Szukaj partii lub dostawcy" aria-label="Szukaj partii lub dostawcy" />
-          <button type="button" className="btn sm" disabled={!doWz.length} data-tip={doWz.length ? undefined : 'Zaznacz partie na liście'} onClick={wystaw}>Wystaw WZ{doWz.length ? ` (${doWz.length})` : ''}</button>
+          <button type="button" className={`btn sm${doWz.length ? ' primary' : ''}`} disabled={!doWz.length} data-tip={doWz.length ? undefined : 'Zaznacz partie na liście'} onClick={wystaw}>Wystaw WZ{doWz.length ? ` (${doWz.length})` : ''}</button>
           <button type="button" className="btn sm" disabled={!lista.length} onClick={() => setDrukuje(true)}>Drukuj</button>
           <button type="button" className="btn sm" disabled={!lista.length} onClick={() => void excel()}>Excel</button>
         </div>} />
