@@ -416,11 +416,11 @@ export function liczba(tekst: string): number {
 
 // ─── Lista: sortowanie, filtry, sumy ───────────────────────────────────
 
-export type Kolumna = 'nazwa' | 'fvDoZaplaty' | 'fvPoTerminie' | 'fvKg' | 'wzDoZaplaty' | 'wzPoTerminie' | 'wzKg' | 'winien' | 'najstarszaDni' | 'udzialFv' | 'ostatniaWplata'
+export type Kolumna = 'nazwa' | 'fvDoZaplaty' | 'fvPoTerminie' | 'fvKg' | 'wzDoZaplaty' | 'wzPoTerminie' | 'wzKg' | 'winien' | 'najstarszaDni' | 'ostatniaWplata'
 export type Kierunek = 'asc' | 'desc'
 export type Filtr = 'wszyscy' | 'poTerminie' | 'tydzien' | 'nadplaty' | 'przypomnienia' | 'EUR' | 'PLN'
 
-export const KOLUMNY: Kolumna[] = ['nazwa', 'fvDoZaplaty', 'fvPoTerminie', 'fvKg', 'wzDoZaplaty', 'wzPoTerminie', 'wzKg', 'winien', 'najstarszaDni', 'udzialFv', 'ostatniaWplata']
+export const KOLUMNY: Kolumna[] = ['nazwa', 'fvDoZaplaty', 'fvPoTerminie', 'fvKg', 'wzDoZaplaty', 'wzPoTerminie', 'wzKg', 'winien', 'najstarszaDni', 'ostatniaWplata']
 export const FILTRY: Filtr[] = ['wszyscy', 'poTerminie', 'tydzien', 'nadplaty', 'przypomnienia', 'EUR', 'PLN']
 
 /** Kierunek pierwszego kliknięcia: nazwa od A, ostatnia wpłata — najdawniejsza na górze, kwoty, dni i kg — najwięcej na górze. */
@@ -443,7 +443,6 @@ function wartoscKolumny(k: Kontrahent, kol: Exclude<Kolumna, 'nazwa'>): number |
     case 'wzKg': return k.wz.kg
     case 'winien': return k.winien
     case 'najstarszaDni': return k.najstarszaDni
-    case 'udzialFv': return udzialFaktur(k.fv.kg, k.wz.kg) ?? -1
     case 'ostatniaWplata': return k.ostatniaWplata ?? ''
   }
 }

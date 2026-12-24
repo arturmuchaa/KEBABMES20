@@ -11,7 +11,7 @@ import { clientsApi, rozliczeniaApi } from '@/lib/api'
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
 import {
   ETYKIETA_OKRESU_OBROTU, FILTRY, KOLUMNY, bladZakresu, dni, dzisIso, filtruj, kandydaciDoDodania, kilogramy, kwotaDlugu,
-  mapujKarte, mapujListe, opisOkresu, pierwszyKierunek, podpowiedzKlienta, pozycje, sortuj, udzialFaktur, zakresObrotu, znakSalda,
+  mapujKarte, mapujListe, opisOkresu, pierwszyKierunek, podpowiedzKlienta, pozycje, sortuj, zakresObrotu, znakSalda,
   type Filtr, type Kierunek, type Kolumna, type Kontrahent, type KsiegaKlienta, type Wylaczony, type WyborOkresuObrotu, type WzBezKontrahenta,
 } from './model'
 import { DoZrobienia, FakturyIWz, Najwazniejsze, Wiek } from './Przeglad'
@@ -49,7 +49,6 @@ const KOLUMNY_TABELI: Array<{ kol: Kolumna; label: string; opis: string; num?: b
   { kol: 'wzKg', label: 'kg', opis: 'Kilogramy na WZ', num: true, okres: true },
   { kol: 'winien', label: 'winien', opis: 'Razem winien', num: true, grupa: true },
   { kol: 'najstarszaDni', label: 'termin', opis: 'Spóźnienie albo najbliższy termin' },
-  { kol: 'udzialFv', label: 'FV : WZ', opis: 'Stosunek faktur do WZ w kilogramach', num: true, okres: true },
   { kol: 'ostatniaWplata', label: 'ostatnia wpłata', opis: 'Ostatnia wpłata' },
 ]
 /** Kolumny tabeli i przycisk „Wpłata”. */
@@ -251,7 +250,7 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
               <div className="box rr-lista">
                 <table className="tbl rr-tbl rr-klienci" aria-label="Kontrahenci z saldami">
                   <thead>
-                    <tr className="rr-grupy"><th /><th colSpan={3} className="g">Faktury</th><th colSpan={3} className="g">WZ</th><th colSpan={5} className="g">Razem</th></tr>
+                    <tr className="rr-grupy"><th /><th colSpan={3} className="g">Faktury</th><th colSpan={3} className="g">WZ</th><th colSpan={4} className="g">Razem</th></tr>
                     <tr>
                       {KOLUMNY_TABELI.map(c => {
                         const on = sort?.kol === c.kol
@@ -344,7 +343,6 @@ function WierszKontrahenta({ k, zebra, tabIndex, dzis, czeka, onOtworz, onWplata
   onOtworz: () => void; onWplata: () => void; onFocus: () => void; onKey: (e: React.KeyboardEvent<HTMLTableRowElement>) => void
 }) {
   const t = terminKlienta(k)
-  const u = udzialFaktur(k.fv.kg, k.wz.kg)
   const nadplata = k.fv.nadplata + k.wz.nadplata
   const razem = znakSalda(k.winien) > 0 ? kwota(k.winien, k.waluta) : znakSalda(nadplata) > 0 ? kwotaDlugu(-nadplata, k.waluta) : 'nic'
   return (
@@ -361,7 +359,6 @@ function WierszKontrahenta({ k, zebra, tabIndex, dzis, czeka, onOtworz, onWplata
       <KomorkiKsiegi ks={k.wz} waluta={k.waluta} />
       <td className={`num g rr-saldo${znakSalda(k.winien) <= 0 ? znakSalda(nadplata) > 0 ? ' ok-ink' : ' faint' : ''}`}>{razem}</td>
       <td className={t.klasa} data-tip={k.stan === 'sprawdz_walute' ? `${pozycje(k.innaWaluta)} w innej walucie niż ${k.waluta} — poza długiem. Sprawdź walutę klienta w Ustawieniach.` : undefined}>{t.tekst}</td>
-      <td className={`num rr-okres-td${u == null ? ' faint' : ''}`}>{u == null ? '–' : `${u} : ${100 - u}`}</td>
       <td className={`tnum${k.ostatniaWplata ? '' : ' faint'}`}>{k.ostatniaWplata ? dataPl(k.ostatniaWplata).slice(0, k.ostatniaWplata.slice(0, 4) === dzis.slice(0, 4) ? 5 : 10) : 'brak'}</td>
       <td className="r"><button type="button" className="btn sm" tabIndex={-1} disabled={czeka} aria-label={`Wpisz wpłatę: ${k.nazwa}`}
         onClick={e => { e.stopPropagation(); onWplata() }}>{czeka ? '…' : 'Wpłata'}</button></td>

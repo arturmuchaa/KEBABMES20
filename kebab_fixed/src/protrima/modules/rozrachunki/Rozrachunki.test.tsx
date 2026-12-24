@@ -49,14 +49,14 @@ describe('Rozrachunki — lista kontrahentów', () => {
     klienci.list.mockResolvedValue(KLIENCI)
   })
 
-  it('wiersz: faktury i WZ osobno (do zapłaty, po terminie, kg), razem, spóźnienie, stosunek, ostatnia wpłata — bez minusów', async () => {
+  it('wiersz: faktury i WZ osobno (do zapłaty, po terminie, kg), razem, spóźnienie, ostatnia wpłata — bez minusów', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-09T10:00:00') }) // rok przy dacie wpłaty zależy od dziś
     onTestFinished(() => { vi.useRealTimers() })
     mount()
     await tabela()
     const r = wiersz('RONDO GRILL')
-    expect([...r.querySelectorAll('td')].slice(1, 11).map(t => t.textContent)).toEqual([
-      '30 038,20 €', '7 280,00 €', '3 661', '8 409,50 €', '8 409,50 €', '1 569', '38 447,70 €', '13 dni po terminie', '70 : 30', '05.11'])
+    expect([...r.querySelectorAll('td')].slice(1, 10).map(t => t.textContent)).toEqual([
+      '30 038,20 €', '7 280,00 €', '3 661', '8 409,50 €', '8 409,50 €', '1 569', '38 447,70 €', '13 dni po terminie', '05.11'])
     expect(r.querySelectorAll('td.crit-ink').length).toBe(3)
     expect(r.textContent).not.toMatch(/−/)
     expect(within(r).getByLabelText('Przypomnienie na dziś')).toBeTruthy()
