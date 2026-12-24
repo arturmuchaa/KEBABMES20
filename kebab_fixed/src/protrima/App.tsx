@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LayoutGrid, ShoppingCart, FilePlus2, Palette, Package, Printer, LogOut, XSquare, Search, Pencil, Copy, Keyboard, Info, RefreshCw, FileBarChart, Users, Clock, Car, UserCog, SlidersHorizontal, Wallet, BarChart3, Calculator, Thermometer, Layers, Archive, Tags, Plus, PackageOpen, ClipboardList, MoreHorizontal, FileText, Truck, type LucideIcon } from 'lucide-react'
+import { LayoutGrid, ShoppingCart, FilePlus2, Palette, Package, Printer, LogOut, XSquare, Search, Pencil, Copy, Keyboard, Info, RefreshCw, FileBarChart, Users, Banknote, Clock, Car, UserCog, SlidersHorizontal, Wallet, BarChart3, Calculator, Thermometer, Layers, Archive, Tags, Plus, PackageOpen, ClipboardList, MoreHorizontal, FileText, Truck, type LucideIcon } from 'lucide-react'
 import { AppCtx, type AppApi, type Cmd, type MenuItem, type OrdersCmd, type PanelWybor, type Toast, Toasts, TooltipLayer, Dialog } from './shell/context'
 import { TitleBar, MenuBar, MainToolbar, TabStrip, Nav, StatusBar, type MenuDef, type ToolItem, type WTab } from './shell/Chrome'
 import { MenuKarty, OknoZamykania } from './shell/MenuKarty'
@@ -27,6 +27,9 @@ import { EtykietyModule } from './modules/etykiety/EtykietyModule'
 import { DokumentyModule } from './modules/dokumenty/DokumentyModule'
 import { SaldoPaletModule } from './modules/saldo-palet/SaldoPaletModule'
 import { InneTowaryModule } from './modules/inne-towary/InneTowaryModule'
+import { GodzinyModule } from './modules/pracownicy/GodzinyModule'
+import { WyplatyModule } from './modules/pracownicy/WyplatyModule'
+import { PracownicyModule } from './modules/pracownicy/PracownicyModule'
 import { InwentaryzacjaModule } from './modules/inwentaryzacja/InwentaryzacjaModule'
 import { ZamkniecieDniaModule } from './modules/zamkniecie-dnia/ZamkniecieDniaModule'
 import { BilansDniaModule } from './modules/bilans-dnia/BilansDniaModule'
@@ -419,7 +422,7 @@ function Shell() {
       { sep: true }, { header: 'To stanowisko' },
       { label: 'Drukarka etykiet…', icon: <Printer size={15} />, onSelect: () => setDrukarka(true) },
       { sep: true }, { header: 'Administracja' },
-      goMod('pracownicy', 'Pracownicy', Users), goMod('czas-pracy', 'Czas pracy i rozliczenia', Clock), goMod('pojazdy', 'Pojazdy i przewoźnicy', Car), ...(dostepnyDla('uzytkownicy', rola) ? [goMod('uzytkownicy', 'Użytkownicy i uprawnienia', UserCog)] : []), goMod('ustawienia', 'Ustawienia zakładu', SlidersHorizontal),
+      goMod('godziny', 'Godziny pracy', Clock), goMod('wyplaty', 'Wypłaty', Banknote), goMod('pracownicy', 'Kartoteka pracowników', Users), goMod('pojazdy', 'Pojazdy i przewoźnicy', Car), ...(dostepnyDla('uzytkownicy', rola) ? [goMod('uzytkownicy', 'Użytkownicy i uprawnienia', UserCog)] : []), goMod('ustawienia', 'Ustawienia zakładu', SlidersHorizontal),
     ] },
     { key: 'okno', label: 'Okno', access: 'o', items: [
       ...tabs.map((t, i) => ({ label: t.title, checked: t.id === active, kbd: i < 9 ? `Ctrl+${i + 1}` : undefined, onSelect: () => setActive(t.id) } as MenuItem)),
@@ -499,6 +502,9 @@ function Shell() {
     if (t.key === 'planowanie') return <PlanowanieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'saldo-palet') return <SaldoPaletModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'inne-towary') return <InneTowaryModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'godziny') return <GodzinyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'wyplaty') return <WyplatyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'pracownicy') return <PracownicyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'inwentaryzacja') return <InwentaryzacjaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'zamkniecie-dnia') return <ZamkniecieDniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'bilans-dnia') return <BilansDniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />

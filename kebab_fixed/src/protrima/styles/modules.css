@@ -2038,3 +2038,40 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .it-zaloz { padding-top: 12px; border-top: 1px solid var(--line); }
 .it-zaloz p { margin: 0; }
 .fs-marza { font-weight: 400; margin-top: 2px; }
+
+/* Pracownicy: godziny, wypłaty, kartoteka (24.12.2026) */
+.pr-tydz { display: flex; align-items: center; gap: 6px; }
+.pr-tydz-n { position: relative; min-width: 190px; text-align: center; padding: 4px 8px; border-radius: var(--r-sm); white-space: nowrap; }
+.pr-tydz-n:hover, .pr-tydz-n:focus-within { background: var(--row-hover); }
+.pr-tydz-n input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.pr-pomoc { font-size: var(--fs-sm); } .pr-pomoc b { color: var(--ink-2); font-weight: 600; }
+.pr-kto { display: inline-flex; align-items: center; gap: 8px; }
+.pr-godz .pr-kto { display: flex; justify-content: space-between; } .pr-godz .pr-kto .btn { opacity: 0; } .pr-godz tr:hover .pr-kto .btn, .pr-godz .pr-kto .btn:focus-visible { opacity: 1; }
+.pr-kol { table-layout: fixed; }
+.pr-godz th.dzis, .pr-godz td.dzis { background: var(--accent-tint-2); }
+.pr-godz tbody td { padding-left: 4px; padding-right: 4px; } .pr-godz tbody td:first-child, .pr-godz tbody td:last-child { padding-left: 10px; padding-right: 10px; }
+.pr-godz tfoot td { position: sticky; bottom: 0; height: 34px; padding: 0 10px; background: var(--surface-alt); border-top: 1px solid var(--line); font-weight: 600; }
+.pr-pole { position: relative; display: flex; align-items: center; min-width: 124px; }
+.tbl td .pr-pole .field { width: 100%; padding: 0 34px 0 8px; border-color: transparent; background: transparent; font-variant-numeric: tabular-nums; }
+.tbl tr:hover .pr-pole .field { border-color: var(--line); }
+.tbl td .pr-pole .field:focus { border-color: var(--accent); background: var(--field); }
+.tbl td .pr-pole.brak .field { border: 1px dashed var(--line-field); }
+.tbl td .pr-pole.uwaga .field { background: var(--warn-tint); } .tbl td .pr-pole.zle .field { background: var(--crit-tint); border-color: var(--crit); }
+.pr-h { position: absolute; right: 8px; color: var(--ink-3); font-size: var(--fs-sm); pointer-events: none; font-variant-numeric: tabular-nums; }
+.pr-pole.uwaga .pr-h { color: var(--warn-ink); font-weight: 600; } .pr-pole.zle .pr-h { color: var(--crit-ink); font-weight: 700; }
+.pr-wiecej { position: absolute; right: 3px; display: none; padding: 5px; border-radius: var(--r-xs); color: var(--ink-3); background: var(--field); }
+.pr-pole:hover .pr-wiecej, .pr-pole:focus-within .pr-wiecej { display: inline-flex; } .pr-pole:hover .pr-h, .pr-pole:focus-within .pr-h { display: none; }
+.pr-zamk { padding: 0 9px; color: var(--ink-3); }
+.pr-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pr-lista-w { max-height: 50vh; overflow: auto; border-bottom: 1px solid var(--line); }
+.pr-sumy { display: flex; gap: 28px; margin: 0; } .pr-sumy div { text-align: right; line-height: 1.2; }
+.pr-sumy dt { font-size: var(--fs-xs); color: var(--ink-3); } .pr-sumy dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pr-uwaga { margin: 10px var(--pad) 0; }
+.pr-ch { width: 34px; text-align: center; }
+.pr-got { display: inline-flex; align-items: center; gap: 10px; }
+.pr-szcz { padding-bottom: 20px; } .pr-szcz > .note { margin: 12px var(--pad) 0; }
+.pr-szcz h3 { margin: 18px var(--pad) 6px; font-size: var(--fs-md); font-weight: 600; } .pr-szcz h3 .muted { font-weight: 400; font-size: var(--fs-sm); margin-left: 6px; }
+.pr-rach { margin: 16px var(--pad) 0; } .pr-rach div { display: flex; justify-content: space-between; padding: 4px 0; } .pr-rach dd { margin: 0; font-variant-numeric: tabular-nums; }
+.pr-rach .suma { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line-strong); font-size: var(--fs-lg); font-weight: 600; }
+.pr-link { font: inherit; color: inherit; } .pr-link:hover { text-decoration: underline; }
+.pr-dwa { display: flex; gap: 16px; } .pr-dwa .it-in .field { width: 80px; } .pr-dzialy { display: flex; flex-wrap: wrap; gap: 6px 18px; }

@@ -31,13 +31,18 @@ logger = get_logger(__name__)
 
 # ── CRUD ──────────────────────────────────────────────────────────────
 
+def _bez_pinu(row: Dict) -> Dict:
+    """PIN i jego skrót zostają w bazie: odpowiedź czytają też panele hali."""
+    return {k: v for k, v in row.items() if k not in ("pin", "pin_hash")}
+
+
 def list_workers(include_inactive: bool = False) -> List[Dict]:
     """Domyślnie tylko aktywni — z tej listy żyją panele hali i kioski
     rozbioru, więc zarchiwizowany ma z nich zniknąć natychmiast.
     `include_inactive` używa wyłącznie biuro (Pracownicy, Rozliczenia)."""
     if include_inactive:
-        return query_all("SELECT * FROM workers ORDER BY active DESC, name")
-    return query_all("SELECT * FROM workers WHERE active = true ORDER BY name")
+        return [_bez_pinu(w) for w in query_all("SELECT * FROM workers ORDER BY active DESC, name")]
+    return [_bez_pinu(w) for w in query_all("SELECT * FROM workers WHERE active = true ORDER BY name")]
 
 
 def create_worker(dto: WorkerCreate) -> Dict:
@@ -87,7 +92,7 @@ def create_worker(dto: WorkerCreate) -> Dict:
         )
     assert row is not None
     logger.info("worker.created", extra={"worker_id": row["id"]})
-    return row
+    return _bez_pinu(row)
 
 
 def update_worker(worker_id: str, dto: WorkerUpdate) -> Dict:
@@ -162,7 +167,7 @@ def update_worker(worker_id: str, dto: WorkerUpdate) -> Dict:
             fields.append("departments=%s")
             vals.append(json.dumps(dto.departments))
         if not fields:
-            return existing
+            return _bez_pinu(existing)
         vals.append(worker_id)
         row = cx_execute_returning(
             conn,
@@ -171,7 +176,7 @@ def update_worker(worker_id: str, dto: WorkerUpdate) -> Dict:
         )
     assert row is not None
     logger.info("worker.updated", extra={"worker_id": worker_id})
-    return row
+    return _bez_pinu(row)
 
 
 # ── Worker days (payroll basis) ───────────────────────────────────────

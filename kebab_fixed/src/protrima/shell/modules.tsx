@@ -2,7 +2,7 @@ import {
   LayoutGrid, ShoppingCart, Building2, Truck, FileText, Wallet, CalendarRange, ClipboardList, BookOpen, Tags,
   Factory, Scissors, Layers, MonitorSmartphone, History, Warehouse, PackageOpen, Beef, Package, Boxes, Archive,
   ShieldCheck, ShieldAlert, GitBranch, ClipboardCheck, Thermometer, BarChart3, FileBarChart, Calculator, Settings, Users, type LucideIcon,
-  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake, CalendarDays, ListChecks, MoonStar, Scale, ShoppingBasket,
+  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake, CalendarDays, ListChecks, MoonStar, Scale, ShoppingBasket, Banknote,
 } from 'lucide-react'
 
 export interface ModuleDef { key: string; label: string; icon: LucideIcon; info?: string[]; /** Tylko konto administratora (stary MES: Użytkownicy, Audyt). */ admin?: boolean }
@@ -62,8 +62,9 @@ export const AREAS: AreaDef[] = [
     { key: 'koszty', label: 'Kalkulacja kosztów', icon: Calculator, info: ['Kalkulacja cen wyrobów'] },
   ] },
   { key: 'admin', label: 'Administracja', icon: Settings, modules: [
-    { key: 'pracownicy', label: 'Pracownicy', icon: Users, info: ['Kartoteki pracowników'] },
-    { key: 'czas-pracy', label: 'Czas pracy i rozliczenia', icon: Clock, info: ['Godziny pracy, rozliczenia, paski'] },
+    { key: 'godziny', label: 'Godziny pracy', icon: Clock },
+    { key: 'wyplaty', label: 'Wypłaty', icon: Banknote },
+    { key: 'pracownicy', label: 'Kartoteka pracowników', icon: Users },
     { key: 'pojazdy', label: 'Pojazdy i przewoźnicy', icon: Car, info: ['Samochody, przewoźnicy, kierowcy'] },
     { key: 'uzytkownicy', label: 'Użytkownicy i uprawnienia', icon: UserCog, info: ['Konta, role, dziennik audytu'], admin: true },
     { key: 'ustawienia', label: 'Ustawienia zakładu', icon: SlidersHorizontal, info: ['Dane firmy, numeracje, drukarki'] },
@@ -73,7 +74,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'inne-towary'])
+export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'inne-towary', 'godziny', 'wyplaty', 'pracownicy'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -113,6 +114,7 @@ export const NAV_DZIALY: NavDzial[] = [
   { label: 'Magazyn', icon: Warehouse, keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inne-towary', 'inwentaryzacja'] },
   { label: 'Receptury i etykiety', icon: BookOpen, keys: ['receptury', 'etykiety'] },
   { label: 'Jakość', icon: ShieldCheck, keys: ['karty-pk', 'sledzenie', 'wycofanie', 'haccp'] },
+  { label: 'Pracownicy', icon: Users, keys: ['godziny', 'wyplaty', 'pracownicy'] },
   { label: 'Raporty', icon: FileBarChart, keys: ['raporty'] },
 ]
 export const dzialModulu = (key: string) => NAV_DZIALY.find(d => d.keys.includes(key))

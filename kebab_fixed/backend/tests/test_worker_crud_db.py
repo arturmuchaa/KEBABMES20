@@ -59,3 +59,14 @@ def test_nieznany_tryb_platnosci_ladzie_jako_godzinowy(db):
     row = create_worker(WorkerCreate(name="DZIWNY", role="WORKER_GENERAL",
                                      pay_mode="cokolwiek"))
     assert row["pay_mode"] == "hourly"
+
+
+def test_pin_nie_wychodzi_z_serwera(db):
+    """Listę pracowników czytają też panele hali, więc nie może nieść PIN-u ani jego skrótu."""
+    from app.services.workers_service import list_workers
+    row = create_worker(WorkerCreate(name="PINOWY", role="WORKER_GENERAL", pin="4821"))
+    zmieniony = update_worker(row["id"], WorkerUpdate(pin="9317"))
+    lista = [w for on in (False, True) for w in list_workers(include_inactive=on)]
+    assert lista
+    for w in [row, zmieniony, *lista]:
+        assert "pin" not in w and "pin_hash" not in w

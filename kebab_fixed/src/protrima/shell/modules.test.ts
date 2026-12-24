@@ -13,13 +13,13 @@ describe('moduły tylko dla administratora', () => {
 })
 
 describe('nawigacja boczna — działy (24.12.2026)', () => {
-  it('najwyżej 9 pozycji pod Pulpitem; nowy moduł wchodzi do działu, a nie na wierzch', () => {
-    expect(NAV_DZIALY.map(d => d.label)).toEqual(['Zamówienia', 'Klienci', 'Wysyłka', 'Planowanie', 'Produkcja', 'Magazyn', 'Receptury i etykiety', 'Jakość', 'Raporty'])
+  it('najwyżej 10 pozycji pod Pulpitem; nowy moduł wchodzi do działu, a nie na wierzch', () => {
+    expect(NAV_DZIALY.map(d => d.label)).toEqual(['Zamówienia', 'Klienci', 'Wysyłka', 'Planowanie', 'Produkcja', 'Magazyn', 'Receptury i etykiety', 'Jakość', 'Pracownicy', 'Raporty'])
   })
   it('nic nie zniknęło: każdy moduł z dawnego paska jest w dokładnie jednym dziale', () => {
     const dawne = ['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki', 'saldo-palet', 'planowanie', 'zamkniecie-dnia', 'bilans-dnia', 'plan-produkcji', 'karty-pk', 'plan-masowania', 'rozbior', 'masowanie', 'realizacja', 'receptury', 'etykiety', 'przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inwentaryzacja', 'sledzenie', 'wycofanie', 'haccp', 'raporty']
     const klucze = NAV_DZIALY.flatMap(d => d.keys)
-    expect([...klucze].sort()).toEqual([...dawne, 'inne-towary'].sort())
+    expect([...klucze].sort()).toEqual([...dawne, 'inne-towary', 'godziny', 'wyplaty', 'pracownicy'].sort())
     for (const k of klucze) expect(ALL_MODULES.some(m => m.key === k)).toBe(true)
   })
   it('dzialModulu znajduje dział', () => {

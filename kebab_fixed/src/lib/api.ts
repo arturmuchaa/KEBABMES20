@@ -1524,6 +1524,52 @@ export const workHoursApi = {
     del<{ ok: boolean }>(`/payroll/hours?workerId=${encodeURIComponent(workerId)}&workDate=${encodeURIComponent(workDate)}${seq ? `&seq=${seq}` : ''}`),
 }
 
+// ─── Pracownicy, godziny i wypłaty w PROTRIMA (24.12.2026) ────
+export type PodstawaPlacy = 'kg' | 'hours' | 'daily'
+export type GrupaPracy = 'WORKER_DEBONING' | 'WORKER_PRODUCTION' | 'WORKER_GENERAL'
+export interface DzienPlacy { data: string; ile: number; status: string; zmiany: string[]; otwarty: boolean; rozliczony: boolean; zwazone: number | null; korekta: number | null }
+export interface PotraceniePlacy { id: string; deductionDate: string; description: string; amount: number; kind: 'deduction' | 'credit'; sourceType: string }
+export interface RozliczeniePlacy { id: string; od: string; do: string; podstawa: PodstawaPlacy; ile: number; brutto: number; potracenia: number; netto: number; kiedy: string | null; dni: number }
+export interface OsobaPlacy {
+  id: string; nazwa: string; rola: GrupaPracy; aktywny: boolean; podstawa: PodstawaPlacy; stawka: number; dodatekSob: number; dodatekNd: number
+  dni: DzienPlacy[]; zalegle: DzienPlacy[]; rozliczenia: RozliczeniePlacy[]; potracenia: PotraceniePlacy[]; zaleglePotracenia: PotraceniePlacy[]
+  innyAkord: { dni: number; kg: number }
+}
+export interface WpisGodzin { workerId: string; workDate: string; seq: number; status: string; timeFrom: string; timeTo: string; hours: number | null; settled: boolean }
+export interface DzienDoZapisu { workerId: string; workDate: string; status: string; zmiany: Array<{ od: string; do: string }> }
+export interface Pracownik {
+  id: string; name: string; fullName: string; role: GrupaPracy; active: boolean; departments: string[]
+  payMode: 'hourly' | 'daily'; ratePerKg: number; ratePerHour: number; ratePerDay: number
+  saturdayBonusEnabled: boolean; saturdayBonusPerHour: number; sundayBonusEnabled: boolean; sundayBonusPerHour: number
+  contractType: string; employerCostAmount: number; crewSize: number; isWrapper: boolean; canSignPerformed: boolean; canSignChecked: boolean
+}
+const mapPracownik = (r: any): Pracownik => ({
+  id: r.id, name: r.name ?? '', fullName: r.full_name ?? '', role: r.role, active: r.active !== false, departments: Array.isArray(r.departments) ? r.departments : [],
+  payMode: r.pay_mode === 'daily' ? 'daily' : 'hourly', ratePerKg: Number(r.rate_per_kg ?? 0), ratePerHour: Number(r.rate_per_hour ?? 0), ratePerDay: Number(r.rate_per_day ?? 0),
+  saturdayBonusEnabled: !!r.saturday_bonus_enabled, saturdayBonusPerHour: Number(r.saturday_bonus_per_hour ?? 0),
+  sundayBonusEnabled: !!r.sunday_bonus_enabled, sundayBonusPerHour: Number(r.sunday_bonus_per_hour ?? 0),
+  contractType: r.contract_type ?? 'zlecenie', employerCostAmount: Number(r.employer_cost_amount ?? 0), crewSize: Number(r.crew_size ?? 1),
+  isWrapper: !!r.is_wrapper, canSignPerformed: !!r.can_sign_performed, canSignChecked: !!r.can_sign_checked,
+})
+export const zalogaApi = {
+  pracownicy: async (): Promise<Pracownik[]> => (await get<any[]>('/workers?includeInactive=1')).filter(w => String(w.role ?? '').startsWith('WORKER')).map(mapPracownik),
+  zapiszPracownika: async (dane: Partial<Omit<Pracownik, 'id'>> & { pin?: string }, id?: string): Promise<Pracownik> =>
+    mapPracownik(id ? await put<any>(`/workers/${encodeURIComponent(id)}`, toSnake(dane)) : await post<any>('/workers', toSnake(dane))),
+  tydzien: (od: string, do_: string) => get<{ od: string; do: string; osoby: OsobaPlacy[] }>(`/payroll/tydzien?od=${od}&do=${do_}`),
+  rozlicz: (od: string, do_: string, osoby: Array<{ workerId: string; dni: string[]; potracenia: string[]; netto: number }>) =>
+    post<{ rozliczone: Array<{ id: string; workerId: string; nazwa: string; netto: number }>; bledy: Array<{ workerId: string; blad: string }>; razem: number }>('/payroll/rozlicz', toSnake({ od, do: do_, osoby })),
+  cofnij: (id: string) => del<{ ok: boolean }>(`/payroll/settlements/${encodeURIComponent(id)}`),
+  historia: (workerId: string) => get<RozliczeniePlacy[]>(`/payroll/historia/${encodeURIComponent(workerId)}`),
+  dodajPotracenie: (d: { workerId: string; deductionDate: string; description: string; amount: number; kind: 'deduction' | 'credit' }) => post<unknown>('/payroll/deductions', toSnake(d)),
+  usunPotracenie: (id: string) => del<{ ok: boolean }>(`/payroll/deductions/${encodeURIComponent(id)}`),
+  korektaKg: (d: { workerId: string; workDate: string; kgDelta: number; reason: string }) => post<unknown>('/payroll/kg-adjustments', toSnake(d)),
+  paskiPdfUrl: (ids: string[]) => `${BASE}/payroll/paski/pdf?ids=${ids.map(encodeURIComponent).join(',')}`,
+  paski: (ids: string[]) => get<any[]>(`/payroll/paski?ids=${ids.map(encodeURIComponent).join(',')}`),
+  godziny: (od: string, do_: string) => get<WpisGodzin[]>(`/payroll/hours?dateFrom=${od}&dateTo=${do_}`),
+  zapiszDni: (dni: DzienDoZapisu[]) => put<{ ok: boolean; zapisane: number }>('/payroll/hours/dni', { dni: dni.map(d => toSnake(d)) }),
+  bezKonca: (przed: string) => get<Array<{ workerId: string; nazwa: string; data: string; od: string }>>(`/payroll/hours/bez-konca?przed=${przed}`),
+}
+
 // ─── Składniki ────────────────────────────────────────────────
 // BUGFIX: Backend zwraca snake_case, frontend oczekuje camelCase
 function mapIngredient(raw: any): Ingredient {

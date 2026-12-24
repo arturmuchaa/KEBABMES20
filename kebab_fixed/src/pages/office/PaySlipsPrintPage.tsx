@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PrintToolbar } from '@/components/print/PrintToolbar'
+import { zalogaApi } from '@/lib/api'
 import { PASKI_CSS, buildPaySlipsSheets, KLUCZ_PASKOW } from '@/lib/paySlipPrint'
 
 /**
@@ -24,6 +25,12 @@ export function PaySlipsPrintPage() {
   const [blad, setBlad] = useState('')
 
   useEffect(() => {
+    // PDF z PROTRIMY: serwer podaje numery rozliczeń w adresie.
+    const ids = new URLSearchParams(window.location.search).get('ids')
+    if (ids) {
+      zalogaApi.paski(ids.split(',')).then(p => setSheets(buildPaySlipsSheets(p))).catch(() => setBlad('Nie udało się wczytać pasków do wydruku.'))
+      return
+    }
     try {
       const surowe = sessionStorage.getItem(KLUCZ_PASKOW)
       if (!surowe) {
