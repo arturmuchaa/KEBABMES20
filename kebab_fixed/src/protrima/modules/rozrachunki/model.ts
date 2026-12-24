@@ -13,6 +13,9 @@ export type Forma = 'gotowka' | 'przelew'
 /** `sprawdz_walute` — nic w sumach, ale są pozycje w innej walucie niż kontrahent (np. klient zagraniczny z domyślnym PLN). */
 export type StanKontrahenta = 'po_terminie' | 'w_terminie' | 'nadplata' | 'sprawdz_walute' | 'rozliczony'
 
+/** Jedna księga klienta: ile do zapłaty, ile po terminie (kwoty dodatnie), kg za wybrany okres. */
+export interface KsiegaKlienta { doZaplaty: number; poTerminie: number; nadplata: number; najstarszaDni: number; kg: number }
+
 export interface Kontrahent {
   id: string
   nazwa: string
@@ -37,36 +40,36 @@ export interface Kontrahent {
   kg: number
   /** Faktury z papierów kursu czekające na kwotę (bez względu na okres). */
   fvBezKwoty: number
+  fv: KsiegaKlienta
+  wz: KsiegaKlienta
+  /** Razem do zapłaty z obu ksiąg (dodatnie). Nadpłata w jednej księdze nie zmniejsza długu w drugiej. */
+  winien: number
+  ostatniaWplata: string | null
+  /** WZ bez cen — jeszcze poza długiem. */
+  czekaNaCeny: number
 }
 
-export interface SumaWaluty { naleznosci: number; poTerminie: number; gotowkaWz: number; nadplaty: number; obrot: number; kg: number }
+export interface SumaWaluty {
+  naleznosci: number; poTerminie: number; gotowkaWz: number; nadplaty: number; obrot: number; kg: number
+  fv: { doZaplaty: number; poTerminie: number; kg: number }
+  wz: { doZaplaty: number; poTerminie: number; kg: number }
+  /** Z terminem od dziś przez 7 dni. */
+  do7dni: number
+  /** Wpłaty w wybranym okresie. */
+  wplynelo: number
+  /** Zaległości wg wieku: do 7 dni, 8–30, ponad 30. */
+  wiek: [number, number, number]
+}
 
 /** Klient wyłączony z rozrachunków (nie ma go na liście ani w sumach) — do przywrócenia chipem „Wyłączeni”. */
 export interface Wylaczony { id: string; nazwa: string; nip: string; waluta: string }
 
 export interface WzBezKontrahenta { id: string; numer: string; data: string; kwota: number; waluta: string; nabywca: string }
 
-/** Kurs średni EUR z NBP (tabela A), po którym serwer przeliczył KPI na złotówki (D14). */
-export interface KursEur { kurs: number; tabela: string; data: string }
-
-/**
- * KPI listy w złotówkach (D14): PLN + EUR × kurs NBP, policzone przez serwer (half-up do groszy).
- * `null` — kursu brak (NBP nie odpowiedział): UI pokazuje kwoty osobno. Gdy w euro nic nie ma,
- * `kurs` jest null, a kwoty to same złotówki.
- */
-export interface Przeliczenie {
-  kurs: KursEur | null
-  naleznosci: number | null
-  poTerminie: number | null
-  obrot: number | null
-  nadplaty: number | null
-}
-
 export interface ListaRozliczen {
   start: string
   /** Sumy per waluta (klucze: kody walut). */
   podsumowanie: Record<string, SumaWaluty>
-  przeliczenie: Przeliczenie
   kontrahenci: Kontrahent[]
   bezKontrahenta: WzBezKontrahenta[]
   /** Liczba dokumentów, wpłat i otwarć w innej walucie niż kontrahent (poza saldami). */
@@ -145,6 +148,11 @@ export interface Karta {
   kg: number
   /** FV z papierów kursu czekające na kwotę (bez względu na okres). */
   fvBezKwoty: number
+  ksiegi: Record<Ksiega, KsiegaKlienta>
+  /** Średnio ile dni po (+) lub przed (−) terminem płacił ostatnio; null — za mało zapłaconych dokumentów. */
+  jakPlaci: { dni: number; zIlu: number } | null
+  /** Faktury bez kwoty: dlaczego nie przyszła z Subiekta (id dokumentu → powód). */
+  subiekt: Record<string, string>
   /** Biuro wprowadziło saldo otwarcia (choćby 0) — dopiero wtedy saldo drukuje się na WZ i w papierach kursu. */
   rozliczeniaOtwarte: boolean
   saldo: {
@@ -173,10 +181,22 @@ function mapujSume(r: Surowy): SumaWaluty {
   return {
     naleznosci: n(r.naleznosci), poTerminie: n(r.po_terminie), gotowkaWz: n(r.gotowka_wz), nadplaty: n(r.nadplaty),
     obrot: n(r.obrot), kg: n(r.kg),
+    fv: { doZaplaty: n(r.fv_do_zaplaty), poTerminie: n(r.fv_po_terminie), kg: n(r.kg_fv) },
+    wz: { doZaplaty: n(r.wz_do_zaplaty), poTerminie: n(r.wz_po_terminie), kg: n(r.kg_wz) },
+    do7dni: n(r.do_7_dni), wplynelo: n(r.wplynelo),
+    wiek: [n(r.wiek_7), n(r.wiek_30), n(r.wiek_ponad_30)],
   }
 }
 
+/** Księga z serwera; bez niej (starszy serwer) — z samego salda, żeby dług nie zniknął z ekranu. */
+function mapujKsiege(v: unknown, saldo: number): KsiegaKlienta {
+  const r = obj(v)
+  if (r.do_zaplaty == null) return { doZaplaty: Math.max(0, -saldo), poTerminie: 0, nadplata: Math.max(0, saldo), najstarszaDni: 0, kg: 0 }
+  return { doZaplaty: n(r.do_zaplaty), poTerminie: n(r.po_terminie), nadplata: n(r.nadplata), najstarszaDni: n(r.najstarsza_dni), kg: n(r.kg) }
+}
+
 function mapujKontrahenta(r: Surowy): Kontrahent {
+  const fv = mapujKsiege(r.fv, n(r.saldo_fv)), wz = mapujKsiege(r.wz, n(r.saldo_wz))
   return {
     id: s(r.id), nazwa: s(r.nazwa), nip: s(r.nip), waluta: s(r.waluta),
     saldoWz: n(r.saldo_wz), saldoFv: n(r.saldo_fv), saldo: n(r.saldo),
@@ -186,21 +206,13 @@ function mapujKontrahenta(r: Surowy): Kontrahent {
     przypomnienie: !!r.przypomnienie,
     innaWaluta: n(r.inna_waluta),
     obrot: n(r.obrot), kg: n(r.kg), fvBezKwoty: n(r.fv_bez_kwoty),
+    fv, wz, winien: fv.doZaplaty + wz.doZaplaty,
+    ostatniaWplata: sNull(r.ostatnia_wplata), czekaNaCeny: n(r.czeka_na_ceny),
   }
 }
 
-const nNull = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 /** Klucz sumy waluty w `podsumowanie` (obok niego serwer kładzie `kurs_eur` i kwoty `*_pln`). */
 const KOD_WALUTY = /^[A-Z]{3}$/
-
-function mapujPrzeliczenie(p: Surowy): Przeliczenie {
-  const k = p.kurs_eur == null ? null : obj(p.kurs_eur)
-  return {
-    kurs: k && nNull(k.kurs) ? { kurs: n(k.kurs), tabela: s(k.tabela), data: s(k.data) } : null,
-    naleznosci: nNull(p.naleznosci_pln), poTerminie: nNull(p.po_terminie_pln),
-    obrot: nNull(p.obrot_pln), nadplaty: nNull(p.nadplaty_pln),
-  }
-}
 
 export function mapujListe(raw: unknown): ListaRozliczen {
   const r = obj(raw)
@@ -208,7 +220,6 @@ export function mapujListe(raw: unknown): ListaRozliczen {
   return {
     start: s(r.start),
     podsumowanie: Object.fromEntries(Object.entries(p).filter(([w]) => KOD_WALUTY.test(w)).map(([w, v]) => [w, mapujSume(obj(v))])),
-    przeliczenie: mapujPrzeliczenie(p),
     kontrahenci: tab(r.kontrahenci).map(mapujKontrahenta),
     bezKontrahenta: tab(r.bez_kontrahenta).map(d => ({
       id: s(d.id), numer: s(d.numer), data: s(d.data), kwota: n(d.kwota), waluta: s(d.waluta), nabywca: s(d.nabywca),
@@ -251,6 +262,9 @@ export function mapujKarte(raw: unknown): Karta {
     start: s(r.start),
     obrot: n(r.obrot), kg: n(r.kg), fvBezKwoty: n(r.fv_bez_kwoty),
     rozliczeniaOtwarte: !!r.rozliczenia_otwarte,
+    ksiegi: { fv: mapujKsiege(obj(r.ksiegi).fv, n(sa.fv)), wz: mapujKsiege(obj(r.ksiegi).wz, n(sa.wz)) },
+    jakPlaci: r.jak_placi ? { dni: n(obj(r.jak_placi).dni), zIlu: n(obj(r.jak_placi).z_ilu) } : null,
+    subiekt: Object.fromEntries(Object.entries(obj(r.subiekt)).map(([k2, v]) => [k2, s(v)])),
     saldo: {
       wz: n(sa.wz), fv: n(sa.fv), lacznie: n(sa.lacznie),
       poTerminieWz: n(sa.po_terminie_wz), poTerminieFv: n(sa.po_terminie_fv),
@@ -346,22 +360,6 @@ export const dni = (x: number) => (x === 1 ? '1 dzień' : `${x} dni`)
 /** Tyle dni do terminu i mniej — termin „blisko” (ostrzeżenie zamiast spokojnego „w terminie”). */
 const BLISKO = 3
 
-export function pigulka(k: Kontrahent): { tekst: string; ton: Ton } {
-  switch (k.stan) {
-    case 'po_terminie': return { tekst: `${dni(k.najstarszaDni)} po terminie`, ton: 'late' }
-    case 'w_terminie': {
-      const d = k.najblizszyTerminDni
-      if (d === 0) return { tekst: 'termin dziś', ton: 'soon' }
-      if (d === 1) return { tekst: 'termin jutro', ton: 'soon' }
-      if (d != null && d <= BLISKO) return { tekst: `termin za ${d} dni`, ton: 'soon' }
-      return { tekst: 'w terminie', ton: 'ok' }
-    }
-    case 'nadplata': return { tekst: 'nadpłata', ton: 'ok' }
-    case 'sprawdz_walute': return { tekst: 'sprawdź walutę', ton: 'soon' }
-    default: return { tekst: 'rozliczony', ton: 'zero' }
-  }
-}
-
 /** Dokumenty poza rozliczeniem (szczegóły dokumentu z serwera). */
 const POZA_KSIEGA: Record<string, { tekst: string; ton: Ton }> = {
   czeka_na_ceny: { tekst: 'czeka na ceny', ton: 'soon' },
@@ -418,16 +416,36 @@ export function liczba(tekst: string): number {
 
 // ─── Lista: sortowanie, filtry, sumy ───────────────────────────────────
 
-export type Kolumna = 'nazwa' | 'waluta' | 'saldoWz' | 'saldoFv' | 'saldo' | 'poTerminie' | 'najstarszaDni' | 'obrot' | 'kg'
+export type Kolumna = 'nazwa' | 'fvDoZaplaty' | 'fvPoTerminie' | 'fvKg' | 'wzDoZaplaty' | 'wzPoTerminie' | 'wzKg' | 'winien' | 'najstarszaDni' | 'udzialFv' | 'ostatniaWplata'
 export type Kierunek = 'asc' | 'desc'
-export type Filtr = 'wszyscy' | 'poTerminie' | 'nadplaty' | 'przypomnienia' | 'PLN' | 'EUR'
+export type Filtr = 'wszyscy' | 'poTerminie' | 'tydzien' | 'nadplaty' | 'przypomnienia' | 'EUR' | 'PLN'
 
-export const KOLUMNY: Kolumna[] = ['nazwa', 'waluta', 'saldoWz', 'saldoFv', 'saldo', 'poTerminie', 'najstarszaDni', 'obrot', 'kg']
-export const FILTRY: Filtr[] = ['wszyscy', 'poTerminie', 'nadplaty', 'przypomnienia', 'PLN', 'EUR']
+export const KOLUMNY: Kolumna[] = ['nazwa', 'fvDoZaplaty', 'fvPoTerminie', 'fvKg', 'wzDoZaplaty', 'wzPoTerminie', 'wzKg', 'winien', 'najstarszaDni', 'udzialFv', 'ostatniaWplata']
+export const FILTRY: Filtr[] = ['wszyscy', 'poTerminie', 'tydzien', 'nadplaty', 'przypomnienia', 'EUR', 'PLN']
 
-/** Kierunek pierwszego kliknięcia: kwoty po terminie, dni, obrót i kg — najwięcej na górze, salda — największy dłużnik (najbardziej ujemne). */
-export const PIERWSZY_KIERUNEK: Record<Kolumna, Kierunek> = {
-  nazwa: 'asc', waluta: 'asc', saldoWz: 'asc', saldoFv: 'asc', saldo: 'asc', poTerminie: 'desc', najstarszaDni: 'desc', obrot: 'desc', kg: 'desc',
+/** Kierunek pierwszego kliknięcia: nazwa od A, ostatnia wpłata — najdawniejsza na górze, kwoty, dni i kg — najwięcej na górze. */
+export const pierwszyKierunek = (kol: Kolumna): Kierunek => (kol === 'nazwa' || kol === 'ostatniaWplata' ? 'asc' : 'desc')
+
+/** Jaka część kilogramów poszła na faktury (0–100); null — w okresie nic nie sprzedano. */
+export function udzialFaktur(kgFv: number, kgWz: number): number | null {
+  const fv = Math.max(0, kgFv), wz = Math.max(0, kgWz)
+  return fv + wz > 0.05 ? Math.round((fv / (fv + wz)) * 100) : null
+}
+
+/** Wartość do sortowania; liczby porównywane jak są — euro i złotówki się nie przeliczają. */
+function wartoscKolumny(k: Kontrahent, kol: Exclude<Kolumna, 'nazwa'>): number | string {
+  switch (kol) {
+    case 'fvDoZaplaty': return k.fv.doZaplaty
+    case 'fvPoTerminie': return k.fv.poTerminie
+    case 'fvKg': return k.fv.kg
+    case 'wzDoZaplaty': return k.wz.doZaplaty
+    case 'wzPoTerminie': return k.wz.poTerminie
+    case 'wzKg': return k.wz.kg
+    case 'winien': return k.winien
+    case 'najstarszaDni': return k.najstarszaDni
+    case 'udzialFv': return udzialFaktur(k.fv.kg, k.wz.kg) ?? -1
+    case 'ostatniaWplata': return k.ostatniaWplata ?? ''
+  }
 }
 
 const porownajNazwy = (a: Kontrahent, b: Kontrahent) => a.nazwa.localeCompare(b.nazwa, 'pl')
@@ -435,9 +453,9 @@ const porownajNazwy = (a: Kontrahent, b: Kontrahent) => a.nazwa.localeCompare(b.
 export function sortuj(lista: Kontrahent[], kol: Kolumna, kier: Kierunek): Kontrahent[] {
   const m = kier === 'asc' ? 1 : -1
   return [...lista].sort((a, b) => {
-    const r = kol === 'nazwa' ? porownajNazwy(a, b)
-      : kol === 'waluta' ? a.waluta.localeCompare(b.waluta)
-        : (a[kol] as number) - (b[kol] as number)
+    if (kol === 'nazwa') return porownajNazwy(a, b) * m
+    const x = wartoscKolumny(a, kol), y = wartoscKolumny(b, kol)
+    const r = x < y ? -1 : x > y ? 1 : 0
     return r * m || porownajNazwy(a, b)
   })
 }
@@ -448,6 +466,7 @@ export function filtruj(lista: Kontrahent[], f: Filtr, szukaj: string): Kontrahe
   const q = szukaj.trim().toLowerCase(), qNip = bezZnakow(q)
   return lista.filter(k => {
     if (f === 'poTerminie' && k.stan !== 'po_terminie') return false
+    if (f === 'tydzien' && (k.najblizszyTerminDni == null || k.najblizszyTerminDni > 7)) return false
     if (f === 'nadplaty' && znakSalda(k.saldoWz) <= 0 && znakSalda(k.saldoFv) <= 0) return false
     if (f === 'przypomnienia' && !k.przypomnienie) return false
     if ((f === 'PLN' || f === 'EUR') && k.waluta !== f) return false
@@ -460,49 +479,7 @@ export function filtruj(lista: Kontrahent[], f: Filtr, szukaj: string): Kontrahe
 export function walutyPodsumowania(l: ListaRozliczen): string[] {
   return Object.entries(l.podsumowanie)
     .filter(([, v]) => [v.naleznosci, v.poTerminie, v.gotowkaWz, v.nadplaty, v.obrot].some(x => grosze(x) !== 0) || Math.round(v.kg * 1000) !== 0)
-    .map(([w]) => w)
-}
-
-/** Kafelki KPI przeliczane na złotówki (D14). */
-export type PoleKpi = 'naleznosci' | 'poTerminie' | 'obrot' | 'nadplaty'
-
-export interface KafelekKpi {
-  /** Główna liczba kafelka: `≈ 73 412,55 zł` albo kwoty osobno w walutach. */
-  kwoty: string[]
-  wZlotowkach: boolean
-  /** Pod główną liczbą: `43 397,38 zł · 33 021,70 €` (tylko przy przeliczeniu). */
-  rozbicie: string | null
-  /** Dwie waluty, a kursu NBP brak — kwoty osobno, z dopiskiem. */
-  brakKursu: boolean
-}
-
-/**
- * Co pokazać w kafelku KPI (D14). Waluta z zerem w tym kafelku się nie liczy: jedna waluta —
- * sama kwota, bez przeliczania i bez podpisu kursu; PLN i EUR z kursem — `≈` suma w zł z rozbiciem;
- * bez kursu — kwoty osobno z flagą `brakKursu` (dla innych walut nie ma kursu, więc bez flagi).
- */
-export function kafelekKpi(l: ListaRozliczen, pole: PoleKpi, waluty: string[]): KafelekKpi {
-  const wart = (w: string) => l.podsumowanie[w]?.[pole] ?? 0
-  const niezerowe = waluty.filter(w => znakSalda(wart(w)) !== 0)
-  if (niezerowe.length <= 1) {
-    const w = niezerowe[0] ?? waluty[0] ?? 'PLN'
-    return { kwoty: [kwota(wart(w), w)], wZlotowkach: false, rozbicie: null, brakKursu: false }
-  }
-  const osobno = niezerowe.map(w => kwota(wart(w), w))
-  const pln = l.przeliczenie[pole]
-  if (pln != null && l.przeliczenie.kurs) {
-    return { kwoty: [`≈ ${kwota(pln, 'PLN')}`], wZlotowkach: true, rozbicie: osobno.join(' · '), brakKursu: false }
-  }
-  return { kwoty: osobno, wZlotowkach: false, rozbicie: null, brakKursu: niezerowe.every(w => w === 'PLN' || w === 'EUR') }
-}
-
-const FORMAT_KURSU = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
-
-/** `kurs NBP 4,2512 · tabela 221/A/NBP/2026 z 12.11.2026` — skąd wzięła się kwota w złotówkach. */
-export function podpisKursu(k: KursEur): string {
-  const tabela = k.tabela ? ` · tabela ${k.tabela}` : ''
-  const data = /^\d{4}-\d{2}-\d{2}$/.test(k.data) ? ` z ${dataKrotka(k.data, true)}` : ''
-  return `kurs NBP ${FORMAT_KURSU.format(k.kurs)}${tabela}${data}`
+    .map(([w]) => w).sort()
 }
 
 /** Kontrahenci z kartoteki do dodania („+ Kontrahent”): bez tych, którzy już są na liście, i bez wyłączonych (wracają chipem). */
@@ -598,12 +575,13 @@ export const kwotaBezWaluty = (x: number) => kwota(x, 'PLN').replace(/ zł$/, ''
 /**
  * Numer z serią księgi (`528` → `FV 528`), gdy jej brak. Goły numer obok kwoty
  * (`512 17 325,00`) czyta się jak jedna liczba — spacja to też separator tysięcy.
+ * Numer z Subiekta ma własną serię (`FS 11/11/2026`) i zostaje, jak jest.
  * „Saldo otwarcia” to nie dokument z serią — zostaje bez zmian.
  */
 export function numerZSeria(numer: string, ksiega: Ksiega): string {
   const seria = ksiega === 'wz' ? 'WZ' : 'FV'
   const n = numer.trim()
-  if (!n || n.toUpperCase().startsWith(seria) || n.startsWith('Saldo otwarcia')) return n
+  if (!n || n.toUpperCase().startsWith(seria) || (ksiega === 'fv' && /^F[A-Z]/i.test(n)) || n.startsWith('Saldo otwarcia')) return n
   return `${seria} ${n}`
 }
 
@@ -732,4 +710,42 @@ export function bledyZaleglego(w: WierszZaleglego, start: string, zajete: Set<st
 export function ileDokumentow(x: number): string {
   const d = x % 10, s = x % 100
   return `${x} ${x === 1 ? 'dokument' : d >= 2 && d <= 4 && (s < 12 || s > 14) ? 'dokumenty' : 'dokumentów'}`
+}
+
+
+// ─── Historia konta: dług po każdej zmianie ────────────────────────────
+
+/** Jeden ruch na koncie klienta: dokument podnosi dług, wpłata i korekta go obniżają. */
+export interface Ruch { id: string; data: string; dok?: Dok; wplata?: Wplata; ksiega: Ksiega; zmiana: number; dlugPo: number }
+
+/**
+ * Konto klienta jak wyciąg z banku, najnowsze na górze. Liczone WSTECZ od dzisiejszego długu z serwera,
+ * więc ostatni wiersz zawsze zgadza się z saldem. `dlugPo` dodatni — klient winien, ujemny — nadpłata.
+ * `naPoczatku` — stan sprzed najstarszego ruchu (np. nadpłata z salda otwarcia).
+ */
+export function historiaKonta(k: Karta): { ruchy: Ruch[]; naPoczatku: number } {
+  const ruchy: Ruch[] = []
+  for (const ks of ['fv', 'wz'] as Ksiega[]) {
+    for (const d of k.dokumenty[ks]) {
+      if (!d.nieLicz && !d.bezKwoty) ruchy.push({ id: d.id, data: d.data, dok: d, ksiega: ks, zmiana: d.kwota, dlugPo: 0 })
+    }
+  }
+  for (const w of k.wplaty) ruchy.push({ id: w.id, data: w.data, wplata: w, ksiega: w.ksiega, zmiana: -w.kwota, dlugPo: 0 })
+  // Tego samego dnia najpierw dokument, potem wpłata — na liście od najnowszych wpłata stoi wyżej.
+  ruchy.sort((a, b) => b.data.localeCompare(a.data) || Number(!!b.wplata) - Number(!!a.wplata))
+  let dlug = doGroszy(-k.saldo.lacznie)
+  for (const r of ruchy) { r.dlugPo = dlug; dlug = doGroszy(dlug - r.zmiana) }
+  return { ruchy, naPoczatku: dlug }
+}
+
+/** Dług słowami i bez minusów: `1 200,00 €`, `nadpłata 350,00 zł`, `0,00 €`. */
+export const kwotaDlugu = (x: number, waluta: string) => (znakSalda(x) < 0 ? `nadpłata ${kwota(-x, waluta)}` : kwota(x, waluta))
+
+/** Najbliższy termin wśród niezapłaconych w terminie: data, za ile dni i ile wtedy do zapłaty. */
+export function najblizszyTermin(k: Karta): { data: string; dni: number; kwota: number } | null {
+  const w = [...k.dokumenty.fv, ...k.dokumenty.wz].filter(d => d.termin && znakSalda(d.zostalo) > 0 && ['termin_dzis', 'termin_jutro', 'w_terminie'].includes(d.stan.kod))
+  if (!w.length) return null
+  const data = w.map(d => d.termin!).sort()[0]
+  const tego = w.filter(d => d.termin === data)
+  return { data, dni: tego[0].stan.dni, kwota: tego.reduce((a, d) => a + d.zostalo, 0) }
 }

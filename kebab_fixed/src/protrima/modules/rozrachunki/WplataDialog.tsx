@@ -4,7 +4,7 @@ import { useApp, Dialog } from '../../shell/context'
 import { rozliczeniaApi } from '@/lib/api'
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
 import {
-  FORMA_SLOWEM, FORMY, doGroszy, dzisIso, formaDomyslna, kwotaSalda, mapujPodglad, numerZSeria, opisRozliczenia, znakSalda,
+  FORMA_SLOWEM, FORMY, doGroszy, dzisIso, formaDomyslna, kwotaDlugu, mapujPodglad, numerZSeria, opisRozliczenia, znakSalda,
   type Forma, type Karta, type Ksiega, type PodgladWplaty,
 } from './model'
 import { OdmowaSerwera, PoleKwoty, Segment, klasaSalda, kwotaZPola, naEnter, tekstBledu, useZapis } from './wspolne'
@@ -108,7 +108,7 @@ export function WplataDialog({ karta, ksiega: ksiegaStart, dokumentId, onClose, 
       <div className="rr-form rr-dlg-gora">
         <div className="fld"><span className="label">Do czego</span>
           <Segment label="Do czego" value={ksiega} opcje={KSIEGI} onChange={zmienKsiege} />
-          <span className="rr-pole-pod">Saldo {ksiega === 'wz' ? 'WZ' : 'faktur'}: <b className={`tnum${klasaSalda(saldo)}`}>{kwotaSalda(saldo, w)}</b>
+          <span className="rr-pole-pod">{ksiega === 'wz' ? 'Z WZ' : 'Z faktur'} do zapłaty: <b className={`tnum${klasaSalda(saldo)}`}>{kwotaDlugu(-saldo, w)}</b>
             {znakSalda(poTerminie) > 0 && <> · po terminie <b className="tnum crit-ink">{kwota(poTerminie, w)}</b></>}</span>
         </div>
         <div className="fld"><span className="label">Forma</span>
@@ -165,7 +165,7 @@ function Podglad({ podglad, aktualny, pusty, waluta, ksiega, wskazany }: {
                   </li>
                 ))}
                 {znakSalda(p.nadwyzka) > 0 && (
-                  <li className="rr-nadwyzka"><span>Nadwyżka</span><span>{`${kwotaSalda(p.nadwyzka, waluta)} zostaje jako saldo na plus`}</span></li>
+                  <li className="rr-nadwyzka"><span>Nadwyżka</span><span>{`${kwota(p.nadwyzka, waluta)} zostaje jako nadpłata`}</span></li>
                 )}
               </ul>
             )}

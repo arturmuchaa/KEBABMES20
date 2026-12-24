@@ -59,11 +59,11 @@ describe('Rozrachunki — okno wpłaty', () => {
       kind: 'ok', title: 'Wpłata 15 000,50 € zapisana — rozliczyła FV 528/2026 i część FV 541/2026' }))
   })
 
-  it('nadwyżka — zielony wiersz „zostaje jako saldo na plus”', async () => {
+  it('nadwyżka — zielony wiersz „zostaje jako nadpłata”', async () => {
     api.podgladWplaty.mockResolvedValue({ przydzialy: [SUROWY_PODGLAD.przydzialy[0]], nadwyzka: 720 })
     mount()
     wpisz('8000')
-    const wiersz = await screen.findByText(/\+720,00 € zostaje jako saldo na plus/)
+    const wiersz = await screen.findByText(/720,00 € zostaje jako nadpłata/)
     expect(wiersz.closest('li')?.className).toMatch(/rr-nadwyzka/)
   })
 

@@ -3379,6 +3379,8 @@ const mapFakturaSubiekt = (r: any): FakturaSubiekt => ({ id: r.id, orderId: r.or
 export const fakturySubiektApi = {
   stan: () => get<any>('/faktury-subiekt/stan').then((r): StanSubiekta => ({ wlaczone: !!r.wlaczone, skonfigurowany: !!r.skonfigurowany, polaczony: !!r.polaczony, podmiot: r.podmiot ?? '', ostatnio: r.ostatnio ?? null })),
   polacz: () => post<{ token: string }>('/faktury-subiekt/polacz', {}),
+  /** Kwoty faktur wystawionych w Subiekcie ręcznie: ile czeka i czy program przy Subiekcie działa. */
+  pobierzKwoty: () => post<any>('/faktury-subiekt/kwoty', {}).then(r => ({ ile: Number(r?.ile ?? 0), polaczony: !!r?.polaczony })),
   propozycja: (loadingId: string, orderId: string, celKg: number, szt?: Record<string, number>) =>
     post<any>('/faktury-subiekt/propozycja', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, szt_fv: szt }).then((r): PropozycjaFaktury => ({
       clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt, powod: r.powod ?? '', terminDni: r.termin_dni ?? 7, kg: Number(r.kg),

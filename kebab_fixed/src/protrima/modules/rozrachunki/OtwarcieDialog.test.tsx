@@ -235,7 +235,7 @@ describe('Rozrachunki — saldo otwarcia', () => {
       const zZaleglym = mapujKarte({ ...SUROWA_KARTA, dokumenty: { ...SUROWA_KARTA.dokumenty, fv: [...SUROWA_KARTA.dokumenty.fv,
         { ...SUROWA_KARTA.dokumenty.fv[0], id: 'z1', numer: 'FV 70/2026', data: '2026-09-01', kwota: 800, zostalo: 800, zrodlo: 'otwarcie', otwarcie: false }] } })
       mount(zZaleglym, undefined, 'zalegle')
-      expect(screen.getByText(/Klient ma już saldo otwarcia jedną kwotą \(WZ: −6 300,00 €\)/)).toBeTruthy()
+      expect(screen.getByText(/Klient ma już saldo otwarcia jedną kwotą \(WZ: 6 300,00 €\)/)).toBeTruthy()
       const lista = screen.getByRole('table', { name: 'Wpisane zaległe dokumenty' })
       expect(within(lista).getByText('FV 70/2026')).toBeTruthy()
     })

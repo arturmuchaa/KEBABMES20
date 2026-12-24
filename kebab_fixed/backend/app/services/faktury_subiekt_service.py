@@ -576,4 +576,4 @@ def sprawdz_kwoty_teraz() -> Dict[str, Any]:
     execute("UPDATE subiekt_polaczenie SET kwoty_prosba_at=now() WHERE id=1")
     r = query_one("""SELECT count(*) AS ile FROM rozl_dokumenty WHERE zrodlo='kurs' AND ksiega='fv' AND kwota IS NULL
                       AND usuniety_at IS NULL AND stan_zrodla <> 'anulowany' AND client_id IS NOT NULL""")
-    return {"ile": int(r["ile"])}
+    return {"ile": int(r["ile"]), "polaczony": stan()["polaczony"]}

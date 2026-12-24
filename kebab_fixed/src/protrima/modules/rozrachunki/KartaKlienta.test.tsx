@@ -54,11 +54,17 @@ describe('Rozrachunki — karta klienta', () => {
   const onOtworz = vi.fn()
   const onWroc = vi.fn()
   const mount = () => render(<AppCtx.Provider value={app}><KartaKlienta clientId="c1" onWroc={onWroc} onOtworz={onOtworz} /></AppCtx.Provider>)
-  const ksiega = (nazwa: 'Księga WZ' | 'Faktury') => screen.getByRole('table', { name: nazwa })
+  /** Jedna lista dokumentów — przełącz na wybrany widok i oddaj tabelę. */
+  const pokaz = (widok: string) => {
+    fireEvent.click(within(screen.getByRole('group', { name: 'Które dokumenty' })).getByRole('button', { name: new RegExp(`^${widok}`) }))
+    return screen.getByRole('table', { name: 'Faktury i WZ' })
+  }
+  const ksiega = (nazwa: 'Księga WZ' | 'Faktury') => pokaz(nazwa === 'Faktury' ? 'Faktury' : 'WZ')
+  const zMenu = (pozycja: string) => { fireEvent.click(screen.getByRole('button', { name: 'Więcej' })); fireEvent.click(screen.getByRole('menuitem', { name: pozycja })) }
   const numery = (t: HTMLElement) => within(t).queryAllByRole('row').map(r => r.getAttribute('data-numer')).filter(Boolean)
   const wiersz = (t: HTMLElement, numer: string) => within(t).getAllByRole('row').find(r => r.getAttribute('data-numer') === numer) as HTMLElement
-  const kafelki = () => screen.getByRole('group', { name: 'Salda klienta' })
-  const gotowe = () => screen.findByRole('table', { name: 'Faktury' })
+  const fakty = () => screen.getByRole('group', { name: 'Najważniejsze o kliencie' })
+  const gotowe = () => screen.findByRole('table', { name: 'Faktury i WZ' })
 
   afterEach(() => { cleanup(); vi.useRealTimers() })
   beforeEach(() => {
@@ -80,7 +86,7 @@ describe('Rozrachunki — karta klienta', () => {
     api.ustawWylaczenie.mockResolvedValue({ ok: true })
   })
 
-  it('nagłówek z ustawień i trzy kafelki sald z minusem typograficznym — saldo bez czerwieni, czerwony tylko podpis po terminie (D5)', async () => {
+  it('nagłówek z ustawień i najważniejsze liczby: ile winien bez minusów, podział na faktury i WZ, po terminie, najbliższy termin', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-12T10:00:00'))
     mount()
@@ -93,13 +99,33 @@ describe('Rozrachunki — karta klienta', () => {
     expect(screen.getByText('WZ: gotówka przy odbiorze')).toBeTruthy()
     expect(screen.getByText(/Waluta:/).textContent).toBe('Waluta: EUR')
     expect((screen.getByLabelText('Notatka o kliencie') as HTMLInputElement).value).toBe('płaci w piątki')
-    const k = kafelki()
-    for (const [tytul, saldo] of [['Saldo WZ', '−8 409,50 €'], ['Saldo FV', '−30 038,20 €'], ['Saldo łącznie', '−38 447,70 €']]) {
-      const kafel = within(k).getByText(tytul).closest('.rr-sum') as HTMLElement
-      expect(within(kafel).getByText(saldo).className).not.toMatch(/crit-ink/)
-    }
-    expect(within(k).getByText(/po terminie 8 409,50 € · najstarsza 13 dni/)).toBeTruthy()
-    expect(within(k).getByText(/po terminie 15 689,50 € · najstarsza 13 dni/)).toBeTruthy()
+    const fakt = (k: string) => within(fakty()).getByText(k).closest('.rr-sum') as HTMLElement
+    expect(fakty().textContent).not.toMatch(/−/)
+    expect(within(fakt('Klient jest winien')).getByText('38 447,70 €').className).not.toMatch(/crit-ink/)
+    expect(fakt('Klient jest winien').textContent).toContain('faktury30 038,20 €WZ8 409,50 €')
+    expect(within(fakt('Z tego po terminie')).getByText('15 689,50 €').className).toMatch(/crit-ink/)
+    expect(within(fakt('Z tego po terminie')).getByText('najdłużej 13 dni')).toBeTruthy()
+    expect(within(fakt('Najbliższy termin')).getByText('jutro')).toBeTruthy()
+    expect(within(fakt('Najbliższy termin')).getByText('12 342,20 €')).toBeTruthy()
+    expect(within(fakt('Jak zwykle płaci')).getByText('jeszcze nie wiadomo')).toBeTruthy()
+  })
+
+  it('jak zwykle płaci i nadpłata: słowami, bez znaków', async () => {
+    api.karta.mockResolvedValue({ ...SUROWA_KARTA_PELNA, jak_placi: { dni: 9, z_ilu: 10 }, saldo: { ...SUROWA_KARTA_PELNA.saldo, wz: 0, fv: 350, lacznie: 350, po_terminie_wz: 0, po_terminie_fv: 0 } })
+    mount()
+    await gotowe()
+    expect(within(fakty()).getByText('9 dni po terminie')).toBeTruthy()
+    expect(within(fakty()).getByText('Klient ma nadpłatę')).toBeTruthy()
+    expect(within(fakty()).getByText('350,00 €').className).toMatch(/ok-ink/)
+  })
+
+  it('domyślnie niezapłacone, od najstarszych, faktury i WZ razem; zapłacone po przełączeniu, wybór zapamiętany', async () => {
+    mount()
+    const t = await gotowe()
+    expect(numery(t)).toEqual(['WZ 30/11', 'FV 528/2026', 'WZ 21/10', 'FV 541/2026', 'WZ 02/11', 'FV 553/2026'])
+    expect(numery(pokaz('Wszystkie'))).toContain('FV 512/2026')
+    cleanup(); mount()
+    expect(numery(await gotowe())).toContain('FV 512/2026')
   })
 
   it('księgi: stan w pigułce, saldo otwarcia wyróżnione, zapłacone wyszarzone, WZ bez cen i ostrzeżenia', async () => {
@@ -118,7 +144,7 @@ describe('Rozrachunki — karta klienta', () => {
     // Kwoty w księdze bez symbolu waluty — waluta w nagłówku kolumny.
     expect(within(w21).getByText('3 120,00').className).toMatch(/crit-ink/)
     expect(within(wz).getByRole('columnheader', { name: 'Kwota €' })).toBeTruthy()
-    expect(within(wz).getByRole('columnheader', { name: 'Zapłacono €' })).toBeTruthy()
+    expect(within(wz).getByRole('columnheader', { name: 'Zapłacił €' })).toBeTruthy()
     expect(within(wz).getByRole('columnheader', { name: 'Zostało €' })).toBeTruthy()
     expect(wiersz(wz, 'Saldo otwarcia').className).toMatch(/rr-otwarcie/)
     expect(within(wiersz(wz, 'WZ 30/11')).getByText('czeka na ceny')).toBeTruthy()
@@ -130,23 +156,6 @@ describe('Rozrachunki — karta klienta', () => {
     // Dokument w innej walucie — wypisany, nie znika po cichu.
     expect(screen.getByText(/w innej walucie niż EUR/)).toBeTruthy()
     expect(screen.getByText(/FV 9\/2026/)).toBeTruthy()
-  })
-
-  it('„Ukryj zapłacone” chowa zapłaconą FV 512/2026 i spłacone saldo otwarcia; wybór zapamiętany, okres nie', async () => {
-    mount()
-    await gotowe()
-    expect(numery(ksiega('Faktury'))).toContain('FV 512/2026')
-    fireEvent.click(screen.getByLabelText('Ukryj zapłacone'))
-    expect(numery(ksiega('Faktury'))).not.toContain('FV 512/2026')
-    expect(numery(ksiega('Księga WZ'))).not.toContain('Saldo otwarcia')
-    cleanup()
-    mount()
-    await gotowe()
-    expect((screen.getByLabelText('Ukryj zapłacone') as HTMLInputElement).checked).toBe(true)
-    expect(numery(ksiega('Faktury'))).not.toContain('FV 512/2026')
-    // Dawnego filtra okresu dokumentów już nie ma — jeden wybór okresu (obrót i kg).
-    expect(screen.queryByRole('button', { name: 'Wszystko' })).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Okres dokumentów' })).toBeNull()
   })
 
   it('wiersze księgi: tylko jeden w kolejności Tab, strzałki przesuwają kursor', async () => {
@@ -165,19 +174,22 @@ describe('Rozrachunki — karta klienta', () => {
     expect(document.activeElement).toBe(wiersz(fv, 'FV 553/2026'))
   })
 
-  it('okres obrotu i kg: kafelki „Obrót” i „Sprzedane kg” z podpisem okresu; zmiana okresu pyta serwer, dokumenty (także sprzed startu) zostają', async () => {
+  it('okres sprzedaży: kg na faktury i WZ, udział, obrót; zmiana okresu pyta serwer, dokumenty (także sprzed startu) zostają', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-12T10:00:00'))
-    api.karta.mockResolvedValue({ ...SUROWA_KARTA_PELNA, obrot: 21650.4, kg: 1834.5, fv_bez_kwoty: 1,
+    api.karta.mockResolvedValue({ ...SUROWA_KARTA_PELNA, obrot: 21650.4, kg: 2000, fv_bez_kwoty: 1,
+      ksiegi: { fv: { do_zaplaty: 30038.2, po_terminie: 7280, nadplata: 0, najstarsza_dni: 6, kg: 1400 }, wz: { do_zaplaty: 8409.5, po_terminie: 8409.5, nadplata: 0, najstarsza_dni: 13, kg: 600 } },
       dokumenty: { ...SUROWA_KARTA_PELNA.dokumenty, fv: [...SUROWA_KARTA_PELNA.dokumenty.fv, ZALEGLA] } })
     mount()
     await gotowe()
-    const obrot = screen.getByRole('group', { name: 'Obrót' })
-    expect(within(obrot).getByText('21 650,40 €')).toBeTruthy()
-    expect(within(obrot).getByText('Ten miesiąc · 01.11–30.11.2026')).toBeTruthy()
-    const kg = screen.getByRole('group', { name: 'Sprzedane kg' })
-    expect(within(kg).getByText('1 834,5 kg')).toBeTruthy()
-    expect(within(kg).getByText(/FV bez kwoty: 1/)).toBeTruthy()
+    const sprzedaz = screen.getByRole('region', { name: 'Faktury i WZ w okresie' })
+    expect(within(sprzedaz).getByText('21 650,40 €')).toBeTruthy()
+    expect(within(sprzedaz).getByText('01.11–30.11.2026')).toBeTruthy()
+    expect(within(sprzedaz).getByText('1 400 kg')).toBeTruthy()
+    expect(within(sprzedaz).getByText('70%')).toBeTruthy()
+    expect(within(sprzedaz).getByText('600 kg')).toBeTruthy()
+    expect(within(sprzedaz).getByText('2 000 kg')).toBeTruthy()
+    expect(within(fakty()).getByText('faktury bez kwoty: 1, dług jest większy')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ten rok' }))
     await waitFor(() => expect(api.karta).toHaveBeenLastCalledWith('c1', '', '', '2026-01-01', '2026-12-31'))
     fireEvent.click(screen.getByRole('button', { name: 'Od początku' }))
@@ -193,7 +205,7 @@ describe('Rozrachunki — karta klienta', () => {
     await waitFor(() => expect(api.karta.mock.calls.length).toBeGreaterThanOrEqual(ile))
     expect(api.karta.mock.calls.some(c => c[3] === '2026-11-20')).toBe(false)
     // Salda bez zmian — zawsze za całość.
-    expect(within(kafelki()).getByText('−38 447,70 €')).toBeTruthy()
+    expect(within(fakty()).getByText('38 447,70 €')).toBeTruthy()
   })
 
   it('zaległy dokument sprzed startu: znacznik „sprzed startu”, klik → szczegóły (nie okno salda otwarcia)', async () => {
@@ -226,20 +238,20 @@ describe('Rozrachunki — karta klienta', () => {
   it('przyciski nagłówka wołają onOtworz z rodzajem okna', async () => {
     mount()
     await gotowe()
-    fireEvent.click(screen.getByRole('button', { name: '+ Wpłata' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Wpisz wpłatę' }))
     expect(onOtworz).toHaveBeenLastCalledWith(expect.objectContaining({ rodzaj: 'wplata' }))
-    fireEvent.click(screen.getByRole('button', { name: '+ Faktura' }))
+    zMenu('Dodaj fakturę')
     expect(onOtworz).toHaveBeenLastCalledWith(expect.objectContaining({ rodzaj: 'faktura' }))
     fireEvent.click(screen.getByRole('button', { name: 'Drukuj saldo' }))
     expect(onOtworz).toHaveBeenLastCalledWith(expect.objectContaining({ rodzaj: 'druk' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Saldo otwarcia' }))
+    zMenu('Saldo otwarcia')
     expect(onOtworz).toHaveBeenLastCalledWith(expect.objectContaining({ rodzaj: 'otwarcie' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Ustawienia' }))
+    zMenu('Ustawienia klienta')
     expect(onOtworz).toHaveBeenLastCalledWith(expect.objectContaining({ rodzaj: 'ustawienia' }))
     // Klik w wiersz salda otwarcia → okno salda otwarcia tej księgi
     fireEvent.click(wiersz(ksiega('Księga WZ'), 'Saldo otwarcia'))
     expect(onOtworz).toHaveBeenLastCalledWith(expect.objectContaining({ rodzaj: 'otwarcie', ksiega: 'wz', zakladka: 'kwota' }))
-    fireEvent.click(screen.getByRole('button', { name: '← Kontrahenci' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Wróć do listy' }))
     expect(onWroc).toHaveBeenCalled()
   })
 
@@ -267,13 +279,18 @@ describe('Rozrachunki — karta klienta', () => {
     await waitFor(() => expect(api.odhaczWpis).toHaveBeenCalledWith('j3'))
   })
 
-  it('wpłaty: „Rozliczyła” z numerami i nadpłatą; usunięcie bez powodu nieaktywne, z powodem woła usunWplate', async () => {
+  it('historia konta: dług po każdej zmianie, wpłata z numerami i nadpłatą; usunięcie bez powodu nieaktywne, z powodem woła usunWplate', async () => {
     mount()
     await gotowe()
-    const wpl = screen.getByRole('table', { name: 'Wpłaty' })
+    const wpl = screen.getByRole('table', { name: 'Historia konta' })
+    // Najnowsze na górze, a pierwszy wiersz kończy się dzisiejszym długiem.
+    const pierwszy = within(wpl).getAllByRole('row')[1]
+    expect(pierwszy.getAttribute('data-id')).toBe('f553')
+    expect(within(pierwszy).getByText('+10 416,00 €')).toBeTruthy()
+    expect(within(pierwszy).getByText('38 447,70 €')).toBeTruthy()
     const p3 = within(wpl).getAllByRole('row').find(r => r.getAttribute('data-id') === 'p3') as HTMLElement
     const roz = p3.querySelector('td.rr-rozliczyla') as HTMLElement
-    expect(roz.textContent).toBe('FV 528/2026: 7 000,00 €; nadpłata: 250,00 €')
+    expect(roz.textContent).toContain('FV 528/2026: 7 000,00 €; nadpłata: 250,00 €')
     // Pozycja nie łamie się w środku kwoty (spacja to też separator tysięcy) — łamie się tylko między pozycjami.
     expect(Array.from(roz.querySelectorAll('.rr-nw')).map(e => e.textContent)).toEqual(['FV 528/2026: 7 000,00 €', 'nadpłata: 250,00 €'])
     const p1 = within(wpl).getAllByRole('row').find(r => r.getAttribute('data-id') === 'p1') as HTMLElement
@@ -431,6 +448,7 @@ describe('Rozrachunki — karta klienta', () => {
     api.karta.mockResolvedValue(Z_NOWYMI)
     mount()
     await gotowe()
+    expect(screen.queryByLabelText('Pokaż nieliczone (1)')).toBeNull() // przy niezapłaconych nie ma o co pytać
     expect(numery(ksiega('Księga WZ'))).not.toContain('WZ 05/11')
     const przel = screen.getByLabelText('Pokaż nieliczone (1)') as HTMLInputElement
     expect(przel.checked).toBe(false)
@@ -468,6 +486,7 @@ describe('Rozrachunki — karta klienta', () => {
     api.dokument.mockResolvedValue({ ...NIELICZONA, ksiega: 'wz', pokrycie: [], historia: [] })
     api.karta.mockResolvedValue(Z_NOWYMI)
     cleanup(); mount(); await gotowe()
+    ksiega('Księga WZ')
     fireEvent.click(screen.getByLabelText('Pokaż nieliczone (1)'))
     fireEvent.click(wiersz(ksiega('Księga WZ'), 'WZ 05/11'))
     const dlg2 = await screen.findByRole('dialog')
@@ -479,13 +498,13 @@ describe('Rozrachunki — karta klienta', () => {
   })
 
   it('FV bez kwoty: wiersz „czeka na kwotę” z „Wpisz kwotę” → szczegóły z polem kwoty (fokus), Enter woła wpiszKwoteFv', async () => {
-    api.karta.mockResolvedValue(Z_NOWYMI)
+    api.karta.mockResolvedValue({ ...Z_NOWYMI, subiekt: { fk1: 'w Subiekcie jest w innej walucie (PLN)' } })
     api.dokument.mockResolvedValue({ ...BEZ_KWOTY, ksiega: 'fv', client_id: 'c1', pokrycie: [], historia: [] })
     mount()
     await gotowe()
     const w = wiersz(ksiega('Faktury'), 'FV 590/2026')
     expect(within(w).getByText('czeka na kwotę').className).toMatch(/tag warn/)
-    expect(within(w).getByText('z papierów kursu · 1 250,5 kg')).toBeTruthy()
+    expect(within(w).getByText('Subiekt: w Subiekcie jest w innej walucie (PLN) · 1 250,5 kg')).toBeTruthy()
     fireEvent.click(within(w).getByRole('button', { name: 'Wpisz kwotę' }))
     const dlg = await screen.findByRole('dialog')
     const pole = await within(dlg).findByLabelText('Kwota brutto') as HTMLInputElement
@@ -599,6 +618,7 @@ describe('Rozrachunki — karta klienta', () => {
     api.dokument.mockResolvedValue({ ...NIELICZONA, ksiega: 'wz', pokrycie: [], historia: [] })
     mount()
     await gotowe()
+    ksiega('Księga WZ')
     fireEvent.click(screen.getByLabelText('Pokaż nieliczone (1)'))
     fireEvent.click(wiersz(ksiega('Księga WZ'), 'WZ 05/11'))
     const dlg = await screen.findByRole('dialog')

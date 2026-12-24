@@ -5,7 +5,7 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { rozliczeniaApi } from '@/lib/api'
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
 import {
-  bledyZaleglego, dodajDni, doGroszy, ileDokumentow, kwotaBezWaluty, kwotaSalda, liczba, normNumeru, pustyZalegly, symbolWaluty, znakSalda,
+  bledyZaleglego, dodajDni, doGroszy, ileDokumentow, kwotaBezWaluty, kwotaDlugu, liczba, normNumeru, pustyZalegly, symbolWaluty, znakSalda,
   type BledyZaleglego, type Karta, type Ksiega, type WierszZaleglego,
 } from './model'
 import type { ZakladkaOtwarcia } from './KartaKlienta'
@@ -196,7 +196,7 @@ function useJednaKwota(karta: Karta, ksiega: Ksiega | undefined, onZapisano: () 
                 <PoleKwoty label={`Kwota ${n}`} value={s.tekst} onChange={t => zmien(ks, { tekst: t })} waluta={w} blad={bladKwoty(ks)}
                   onEnter={zapisz} autofocus={ks === (ksiega ?? 'wz')} />
                 {!bladKwoty(ks) && (
-                  <span className="rr-pole-pod">na start księgi: <b className={`tnum${klasaSalda(dto.kwota)}`}>{kwotaSalda(dto.kwota, w)}</b></span>
+                  <span className="rr-pole-pod">na start księgi: <b className={`tnum${klasaSalda(dto.kwota)}`}>{kwotaDlugu(-dto.kwota, w)}</b></span>
                 )}
               </div>
               {s.kierunek === 'winien' && (
@@ -336,7 +336,7 @@ function useZalegle(karta: Karta, ksiega: Ksiega | undefined, onZapisano: () => 
         Nie wchodzą do obrotu ani kg.</p>
       {(karta.otwarcia.wz || karta.otwarcia.fv) && (
         <div className="note warn"><FlagIcon level="warn" size={15} />
-          <div>Klient ma już saldo otwarcia jedną kwotą ({KSIEGI.filter(ks => karta.otwarcia[ks]).map(ks => `${SKROT[ks]}: ${kwotaSalda(karta.otwarcia[ks]!.kwota, w)}`).join(' · ')}).
+          <div>Klient ma już saldo otwarcia jedną kwotą ({KSIEGI.filter(ks => karta.otwarcia[ks]).map(ks => `${SKROT[ks]}: ${kwotaDlugu(-karta.otwarcia[ks]!.kwota, w)}`).join(' · ')}).
             Nie wpisuj tych samych długów drugi raz — wyzeruj kwotę w zakładce „Jedna kwota”, jeśli rozpisujesz ją na dokumenty.</div>
         </div>
       )}

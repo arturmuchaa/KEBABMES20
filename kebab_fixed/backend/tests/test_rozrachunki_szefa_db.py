@@ -86,7 +86,7 @@ def test_niepewna_faktura_nie_wchodzi_do_salda(klient, bez_kwoty, zmiana, slowo)
     assert query_one("SELECT kwota FROM rozl_dokumenty WHERE id=%s", (bez_kwoty,))["kwota"] is None
     assert slowo in karta(klient, dzis=DZIS)["subiekt"][bez_kwoty]
     assert svc.kwoty_do_sprawdzenia() == []
-    assert svc.sprawdz_kwoty_teraz() == {"ile": 1} and len(svc.kwoty_do_sprawdzenia()) == 1
+    assert svc.sprawdz_kwoty_teraz() == {"ile": 1, "polaczony": False} and len(svc.kwoty_do_sprawdzenia()) == 1
 
 
 def test_stary_program_nie_dostaje_pytan_o_kwoty(bez_kwoty):

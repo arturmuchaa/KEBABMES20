@@ -8,15 +8,21 @@
 export const SUROWA_LISTA = {
   start: '2026-11-09',
   podsumowanie: {
-    PLN: { naleznosci: 17700, po_terminie: 15300, gotowka_wz: 2400, nadplaty: 350, obrot: 21000, kg: 1450.5 },
-    EUR: { naleznosci: 38447.7, po_terminie: 15689.5, gotowka_wz: 8409.5, nadplaty: 0, obrot: 45200.4, kg: 5230 },
+    PLN: { naleznosci: 17700, po_terminie: 15300, gotowka_wz: 2400, nadplaty: 350, obrot: 21000, kg: 1450.5,
+      fv_do_zaplaty: 15300, fv_po_terminie: 15300, kg_fv: 1015.5, wz_do_zaplaty: 2400, wz_po_terminie: 0, kg_wz: 435,
+      do_7_dni: 0, wplynelo: 900, wiek_7: 0, wiek_30: 0, wiek_ponad_30: 15300 },
+    EUR: { naleznosci: 38447.7, po_terminie: 15689.5, gotowka_wz: 8409.5, nadplaty: 0, obrot: 45200.4, kg: 5230,
+      fv_do_zaplaty: 30038.2, fv_po_terminie: 7280, kg_fv: 3661, wz_do_zaplaty: 8409.5, wz_po_terminie: 8409.5, kg_wz: 1569,
+      do_7_dni: 12342.2, wplynelo: 24575, wiek_7: 7280, wiek_30: 8409.5, wiek_ponad_30: 0 },
     // NBP nie odpowiedział (D14) — kwoty w złotówkach nieznane.
     kurs_eur: null, naleznosci_pln: null, po_terminie_pln: null, obrot_pln: null, nadplaty_pln: null,
   },
   kontrahenci: [
     { id: 'c1', nazwa: 'RONDO GRILL', nip: 'HU99000001', waluta: 'EUR', saldo_wz: -8409.5, saldo_fv: -30038.2, saldo: -38447.7,
       po_terminie: 15689.5, najstarsza_dni: 13, najblizszy_termin_dni: 1, stan: 'po_terminie', przypomnienie: true, inna_waluta: 0,
-      obrot: 45200.4, kg: 5230, fv_bez_kwoty: 2 },
+      obrot: 45200.4, kg: 5230, fv_bez_kwoty: 2, ostatnia_wplata: '2026-11-05', czeka_na_ceny: 0,
+      fv: { do_zaplaty: 30038.2, po_terminie: 7280, nadplata: 0, najstarsza_dni: 6, kg: 3661 },
+      wz: { do_zaplaty: 8409.5, po_terminie: 8409.5, nadplata: 0, najstarsza_dni: 13, kg: 1569 } },
     { id: 'c3', nazwa: 'TESTOWA GASTRONOMIA', nip: '000-111-22-33', waluta: 'PLN', saldo_wz: -2400, saldo_fv: -15300, saldo: -17700,
       po_terminie: 15300, najstarsza_dni: 41, najblizszy_termin_dni: null, stan: 'po_terminie', przypomnienie: false,
       obrot: 21000, kg: 1450.5, fv_bez_kwoty: 0 },
@@ -29,16 +35,6 @@ export const SUROWA_LISTA = {
   inna_waluta: 2,
   okres: { od: '2026-11-09', do: null },
   wylaczeni: [{ id: 'c7', nazwa: 'KLIENT PRYWATNY TEST', nip: '', waluta: 'PLN' }],
-}
-
-/** Ta sama lista z kursem NBP (D14): `kurs_eur` i kwoty w złotówkach = PLN + EUR × 4,2512 (half-up). */
-export const SUROWA_LISTA_Z_KURSEM = {
-  ...SUROWA_LISTA,
-  podsumowanie: {
-    ...SUROWA_LISTA.podsumowanie,
-    kurs_eur: { kurs: 4.2512, tabela: '221/A/NBP/2026', data: '2026-11-12' },
-    naleznosci_pln: 181148.86, po_terminie_pln: 81999.2, obrot_pln: 213155.94, nadplaty_pln: 350,
-  },
 }
 
 /** Odpowiedź `GET /api/rozliczenia/klienci/c1` (rozliczenia_service.karta). */

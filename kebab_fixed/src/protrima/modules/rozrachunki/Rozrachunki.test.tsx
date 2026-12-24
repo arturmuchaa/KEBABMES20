@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest'
+import { describe, it, expect, afterEach, vi, beforeEach, onTestFinished } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react'
 import React from 'react'
 import { AppCtx, type AppApi, type Cmd } from '../../shell/context'
-import { SUROWA_KARTA, SUROWA_LISTA, SUROWA_LISTA_Z_KURSEM, SUROWY_PODGLAD } from './daneTestowe.fixture'
+import { SUROWA_KARTA, SUROWA_LISTA, SUROWY_PODGLAD } from './daneTestowe.fixture'
 
 /** Rozrachunki — lista kontrahentów. Dane w kształcie odpowiedzi `GET /api/rozliczenia`. */
 const api = vi.hoisted(() => ({ lista: vi.fn(), ustawStart: vi.fn(), przypiszWz: vi.fn(), karta: vi.fn(), podgladWplaty: vi.fn(), dodajWplate: vi.fn(),
   ustawWylaczenie: vi.fn() }))
+const subiekt = vi.hoisted(() => ({ pobierzKwoty: vi.fn() }))
 const klienci = vi.hoisted(() => ({ list: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), rozliczeniaApi: api, clientsApi: klienci }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), rozliczeniaApi: api, clientsApi: klienci, fakturySubiektApi: subiekt }))
 import { RozrachunkiModule } from './RozrachunkiModule'
 
 const KLIENCI = [
@@ -27,6 +28,10 @@ describe('Rozrachunki — lista kontrahentów', () => {
   const app = { toast: vi.fn(), appRef: { current: null }, scale: 1 } as unknown as AppApi
   const setCmds = vi.fn()
   const mount = () => render(<AppCtx.Provider value={app}><RozrachunkiModule active setCtx={vi.fn()} setCmds={setCmds} /></AppCtx.Provider>)
+  /** Tabela klientów — te same nazwy stoją też w „Do zrobienia”. */
+  const tabela = () => screen.findByRole('table', { name: 'Kontrahenci z saldami' })
+  const sumy = () => screen.getByRole('group', { name: 'Sumy rozrachunków' })
+  const kafel = (k: RegExp | string) => within(sumy()).getByText(k, { selector: '.k' }).closest('.rr-sum') as HTMLElement
   const nazwyWierszy = () => screen.getAllByRole('row').map(r => r.getAttribute('data-nazwa')).filter(Boolean)
   const wiersz = (nazwa: string) => screen.getAllByRole('row').find(r => r.getAttribute('data-nazwa') === nazwa) as HTMLElement
   afterEach(cleanup)
@@ -44,113 +49,82 @@ describe('Rozrachunki — lista kontrahentów', () => {
     klienci.list.mockResolvedValue(KLIENCI)
   })
 
-  it('wiersz: nazwa, saldo z minusem typograficznym bez czerwieni, czerwień tylko w „Po terminie”, pigułka, dzwonek', async () => {
+  it('wiersz: faktury i WZ osobno (do zapłaty, po terminie, kg), razem, spóźnienie, stosunek, ostatnia wpłata — bez minusów', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-09T10:00:00') }) // rok przy dacie wpłaty zależy od dziś
+    onTestFinished(() => { vi.useRealTimers() })
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     const r = wiersz('RONDO GRILL')
-    const saldo = within(r).getByText('−38 447,70 €')
-    expect(saldo.closest('td')?.className).not.toMatch(/crit-ink/)
-    expect(within(r).getByText('15 689,50 €').closest('td')?.className).toMatch(/crit-ink/)
-    expect(within(r).getByText('13 dni po terminie').className).toMatch(/tag crit/)
+    expect([...r.querySelectorAll('td')].slice(1, 11).map(t => t.textContent)).toEqual([
+      '30 038,20 €', '7 280,00 €', '3 661', '8 409,50 €', '8 409,50 €', '1 569', '38 447,70 €', '13 dni po terminie', '70 : 30', '05.11'])
+    expect(r.querySelectorAll('td.crit-ink').length).toBe(3)
+    expect(r.textContent).not.toMatch(/−/)
     expect(within(r).getByLabelText('Przypomnienie na dziś')).toBeTruthy()
-    const boss = within(wiersz('BAR PRZYKŁADOWY')).getAllByText('+350,00 zł')
-    expect(boss[0].closest('td')?.className).toMatch(/ok-ink/)
+    const fv = within(r).getByText('+2 FV bez kwoty')
+    expect(fv.closest('.rr-nazwa')).toBeNull() // poza ucinaną nazwą
+    expect(within(wiersz('BAR PRZYKŁADOWY')).getAllByText('nadpłata 350,00 zł')[0].closest('.ok-ink')).toBeTruthy()
   })
 
-  it('saldo w terminie (−26 280 zł) nie ma klasy czerwieni w żadnej komórce, po terminie ma', async () => {
+  it('dług w terminie (26 280 zł) bez czerwieni w żadnej komórce', async () => {
     api.lista.mockResolvedValue({ ...SUROWA_LISTA, kontrahenci: [...SUROWA_LISTA.kontrahenci, W_TERMINIE] })
     mount()
-    await screen.findByText('W TERMINIE TEST')
+    await tabela()
     const r = wiersz('W TERMINIE TEST')
-    expect(within(r).getAllByText('−26 280,00 zł').length).toBe(2)
+    expect(within(r).getAllByText('26 280,00 zł').length).toBe(2)
+    expect(within(r).getByText('za 9 dni')).toBeTruthy()
     expect(r.querySelectorAll('.crit-ink, .crit').length).toBe(0)
-    expect(wiersz('TESTOWA GASTRONOMIA').querySelectorAll('td.crit-ink').length).toBe(1)
   })
 
-  it('kafelki KPI: Należności łącznie, Po terminie (czerwono), Obrót i Sprzedane kg za okres; gotówka i nadpłaty w podpisie', async () => {
+  it('najważniejsze liczby: euro i złotówki osobno, podział na faktury i WZ, co wpłynie i co wpłynęło', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
-    const sumy = screen.getByRole('group', { name: 'Sumy rozrachunków' })
-    const kafel = (k: string) => within(sumy).getByText(k, { selector: '.k' }).closest('.rr-sum') as HTMLElement
-    const kwoty = (k: string) => [...kafel(k).querySelectorAll('.v .rr-kw')].map(x => x.textContent)
-    expect(kwoty('Należności łącznie')).toEqual(['17 700,00 zł', '38 447,70 €'])
-    expect(kafel('Należności łącznie').querySelector('.crit-ink')).toBeNull()
-    expect(kwoty('Po terminie')).toEqual(['15 300,00 zł', '15 689,50 €'])
-    expect(kafel('Po terminie').querySelector('.v')?.className).toMatch(/crit-ink/)
-    expect(kwoty('Obrót')).toEqual(['21 000,00 zł', '45 200,40 €'])
-    expect(within(kafel('Sprzedane kg')).getByText('6 680,5 kg')).toBeTruthy()
-    // Okres przy kafelkach okresowych
-    expect(within(kafel('Obrót')).getByText(/Ten miesiąc/)).toBeTruthy()
-    const pod = within(sumy).getByText('Gotówka z WZ do odebrania').closest('.rr-sumy-pod') as HTMLElement
-    expect(within(pod).getByText('2 400,00 zł · 8 409,50 €')).toBeTruthy()
-    expect(within(pod).getByText('+350,00 zł')).toBeTruthy()
-    // NBP nie odpowiedział — kwoty osobno, z dopiskiem; bez podpisu kursu
-    expect(within(sumy).getByText('brak kursu NBP — kwoty osobno')).toBeTruthy()
-    expect(within(sumy).queryByText(/kurs NBP \d/)).toBeNull()
-    expect(sumy.querySelector('.rr-rozbicie')).toBeNull()
+    await tabela()
+    const kwoty = (k: RegExp | string) => [...kafel(k).querySelectorAll('.v')].map(x => x.textContent)
+    expect(kwoty('Klienci są winni')).toEqual(['38 447,70 €', '17 700,00 zł'])
+    expect(kafel('Klienci są winni').textContent).toContain('faktury30 038,20 €15 300,00 złWZ8 409,50 €2 400,00 zł')
+    expect(kwoty('Z tego po terminie')).toEqual(['15 689,50 €', '15 300,00 zł'])
+    expect(kafel('Z tego po terminie').querySelector('.v')?.className).toMatch(/crit-ink/)
+    expect(kwoty(/Powinno wpłynąć do/)).toEqual(['12 342,20 €'])
+    expect(kwoty('Wpłynęło')).toEqual(['24 575,00 €', '900,00 zł'])
+    expect(kafel('Wpłynęło').textContent).toContain('nadpłaty klientów: 350,00 zł')
+    expect(sumy().textContent).not.toMatch(/≈|NBP/)
   })
 
-  it('KPI w złotówkach po kursie NBP (D14): główna liczba ≈ zł, pod nią rozbicie zł · €, podpis kursu z tabelą i datą', async () => {
-    api.lista.mockResolvedValue(SUROWA_LISTA_Z_KURSEM)
+  it('sprzedaż: kg na faktury i na WZ, stosunek, obrót; wiek zaległości', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
-    const sumy = screen.getByRole('group', { name: 'Sumy rozrachunków' })
-    const kafel = (k: string) => within(sumy).getByText(k, { selector: '.k' }).closest('.rr-sum') as HTMLElement
-    const glowna = (k: string) => [...kafel(k).querySelectorAll('.v .rr-kw')].map(x => x.textContent)
-    const rozbicie = (k: string) => kafel(k).querySelector('.rr-rozbicie')?.textContent
-    expect(glowna('Należności łącznie')).toEqual(['≈ 181 148,86 zł'])
-    expect(rozbicie('Należności łącznie')).toBe('17 700,00 zł · 38 447,70 €')
-    expect(kafel('Należności łącznie').querySelector('.crit-ink')).toBeNull()
-    expect(glowna('Po terminie')).toEqual(['≈ 81 999,20 zł'])
-    expect(kafel('Po terminie').querySelector('.v')?.className).toMatch(/crit-ink/)
-    expect(rozbicie('Po terminie')).toBe('15 300,00 zł · 15 689,50 €')
-    expect(glowna('Obrót')).toEqual(['≈ 213 155,94 zł'])
-    expect(rozbicie('Obrót')).toBe('21 000,00 zł · 45 200,40 €')
-    // jedna liczba w kafelku → kg tym samym, dużym krojem
-    expect(kafel('Sprzedane kg').querySelector('.v')?.className).not.toMatch(/multi/)
-    expect(within(sumy).getByText('kurs NBP 4,2512 · tabela 221/A/NBP/2026 z 12.11.2026')).toBeTruthy()
-    expect(within(sumy).queryByText(/brak kursu NBP/)).toBeNull()
-    expect(kafel('Należności łącznie').querySelector('.v')?.getAttribute('data-tip')).toMatch(/kurs NBP 4,2512/)
+    await tabela()
+    const sp = screen.getByRole('region', { name: 'Faktury i WZ w okresie' })
+    expect(within(sp).getByText('4 676,5 kg')).toBeTruthy()
+    expect(within(sp).getByText('2 004 kg')).toBeTruthy()
+    expect(within(sp).getByText('6 680,5 kg')).toBeTruthy()
+    expect([within(sp).getByText('70%'), within(sp).getByText('30%')].length).toBe(2)
+    expect(within(sp).getByText('45 200,40 €')).toBeTruthy()
+    const wiek = screen.getByRole('region', { name: 'Jak stare są zaległości' })
+    expect([...wiek.querySelectorAll('dd')].map(d => [...d.querySelectorAll('span')].map(x => x.textContent))).toEqual([['7 280,00 €'], ['8 409,50 €'], ['15 300,00 zł']])
   })
 
-  it('jedna waluta w kafelku: bez przeliczania i bez podpisu kursu', async () => {
-    const zero = { naleznosci: 0, po_terminie: 0, gotowka_wz: 0, nadplaty: 0, obrot: 0, kg: 0 }
-    api.lista.mockResolvedValue({ ...SUROWA_LISTA, kontrahenci: SUROWA_LISTA.kontrahenci.slice(1),
-      podsumowanie: { PLN: SUROWA_LISTA.podsumowanie.PLN, EUR: zero,
-        kurs_eur: null, naleznosci_pln: 17700, po_terminie_pln: 15300, obrot_pln: 21000, nadplaty_pln: 350 } })
+  it('do zrobienia: najdłużej zalegający pierwszy, klik otwiera klienta; faktury bez kwoty dociąga Subiekt', async () => {
+    subiekt.pobierzKwoty.mockResolvedValueOnce({ ile: 2, polaczony: false }).mockResolvedValueOnce({ ile: 2, polaczony: true })
     mount()
-    await screen.findByText('TESTOWA GASTRONOMIA')
-    const sumy = screen.getByRole('group', { name: 'Sumy rozrachunków' })
-    const kafel = (k: string) => within(sumy).getByText(k, { selector: '.k' }).closest('.rr-sum') as HTMLElement
-    expect([...kafel('Należności łącznie').querySelectorAll('.v .rr-kw')].map(x => x.textContent)).toEqual(['17 700,00 zł'])
-    expect(sumy.querySelector('.rr-rozbicie')).toBeNull()
-    expect(within(sumy).queryByText(/kurs NBP/)).toBeNull()
+    await tabela()
+    const z = screen.getByRole('region', { name: 'Do zrobienia' })
+    expect(within(z).getAllByRole('button').map(b => b.textContent)).toEqual(['TESTOWA GASTRONOMIA, 41 dni', 'RONDO GRILL, 13 dni', 'RONDO GRILL', 'RONDO GRILL, 2', 'Pobierz kwoty z Subiekta'])
+    fireEvent.click(within(z).getByRole('button', { name: 'Pobierz kwoty z Subiekta' }))
+    expect((await within(z).findByRole('alert')).textContent).toMatch(/komputer z Subiektem jest wyłączony/)
+    expect(app.toast).not.toHaveBeenCalled()
+    fireEvent.click(within(z).getByRole('button', { name: 'Pobierz kwoty z Subiekta' }))
+    await waitFor(() => expect(app.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Pobieram kwoty z Subiekta' })))
+    fireEvent.click(within(z).getByRole('button', { name: 'TESTOWA GASTRONOMIA, 41 dni' }))
+    await waitFor(() => expect(api.karta.mock.calls[0]?.[0]).toBe('c3'))
   })
 
-  it('kafelek z jedną walutą obok przeliczonych: ta waluta sama, bez ≈', async () => {
-    api.lista.mockResolvedValue({ ...SUROWA_LISTA_Z_KURSEM, podsumowanie: { ...SUROWA_LISTA_Z_KURSEM.podsumowanie,
-      EUR: { ...SUROWA_LISTA.podsumowanie.EUR, po_terminie: 0 }, po_terminie_pln: 15300 } })
+  it('„Wpłata” w wierszu otwiera okno wpłaty tego klienta bez wchodzenia w kartę', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
-    const sumy = screen.getByRole('group', { name: 'Sumy rozrachunków' })
-    const kafel = (k: string) => within(sumy).getByText(k, { selector: '.k' }).closest('.rr-sum') as HTMLElement
-    expect([...kafel('Po terminie').querySelectorAll('.v .rr-kw')].map(x => x.textContent)).toEqual(['15 300,00 zł'])
-    expect(kafel('Po terminie').querySelector('.rr-rozbicie')).toBeNull()
-    expect([...kafel('Należności łącznie').querySelectorAll('.v .rr-kw')].map(x => x.textContent)).toEqual(['≈ 181 148,86 zł'])
-  })
-
-  it('tabela: kolumny Obrót i kg za okres, znacznik „FV bez kwoty (N)”', async () => {
-    mount()
-    await screen.findByText('RONDO GRILL')
-    expect(screen.getByRole('columnheader', { name: /Obrót/ })).toBeTruthy()
-    expect(screen.getByRole('columnheader', { name: /^kg/ })).toBeTruthy()
-    const r = wiersz('RONDO GRILL')
-    expect(within(r).getByText('45 200,40 €')).toBeTruthy()
-    expect(within(r).getByText('5 230 kg')).toBeTruthy()
-    const fv = within(r).getByText('FV bez kwoty (2)')
-    expect(fv.className).toMatch(/tag warn/)
-    expect(fv.closest('.rr-nazwa')).toBeNull() // poza ucinaną nazwą
-    expect(within(wiersz('TESTOWA GASTRONOMIA')).queryByText(/FV bez kwoty/)).toBeNull()
+    await tabela()
+    fireEvent.click(screen.getByRole('button', { name: 'Wpisz wpłatę: RONDO GRILL' }))
+    const dlg = await screen.findByRole('dialog')
+    expect(within(dlg).getByRole('heading').textContent).toContain('Wpłata')
+    expect(api.karta.mock.calls[0][0]).toBe('c1')
+    expect(screen.getByRole('table', { name: 'Kontrahenci z saldami' })).toBeTruthy()
   })
 
   it('zmiana okresu woła lista(od, do) z datami okresu; wybór zapamiętany', async () => {
@@ -158,7 +132,7 @@ describe('Rozrachunki — lista kontrahentów', () => {
     vi.setSystemTime(new Date(2026, 10, 12, 10, 0))
     try {
       mount()
-      await screen.findByText('RONDO GRILL')
+      await tabela()
       expect(api.lista).toHaveBeenLastCalledWith('2026-11-01', '2026-11-30')
       const okres = screen.getByRole('group', { name: 'Okres obrotu i kg' })
       fireEvent.click(within(okres).getByRole('button', { name: 'Poprzedni miesiąc' }))
@@ -181,14 +155,14 @@ describe('Rozrachunki — lista kontrahentów', () => {
         .toEqual({ okres: 'zakres', od: '2026-11-05', do: '2026-11-12' })
       cleanup()
       mount()
-      await screen.findByText('RONDO GRILL')
+      await tabela()
       expect(api.lista).toHaveBeenLastCalledWith('2026-11-05', '2026-11-12')
     } finally { vi.useRealTimers() }
   })
 
   it('chip „Wyłączeni (1)” pokazuje wyłączonych; „Przywróć do rozrachunków” woła API, toast i odświeża listę', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     expect(screen.queryByText('KLIENT PRYWATNY TEST')).toBeNull()
     const chip = screen.getByRole('button', { name: /Wyłączeni/ })
     expect(chip.textContent).toBe('Wyłączeni1')
@@ -220,7 +194,7 @@ describe('Rozrachunki — lista kontrahentów', () => {
     api.karta.mockResolvedValue({ ...SUROWA_KARTA, klient: { ...SUROWA_KARTA.klient, id: 'c8', nazwa: 'NOWY ODBIORCA TEST' }, rozliczenia_otwarte: false,
       otwarcia: { wz: null, fv: null }, dokumenty: { wz: [], fv: [] }, wplaty: [], czeka_na_ceny: [], inna_waluta: [], dziennik: [] })
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     const cmds = ostatnieKomendy(setCmds)
     act(() => { cmds.find(c => c.id === 'dodaj')!.run!() })
     const dlg = await screen.findByRole('dialog')
@@ -241,7 +215,7 @@ describe('Rozrachunki — lista kontrahentów', () => {
     fireEvent.click(otworzK)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(api.karta.mock.calls[api.karta.mock.calls.length - 1]?.[0]).toBe('c8'))
-    expect(screen.getByRole('button', { name: '← Kontrahenci' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Wróć do listy' })).toBeTruthy()
     // Fokus w karcie (nie z powrotem na komendzie „Kontrahent”) — na „Wprowadź saldo otwarcia”.
     const start = await screen.findByRole('button', { name: 'Wprowadź saldo otwarcia' })
     await waitFor(() => expect(document.activeElement).toBe(start))
@@ -252,24 +226,24 @@ describe('Rozrachunki — lista kontrahentów', () => {
     vi.setSystemTime(new Date('2026-11-12T10:00:00'))
     try {
       mount()
-      await screen.findByText('RONDO GRILL')
+      await tabela()
       fireEvent.click(screen.getByRole('button', { name: 'Poprzedni miesiąc' }))
       await waitFor(() => expect(api.lista).toHaveBeenLastCalledWith('2026-10-01', '2026-10-31'))
-      fireEvent.click(screen.getByText('RONDO GRILL'))
+      fireEvent.click(wiersz('RONDO GRILL'))
       await waitFor(() => expect(api.karta).toHaveBeenLastCalledWith('c1', '', '', '2026-10-01', '2026-10-31'))
       const przel = await screen.findByRole('group', { name: 'Okres obrotu i kg' })
       expect(within(przel).getByRole('button', { name: 'Poprzedni miesiąc' }).getAttribute('aria-pressed')).toBe('true')
       // Zmiana na karcie wraca na listę.
       fireEvent.click(within(przel).getByRole('button', { name: 'Ten rok' }))
       await waitFor(() => expect(api.karta).toHaveBeenLastCalledWith('c1', '', '', '2026-01-01', '2026-12-31'))
-      fireEvent.click(screen.getByRole('button', { name: '← Kontrahenci' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Wróć do listy' }))
       await waitFor(() => expect(api.lista).toHaveBeenLastCalledWith('2026-01-01', '2026-12-31'))
     } finally { vi.useRealTimers() }
   })
 
   it('bez komendy „Data startu rozliczeń”; data startu tylko w podtytule; pola listy bez placeholderów', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     const cmds = ostatnieKomendy(setCmds)
     expect(cmds.map(c => c.label)).toEqual(['Odśwież', 'Kontrahent', 'Rachunki do wpłat'])
     expect(cmds.some(c => /Data startu/.test(c.label))).toBe(false)
@@ -288,38 +262,37 @@ describe('Rozrachunki — lista kontrahentów', () => {
     await screen.findByText('ZAGRANICZNY TEST')
     const r = wiersz('ZAGRANICZNY TEST')
     const pig = within(r).getByText('sprawdź walutę')
-    expect(pig.className).toMatch(/tag warn/)
+    expect(pig.className).toMatch(/warn-ink/)
     expect(pig.getAttribute('data-tip')).toMatch(/2 pozycje w innej walucie/)
     expect(r.className).not.toMatch(/closed/)
     expect(wiersz('PUNKT WZOROWY').className).toMatch(/closed/)
   })
 
-  it('klik nagłówka „Saldo łącznie” sortuje od największego dłużnika, drugi klik odwraca; wybór zapamiętany', async () => {
+  it('klik nagłówka „winien” sortuje od największego dłużnika, drugi klik odwraca; wybór zapamiętany', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
+    const naglowek = () => screen.getByRole('button', { name: 'Sortuj: Razem winien' })
     expect(nazwyWierszy()).toEqual(['RONDO GRILL', 'TESTOWA GASTRONOMIA', 'BAR PRZYKŁADOWY', 'PUNKT WZOROWY'])
-    fireEvent.click(screen.getByRole('button', { name: /Saldo łącznie/ }))
-    expect(nazwyWierszy()).toEqual(['RONDO GRILL', 'TESTOWA GASTRONOMIA', 'PUNKT WZOROWY', 'BAR PRZYKŁADOWY'])
-    expect(screen.getByRole('columnheader', { name: /Saldo łącznie/ }).getAttribute('aria-sort')).toBe('ascending')
-    fireEvent.click(screen.getByRole('button', { name: /Saldo łącznie/ }))
+    fireEvent.click(naglowek()); fireEvent.click(naglowek())
     expect(nazwyWierszy()).toEqual(['BAR PRZYKŁADOWY', 'PUNKT WZOROWY', 'TESTOWA GASTRONOMIA', 'RONDO GRILL'])
-    expect(JSON.parse(window.localStorage.getItem('protrima.rozrachunki.sort') ?? 'null')).toEqual({ kol: 'saldo', kier: 'desc' })
+    expect(naglowek().closest('th')?.getAttribute('aria-sort')).toBe('ascending')
+    expect(JSON.parse(window.localStorage.getItem('protrima.rozrachunki.sort') ?? 'null')).toEqual({ kol: 'winien', kier: 'asc' })
     cleanup()
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     expect(nazwyWierszy()).toEqual(['BAR PRZYKŁADOWY', 'PUNKT WZOROWY', 'TESTOWA GASTRONOMIA', 'RONDO GRILL'])
   })
 
   it('filtr „Nadpłaty” zostawia tylko BAR PRZYKŁADOWY; szukanie „rondo” zostawia jeden wiersz, Enter otwiera jego kartę', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     fireEvent.click(screen.getByRole('button', { name: /Nadpłaty/ }))
     expect(nazwyWierszy()).toEqual(['BAR PRZYKŁADOWY'])
     fireEvent.click(screen.getByRole('button', { name: /Wszyscy/ }))
     fireEvent.change(screen.getByLabelText('Szukaj kontrahenta'), { target: { value: 'rondo' } })
     expect(nazwyWierszy()).toEqual(['RONDO GRILL'])
     fireEvent.keyDown(screen.getByLabelText('Szukaj kontrahenta'), { key: 'Enter' }) // jedno trafienie → od razu karta
-    expect(screen.getByRole('button', { name: '← Kontrahenci' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Wróć do listy' })).toBeTruthy()
   })
 
   it('pusta lista → komunikat z podpowiedzią, co zrobić', async () => {
@@ -343,7 +316,7 @@ describe('Rozrachunki — lista kontrahentów', () => {
 
   it('długa nazwa: tekst w osobnym elemencie z wielokropkiem i podpowiedzią, dzwonek poza ucinaną częścią', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     const r = wiersz('RONDO GRILL')
     const nazwa = within(r).getByText('RONDO GRILL')
     expect(nazwa.className).toMatch(/rr-nazwa/)
@@ -358,7 +331,7 @@ describe('Rozrachunki — lista kontrahentów', () => {
     mount()
     expect(await screen.findByText(/Brak połączenia z serwerem/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
-    expect(await screen.findByText('RONDO GRILL')).toBeTruthy()
+    expect(await tabela()).toBeTruthy()
   })
 
   it('WZ bez kontrahenta (1): wybór kontrahenta i „Przypisz” woła przypiszWz, potem odświeża listę', async () => {
@@ -391,15 +364,15 @@ describe('Rozrachunki — lista kontrahentów', () => {
 
   it('klik w wiersz / Enter otwiera kartę w module; „← Kontrahenci” i Esc wracają do listy', async () => {
     mount()
-    fireEvent.click(await screen.findByText('RONDO GRILL'))
+    await tabela(); fireEvent.click(wiersz('RONDO GRILL'))
     expect(screen.queryByRole('table', { name: 'Kontrahenci z saldami' })).toBeNull()
     await waitFor(() => expect(api.karta.mock.calls[0]?.[0]).toBe('c1'))
-    expect(await screen.findByRole('table', { name: 'Faktury' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '← Kontrahenci' }))
+    expect(await screen.findByRole('table', { name: 'Faktury i WZ' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Wróć do listy' }))
     expect(await screen.findByRole('table', { name: 'Kontrahenci z saldami' })).toBeTruthy()
     const r = wiersz('TESTOWA GASTRONOMIA')
     fireEvent.keyDown(r, { key: 'Enter' })
-    expect(screen.getByRole('button', { name: '← Kontrahenci' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Wróć do listy' })).toBeTruthy()
     expect(screen.getAllByText('TESTOWA GASTRONOMIA').length).toBeGreaterThan(0)
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(await screen.findByRole('table', { name: 'Kontrahenci z saldami' })).toBeTruthy()
@@ -407,7 +380,7 @@ describe('Rozrachunki — lista kontrahentów', () => {
 
   it('strzałki przesuwają kursor po wierszach', async () => {
     mount()
-    await screen.findByText('RONDO GRILL')
+    await tabela()
     wiersz('RONDO GRILL').focus()
     fireEvent.keyDown(wiersz('RONDO GRILL'), { key: 'ArrowDown' })
     expect(document.activeElement).toBe(wiersz('TESTOWA GASTRONOMIA'))
@@ -417,9 +390,9 @@ describe('Rozrachunki — lista kontrahentów', () => {
 
   it('„+ Wpłata” na karcie otwiera okno; po zapisie karta i lista się odświeżają, fokus wraca na przycisk', async () => {
     mount()
-    fireEvent.click(await screen.findByText('RONDO GRILL'))
-    await screen.findByRole('table', { name: 'Faktury' })
-    const przycisk = screen.getByRole('button', { name: '+ Wpłata' })
+    await tabela(); fireEvent.click(wiersz('RONDO GRILL'))
+    await screen.findByRole('table', { name: 'Faktury i WZ' })
+    const przycisk = screen.getByRole('button', { name: 'Wpisz wpłatę' })
     przycisk.focus()
     fireEvent.click(przycisk)
     const dlg = await screen.findByRole('dialog')
@@ -431,12 +404,13 @@ describe('Rozrachunki — lista kontrahentów', () => {
     expect(api.dodajWplate).toHaveBeenCalledWith('c1', expect.objectContaining({ kwota: 100 }))
     await waitFor(() => expect(api.karta.mock.calls.length).toBe(kartyPrzed + 1))
     await waitFor(() => expect(api.lista.mock.calls.length).toBe(listyPrzed + 1))
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Wpłata' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Wpisz wpłatę' }))
     // Esc zamyka okno, nie kartę.
-    fireEvent.click(screen.getByRole('button', { name: 'Saldo otwarcia' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Więcej' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Saldo otwarcia' }))
     await screen.findByRole('dialog')
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('button', { name: '← Kontrahenci' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Wróć do listy' })).toBeTruthy()
   })
 })

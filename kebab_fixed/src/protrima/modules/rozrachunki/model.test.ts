@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
-  etykietaStanu, filtruj, kwotaSalda, liczba, mapujKarte, mapujListe, mapujSzczegoly, opisPlatnosci, pigulka, podpowiedzKlienta,
+  etykietaStanu, filtruj, kwotaSalda, liczba, mapujKarte, mapujListe, mapujSzczegoly, opisPlatnosci, podpowiedzKlienta,
   czesciRozliczenia, numerZSeria, rozliczyla, sortuj, symbolWaluty, uporzadkujDziennik, walutyPodsumowania,
   dodajDni, mapujPodglad, opisRozliczenia, poprzedniMiesiac, dni, doGroszy, formaDomyslna, FORMY, mapujHistorieZmian,
   zakresObrotu, opisOkresu, bladZakresu, kilogramy, kandydaciDoDodania, bledyZaleglego, pustyZalegly, ileDokumentow,
-  kafelekKpi, podpisKursu,
+  historiaKonta, kwotaDlugu, udzialFaktur,
   type WierszZaleglego,
   type Kontrahent, type Wplata,
 } from './model'
-import { SUROWA_KARTA, SUROWA_KARTA_PELNA, SUROWA_LISTA, SUROWA_LISTA_Z_KURSEM, SUROWY_DOKUMENT, SUROWY_PODGLAD } from './daneTestowe.fixture'
+import { SUROWA_KARTA, SUROWA_KARTA_PELNA, SUROWA_LISTA, SUROWY_DOKUMENT, SUROWY_PODGLAD } from './daneTestowe.fixture'
 
 const lista = () => mapujListe(SUROWA_LISTA).kontrahenci
 const k = (o: Partial<Kontrahent>): Kontrahent => ({ ...lista()[0], ...o })
@@ -17,14 +17,16 @@ describe('mapujListe — nie gubi pól', () => {
   it('snake_case → camelCase dla wiersza, podsumowania, WZ bez kontrahenta', () => {
     const l = mapujListe(SUROWA_LISTA)
     const r = l.kontrahenci[0]
-    expect(r).toEqual({ id: 'c1', nazwa: 'RONDO GRILL', nip: 'HU99000001', waluta: 'EUR', saldoWz: -8409.5, saldoFv: -30038.2, saldo: -38447.7,
+    expect(r).toMatchObject({ id: 'c1', nazwa: 'RONDO GRILL', nip: 'HU99000001', waluta: 'EUR', saldoWz: -8409.5, saldoFv: -30038.2, saldo: -38447.7,
       poTerminie: 15689.5, najstarszaDni: 13, najblizszyTerminDni: 1, stan: 'po_terminie', przypomnienie: true, innaWaluta: 0,
       obrot: 45200.4, kg: 5230, fvBezKwoty: 2 })
     expect(r.saldoWz).toBe(-8409.5)
     expect(r.najstarszaDni).toBe(13)
+    expect(r.wz).toEqual({ doZaplaty: 8409.5, poTerminie: 8409.5, nadplata: 0, najstarszaDni: 13, kg: 1569 })
+    expect(l.podsumowanie.EUR).toMatchObject({ do7dni: 12342.2, wplynelo: 24575, wiek: [7280, 8409.5, 0], fv: { doZaplaty: 30038.2, poTerminie: 7280, kg: 3661 } })
     expect(l.kontrahenci[1].najblizszyTerminDni).toBeNull()
     expect(l.start).toBe('2026-11-09')
-    expect(l.podsumowanie.EUR).toEqual({ naleznosci: 38447.7, poTerminie: 15689.5, gotowkaWz: 8409.5, nadplaty: 0, obrot: 45200.4, kg: 5230 })
+    expect(l.podsumowanie.EUR).toMatchObject({ naleznosci: 38447.7, poTerminie: 15689.5, gotowkaWz: 8409.5, nadplaty: 0, obrot: 45200.4, kg: 5230 })
     expect(l.wylaczeni).toEqual([{ id: 'c7', nazwa: 'KLIENT PRYWATNY TEST', nip: '', waluta: 'PLN' }])
     expect(l.bezKontrahenta).toEqual([{ id: 'd1', numer: 'WZ 07/11', data: '2026-11-07', kwota: 1250.4, waluta: 'PLN', nabywca: 'NABYWCA TESTOWY' }])
     expect(l.innaWaluta).toBe(2)
@@ -32,8 +34,7 @@ describe('mapujListe — nie gubi pól', () => {
       .kontrahenci[0]).toMatchObject({ innaWaluta: 3, stan: 'sprawdz_walute' })
   })
   it('pusta / uszkodzona odpowiedź → puste listy zamiast wyjątku', () => {
-    expect(mapujListe(null)).toEqual({ start: '', podsumowanie: {}, kontrahenci: [], bezKontrahenta: [], innaWaluta: 0, wylaczeni: [],
-      przeliczenie: { kurs: null, naleznosci: null, poTerminie: null, obrot: null, nadplaty: null } })
+    expect(mapujListe(null)).toEqual({ start: '', podsumowanie: {}, kontrahenci: [], bezKontrahenta: [], innaWaluta: 0, wylaczeni: [] })
   })
 })
 
@@ -97,22 +98,6 @@ describe('mapujHistorieZmian — historia zmian klienta', () => {
   })
 })
 
-describe('pigulka — stan kontrahenta w kształcie', () => {
-  it('każdy stan ma swój tekst i ton', () => {
-    expect(pigulka(k({ stan: 'po_terminie', najstarszaDni: 41 }))).toEqual({ tekst: '41 dni po terminie', ton: 'late' })
-    expect(pigulka(k({ stan: 'po_terminie', najstarszaDni: 1 }))).toEqual({ tekst: '1 dzień po terminie', ton: 'late' })
-    expect(pigulka(k({ stan: 'w_terminie', najblizszyTerminDni: 0 }))).toEqual({ tekst: 'termin dziś', ton: 'soon' })
-    expect(pigulka(k({ stan: 'w_terminie', najblizszyTerminDni: 1 }))).toEqual({ tekst: 'termin jutro', ton: 'soon' })
-    expect(pigulka(k({ stan: 'w_terminie', najblizszyTerminDni: 3 }))).toEqual({ tekst: 'termin za 3 dni', ton: 'soon' })
-    expect(pigulka(k({ stan: 'w_terminie', najblizszyTerminDni: 4 }))).toEqual({ tekst: 'w terminie', ton: 'ok' })
-    expect(pigulka(k({ stan: 'w_terminie', najblizszyTerminDni: null }))).toEqual({ tekst: 'w terminie', ton: 'ok' })
-    expect(pigulka(k({ stan: 'nadplata' }))).toEqual({ tekst: 'nadpłata', ton: 'ok' })
-    expect(pigulka(k({ stan: 'rozliczony' }))).toEqual({ tekst: 'rozliczony', ton: 'zero' })
-    // Klient zagraniczny z domyślnym PLN: same pozycje w EUR — nie „rozliczony”.
-    expect(pigulka(k({ stan: 'sprawdz_walute', innaWaluta: 2 }))).toEqual({ tekst: 'sprawdź walutę', ton: 'soon' })
-  })
-})
-
 describe('etykietaStanu — stan dokumentu', () => {
   it('zapłacona, po terminie, dziś, jutro, za N dni; częściowo z dopiskiem', () => {
     expect(etykietaStanu({ kod: 'zaplacony', dni: 9, czesciowo: false })).toEqual({ tekst: 'zapłacona po 9 dniach', ton: 'zero' })
@@ -129,10 +114,10 @@ describe('etykietaStanu — stan dokumentu', () => {
 })
 
 describe('sortuj', () => {
-  it('po saldzie rosnąco — największy dłużnik pierwszy; malejąco odwrotnie; nie rusza wejścia', () => {
+  it('po kwocie do zapłaty malejąco — największy dłużnik pierwszy; rosnąco odwrotnie; nie rusza wejścia', () => {
     const l = lista()
-    expect(sortuj(l, 'saldo', 'asc').map(x => x.nazwa)).toEqual(['RONDO GRILL', 'TESTOWA GASTRONOMIA', 'PUNKT WZOROWY', 'BAR PRZYKŁADOWY'])
-    expect(sortuj(l, 'saldo', 'desc')[0].nazwa).toBe('BAR PRZYKŁADOWY')
+    expect(sortuj(l, 'winien', 'desc').map(x => x.nazwa)).toEqual(['RONDO GRILL', 'TESTOWA GASTRONOMIA', 'BAR PRZYKŁADOWY', 'PUNKT WZOROWY'])
+    expect(sortuj(l, 'winien', 'asc')[0].nazwa).toBe('BAR PRZYKŁADOWY')
     expect(l[0].nazwa).toBe('RONDO GRILL')
   })
   it('po nazwie po polsku, po najstarszej zaległości', () => {
@@ -187,36 +172,36 @@ describe('kwotaSalda — znak salda', () => {
   })
 })
 
-describe('przeliczenie na złotówki (D14)', () => {
-  it('mapuje kurs NBP i kwoty *_pln; podsumowanie zostaje tylko z walutami', () => {
-    const l = mapujListe(SUROWA_LISTA_Z_KURSEM)
-    expect(Object.keys(l.podsumowanie)).toEqual(['PLN', 'EUR'])
-    expect(l.przeliczenie).toEqual({ kurs: { kurs: 4.2512, tabela: '221/A/NBP/2026', data: '2026-11-12' },
-      naleznosci: 181148.86, poTerminie: 81999.2, obrot: 213155.94, nadplaty: 350 })
+describe('podział na faktury i WZ', () => {
+  it('lista: księgi osobno, winien = suma; stary serwer bez podziału — dług z salda', () => {
+    const [a, , c] = mapujListe(SUROWA_LISTA).kontrahenci
+    expect([a.fv.doZaplaty, a.wz.doZaplaty, a.winien]).toEqual([30038.2, 8409.5, 38447.7])
+    expect([c.winien, c.wz.nadplata]).toEqual([0, 350])
   })
-  it('brak kursu → null (nie zero)', () => {
-    expect(mapujListe(SUROWA_LISTA).przeliczenie).toEqual({ kurs: null, naleznosci: null, poTerminie: null, obrot: null, nadplaty: null })
+  it('udział faktur w kg: 70 z 100; nic nie sprzedano — null', () => {
+    expect(udzialFaktur(700, 300)).toBe(70)
+    expect(udzialFaktur(0, 0)).toBeNull()
+    expect(udzialFaktur(-5, 100)).toBe(0)
   })
-  it('podpis kursu: kurs z 4 miejscami po przecinku, numer tabeli i data po polsku', () => {
-    expect(podpisKursu({ kurs: 4.25, tabela: '221/A/NBP/2026', data: '2026-11-12' })).toBe('kurs NBP 4,2500 · tabela 221/A/NBP/2026 z 12.11.2026')
-    expect(podpisKursu({ kurs: 4.2512, tabela: '', data: '2026-11-12' })).toBe('kurs NBP 4,2512 z 12.11.2026')
-  })
-  it('kafelekKpi: dwie waluty i kurs → ≈ zł z rozbiciem; bez kursu → osobno z flagą; jedna waluta → sama', () => {
-    const z = mapujListe(SUROWA_LISTA_Z_KURSEM)
-    expect(kafelekKpi(z, 'naleznosci', ['PLN', 'EUR'])).toEqual({ kwoty: ['≈ 181 148,86 zł'], wZlotowkach: true,
-      rozbicie: '17 700,00 zł · 38 447,70 €', brakKursu: false })
-    expect(kafelekKpi(mapujListe(SUROWA_LISTA), 'naleznosci', ['PLN', 'EUR'])).toEqual({ kwoty: ['17 700,00 zł', '38 447,70 €'],
-      wZlotowkach: false, rozbicie: null, brakKursu: true })
-    expect(kafelekKpi(z, 'nadplaty', ['PLN', 'EUR'])).toEqual({ kwoty: ['350,00 zł'], wZlotowkach: false, rozbicie: null, brakKursu: false })
-    // same zera — kwota zero w pierwszej walucie
-    const zera = mapujListe({ ...SUROWA_LISTA, podsumowanie: { EUR: { naleznosci: 0 } } })
-    expect(kafelekKpi(zera, 'naleznosci', ['EUR']).kwoty).toEqual(['0,00 €'])
+})
+
+describe('historia konta', () => {
+  it('najnowsze na górze, dług liczony wstecz od dzisiejszego salda; stan początkowy tłumaczy resztę', () => {
+    const k = mapujKarte({ ...SUROWA_KARTA, saldo: { ...SUROWA_KARTA.saldo, lacznie: -500 }, dokumenty: { wz: [], fv: [
+      { id: 'a', numer: 'FV 1', data: '2026-10-01', kwota: 1000, zostalo: 0, stan: { kod: 'zaplacony' } },
+      { id: 'b', numer: 'FV 2', data: '2026-10-05', kwota: 600, zostalo: 500, stan: { kod: 'w_terminie' } },
+      { id: 'c', numer: 'FV 3', data: '2026-10-06', kwota: null, stan: { kod: 'czeka_na_kwote' } }] },
+      wplaty: [{ id: 'w', ksiega: 'fv', forma: 'przelew', kwota: 1000, data: '2026-10-05', przydzialy: [], reszta: 0 }] })
+    const h = historiaKonta(k)
+    expect(h.ruchy.map(r => [r.id, r.zmiana, r.dlugPo])).toEqual([['w', -1000, 500], ['b', 600, 1500], ['a', 1000, 900]])
+    expect(h.naPoczatku).toBe(-100)
+    expect([kwotaDlugu(500, 'EUR'), kwotaDlugu(-100, 'EUR')]).toEqual(['500,00 €', 'nadpłata 100,00 €'])
   })
 })
 
 describe('walutyPodsumowania — kafelek waluty tylko, gdy ma liczby', () => {
   it('waluta z samymi zerami znika', () => {
-    expect(walutyPodsumowania(mapujListe(SUROWA_LISTA))).toEqual(['PLN', 'EUR'])
+    expect(walutyPodsumowania(mapujListe(SUROWA_LISTA))).toEqual(['EUR', 'PLN'])
     const sameEur = mapujListe({ ...SUROWA_LISTA, podsumowanie: { ...SUROWA_LISTA.podsumowanie, PLN: { naleznosci: 0, po_terminie: 0, gotowka_wz: 0, nadplaty: 0 } } })
     expect(walutyPodsumowania(sameEur)).toEqual(['EUR'])
   })

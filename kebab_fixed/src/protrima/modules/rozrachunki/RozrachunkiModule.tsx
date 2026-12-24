@@ -10,12 +10,13 @@ import { useApi } from '@/hooks/useApi'
 import { clientsApi, rozliczeniaApi } from '@/lib/api'
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
 import {
-  ETYKIETA_OKRESU_OBROTU, FILTRY, KLASA_TONU, KOLUMNY, PIERWSZY_KIERUNEK, bladZakresu, dzisIso, filtruj, kandydaciDoDodania, kilogramy,
-  kafelekKpi, kwotaSalda, mapujListe, podpisKursu, opisOkresu, pigulka, podpowiedzKlienta, pozycje, sortuj, walutyPodsumowania, zakresObrotu, znakSalda,
-  type Filtr, type Kierunek, type Kolumna, type Kontrahent, type KafelekKpi, type ListaRozliczen, type Wylaczony, type WyborOkresuObrotu, type WzBezKontrahenta,
+  ETYKIETA_OKRESU_OBROTU, FILTRY, KOLUMNY, bladZakresu, dni, dzisIso, filtruj, kandydaciDoDodania, kilogramy, kwotaDlugu,
+  mapujKarte, mapujListe, opisOkresu, pierwszyKierunek, podpowiedzKlienta, pozycje, sortuj, udzialFaktur, zakresObrotu, znakSalda,
+  type Filtr, type Kierunek, type Kolumna, type Kontrahent, type KsiegaKlienta, type Wylaczony, type WyborOkresuObrotu, type WzBezKontrahenta,
 } from './model'
+import { DoZrobienia, FakturyIWz, Najwazniejsze, Wiek } from './Przeglad'
 import { KartaKlienta, type Okno } from './KartaKlienta'
-import { WyborOkresu, klasaSalda, klasaZaleglosci, pamiec, tekstBledu, useOkresObrotu } from './wspolne'
+import { WyborOkresu, pamiec, tekstBledu, useOkresObrotu } from './wspolne'
 import { WplataDialog } from './WplataDialog'
 import { FakturaDialog } from './FakturaDialog'
 import { OtwarcieDialog } from './OtwarcieDialog'
@@ -35,26 +36,31 @@ const czytajSort = (): Sort => {
 const czytajFiltr = (): Filtr => { const f = pamiec.czytaj(KLUCZ_FILTR) as Filtr | null; return f && FILTRY.includes(f) ? f : 'wszyscy' }
 
 const ETYKIETA_FILTRA: Record<Filtr, string> = {
-  wszyscy: 'Wszyscy', poTerminie: 'Po terminie', nadplaty: 'Nadpłaty', przypomnienia: 'Przypomnienia', PLN: 'PLN', EUR: 'EUR',
+  wszyscy: 'Wszyscy', poTerminie: 'Po terminie', tydzien: 'Termin w tym tygodniu', nadplaty: 'Nadpłaty', przypomnienia: 'Przypomnienia', EUR: 'Euro', PLN: 'Złotówki',
 }
-const KOLUMNY_TABELI: Array<{ kol: Kolumna; label: string; num?: boolean; tip?: string; okres?: boolean }> = [
-  { kol: 'nazwa', label: 'Kontrahent' },
-  { kol: 'waluta', label: 'Waluta' },
-  { kol: 'saldoWz', label: 'Saldo WZ', num: true, tip: 'Księga WZ — minus: klient winien, plus: nadpłata' },
-  { kol: 'saldoFv', label: 'Saldo FV', num: true, tip: 'Księga faktur — minus: klient winien, plus: nadpłata' },
-  { kol: 'saldo', label: 'Saldo łącznie', num: true },
-  { kol: 'poTerminie', label: 'Po terminie', num: true, tip: 'Niezapłacona reszta dokumentów po terminie płatności' },
-  { kol: 'najstarszaDni', label: 'Najstarsza zaległość' },
-  { kol: 'obrot', label: 'Obrót', num: true, okres: true },
-  { kol: 'kg', label: 'kg', num: true, okres: true },
+/** Pierwsza kolumna w grupie dostaje kreskę — faktury, WZ i razem czyta się jako trzy bloki. */
+const KOLUMNY_TABELI: Array<{ kol: Kolumna; label: string; opis: string; num?: boolean; grupa?: boolean; okres?: boolean }> = [
+  { kol: 'nazwa', label: 'Klient', opis: 'Klient' },
+  { kol: 'fvDoZaplaty', label: 'do zapłaty', opis: 'Faktury do zapłaty', num: true, grupa: true },
+  { kol: 'fvPoTerminie', label: 'po terminie', opis: 'Faktury po terminie', num: true },
+  { kol: 'fvKg', label: 'kg', opis: 'Kilogramy na faktury', num: true, okres: true },
+  { kol: 'wzDoZaplaty', label: 'do zapłaty', opis: 'WZ do zapłaty', num: true, grupa: true },
+  { kol: 'wzPoTerminie', label: 'po terminie', opis: 'WZ po terminie', num: true },
+  { kol: 'wzKg', label: 'kg', opis: 'Kilogramy na WZ', num: true, okres: true },
+  { kol: 'winien', label: 'winien', opis: 'Razem winien', num: true, grupa: true },
+  { kol: 'najstarszaDni', label: 'termin', opis: 'Spóźnienie albo najbliższy termin' },
+  { kol: 'udzialFv', label: 'FV : WZ', opis: 'Stosunek faktur do WZ w kilogramach', num: true, okres: true },
+  { kol: 'ostatniaWplata', label: 'ostatnia wpłata', opis: 'Ostatnia wpłata' },
 ]
-const KOLUMN = KOLUMNY_TABELI.length
+/** Kolumny tabeli i przycisk „Wpłata”. */
+const KOLUMN = KOLUMNY_TABELI.length + 1
 /**
  * Rozrachunki — salda odbiorców z WZ i faktur (zastępuje arkusz biura):
  * sumy osobno PLN i EUR, filtry, sortowanie (zapamiętane), WZ bez kontrahenta
  * do przypisania, karta klienta wewnątrz modułu. Salda liczy serwer.
  */
 export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
+  const app = useApp()
   const dzis = dzisIso()
   const [okresWybor, setOkresWybor] = useOkresObrotu()
   // Zły własny zakres (brak daty, „do” przed „od”) — zostaje ostatni poprawny, bez zapytania do serwera.
@@ -83,7 +89,7 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
   const wierszDom = (id: string) => [...(tbodyRef.current?.querySelectorAll<HTMLElement>('tr[data-id]') ?? [])].find(r => r.dataset.id === id)
   const setFiltr = (f: Filtr) => { setFiltrStan(f); setWylaczeniOn(false); pamiec.zapisz(KLUCZ_FILTR, f === 'wszyscy' ? null : f) }
   const klikNaglowka = (kol: Kolumna) => {
-    const pierwszy = PIERWSZY_KIERUNEK[kol]
+    const pierwszy = pierwszyKierunek(kol)
     // Pierwszy klik — kierunek najbardziej przydatny dla kolumny, drugi odwraca, trzeci wraca do kolejności serwera.
     const nowy: Sort = sort?.kol !== kol ? { kol, kier: pierwszy }
       : sort.kier === pierwszy ? { kol, kier: pierwszy === 'asc' ? 'desc' : 'asc' } : null
@@ -104,6 +110,15 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
   const okresSlowem = `${ETYKIETA_OKRESU_OBROTU[okresOk.okres]} · ${opisOkresu(okresOk, dzis, l?.start ?? '')}`
 
   const otworz = (k: Kontrahent) => { setKursor(k.id); setNowyZKartoteki(false); setWybrany(k.id) }
+  // „Wpłata” prosto z listy: okno potrzebuje dokumentów klienta, więc najpierw jego karta.
+  const [wplataDla, setWplataDla] = useState<string | null>(null)
+  const wpiszWplate = async (k: Kontrahent) => {
+    if (wplataDla) return
+    setWplataDla(k.id); setKursor(k.id)
+    try { setOknoKarty({ rodzaj: 'wplata', karta: mapujKarte(await rozliczeniaApi.karta(k.id, '', '', z.od, z.do)) }) }
+    catch (e) { app.toast({ kind: 'warn', title: `Nie udało się otworzyć wpłaty dla ${k.nazwa}`, detail: tekstBledu(e, 'spróbuj ponownie') }) }
+    finally { setWplataDla(null) }
+  }
   // Kontrahent z kartoteki bez rozrachunków: karta (pusta) w module — tam saldo otwarcia, potem jest na liście.
   const otworzNowego = (id: string, nazwa: string) => { setOkno(null); setNazwaNowego(nazwa); setNowyZKartoteki(true); setWybrany(id) }
   // Powrót z karty — lista po cichu się odświeża (wpłata, wpis w dzienniku mogły zmienić saldo i przypomnienia).
@@ -156,7 +171,7 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
       e.preventDefault()
       const k = widoczni[Math.max(0, Math.min(widoczni.length - 1, cel))]
       if (k) wierszDom(k.id)?.focus()
-    } else if (e.key === 'Enter') { e.preventDefault(); otworz(widoczni[i]) }
+    } else if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); otworz(widoczni[i]) }
   }
   // Z pola szukania: strzałka w dół — na pierwszy wiersz, Enter przy jednym trafieniu — od razu karta.
   const naSzukaniu = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -187,19 +202,16 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }} hidden={!!wybrany}>
         <div className="dock-pad rr">
           {blad}
-          {l && (
-            <div className="rr-okres-pasek">
-              <span className="rr-okres-tyt">Obrót i kg za</span>
-              <WyborOkresu wybor={okresWybor} onChange={zmienOkres} dzis={dzis} opis={opisWybranego} />
-            </div>
+          {l && <Najwazniejsze l={l} dzis={dzis} okres={okresSlowem} />}
+          {l && wszyscy.length > 0 && (
+            <FakturyIWz l={l} okres={<WyborOkresu wybor={okresWybor} onChange={zmienOkres} dzis={dzis} opis={opisWybranego} />} />
           )}
-          {l && <Sumy l={l} okres={okresSlowem} />}
 
           {l && (wszyscy.length > 0 || wylaczeni.length > 0) && (
             <div className="rr-bar">
               <div className="rr-chips" role="group" aria-label="Filtr kontrahentów">
                 {FILTRY.filter(f => f === filtr || ['wszyscy', 'poTerminie', 'nadplaty'].includes(f) || (liczniki[f] > 0
-                  && (f === 'przypomnienia' || (liczniki.PLN > 0 && liczniki.EUR > 0)))).map(f => (
+                  && (f === 'przypomnienia' || f === 'tydzien' || (liczniki.PLN > 0 && liczniki.EUR > 0)))).map(f => (
                   <button key={f} type="button" className={`chip${filtr === f && !pokazWylaczonych ? ' on' : ''}`} aria-pressed={filtr === f && !pokazWylaczonych} onClick={() => setFiltr(f)}>
                     {ETYKIETA_FILTRA[f]}<span className={`count${f === 'poTerminie' && liczniki[f] ? ' crit' : f === 'przypomnienia' && liczniki[f] ? ' warn' : ''}`}>{liczniki[f]}</span>
                   </button>
@@ -236,25 +248,29 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
                 Rozliczenia liczą się od {dataPl(l.start)}. Wycenione WZ wystawione od tego dnia pojawią się tu same,
                 a stan z arkusza wpiszesz jako saldo otwarcia klienta.</Pusto>
             : (l || res.loading) && (
-              <div className="box">
-                <table className="tbl rr-tbl" aria-label="Kontrahenci z saldami">
-                  <thead><tr>
-                    {KOLUMNY_TABELI.map(c => {
-                      const on = sort?.kol === c.kol
-                      return (
-                        <th key={c.kol} className={c.num ? 'num' : undefined} aria-sort={on ? (sort!.kier === 'asc' ? 'ascending' : 'descending') : undefined}>
-                          <button type="button" className="rr-th" onClick={() => klikNaglowka(c.kol)} data-tip={c.okres ? `${c.label === 'kg' ? 'Sprzedane kg' : 'Obrót brutto'} · ${okresSlowem}` : c.tip}>
-                            {c.label}<span className="sort" aria-hidden="true">{on ? (sort!.kier === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : null}</span>
-                          </button>
-                        </th>
-                      )
-                    })}
-                  </tr></thead>
+              <div className="box rr-lista">
+                <table className="tbl rr-tbl rr-klienci" aria-label="Kontrahenci z saldami">
+                  <thead>
+                    <tr className="rr-grupy"><th /><th colSpan={3} className="g">Faktury</th><th colSpan={3} className="g">WZ</th><th colSpan={5} className="g">Razem</th></tr>
+                    <tr>
+                      {KOLUMNY_TABELI.map(c => {
+                        const on = sort?.kol === c.kol
+                        return (
+                          <th key={c.kol} className={`${c.num ? 'num' : ''}${c.grupa ? ' g' : ''}`} aria-label={c.opis} aria-sort={on ? (sort!.kier === 'asc' ? 'ascending' : 'descending') : undefined}>
+                            <button type="button" className="rr-th" aria-label={`Sortuj: ${c.opis}`} onClick={() => klikNaglowka(c.kol)} data-tip={c.okres ? `${c.opis} · ${okresSlowem}` : c.opis}>
+                              {c.label}<span className="sort" aria-hidden="true">{on ? (sort!.kier === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : null}</span>
+                            </button>
+                          </th>
+                        )
+                      })}
+                      <th aria-label="Wpłata" />
+                    </tr>
+                  </thead>
                   <tbody ref={tbodyRef}>
                     {res.loading && !l && <SzkieletWierszy kolumny={KOLUMN} wiersze={6} />}
                     {widoczni.map((k, i) => (
                       <WierszKontrahenta key={k.id} k={k} zebra={i % 2 === 1} tabIndex={k.id === kursorWidoczny ? 0 : -1}
-                        onOtworz={() => otworz(k)} onFocus={() => setKursor(k.id)} onKey={e => naWierszu(e, i)} />
+                        dzis={dzis} onOtworz={() => otworz(k)} onWplata={() => void wpiszWplate(k)} czeka={wplataDla === k.id} onFocus={() => setKursor(k.id)} onKey={e => naWierszu(e, i)} />
                     ))}
                     {l && widoczni.length === 0 && (
                       <tr><td colSpan={KOLUMN}>
@@ -267,6 +283,12 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
                 </table>
               </div>
             )}
+          {l && wszyscy.length > 0 && !pokazWylaczonych && (
+            <div className="rr-dwa">
+              <DoZrobienia l={l} onKlient={otworz} onFiltr={setFiltr} onOdswiez={odswiez} />
+              <Wiek l={l} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -293,104 +315,57 @@ function OknoKarty({ o, onClose, onZapisano, onOdswiez }: { o: Okno; onClose: ()
   }
 }
 
-function WierszKontrahenta({ k, zebra, tabIndex, onOtworz, onFocus, onKey }: {
-  k: Kontrahent; zebra: boolean; tabIndex: number
-  onOtworz: () => void; onFocus: () => void; onKey: (e: React.KeyboardEvent<HTMLTableRowElement>) => void
+/** Kwoty i kilogramy jednej księgi klienta; pusta komórka zamiast zer — oko łapie tylko to, co jest do zapłaty. */
+function KomorkiKsiegi({ ks, waluta }: { ks: KsiegaKlienta; waluta: string }) {
+  return (
+    <>
+      <td className="num g">{znakSalda(ks.doZaplaty) > 0 ? kwota(ks.doZaplaty, waluta) : znakSalda(ks.nadplata) > 0 ? <span className="ok-ink">{kwotaDlugu(-ks.nadplata, waluta)}</span> : <span className="faint">–</span>}</td>
+      <td className={`num${znakSalda(ks.poTerminie) > 0 ? ' crit-ink' : ' faint'}`}>{znakSalda(ks.poTerminie) > 0 ? kwota(ks.poTerminie, waluta) : '–'}</td>
+      <td className={`num rr-okres-td${Math.round(ks.kg * 10) === 0 ? ' faint' : ''}`}>{Math.round(ks.kg * 10) === 0 ? '–' : kilogramy(ks.kg).replace(/ kg$/, '')}</td>
+    </>
+  )
+}
+
+/** Termin słowami: spóźnienie na czerwono, bliski termin wyraźnie, reszta spokojnie. */
+function terminKlienta(k: Kontrahent): { tekst: string; klasa: string } {
+  if (k.stan === 'sprawdz_walute') return { tekst: 'sprawdź walutę', klasa: 'warn-ink' }
+  if (znakSalda(k.poTerminie) > 0) return { tekst: `${dni(k.najstarszaDni)} po terminie`, klasa: 'crit-ink' }
+  const d = k.najblizszyTerminDni
+  if (d == null) return { tekst: '–', klasa: 'faint' }
+  if (d === 0) return { tekst: 'dziś', klasa: 'warn-ink' }
+  if (d === 1) return { tekst: 'jutro', klasa: 'warn-ink' }
+  return { tekst: `za ${d} dni`, klasa: '' }
+}
+
+function WierszKontrahenta({ k, zebra, tabIndex, dzis, czeka, onOtworz, onWplata, onFocus, onKey }: {
+  k: Kontrahent; zebra: boolean; tabIndex: number; dzis: string
+  /** Wczytuje się karta do okna wpłaty. */
+  czeka: boolean
+  onOtworz: () => void; onWplata: () => void; onFocus: () => void; onKey: (e: React.KeyboardEvent<HTMLTableRowElement>) => void
 }) {
-  const p = pigulka(k)
+  const t = terminKlienta(k)
+  const u = udzialFaktur(k.fv.kg, k.wz.kg)
+  const nadplata = k.fv.nadplata + k.wz.nadplata
+  const razem = znakSalda(k.winien) > 0 ? kwota(k.winien, k.waluta) : znakSalda(nadplata) > 0 ? kwotaDlugu(-nadplata, k.waluta) : 'nic'
   return (
     <tr className={`row click${zebra ? ' zebra' : ''}${k.stan === 'rozliczony' ? ' closed' : ''}`} data-id={k.id} data-nazwa={k.nazwa}
-      tabIndex={tabIndex} onClick={onOtworz} onFocus={onFocus} onKeyDown={onKey} aria-label={`${k.nazwa}, saldo ${kwotaSalda(k.saldo, k.waluta)}, ${p.tekst}`}>
+      tabIndex={tabIndex} onClick={onOtworz} onFocus={onFocus} onKeyDown={onKey} aria-label={`${k.nazwa}, winien ${razem}, ${t.tekst}`}>
       <td className="rr-nazwa-td">
         <span className="rr-nazwa-w">
           <span className="rr-nazwa" title={k.nip ? `${k.nazwa} · NIP ${k.nip}` : k.nazwa}>{k.nazwa}</span>
-          {k.przypomnienie && <span className="rr-dzwonek" role="img" aria-label="Przypomnienie na dziś" data-tip="Przypomnienie w dzienniku na dziś — zajrzyj do karty"><BellRing size={14} /></span>}
-          {k.fvBezKwoty > 0 && <span className="tag warn rr-fv-bez" data-tip="Faktury z papierów kursu czekają na kwotę — wpisz ją na karcie klienta. Do salda wejdą dopiero z kwotą.">FV bez kwoty ({k.fvBezKwoty})</span>}
+          {k.przypomnienie && <span className="rr-dzwonek" role="img" aria-label="Przypomnienie na dziś" data-tip="Przypomnienie w notatkach na dziś — zajrzyj do karty"><BellRing size={14} /></span>}
+          {k.fvBezKwoty > 0 && <span className="tag warn rr-fv-bez" data-tip="Tyle faktur nie ma jeszcze kwoty — dług jest większy, niż widać">+{k.fvBezKwoty} FV bez kwoty</span>}
         </span>
       </td>
-      <td><span className="cc rr-waluta">{k.waluta}</span></td>
-      <td className={`num${klasaSalda(k.saldoWz)}`}>{kwotaSalda(k.saldoWz, k.waluta)}</td>
-      <td className={`num${klasaSalda(k.saldoFv)}`}>{kwotaSalda(k.saldoFv, k.waluta)}</td>
-      <td className={`num rr-saldo${klasaSalda(k.saldo)}`}>{kwotaSalda(k.saldo, k.waluta)}</td>
-      <td className={`num${klasaZaleglosci(k.poTerminie) || ' faint'}`}>{znakSalda(k.poTerminie) > 0 ? kwota(k.poTerminie, k.waluta) : '–'}</td>
-      <td><span className={`tag ${KLASA_TONU[p.ton]}`}
-        data-tip={k.stan === 'sprawdz_walute' ? `${pozycje(k.innaWaluta)} w innej walucie niż ${k.waluta} — poza saldem. Sprawdź walutę klienta w Ustawieniach karty.` : undefined}>{p.tekst}</span></td>
-      <td className={`num rr-okres-td${znakSalda(k.obrot) === 0 ? ' faint' : ''}`}>{znakSalda(k.obrot) === 0 ? '–' : kwota(k.obrot, k.waluta)}</td>
-      <td className={`num rr-okres-td${Math.round(k.kg * 10) === 0 ? ' faint' : ''}`}>{Math.round(k.kg * 10) === 0 ? '–' : kilogramy(k.kg)}</td>
+      <KomorkiKsiegi ks={k.fv} waluta={k.waluta} />
+      <KomorkiKsiegi ks={k.wz} waluta={k.waluta} />
+      <td className={`num g rr-saldo${znakSalda(k.winien) <= 0 ? znakSalda(nadplata) > 0 ? ' ok-ink' : ' faint' : ''}`}>{razem}</td>
+      <td className={t.klasa} data-tip={k.stan === 'sprawdz_walute' ? `${pozycje(k.innaWaluta)} w innej walucie niż ${k.waluta} — poza długiem. Sprawdź walutę klienta w Ustawieniach.` : undefined}>{t.tekst}</td>
+      <td className={`num rr-okres-td${u == null ? ' faint' : ''}`}>{u == null ? '–' : `${u} : ${100 - u}`}</td>
+      <td className={`tnum${k.ostatniaWplata ? '' : ' faint'}`}>{k.ostatniaWplata ? dataPl(k.ostatniaWplata).slice(0, k.ostatniaWplata.slice(0, 4) === dzis.slice(0, 4) ? 5 : 10) : 'brak'}</td>
+      <td className="r"><button type="button" className="btn sm" tabIndex={-1} disabled={czeka} aria-label={`Wpisz wpłatę: ${k.nazwa}`}
+        onClick={e => { e.stopPropagation(); onWplata() }}>{czeka ? '…' : 'Wpłata'}</button></td>
     </tr>
-  )
-}
-
-const ZERO = { naleznosci: 0, poTerminie: 0, gotowkaWz: 0, nadplaty: 0, obrot: 0, kg: 0 }
-
-/**
- * Kafelki KPI (D6, D14): należności i po terminie (stan na dziś), obrót i sprzedane kg (za wybrany okres).
- * Przy dwóch walutach główna liczba to suma w złotówkach po kursie NBP (`≈`), pod nią rozbicie zł · €;
- * kurs (tabela, data) raz, w pasku pod kafelkami. Bez kursu — kwoty osobno, z dopiskiem. Jedna waluta —
- * sama kwota. kg razem. Gotówka z WZ i nadpłaty w pasku podpisu. Same zera — bez kafelków.
- */
-function Sumy({ l, okres }: { l: ListaRozliczen; okres: string }) {
-  const waluty = walutyPodsumowania(l)
-  if (!waluty.length) return null
-  const suma = (w: string) => l.podsumowanie[w] ?? ZERO
-  const nadplacajacy = l.kontrahenci.filter(k => znakSalda(k.saldoWz) > 0 || znakSalda(k.saldoFv) > 0).length
-  const poTerminieIlu = l.kontrahenci.filter(k => znakSalda(k.poTerminie) > 0).length
-  const nadplaty = waluty.filter(w => znakSalda(suma(w).nadplaty) > 0)
-  const gotowka = waluty.filter(w => znakSalda(suma(w).gotowkaWz) > 0)
-  const zaleglosc = waluty.some(w => znakSalda(suma(w).poTerminie) > 0)
-  const kg = waluty.reduce((a, w) => a + suma(w).kg, 0)
-  const kupujacy = l.kontrahenci.filter(k => Math.round(k.kg * 10) !== 0).length
-  const naleznosci = kafelekKpi(l, 'naleznosci', waluty)
-  const poTerminie = kafelekKpi(l, 'poTerminie', waluty)
-  const obrot = kafelekKpi(l, 'obrot', waluty)
-  const kafle = [naleznosci, poTerminie, obrot]
-  const kurs = l.przeliczenie.kurs && kafle.some(k => k.wZlotowkach) ? podpisKursu(l.przeliczenie.kurs) : null
-  const brakKursu = kafle.some(k => k.brakKursu)
-  return (
-    <div className="rr-sumy-w" role="group" aria-label="Sumy rozrachunków">
-      <div className="rr-sumy">
-        <div className="rr-sum">
-          <span className="k">Należności łącznie</span>
-          <KwotyKpi className="v" kafel={naleznosci} kurs={kurs} />
-          <span className="s">do zapłaty przez kontrahentów, dziś</span>
-        </div>
-        <div className="rr-sum">
-          <span className="k">Po terminie</span>
-          <KwotyKpi className={`v${zaleglosc ? ' crit-ink' : ''}`} kafel={poTerminie} kurs={kurs} />
-          <span className="s">{poTerminieIlu ? `kontrahentów z zaległością: ${poTerminieIlu}` : 'nikt nie zalega'}</span>
-        </div>
-        <div className="rr-sum rr-sum-okres">
-          <span className="k">Obrót</span>
-          <KwotyKpi className="v" kafel={obrot} kurs={kurs} />
-          <span className="s">{okres}</span>
-        </div>
-        <div className="rr-sum rr-sum-okres">
-          <span className="k">Sprzedane kg</span>
-          {/* Ten sam krój co kwoty obok (przy kwotach osobno mniejszy) — kafelki w jednej linii. */}
-          <span className={`v${naleznosci.kwoty.length > 1 ? ' multi' : ''}`}><span className="rr-kw">{kilogramy(kg)}</span></span>
-          <span className="s">{kupujacy ? `kontrahentów z towarem: ${kupujacy}` : 'w tym okresie nic nie wyjechało'}</span>
-        </div>
-      </div>
-      <div className="rr-sumy-pod">
-        <span>Gotówka z WZ do odebrania <b className="tnum">{gotowka.length ? gotowka.map(w => kwota(suma(w).gotowkaWz, w)).join(' · ') : kwota(0, waluty[0])}</b></span>
-        <span>Nadpłaty klientów <b className={`tnum${nadplaty.length ? ' ok-ink' : ''}`}>{nadplaty.length ? nadplaty.map(w => kwotaSalda(suma(w).nadplaty, w)).join(' · ') : kwota(0, waluty[0])}</b>
-          {nadplacajacy > 0 && <span className="muted"> ({nadplacajacy === 1 ? '1 kontrahent' : `kontrahentów: ${nadplacajacy}`})</span>}</span>
-        {kurs && <span className="rr-kurs" data-tip="Kwoty w euro przeliczone na złotówki po średnim kursie NBP (tabela A) — tylko w kafelkach; salda i wydruki zostają w walucie kontrahenta">{kurs}</span>}
-        {brakKursu && <span className="rr-kurs warn-ink" data-tip="Nie udało się pobrać kursu EUR z NBP — kafelki pokazują złotówki i euro osobno. Odśwież za chwilę.">brak kursu NBP — kwoty osobno</span>}
-      </div>
-    </div>
-  )
-}
-
-/** Główna liczba kafelka KPI: suma w zł (≈, z rozbiciem pod spodem) albo kwoty osobno — każda w całości, przy kilku mniejszy krój. */
-function KwotyKpi({ className, kafel, kurs }: { className: string; kafel: KafelekKpi; kurs: string | null }) {
-  return (
-    <>
-      <span className={`${className}${kafel.kwoty.length > 1 ? ' multi' : ''}`} data-tip={kafel.wZlotowkach && kurs ? `${kafel.rozbicie} · ${kurs}` : undefined}>
-        {kafel.kwoty.map(k => <span key={k} className="rr-kw">{k}</span>)}
-      </span>
-      {kafel.rozbicie && <span className="rr-rozbicie">{kafel.rozbicie}</span>}
-    </>
   )
 }
 
