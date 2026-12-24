@@ -5,7 +5,7 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 import { deboningApi, type DeboningStats, type RozbiorHistoria, type RozbiorWycinek } from '@/lib/api'
 import { weekday } from '../data/model'
 import { ile } from '../data/tekst'
-import { etykietaOkresu, jedenDzien, kgC, kgP, krotkaData, okresKlucz, proc1, procBilansu, procPola, roznicaCeny, tonCeny, wierszeBilansu, zeZnakiem, zl } from '../modules/rozbior/statystyki/historia'
+import { etykietaOkresu, jedenDzien, kgC, kgP, krotkaData, nazwaWybranego, okresKlucz, proc1, procBilansu, procPola, roznicaCeny, tonCeny, wierszeBilansu, zeZnakiem, zl } from '../modules/rozbior/statystyki/historia'
 import { ETYKIETA_OKRESU, okres, opisOkresu, przesun, type Okres, type RodzajOkresu } from '../modules/rozbior/statystyki/model'
 import { Liczby } from '../modules/rozbior/statystyki/Tabele'
 import { WykresCeny } from '../modules/rozbior/statystyki/WykresCeny'
@@ -45,9 +45,10 @@ export function Rozbior({ id }: { id?: string }) {
 function Wybor({ o, teraz }: { o: Okres & { skrot?: RodzajOkresu }; teraz: Date }) {
   const [zakres, setZakres] = useState(false)
   const dalej = przesun(o, 1, teraz), max = okres('dzis', teraz).do
+  const zazn = o.skrot ?? SKROTY.find(k => { const x = okres(k, teraz); return x.od === o.od && x.do === o.do })
   const pole = (nazwa: string, v: string, zmien: (x: string) => Okres) => <label>{nazwa}<input type="date" className="field" value={v} max={max} onChange={e => { if (e.target.value && e.target.value <= max) idz(adres(zmien(e.target.value))) }} /></label>
   return <section className="t-osobno t-okres" aria-label="Okres">
-    <div className="t-filtry" role="group" aria-label="Szybki wybór okresu">{SKROTY.map(k => <button type="button" key={k} aria-pressed={o.skrot === k} onClick={() => idz(`#/rozbior/${k}`)}>{ETYKIETA_OKRESU[k]}</button>)}</div>
+    <div className="t-filtry" role="group" aria-label="Szybki wybór okresu">{SKROTY.map(k => <button type="button" key={k} aria-pressed={k === zazn} onClick={() => idz(`#/rozbior/${k}`)}>{ETYKIETA_OKRESU[k]}</button>)}</div>
     <div className="t-okres-w"><button type="button" className="t-ikona" aria-label="Wcześniej" onClick={() => idz(adres(przesun(o, -1, teraz)))}><ChevronLeft size={22} /></button>
       <button type="button" className="t-okres-n" aria-expanded={zakres} onClick={() => setZakres(!zakres)}><b>{opisOkresu(o)}</b>{o.od === o.do && <small>{dzienTyg(o.od)}</small>}<ChevronDown size={18} aria-hidden="true" /></button>
       <button type="button" className="t-ikona" aria-label="Później" disabled={dalej.do === o.do} onClick={() => idz(adres(dalej))}><ChevronRight size={22} /></button></div>
@@ -74,7 +75,7 @@ function Tresc({ s, h, teraz }: { s: DeboningStats; h: RozbiorHistoria; teraz: D
       <WykresCeny h={h} />
       {!jedenDzien(h) && wOkresie.length > 0 && <Lista tytul="Dzień po dniu" ilosc={wOkresie.length} wiersze={wOkresie.map(dzien)} />}
       <Pracownicy s={s} h={h} />
-      <Lista tytul="Partie" ilosc={h.partie.length} wiersze={h.partie.map(p => <div key={p.partia} className="t-w"><Wycinek w={p} tytul={p.partia} pod={p.dostawca} /></div>)} />
+      <Lista tytul="Partie" ilosc={h.partie.length} wiersze={[...h.partie].sort((a, b) => b.partia.localeCompare(a.partia, 'pl', { numeric: true })).map(p => <div key={p.partia} className="t-w"><Wycinek w={p} tytul={p.partia} pod={p.dostawca} /></div>)} />
     </>}
     <Lista tytul={`Dostawcy od ${krotkaData(h.dostawcyOd)}`} ilosc={h.dostawcy.length} wiersze={h.dostawcy.map(d => <div key={d.dostawca} className="t-w"><Wycinek w={d} tytul={d.dostawca || 'Bez dostawcy'}
       pod={d.partieMin != null && d.partieMax != null && d.partieMin !== d.partieMax ? `partie od ${proc1(d.partieMin)}% do ${proc1(d.partieMax)}% mięsa` : ''} /></div>)} />
@@ -85,7 +86,7 @@ function Tresc({ s, h, teraz }: { s: DeboningStats; h: RozbiorHistoria; teraz: D
 
 /** Dzień, partia albo dostawca: po prawej zawsze procent mięsa i cena 1 kg mięsa. */
 function Wycinek({ w, tytul, pod }: { w: RozbiorWycinek; tytul: string; pod?: string }) {
-  return <><span><b>{tytul}</b>{pod && <small>{pod}</small>}<small>ćwiartka {kgC(w.kgQuarter)} kg{w.pricePerKg != null && ` po ${zl(w.pricePerKg)} zł`}</small><small>grzbiety {proc1(w.backsPct)}%, kości {proc1(w.bonesPct)}%</small></span>
+  return <><span><b>{tytul}</b>{pod && <small>{pod}</small>}<small>ćwiartka {kgC(w.kgQuarter)} kg{w.pricePerKg != null && ` po ${zl(w.pricePerKg)} zł`}</small><small>{w.kgBacks || w.kgBones ? `grzbiety ${proc1(w.backsPct)}%, kości ${proc1(w.bonesPct)}%` : 'grzbiety i kości niezważone'}</small></span>
     <span className="r"><b className="t-duza">{proc1(procPola(w, 'kgMeat'))}%</b><small>{kgC(w.kgMeat)} kg mięsa</small><small>{w.meatCostPerKg == null ? 'bez ceny' : `${zl(w.meatCostPerKg)} zł za kg`}</small></span></>
 }
 
@@ -103,18 +104,18 @@ export function Bilans({ h, wTrakcie }: { h: RozbiorHistoria; wTrakcie: boolean 
 }
 
 function Ceny({ h, teraz }: { h: RozbiorHistoria; teraz: Date }) {
-  const w = h.okresy.filter(o => o.kgQuarter > 0)
+  const w = h.okresy.filter(o => o.kgQuarter > 0 && !(o.od === h.od && o.do === h.do)), kiedy = nazwaWybranego(h, teraz) === 'Dziś' ? 'dziś' : jedenDzien(h) ? 'tego dnia' : 'w okresie'
   if (!w.length) return null
-  return <section className="t-p" aria-label="Cena 1 kg mięsa"><h2>1 kg mięsa wcześniej{h.okres.meatCostPerKg != null && <b>teraz {zl(h.okres.meatCostPerKg)} zł</b>}</h2>{w.map(o => <div key={o.klucz} className="t-w">
+  return <section className="t-p" aria-label="Cena 1 kg mięsa"><h2>1 kg mięsa wcześniej{h.okres.meatCostPerKg != null && <b>{kiedy} {zl(h.okres.meatCostPerKg)} zł</b>}</h2>{w.map(o => <div key={o.klucz} className="t-w">
     <span><b>{etykietaOkresu(o, h, teraz)}</b><small>ćwiartka {zl(o.pricePerKg)} zł, mięsa {proc1(o.avgYield)}%</small></span>
-    <span className="r"><b className="t-duza">{zl(o.meatCostPerKg)} zł</b><small className={tonCeny(h.okres.meatCostPerKg, o.meatCostPerKg)}>{h.okres.meatCostPerKg != null && o.meatCostPerKg != null && `teraz ${roznicaCeny(h.okres.meatCostPerKg, o.meatCostPerKg)}`}</small></span></div>)}</section>
+    <span className="r"><b className="t-duza">{zl(o.meatCostPerKg)} zł</b><small className={tonCeny(h.okres.meatCostPerKg, o.meatCostPerKg)}>{h.okres.meatCostPerKg != null && o.meatCostPerKg != null && `${kiedy} ${roznicaCeny(h.okres.meatCostPerKg, o.meatCostPerKg)}`}</small></span></div>)}</section>
 }
 
 function Pracownicy({ s, h }: { s: DeboningStats; h: RozbiorHistoria }) {
   const [otwarty, setOtwarty] = useState<string | null>(null)
   const po = new Map(h.stanowiska.map(x => [x.workerId, x]))
   if (!s.workers.length) return null
-  const roz = (kg: number) => <span className={kg > .5 ? 'dobrze' : kg < -.5 ? 'zle' : ''}>{zeZnakiem(kg)} kg</span>
+  const roz = (kg: number) => <span className={kg >= 5 ? 'dobrze' : kg <= -5 ? 'zle' : ''}>{zeZnakiem(kg)} kg</span>
   return <section className="t-p" aria-label="Pracownicy"><h2>Pracownicy<small>{kgC(s.summary.kgPerHour)} kg/h na osobę</small></h2>
     <p className="t-opis t-nota">Plus i minus: ile kg mięsa więcej lub mniej niż średnio z tych samych partii.</p>
     {[...s.workers].sort((a, b) => b.kgQuarter - a.kgQuarter).map(w => {

@@ -30,7 +30,7 @@ describe('Rozbiór na telefonie', () => {
     const b = tekst(await screen.findByRole('region', { name: 'Ile wyszło z ćwiartki' }))
     expect(b).toContain('Mięso'); expect(b).toContain('63,5%'); expect(b).toContain('4 000 kg')
     expect(api.historia).toHaveBeenCalledWith('2026-11-28', '2026-11-28')
-    expect(tekst(screen.getByRole('region', { name: 'Cena 1 kg mięsa' }))).toContain('teraz 45 gr drożej')
+    expect(tekst(screen.getByRole('region', { name: 'Cena 1 kg mięsa' }))).toContain('dziś 45 gr drożej')
     const p = screen.getByRole('region', { name: 'Pracownicy' }); expect(tekst(p)).toContain('+26 kg')
     fireEvent.click(within(p).getByRole('button', { name: /JAN TESTOWY/ })); expect(tekst(p)).toContain('+120 kg'); expect(tekst(p)).toContain('3 ważenia ręczne')
     expect(tekst(screen.getByRole('region', { name: 'Partie' }))).toContain('850'); expect(tekst(screen.getByRole('region', { name: 'Dostawcy od 30.10' }))).toContain('partie od 63,0% do 66,0% mięsa')

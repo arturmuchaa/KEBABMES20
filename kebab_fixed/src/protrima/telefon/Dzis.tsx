@@ -37,10 +37,10 @@ export function Dzis() {
     <section className="t-p" aria-label="Zamówienia"><h2>Zamówienia</h2>
       {loading && !orders.length ? <p className="t-czeka">Wczytuję…</p> : <div className="t-trzy">{grupy.map(g => (
         <a key={g.f} className={g.n ? '' : 'pusty'} href="#/zamowienia"><span>{g.t}</span><b className={g.zle && g.n ? 'zle' : ''}>{g.n}</b>
-          {g.n > 0 && <><small>{kg(g.kg)}</small>{g.brak > 0 ? <em>brakuje {kg(g.brak)}</em> : <small className="dobrze">komplet</small>}</>}</a>))}</div>}</section>
+          {g.n > 0 && <><small>{kg(g.kg)}</small>{g.brak > 0 ? <em>brakuje <span className="nw">{kg(g.brak)}</span></em> : <small className="dobrze">komplet</small>}</>}</a>))}</div>}</section>
     <section className="t-p" aria-label="Rozbiór"><h2>{!h || h.od === okres('dzis', new Date()).od ? 'Rozbiór dziś' : `Rozbiór ${krotkaData(h.od)}`}{h && h.okres.kgQuarter > 0 && h.od !== okres('dzis', new Date()).od && <small>dziś nic nie zważono</small>}</h2>
       {!h ? <p className="t-czeka">{rozbior.error ? 'Nie udało się pobrać.' : 'Liczę…'}</p> : h.okres.kgQuarter === 0 ? <p className="t-czeka">Dziś jeszcze nic nie zważono</p> : <><Liczby h={h} dzis={new Date()} />
-        <dl className="t-uboczne">{wierszeBilansu(h, h.od === okres('dzis', new Date()).od).filter(x => !x.cw && x.k !== 'kgMeat').map(x => <div key={x.k}><dt>{x.nazwa}</dt><dd><b>{x.proc}</b><small>{kgC(x.kg)} kg</small></dd></div>)}</dl></>}
+        <dl className="t-uboczne">{wierszeBilansu(h, h.od === okres('dzis', new Date()).od).filter(x => !x.cw && x.k !== 'kgMeat').map(x => <div key={x.k}><dt>{x.nazwa}</dt><dd><b>{x.kg ? x.proc : '–'}</b><small>{x.kg ? `${kgC(x.kg)} kg` : 'nie zważono'}</small></dd></div>)}</dl></>}
       <a className="t-w t-wiecej" href={`#/rozbior${h && h.okres.kgQuarter > 0 ? `/${h.od}` : ''}`}><span>Szczegóły rozbioru</span><ChevronRight size={18} aria-hidden="true" /></a></section>
   </>
 }
