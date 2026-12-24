@@ -122,6 +122,13 @@ export function zOgonem(wiersze: Wiersz[]): Wiersz[] {
 export const kgPartii = (l: LotPlanu) => (l.kgPlanned || 0) || (l.kgActual || 0)
 export const sumaPartii = (w: Wiersz) => w.lots.reduce((s, l) => s + kgPartii(l), 0)
 
+/** Zaznaczenie partii przy pozycji: bierze BRAKUJĄCE kg, nie całą pozycję (2200 kg i 854 kg z pierwszej → druga dostaje 1346). */
+export function przelaczPartie(w: Wiersz, p: PartiaMiesa, wolne: number, on: boolean): LotPlanu[] {
+  if (!on) return w.lots.filter(l => l.meatLotId !== p.id)
+  const limit = Math.max(0, wolne), brak = Math.max(0, kgWiersza(w) - w.lots.reduce((s, l) => s + (l.kgPlanned || 0), 0))
+  return [...w.lots, { meatLotId: p.id, kgPlanned: Math.round(Math.min(limit, brak || limit) * 100) / 100, lotNo: p.lotNo, materialTypeId: p.materialTypeId, materialName: p.materialName, supplierName: p.supplierName }]
+}
+
 export type StanPartii = 'brak' | 'czesc' | 'komplet' | 'nadmiar'
 export function stanPartii(w: Wiersz): StanPartii {
   const kg = kgWiersza(w), lot = sumaPartii(w)

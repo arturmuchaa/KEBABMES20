@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Share2 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
-import { AppCtx, Dialog, useApp, type AppApi } from '../shell/context'
+import { Dialog, useApp } from '../shell/context'
 import { kg } from '../data/model'
 import { ile } from '../data/tekst'
 import { Kolko, Praca } from '../ui/Praca'
@@ -10,19 +10,8 @@ import { PodzialPozycji } from '../modules/wysylki/PodzialPozycji'
 import { opisUkladu, usePapieryKursu, useRozklad } from '../modules/wysylki/usePapieryKursu'
 import { calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, polaczPdf, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
 import { PodgladPdf, wyslijPlik } from './PodgladPdf'
-import { adresWyjazdu } from './Wyjazdy'
 
-/** Okna z biura (faktura z Subiekta) potrzebują tylko komunikatów i przejścia do kursu. */
-export function Wyjazd({ kursId }: { kursId: string }) {
-  const [info, setInfo] = useState<{ title: string; detail?: string; kind?: string } | null>(null)
-  const zegar = useRef<ReturnType<typeof setTimeout>>()
-  const app = useMemo(() => ({
-    toast: t => { setInfo(t); clearTimeout(zegar.current); zegar.current = setTimeout(() => setInfo(null), 6000) },
-    openKurs: id => { location.hash = adresWyjazdu(id) },
-  }) as Partial<AppApi> as AppApi, [])
-  return <AppCtx.Provider value={app}><Ekran key={kursId} kursId={kursId} />
-    {info && <div className={`t-info${info.kind === 'warn' ? ' uwaga' : ''}`} role="status"><b>{info.title}</b>{info.detail && <span>{info.detail}</span>}</div>}</AppCtx.Provider>
-}
+export const Wyjazd = ({ kursId }: { kursId: string }) => <Ekran key={kursId} kursId={kursId} />
 
 function Ekran({ kursId }: { kursId: string }) {
   const app = useApp()

@@ -1,13 +1,13 @@
 {
   "name": "PROTRIMA",
   "short_name": "PROTRIMA",
-  "description": "Podgląd zakładu na telefonie",
+  "description": "Planowanie, dokumenty i podgląd zakładu na telefonie",
   "id": "/telefon.html",
   "start_url": "/telefon.html",
   "scope": "/telefon.html",
   "display": "standalone",
   "background_color": "#EBEEF2",
-  "theme_color": "#F7F8FA",
+  "theme_color": "#FDFDFE",
   "lang": "pl",
   "icons": [
     { "src": "/brand/PROTRIMA_ikona_256px.png", "sizes": "256x256", "type": "image/png" },

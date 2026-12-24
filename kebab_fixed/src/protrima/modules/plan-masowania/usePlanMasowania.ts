@@ -12,7 +12,7 @@ import {
   toZs, wypelniony, zOgonem, zPlanu, type LotPlanu, type PartiaMiesa, type PozycjaSerwera, type Potrzeba, type Wiersz,
 } from './model'
 
-export const opisz = (l: { meatLotId: string; kgPlanned: number }, partie: PartiaMiesa[]): LotPlanu => {
+const opisz = (l: { meatLotId: string; kgPlanned: number }, partie: PartiaMiesa[]): LotPlanu => {
   const p = partie.find(x => x.id === l.meatLotId)
   return { ...l, lotNo: p?.lotNo, materialTypeId: p?.materialTypeId, materialName: p?.materialName, supplierName: p?.supplierName }
 }

@@ -11,11 +11,11 @@ import { Wybor, type WyborItem } from '../../ui/Wybor'
 import type { StaleMixingOrder } from '@/lib/api'
 import { AnulujDialog, AnulujZbiorczoDialog, CofnijDialog, DrukPlanuDialog, PotwierdzDialog, PrzeniesDialog } from './Okna'
 import {
-  ETYKIETA_STATUSU, bilans, dataPl, fmt, fmt2, kgPartii, kgWiersza, liczba, nazwaDnia, nietykalny, opisWsadow, polprodukt, wsady, przesun, przesunDzien,
+  ETYKIETA_STATUSU, bilans, dataPl, fmt, fmt2, kgPartii, kgWiersza, liczba, nazwaDnia, nietykalny, opisWsadow, polprodukt, wsady, przelaczPartie, przesun, przesunDzien,
   przyprawyPlanu, stanPartii, sumaPartii, toZs, wypelniony, zPlanu, type LotPlanu, type PartiaMiesa, type PozycjaSerwera, type Potrzeba, type Przyprawa,
   type Wiersz,
 } from './model'
-import { opisz, usePlanMasowania } from './usePlanMasowania'
+import { usePlanMasowania } from './usePlanMasowania'
 
 type Zakladka = 'potrzeby' | 'partie' | 'przyprawy'
 type Okno =
@@ -329,11 +329,7 @@ function PartiePanel({ partie, wPlanie, wolne, wybrany, nazwa, b, tylkoPodglad, 
   const wybrane = wybrany ? wybrany.lots.reduce((s, l) => s + (l.kgPlanned || 0), 0) : 0
   const przelacz = (p: PartiaMiesa, on: boolean) => {
     if (!wybrany) return
-    if (!on) { onLots(wybrany.klucz, wybrany.lots.filter(l => l.meatLotId !== p.id)); return }
-    // Dopełnij BRAKUJĄCE kg do pozycji, nie całą pozycję — przy 2200 kg i 854 kg z pierwszej partii druga dostaje 1346.
-    const limit = Math.max(0, wolne.get(p.id) ?? p.kgAvailable)
-    const brak = Math.max(0, cel - wybrane)
-    onLots(wybrany.klucz, [...wybrany.lots, opisz({ meatLotId: p.id, kgPlanned: Math.round(Math.min(limit, brak || limit) * 100) / 100 }, partie)])
+    onLots(wybrany.klucz, przelaczPartie(wybrany, p, wolne.get(p.id) ?? p.kgAvailable, on))
   }
   const zmienKg = (p: PartiaMiesa, tekst: string) => {
     if (!wybrany) return

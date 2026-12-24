@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronLeft, Home, LogOut, Package, ShoppingCart, Truck } from 'lucide-react'
+import { CalendarDays, ChevronLeft, Home, LogOut, Package, ShoppingCart, Truck } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { Logo } from '../brand/Logo'
 import { OrdersProvider, useOrders } from '../data/store'
 import { Dzis } from './Dzis'
+import { Kontekst, moznaWyjsc } from './Kontekst'
+import { Masowanie } from './Masowanie'
+import { DzienPlanu, Plan } from './Plan'
+import { Produkcja } from './Produkcja'
 import { Dokumenty } from './Dokumenty'
 import { Magazyn } from './Magazyn'
 import { ListaZamowien, Zamowienie } from './Zamowienia'
@@ -11,30 +15,38 @@ import { Wyjazd } from './Wyjazd'
 import { Wyjazdy } from './Wyjazdy'
 
 /**
- * PROTRIMA na telefon (właściciel 24.12.2026): podgląd zakładu i przygotowanie dokumentów do wyjazdu.
- * Zapisuje wyłącznie ekran `Wyjazd`, tą samą logiką co okno w biurze.
+ * PROTRIMA na telefon (właściciel 24.12.2026): podgląd zakładu, planowanie kolejnego dnia i dokumenty do wyjazdu.
+ * Zapisują ekrany `Wyjazd`, `Masowanie`, `Produkcja` i `DzienPlanu`, tą samą logiką co biuro.
  * Ekran wynika z adresu (#/…), więc „wstecz” w telefonie działa jak w każdej aplikacji.
  */
 const ZAKLADKI = [
   { id: 'dzis', nazwa: 'Dziś', Ikona: Home },
   { id: 'zamowienia', nazwa: 'Zamówienia', Ikona: ShoppingCart },
+  { id: 'plan', nazwa: 'Plan', Ikona: CalendarDays },
   { id: 'wyjazdy', nazwa: 'Wyjazdy', Ikona: Truck },
   { id: 'magazyn', nazwa: 'Magazyn', Ikona: Package },
 ] as const
 /** Ekrany otwierane z innych: zakładka, pod którą leżą, i tytuł. */
-const PODEKRANY: Record<string, { z: string; t: string }> = { zamowienie: { z: 'zamowienia', t: 'Zamówienie' }, wyjazd: { z: 'wyjazdy', t: 'Do wyjazdu' }, dokumenty: { z: 'wyjazdy', t: 'Wystawione dokumenty' } }
+const PODEKRANY: Record<string, { z: string; t: string }> = { zamowienie: { z: 'zamowienia', t: 'Zamówienie' }, wyjazd: { z: 'wyjazdy', t: 'Do wyjazdu' }, dokumenty: { z: 'wyjazdy', t: 'Wystawione dokumenty' },
+  dzien: { z: 'plan', t: 'Plan dnia' }, masowanie: { z: 'plan', t: 'Plan masowania' }, produkcja: { z: 'plan', t: 'Plan produkcji' } }
+/** Ekrany z przyciskiem zapisu na dole: bez zakładek, żeby dwa paski się nie dublowały. */
+const BEZ_ZAKLADEK = ['wyjazd', 'masowanie', 'produkcja']
 
 export function czytajAdres(hash: string): { ekran: string; id?: string } {
   const [ekran, id] = hash.replace(/^#\/?/, '').split('/')
   if ((ekran === 'zamowienie' || ekran === 'wyjazd') && id) return { ekran, id: decodeURIComponent(id) }
   if (ekran === 'dokumenty') return { ekran }
+  if (['dzien', 'masowanie', 'produkcja'].includes(ekran)) return /^\d{4}-\d\d-\d\d$/.test(id ?? '') ? { ekran, id } : { ekran: 'plan' }
   return { ekran: ZAKLADKI.some(z => z.id === ekran) ? ekran : 'dzis' }
 }
 
 function useAdres() {
   const [a, setA] = useState(() => czytajAdres(location.hash))
   useEffect(() => {
-    const f = () => { setA(czytajAdres(location.hash)); window.scrollTo(0, 0) }
+    const f = (e: HashChangeEvent) => {
+      if (!moznaWyjsc()) { history.pushState(null, '', e.oldURL); return }
+      setA(czytajAdres(location.hash)); window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
@@ -46,7 +58,7 @@ export function Telefon() {
   if (loading) return <div className="t-log"><Logo height={34} /><p>Łączenie z serwerem…</p></div>
   if (!user || user.kind !== 'office') return <Logowanie blad={user ? 'To konto hali. Zaloguj się kontem biurowym.' : undefined} />
   if (user.must_change_password) return <div className="t-log"><Logo height={34} /><p>To konto czeka na własne hasło. Ustaw je najpierw w PROTRIMIE na komputerze.</p><Wyloguj /></div>
-  return <OrdersProvider><Ekrany /></OrdersProvider>
+  return <OrdersProvider><Kontekst><Ekrany /></Kontekst></OrdersProvider>
 }
 
 function Wyloguj() {
@@ -60,10 +72,10 @@ function Ekrany() {
   const pod = PODEKRANY[ekran], zakladka = pod?.z ?? ekran
   const tytul = (ekran === 'zamowienie' && byId(id!)?.no) || pod?.t || ZAKLADKI.find(z => z.id === ekran)!.nazwa
   return (
-    <div className={`t-app${ekran === 'wyjazd' ? ' bez-zakladek' : ''}`}>
+    <div className={`t-app${BEZ_ZAKLADEK.includes(ekran) ? ' bez-zakladek' : ''}`}>
       <header className="t-gora">
         {pod && <button type="button" className="t-ikona" aria-label="Wróć" onClick={() => { if (history.length > 1) history.back(); else location.hash = `#/${pod.z}` }}><ChevronLeft size={24} /></button>}
-        {ekran === 'dzis' ? <h1 className="t-znak"><Logo height={25} mono /></h1> : <h1>{tytul}</h1>}<Wyloguj />
+        {ekran === 'dzis' ? <h1 className="t-znak"><Logo height={24} /></h1> : <h1>{tytul}</h1>}<Wyloguj />
       </header>
       {error && <div className="t-blad" role="alert">Brak połączenia z serwerem.{stamp ? ` Widać stan z ${stamp.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.` : ''}</div>}
       <main>
@@ -72,10 +84,14 @@ function Ekrany() {
         {ekran === 'zamowienie' && <Zamowienie id={id!} />}
         {ekran === 'wyjazdy' && <Wyjazdy />}
         {ekran === 'wyjazd' && <Wyjazd kursId={id!} />}
+        {ekran === 'plan' && <Plan />}
+        {ekran === 'dzien' && <DzienPlanu dzien={id!} />}
+        {ekran === 'masowanie' && <Masowanie key={id} dzien={id!} />}
+        {ekran === 'produkcja' && <Produkcja key={id} dzien={id!} />}
         {ekran === 'magazyn' && <Magazyn />}
         {ekran === 'dokumenty' && <Dokumenty />}
       </main>
-      {ekran !== 'wyjazd' && <nav className="t-dol" aria-label="Ekrany">
+      {!BEZ_ZAKLADEK.includes(ekran) && <nav className="t-dol" aria-label="Ekrany">
         {ZAKLADKI.map(({ id: z, nazwa, Ikona }) => <a key={z} href={`#/${z}`} aria-current={z === zakladka ? 'page' : undefined}><Ikona size={22} aria-hidden="true" />{nazwa}</a>)}
       </nav>}
     </div>
@@ -100,11 +116,11 @@ function Logowanie({ blad: start }: { blad?: string }) {
   }
   return (
     <form className="t-log" onSubmit={wyslij}>
-      <div className="t-log-znak"><Logo height={44} mono /></div>
+      <div className="t-log-karta"><div className="t-log-znak"><Logo height={36} /></div>
       <label>Login<input id="login" autoComplete="username" autoCapitalize="none" autoCorrect="off" value={login} onChange={e => setLogin(e.target.value)} /></label>
       <label>Hasło<input id="haslo" type="password" autoComplete="current-password" value={haslo} onChange={e => setHaslo(e.target.value)} /></label>
       {blad && <div className="t-blad" role="alert">{blad}</div>}
-      <button type="submit" className="t-glowny" disabled={busy}>{busy ? 'Logowanie…' : 'Zaloguj'}</button>
+      <button type="submit" className="t-glowny" disabled={busy}>{busy ? 'Logowanie…' : 'Zaloguj'}</button></div>
     </form>
   )
 }
