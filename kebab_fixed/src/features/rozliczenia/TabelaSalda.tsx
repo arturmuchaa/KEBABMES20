@@ -1,15 +1,13 @@
 /**
  * Tabelka „Stan rozliczeń na dzień … — dokumenty niezapłacone” (spec p. 10.1).
  *
- * Ta sama treść drukuje się pod WZ wychodzącą do klienta i na osobnej
- * kartce „Zestawienie należności”. WZ i faktury to dwie OSOBNE tabele —
+ * Drukuje się na osobnej kartce „Zestawienie należności” (pod WZ stoi krótszy
+ * `OdcinekWz`). WZ i faktury to dwie OSOBNE tabele —
  * klient płaci je osobno (gotówka przy WZ, przelew za faktury) i tak samo
  * je sprawdza.
  *
  * Wygląd: delikatne linie między wierszami zamiast siatki i szarych pasów,
- * kwoty do prawej cyframi tabelarycznymi, suma w wyraźnym panelu po prawej.
- * Rozmiary w `em` — pod WZ tabelka bierze krój i skalę dokumentu WZ,
- * na kartce zestawienia krój kartki.
+ * kwoty do prawej cyframi tabelarycznymi, suma w ramce na dole.
  *
  * Druk bywa czarno-biały: wiersz po terminie jest czerwony, ale liczba dni
  * jest dodatkowo pogrubiona, żeby była czytelna bez koloru. Czerwień tylko
@@ -24,6 +22,7 @@ import { dataPl, kwota, type KsiegaZestawienia, type Zestawienie } from './druk'
 import { DRUK, LICZBOWA } from './NaglowekDruku'
 import { Dw, jezykKlienta, type Jezyk, type Klucz } from './jezykDruku'
 import { KontoDoWplat } from './KontoDoWplat'
+import { RamkaZaplaty } from './RamkaZaplaty'
 
 const S = {
   h: { fontSize: '1.05em', fontWeight: 600, margin: '0 0 .7em' } as CSSProperties,
@@ -57,18 +56,17 @@ function Ksiega({ k, naglowek, tytul, waluta, j }: { k: KsiegaZestawienia; naglo
           {k.pozycje.map((p, i) => {
             const po = p.dni_po_terminie > 0
             return (
-              <tr key={`${p.numer}-${i}`} data-po-terminie={po ? '1' : undefined}
-                  style={po ? { color: DRUK.czerwony } : undefined}>
-                <td style={{ ...S.td, fontWeight: 500 }}>
+              <tr key={`${p.numer}-${i}`} data-po-terminie={po ? '1' : undefined}>
+                <td style={{ ...S.td, fontWeight: 600 }}>
                   <span>{p.numer}</span>
                   {p.ten_dokument ? <span style={{ fontWeight: 400, fontSize: '.88em' }}> (<Dw k="ten_dokument" j={j} />)</span> : null}
                 </td>
                 <td style={{ ...S.td, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{dataPl(p.data)}</td>
                 <td style={{ ...S.td, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{dataPl(p.termin)}</td>
                 <td style={{ ...S.td, ...LICZBOWA }}>{kwota(p.kwota, waluta)}</td>
-                <td style={{ ...S.td, ...LICZBOWA }}>{kwota(p.zaplacono, waluta)}</td>
-                <td style={{ ...S.td, ...LICZBOWA, fontWeight: 600 }}>{kwota(p.pozostalo, waluta)}</td>
-                <td style={{ ...S.td, ...LICZBOWA, fontWeight: po ? 700 : undefined }}>
+                <td style={{ ...S.td, ...LICZBOWA }}>{p.zaplacono > 0 ? kwota(p.zaplacono, waluta) : '–'}</td>
+                <td style={{ ...S.td, ...LICZBOWA, fontWeight: 600, color: po ? DRUK.czerwony : undefined }}>{kwota(p.pozostalo, waluta)}</td>
+                <td style={{ ...S.td, ...LICZBOWA, fontWeight: po ? 700 : undefined, color: po ? DRUK.czerwony : undefined }}>
                   {po ? p.dni_po_terminie : '–'}
                 </td>
               </tr>
@@ -87,79 +85,46 @@ function Ksiega({ k, naglowek, tytul, waluta, j }: { k: KsiegaZestawienia; naglo
   )
 }
 
-const wierszPanelu: CSSProperties = {
-  display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1.5em',
-}
-
 /**
- * `naWz` — tabelka drukowana pod WZ: WZ ma już własne „Razem do zapłaty” (za
- * ten dokument), więc suma wszystkich niezapłaconych nazywa się inaczej, żeby
- * klient nie zapłacił WZ drugi raz. Osobna kartka zostaje przy „Razem do zapłaty”.
+ * Treść salda klienta: tabela WZ, tabela faktur, a pod nimi rachunek do
+ * przelewu i ta sama ramka z sumą co na odcinku WZ.
  *
  * `bezTytulu` — osobna kartka ma stan na dzień w nagłówku, więc tytuł
  * tabelki byłby powtórzeniem.
  */
-export function TabelaSalda({ z, naWz = false, bezTytulu = false, odbiorcaPrzelewu }: {
-  z: Zestawienie; naWz?: boolean; bezTytulu?: boolean
-  /** Nazwa firmy przy rachunku do wpłat (osobna kartka; pod WZ sprzedawca jest już na dokumencie). */
+export function TabelaSalda({ z, bezTytulu = false, odbiorcaPrzelewu }: {
+  z: Zestawienie; bezTytulu?: boolean
+  /** Nazwa firmy przy rachunku do wpłat. */
   odbiorcaPrzelewu?: string
 }) {
   const dzien = dataPl(z.na_dzien)
   const nadplata = z.nadplata_wz > 0 || z.nadplata_fv > 0
   const brakPozycji = z.wz.pozycje.length === 0 && z.fv.pozycje.length === 0
-  const poTerminie = z.po_terminie > 0
   const j = jezykKlienta(z.klient?.jezyk, z.klient?.nip)
 
   return (
-    <div style={{ fontSize: naWz ? 10 : '1em', color: DRUK.tusz, lineHeight: 1.35 }}>
+    <div style={{ fontSize: '8.6pt', color: DRUK.tusz, lineHeight: 1.35 }}>
       {!bezTytulu && <div style={S.h}><Dw k="stan_rozliczen" j={j} d={dzien} pod /></div>}
 
       {z.razem === 0 && brakPozycji && !nadplata ? (
         <div style={{ fontSize: '1.1em', fontWeight: 500, padding: '.6em 0' }}><Dw k="brak_naleznosci" j={j} pod /></div>
       ) : (
         <>
-          <Ksiega k={z.wz} naglowek="ks_wz" tytul="razem_wz" waluta={z.waluta} j={j} />
           <Ksiega k={z.fv} naglowek="ks_fv" tytul="razem_fv" waluta={z.waluta} j={j} />
+          <Ksiega k={z.wz} naglowek="ks_wz" tytul="razem_wz" waluta={z.waluta} j={j} />
 
-          {(z.razem > 0 || nadplata) && <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1.1em' }}>
-            <div data-testid="panel-sumy" className="druk-panel" style={{
-              minWidth: '48%', border: `0.75pt solid ${DRUK.linia}`, borderTop: `1.5pt solid ${DRUK.liniaMocna}`,
-              background: DRUK.tlo, padding: '.65em .9em .7em', display: 'grid', rowGap: '.3em',
+          {(z.razem > 0 || nadplata) && (
+            <div className="druk-panel" style={{
+              display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 72mm', gap: '6mm', marginTop: '7mm',
+              background: '#f4f5f7', borderTop: `1.1pt dashed ${DRUK.szary}`, padding: '5mm',
             }}>
-              {z.razem > 0 && (
-                <>
-                  <div data-testid="suma-po-terminie"
-                       style={{ ...wierszPanelu, color: poTerminie ? DRUK.czerwony : undefined }}>
-                    <span><Dw k="po_terminie" j={j} /></span>
-                    <b style={{ ...LICZBOWA, fontWeight: 600 }}>{kwota(z.po_terminie, z.waluta)}</b>
-                  </div>
-                  <div data-testid="suma-razem" style={{ ...wierszPanelu, fontSize: '1.22em' }}>
-                    <span style={{ fontWeight: 600 }}>
-                      <Dw k={naWz ? 'do_zaplaty_wszystko' : 'do_zaplaty'} j={j} pod={naWz} />
-                    </span>
-                    <b style={{ ...LICZBOWA, fontWeight: 700 }}>{kwota(z.razem, z.waluta)}</b>
-                  </div>
-                </>
-              )}
-              {z.nadplata_wz > 0 && (
-                <div style={wierszPanelu}>
-                  <span><Dw k="nadplata_wz" j={j} /></span>
-                  <b style={LICZBOWA}>{kwota(z.nadplata_wz, z.waluta)}</b>
-                </div>
-              )}
-              {z.nadplata_fv > 0 && (
-                <div style={wierszPanelu}>
-                  <span><Dw k="nadplata_fv" j={j} /></span>
-                  <b style={LICZBOWA}>{kwota(z.nadplata_fv, z.waluta)}</b>
-                </div>
-              )}
+              <div>
+                {z.fv.razem > 0 && <KontoDoWplat konto={z.konto} odbiorca={odbiorcaPrzelewu} j={j} />}
+                <div style={{ marginTop: '.9em', fontSize: '.86em', color: DRUK.szary }}><Dw k="wplaty_do" j={j} d={dzien} pod /></div>
+              </div>
+              <RamkaZaplaty z={z} j={j} />
             </div>
-          </div>}
-
-          <div style={{ marginTop: '.9em', fontSize: '.86em', color: DRUK.szary }}>
-            <Dw k="wplaty_do" j={j} d={dzien} pod />
-          </div>
-          {z.razem > 0 && <KontoDoWplat konto={z.konto} odbiorca={odbiorcaPrzelewu} j={j} />}
+          )}
         </>
       )}
     </div>

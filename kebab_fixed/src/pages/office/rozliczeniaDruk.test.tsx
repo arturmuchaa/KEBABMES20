@@ -73,7 +73,7 @@ describe('Zestawienie należności — kartka', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Zestawienie należności' })).toBeTruthy()
     expect(stan.wywolania).toEqual([['zestawienie', 'c1', '2026-11-09']])
     const firma = screen.getByTestId('druk-firma')
-    expect(firma.querySelector('img')!.getAttribute('src')).toBe(LOGO_ZAKLADU.src)
+    expect(firma.closest('header')!.querySelector('img')!.getAttribute('src')).toBe(LOGO_ZAKLADU.src)
     expect(firma.textContent).toContain('Firma Testowa')
     expect(firma.textContent).toContain('NIP 1112223344')
     const nabywca = screen.getByTestId('druk-nabywca')

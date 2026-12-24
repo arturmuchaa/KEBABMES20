@@ -67,3 +67,14 @@ export function bezPowtorzonychSlow(name: string | undefined | null): string {
   }
   return out.join('')
 }
+
+/**
+ * Nazwa pozycji bez wagi sztuki — WZ ma dla niej osobną kolumnę.
+ * Zdejmujemy WYŁĄCZNIE wagę równą `kg_per_unit`: „KEBAB UDO 40kg (80cm)” →
+ * „KEBAB UDO (80cm)”, a inna liczba kilogramów w nazwie zostaje.
+ */
+export function nazwaBezWagi(name: string, kgNaSztuke: number | null | undefined): string {
+  if (!kgNaSztuke) return name
+  return name.replace(/\s+(\d+(?:[.,]\d+)?)\s?kg(?=\s|$)/i,
+    (cale, n: string) => (Number(n.replace(',', '.')) === Number(kgNaSztuke) ? '' : cale))
+}

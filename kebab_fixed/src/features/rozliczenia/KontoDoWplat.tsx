@@ -15,14 +15,13 @@ export function numerRachunku(n: string): string {
   return s.replace(/(.{4})(?=.)/g, '$1 ')
 }
 
-const wiersz: CSSProperties = { display: 'grid', gridTemplateColumns: '15em 1fr', columnGap: '1.2em', alignItems: 'baseline' }
+const wiersz: CSSProperties = { display: 'grid', gridTemplateColumns: 'auto', rowGap: 0, alignItems: 'baseline' }
 
 export function KontoDoWplat({ konto, odbiorca, j }: { konto?: KontoWydruku | null; odbiorca?: string; j: Jezyk }) {
   if (!konto?.numer) return null
   return (
     <div data-testid="konto-do-wplat" className="druk-panel" style={{
-      marginTop: '1.1em', border: `0.75pt solid ${DRUK.linia}`, borderLeft: `1.5pt solid ${DRUK.liniaMocna}`,
-      padding: '.6em .9em .65em', display: 'grid', rowGap: '.22em', breakInside: 'avoid',
+      display: 'grid', rowGap: '.35em', breakInside: 'avoid',
     }}>
       <div style={{ fontWeight: 600, marginBottom: '.1em' }}><Dw k="konto_tytul" j={j} /> ({konto.waluta})</div>
       <div style={wiersz}>

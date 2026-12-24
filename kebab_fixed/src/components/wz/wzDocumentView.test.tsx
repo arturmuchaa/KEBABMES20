@@ -44,7 +44,10 @@ describe('WzDocumentView — dopisek dokumentu wewnętrznego (seria WM)', () => 
     render(<WzDocumentView doc={{ ...DOC, doc_series: 'WM', number: 'WM/1/09/26',
                                   ukrywa_czesc_poza_faktura: true }} />)
     expect(screen.queryByText(/DOKUMENT WEWNĘTRZNY|NIE WYDAWAĆ/i)).toBeNull()
-    expect(document.body.textContent).toMatch(/Wydanie zewnętrzne\s+WM\/1\/09\/26/)
+    expect(screen.getByRole('heading', { name: 'Wydanie zewnętrzne' })).toBeTruthy()
+    expect(screen.getByTestId('druk-numer').textContent).toBe('WM/1/09/26')
+    // WM nie jest do zapłaty — bez sposobu zapłaty
+    expect(document.body.textContent).not.toContain('Gotówka')
     expect(screen.queryByText(/WZ — Wydanie/)).toBeNull()
   })
 
@@ -81,19 +84,48 @@ describe('WzDocumentView — logo zakładu', () => {
   })
 })
 
-describe('WzDocumentView — wariant A (właściciel 14.11.2026)', () => {
-  it('duże pola na pieczątkę i podpis wystawiającego oraz odbiorcy', () => {
+describe('WzDocumentView — wzór właściciela 24.12.2026', () => {
+  it('duże miejsce na pieczątkę i podpis wystawiającego oraz odbiorcy', () => {
     render(<WzDocumentView doc={DOC} />)
-    expect(screen.getByText('Pieczątka i podpis wystawiającego')).toBeTruthy()
-    expect(screen.getByText('Data, pieczątka i podpis odbiorcy')).toBeTruthy()
-    const pole = screen.getByTestId('pole-podpisu-wystawiajacy')
-    expect(parseInt(pole.style.height)).toBeGreaterThanOrEqual(90)
+    expect(screen.getByText(/^Wydał: pieczątka, podpis/)).toBeTruthy()
+    expect(screen.getByText(/^Odebrał: data, pieczątka, podpis/)).toBeTruthy()
+    expect(parseInt(screen.getByTestId('pole-podpisu-wystawiajacy').style.height)).toBeGreaterThanOrEqual(90)
   })
-  it('bez szarych pasów sekcji — etykiety „Sprzedawca” i „Nabywca” nad danymi', () => {
-    const { container } = render(<WzDocumentView doc={DOC} />)
-    expect(screen.getByText('Sprzedawca')).toBeTruthy()
-    expect(screen.getByText('Nabywca')).toBeTruthy()
-    expect(container.innerHTML).not.toContain('#d7d7d7')
+  it('odbiorca w ramce, sprzedawca w nagłówku, zapłata gotówką', () => {
+    render(<WzDocumentView doc={DOC} />)
+    const ramka = screen.getByTestId('druk-nabywca')
+    expect(ramka.style.border).toContain('solid')
+    expect(ramka.textContent).toBe('OdbiorcaODBIORCA SP. Z O.O.ul. Testowa 2NIP 9876543210')
+    expect(screen.getByTestId('druk-firma').textContent).toContain('ul. Przykładowa 1')
+    const dane = screen.getByTestId('druk-dane').textContent
+    expect(dane).toContain('Sposób zapłatyGotówka')
+    expect(dane).toContain('Data wystawieniaWrocław, 10.09.2026')
+  })
+  it('waga sztuki, ilość i razem kg w osobnych kolumnach; waga nie powtarza się w nazwie', () => {
+    render(<WzDocumentView doc={{ ...DOC, lines: [
+      { name: 'KEBAB UDO 20kg', qty: 40, unit: 'szt', price: null, value: null, kg_per_unit: 20, total_kg: 800 },
+      { name: 'KEBAB UDO 30kg', qty: 100, unit: 'szt', price: null, value: null, kg_per_unit: 30, total_kg: 3000 },
+    ] }} />)
+    const w = Array.from(screen.getByTestId('wz-pozycje').querySelectorAll('tr')).map(tr => Array.from(tr.children).map(c => c.textContent!.replace(/\s/g, ' ')))
+    expect(w).toEqual([
+      ['Lp.', 'Towar', 'Waga sztuki', 'Ilość', 'Razem kg'],
+      ['1', 'KEBAB UDO', '30 kg', '100 szt.', '3 000 kg'],
+      ['2', 'KEBAB UDO', '20 kg', '40 szt.', '800 kg'],
+      ['Razem', '', '140 szt.', '3 800 kg'],
+    ])
+  })
+  it('różne jednostki — ilości się nie sumują', () => {
+    render(<WzDocumentView doc={{ ...DOC, lines: [...DOC.lines, { name: 'Kości', qty: 50, unit: 'kg', price: null, value: null, total_kg: 50 }] }} />)
+    expect(screen.getByTestId('wz-pozycje').querySelector('tfoot')!.textContent!.replace(/\s/g, ' ')).toBe('Razem300 kg')
+  })
+  it('same kilogramy (kości, grzbiety) — bez drugiej kolumny z tym samym', () => {
+    render(<WzDocumentView doc={{ ...DOC, lines: [{ name: 'Kości', qty: 50, unit: 'kg', price: null, value: null, total_kg: 50 }] }} />)
+    expect(screen.queryByText('Razem kg')).toBeNull()
+  })
+  it('klient zagraniczny: drugi język obok polskiego', () => {
+    render(<WzDocumentView doc={{ ...DOC, buyer_nip: 'DE000000000' }} />)
+    expect(screen.getByRole('heading').textContent).toBe('Wydanie zewnętrzne Lieferschein')
+    expect(document.body.textContent).toContain('Gotówka / Barzahlung')
   })
 })
 
@@ -101,5 +133,12 @@ describe('WzDocumentView — kwoty', () => {
   it('spacja tysięcy także w kwotach 4-cyfrowych', () => {
     render(<WzDocumentView doc={{ ...DOC, valued: true, total_value: 8520, lines: [{ name: 'KEBAB', qty: 20, unit: 'szt', total_kg: 600, price: 14.2, value: 8520, vat_rate: 5 }] }} />)
     expect(screen.getAllByText(/8\s520,00/).length).toBeGreaterThan(0)
+  })
+  it('z VAT: stawka, kwota podatku i razem brutto', () => {
+    render(<WzDocumentView doc={{ ...DOC, valued: true, total_value: 8520, currency: 'EUR', eur_rate: 4.25, lines: [{ name: 'KEBAB', qty: 20, unit: 'szt', total_kg: 600, price: 14.2, value: 8520, vat_rate: 5 }] }} />)
+    const t = document.body.textContent!.replace(/\s/g, ' ')
+    expect(t).toContain('VAT 5% (Netto 8 520,00 €)426,00 €')
+    expect(t).toContain('Razem brutto8 946,00 €')
+    expect(t).toContain('1 EUR = 4,2500 PLN')
   })
 })

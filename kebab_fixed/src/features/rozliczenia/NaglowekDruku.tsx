@@ -6,7 +6,7 @@
  * Dane firmy zawsze z `settingsApi.getCompany()` — nigdy wpisane w kod;
  * logo ze wspólnego `LogoZakladu` (to samo co na WZ).
  *
- * Wygląd: jeden krój (Fira Sans, self-hosted w aplikacji — działa też
+ * Wygląd (wzór WZ wybrany przez właściciela 24.12.2026): jeden krój (IBM Plex Sans, self-hosted w aplikacji — działa też
  * w renderze PDF bez internetu), delikatne linie zamiast szarych pasów,
  * kwoty do prawej cyframi tabelarycznymi. Na ekranie kartka leży na tle
  * jak arkusz papieru; w druku tło i cień znikają.
@@ -28,6 +28,8 @@ export const DRUK = {
   czerwony: '#b00020',
 } as const
 
+export const KROJ_DRUKU = "'IBM Plex Sans', 'Segoe UI', Arial, sans-serif"
+
 export const LICZBOWA: CSSProperties = {
   textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
 }
@@ -41,7 +43,7 @@ export const CSS_DRUKU = `
   .druk-arkusz {
     box-sizing: border-box; display: flex; flex-direction: column;
     background: #fff; color: ${DRUK.tusz};
-    font-family: 'Fira Sans', 'Segoe UI', Arial, sans-serif;
+    font-family: ${KROJ_DRUKU};
     font-size: 9.5pt; line-height: 1.38;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
@@ -62,9 +64,9 @@ export const CSS_DRUKU = `
   }
 `
 
-function adresFirmy(f: CompanySettings): string {
+function adresFirmy(f: FirmaNaglowka): string {
   const miasto = [f.postalCode, f.city].filter(Boolean).join(' ')
-  return [f.address, miasto].filter(Boolean).join(', ')
+  return [(f.address ?? '').trim().replace(/\s*\n\s*/g, ', '), miasto].filter(Boolean).join(', ')
 }
 
 /** Arkusz ze stopką na dole. Treść kartki to `children`. */
@@ -102,63 +104,66 @@ export const ETYKIETA: CSSProperties = {
   color: DRUK.szary,
 }
 
-export function NaglowekDruku({ firma, klient, tytul, dane, jezyk = 'pl', strona = 'nabywca' }: {
-  firma: CompanySettings | null
+/** Dane firmy potrzebne w nagłówku — ustawienia zakładu albo sprzedawca zapisany na WZ. */
+export type FirmaNaglowka = Pick<CompanySettings, 'name'> & Partial<CompanySettings>
+
+export function NaglowekDruku({ firma, klient, tytul, numer, dane, jezyk = 'pl', strona = 'nabywca' }: {
+  firma: FirmaNaglowka | null
   klient: KlientWydruku
-  /** Klucz tytułu — drukuje się po polsku, a pod spodem w języku klienta. */
+  /** Klucz tytułu — drukuje się po polsku, a obok w języku klienta. */
   tytul: Klucz
-  /** Pary etykieta–wartość obok ramki nabywcy (np. „Stan na dzień”, „Waluta”). */
+  /** Numer dokumentu pod tytułem (WZ). */
+  numer?: string
+  /** Pary etykieta–wartość pod tytułem (np. „Stan na dzień”, „Waluta”). */
   dane: [Klucz, ReactNode][]
   jezyk?: Jezyk
-  /** Jak nazwać stronę w ramce: nabywca (rozliczenia) albo odbiorca (stan magazynu). */
+  /** Jak nazwać stronę w ramce: nabywca (rozliczenia) albo odbiorca (WZ, stan magazynu). */
   strona?: 'nabywca' | 'odbiorca'
 }) {
   const adres = firma ? adresFirmy(firma) : ''
+  const kontakt = firma ? [firma.nip && `NIP ${firma.nip}`, firma.phone && `tel. ${firma.phone}`].filter(Boolean).join(', ') : ''
   return (
-    <header style={{ marginBottom: '5.5mm' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-                    gap: '8mm', paddingBottom: '3.5mm', borderBottom: `0.75pt solid ${DRUK.liniaMocna}` }}>
-        <div data-testid="druk-firma" style={{ lineHeight: 1.4 }}>
-          <LogoZakladu wysokosc={32} przyciete style={{ marginBottom: '2.6mm' }} />
+    <header style={{ marginBottom: '6mm' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    gap: '8mm', paddingBottom: '4mm', borderBottom: `0.75pt solid ${DRUK.liniaMocna}` }}>
+        <LogoZakladu wysokosc={39} przyciete style={{ flex: 'none' }} />
+        <div data-testid="druk-firma" style={{ lineHeight: 1.45, fontSize: '7.5pt', textAlign: 'right', color: '#374151' }}>
           {firma ? (
             <>
-              <div style={{ fontWeight: 600, fontSize: '10pt' }}>{firma.name}</div>
-              {adres && <div style={{ color: DRUK.szary }}>{adres}</div>}
-              {firma.nip && <div style={{ color: DRUK.szary }}>NIP {firma.nip}</div>}
+              <div style={{ fontWeight: 600 }}>{firma.name}</div>
+              {adres && <div>{adres}</div>}
+              {kontakt && <div>{kontakt}</div>}
             </>
           ) : null}
         </div>
-        <h1 style={{ fontSize: '19pt', fontWeight: 600, letterSpacing: '-.01em', lineHeight: 1.15,
-                     textAlign: 'right', paddingTop: '1mm', maxWidth: '85mm' }}>
-          {pl(tytul)}
-          {jezyk !== 'pl' && <span data-drugi-jezyk={jezyk} style={{ ...DRUGI_JEZYK, display: 'block', fontSize: '11pt', marginTop: '1mm' }}>{obcy(tytul, jezyk)}</span>}
-        </h1>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-                    gap: '8mm', marginTop: '4mm' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10mm', marginTop: '6mm' }}>
         <div data-testid="druk-nabywca" style={{
-          flex: '0 1 98mm', border: `0.75pt solid ${DRUK.linia}`, borderRadius: '1.5mm',
-          padding: '2.4mm 3.6mm', lineHeight: 1.4,
+          border: `0.75pt solid ${DRUK.liniaMocna}`, padding: '3.4mm 4.2mm 3.6mm', lineHeight: 1.48, fontSize: '9pt',
         }}>
-          <div style={{ ...ETYKIETA, marginBottom: '.8mm' }}><Dw k={strona} j={jezyk} /></div>
-          <div style={{ fontWeight: 600, fontSize: '11pt' }}>{klient.nazwa}</div>
-          {klient.adres && <div>{klient.adres}</div>}
+          <div style={{ fontSize: '7.5pt', color: DRUK.szary, marginBottom: '1mm' }}><Dw k={strona} j={jezyk} /></div>
+          <div style={{ fontWeight: 600, fontSize: '10.5pt', textTransform: 'uppercase' }}>{klient.nazwa}</div>
+          {klient.adres && <div style={{ whiteSpace: 'pre-line' }}>{klient.adres}</div>}
           {klient.nip && <div><Dw k="nip" j={jezyk} /> {klient.nip}</div>}
         </div>
-        <dl data-testid="druk-dane" style={{
-          margin: 0, display: 'grid', gridTemplateColumns: 'auto auto', columnGap: '6mm', rowGap: '1.4mm',
-          paddingTop: '2.4mm',
-        }}>
-          {dane.map(([etykieta, wartosc]) => (
-            <div key={etykieta} style={{ display: 'contents' }}>
-              <dt style={{ color: DRUK.szary }}><Dw k={etykieta} j={jezyk} /></dt>
-              <dd style={{ margin: 0, fontWeight: 600, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                {wartosc}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div>
+          <h1 style={{ margin: 0, fontSize: '14.25pt', fontWeight: 600, letterSpacing: '-.005em', lineHeight: 1.2 }}>
+            {pl(tytul)}
+            {jezyk !== 'pl' && <span data-drugi-jezyk={jezyk} style={{ ...DRUGI_JEZYK, fontSize: '9.75pt' }}>{` ${obcy(tytul, jezyk)}`}</span>}
+          </h1>
+          {numer && <div data-testid="druk-numer" style={{ fontWeight: 600, fontSize: '10.5pt', marginTop: '.5mm' }}>{numer}</div>}
+          <dl data-testid="druk-dane" style={{ margin: '2.6mm 0 0', fontSize: '8.25pt' }}>
+            {dane.map(([etykieta, wartosc]) => (
+              <div key={etykieta} style={{ display: 'flex', justifyContent: 'space-between', gap: '4mm', padding: '.9mm 0' }}>
+                <dt><Dw k={etykieta} j={jezyk} /></dt>
+                <dd style={{ margin: 0, fontWeight: 600, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                  {wartosc}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </div>
     </header>
   )

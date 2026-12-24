@@ -6,8 +6,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 
-vi.mock('@/features/rozliczenia/BlokSaldaWz', () => ({
-  BlokSaldaWz: ({ wzId }: { wzId: string }) => <div data-testid="blok-salda-wz">{wzId}</div>,
+vi.mock('@/features/rozliczenia/OdcinekWz', () => ({
+  useSaldoWz: (id: string | null) => (id ? { id, klient: { nazwa: 'ODBIORCA', nip: '', adres: '' }, wz: { pozycje: [{ termin: '2026-11-16', ten_dokument: true }] } } : null),
+  OdcinekWz: ({ z }: { z: { id: string } }) => <div data-testid="blok-salda-wz">{z.id}</div>,
 }))
 
 import { WzDocumentView, WzDocData } from './WzDocumentView'
@@ -29,6 +30,16 @@ describe('WzDocumentView — tabelka salda', () => {
   it('WZ sprzed serii (bez doc_series) też', () => {
     render(<WzDocumentView doc={DOC} />)
     expect(screen.getByTestId('blok-salda-wz')).toBeTruthy()
+  })
+
+  it('termin zapłaty tej WZ stoi w nagłówku', () => {
+    render(<WzDocumentView doc={DOC} />)
+    expect(screen.getByTestId('druk-dane').textContent).toContain('Termin zapłaty16.11.2026')
+  })
+
+  it('szkic nie dostaje odcinka', () => {
+    render(<WzDocumentView doc={DOC} draft />)
+    expect(screen.queryByTestId('blok-salda-wz')).toBeNull()
   })
 
   it('WM nie dostaje tabelki', () => {

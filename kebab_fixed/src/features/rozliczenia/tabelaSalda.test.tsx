@@ -55,7 +55,7 @@ describe('TabelaSalda — RONDO GRILL', () => {
     const razem = screen.getByTestId('suma-razem')
     expect(razem.textContent).toBe('Razem do zapłaty38 447,70 €')
     const po = screen.getByTestId('suma-po-terminie')
-    expect(po.textContent).toBe('W tym po terminie15 689,50 €')
+    expect(po.textContent).toBe('W tym po terminie 15 689,50 €')
     expect(po.style.color).toBe('rgb(176, 0, 32)')
   })
 
@@ -64,7 +64,7 @@ describe('TabelaSalda — RONDO GRILL', () => {
       wz: { ...ZESTAWIENIE.wz, pozycje: ZESTAWIENIE.wz.pozycje.map(p => ({ ...p, dni_po_terminie: 0 })) },
       fv: { ...ZESTAWIENIE.fv, pozycje: ZESTAWIENIE.fv.pozycje.map(p => ({ ...p, dni_po_terminie: 0 })) } }
     const { container } = render(<TabelaSalda z={wTerminie} />)
-    expect(screen.getByTestId('suma-po-terminie').style.color).toBe('')
+    expect(screen.queryByTestId('suma-po-terminie')).toBeNull()
     expect(container.querySelectorAll('[style*="176, 0, 32"]')).toHaveLength(0)
   })
 
@@ -72,7 +72,7 @@ describe('TabelaSalda — RONDO GRILL', () => {
     const { container } = render(<TabelaSalda z={ZESTAWIENIE} />)
     const po = container.querySelectorAll('tr[data-po-terminie="1"]')
     expect(po).toHaveLength(3)
-    po.forEach(tr => expect((tr as HTMLElement).style.color).toBe('rgb(176, 0, 32)'))
+    po.forEach(tr => expect((tr.lastElementChild as HTMLElement).style.color).toBe('rgb(176, 0, 32)'))
   })
 
   it('FV 541 w terminie pokazuje kreskę zamiast dni', () => {
@@ -136,11 +136,15 @@ describe('TabelaSalda — czytelność wydruku', () => {
     expect(screen.getByRole('heading', { name: 'Faktury' })).toBeTruthy()
   })
 
-  it('pod WZ suma wszystkich dokumentów nazywa się inaczej niż „Razem do zapłaty” samego WZ', () => {
-    const { container } = render(<TabelaSalda z={ZESTAWIENIE} naWz />)
-    expect(screen.getByTestId('suma-razem').textContent)
-      .toBe('Łącznie do zapłaty (wszystkie niezapłacone dokumenty)38 447,70 €')
-    expect(container.textContent).not.toContain('Razem do zapłaty')
+  it('pod sumą osobno: WZ gotówką i faktury przelewem (właściciel 24.12.2026)', () => {
+    render(<TabelaSalda z={ZESTAWIENIE} />)
+    expect(screen.getByTestId('rozbicie-d_wz_gotowka').textContent).toBe('WZ gotówką8 409,50 €')
+    expect(screen.getByTestId('rozbicie-d_fv_przelew').textContent).toBe('Faktury przelewem30 038,20 €')
+  })
+
+  it('same WZ — bez rachunku bankowego, bo WZ płaci się gotówką', () => {
+    render(<TabelaSalda z={{ ...ZESTAWIENIE, fv: { pozycje: [], razem: 0 }, razem: 8409.5, konto: { numer: 'PL27114020040000300201355387', bank: 'B', swift: '', waluta: 'EUR' } }} />)
+    expect(screen.queryByTestId('konto-do-wplat')).toBeNull()
   })
 
   it('nagłówki tabel bez ciężkiego szarego tła, kwoty do prawej', () => {
@@ -180,7 +184,7 @@ describe('TabelaSalda — zaległe dokumenty sprzed startu i saldo otwarcia (D13
     render(<TabelaSalda z={Z} />)
     const w = screen.getByText('FV 431/2026').closest('tr')!
     const komorki = Array.from(w.querySelectorAll('td')).map(td => td.textContent)
-    expect(komorki).toEqual(['FV 431/2026', '28.08.2026', '04.09.2026', '4 380,00 zł', '0,00 zł', '4 380,00 zł', '69'])
+    expect(komorki).toEqual(['FV 431/2026', '28.08.2026', '04.09.2026', '4 380,00 zł', '–', '4 380,00 zł', '69'])
     expect(w.textContent).not.toMatch(/saldo otwarcia/i)
   })
 

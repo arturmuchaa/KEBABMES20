@@ -7,8 +7,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  bezPowtorzonychSlow, recepturaJestPowtorzeniem, zlozNazweWyrobu,
-} from './nazwaWyrobu'
+  bezPowtorzonychSlow, recepturaJestPowtorzeniem, zlozNazweWyrobu, nazwaBezWagi } from './nazwaWyrobu'
 
 describe('recepturaJestPowtorzeniem', () => {
   it('receptura zawarta w nazwie rodzaju nic nie wnosi', () => {
@@ -67,5 +66,14 @@ describe('bezPowtorzonychSlow', () => {
   it('pusta nazwa nie wywraca funkcji', () => {
     expect(bezPowtorzonychSlow('')).toBe('')
     expect(bezPowtorzonychSlow(undefined)).toBe('')
+  })
+})
+
+describe('nazwaBezWagi', () => {
+  it('zdejmuje tylko wagę równą wadze sztuki', () => {
+    expect(nazwaBezWagi('KEBAB UDO 40kg (80cm)', 40)).toBe('KEBAB UDO (80cm)')
+    expect(nazwaBezWagi('KEBAB MIX 12.5kg', 12.5)).toBe('KEBAB MIX')
+    expect(nazwaBezWagi('KEBAB UDO 40kg', 30)).toBe('KEBAB UDO 40kg')
+    expect(nazwaBezWagi('KEBAB 100% 20kg', null)).toBe('KEBAB 100% 20kg')
   })
 })
