@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,6 +38,8 @@ class IngredientReceptionLineIn(BaseModel):
     batch_no: str = Field("", alias="batchNo")
     expiry_date: str = Field("", alias="expiryDate")
     price_per_unit: float = Field(0, alias="pricePerUnit", ge=0)
+    #: Świadome „towar bez terminu” (sól) — inaczej brak terminu to przeoczenie.
+    no_expiry: bool = Field(False, alias="noExpiry")
 
 
 class IngredientReceptionCreate(BaseModel):
@@ -66,3 +68,41 @@ class IngredientReceptionCreate(BaseModel):
     done_by: str = Field("", alias="doneBy")
     checked_by: str = Field("", alias="checkedBy")
     lines: List[IngredientReceptionLineIn] = Field(default_factory=list)
+    #: PROTRIMA: pilnuj kompletu wymaganego instrukcją 1.3 (dokument, oceny, partia, termin).
+    haccp: bool = False
+
+
+class PoprawkaPozycji(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    id: str
+    qty: float = Field(..., gt=0)
+    batch_no: str = Field("", alias="batchNo")
+    expiry_date: str = Field("", alias="expiryDate")
+    price_per_unit: float = Field(0, alias="pricePerUnit", ge=0)
+
+
+class PoprawkaPrzyjecia(BaseModel):
+    """Poprawka zapisanej dostawy. Pole niepodane (None) zostaje bez zmian."""
+
+    model_config = ConfigDict(populate_by_name=True)
+    received_date: Optional[str] = Field(None, alias="receivedDate")
+    supplier_id: Optional[str] = Field(None, alias="supplierId")
+    document_no: Optional[str] = Field(None, alias="documentNo")
+    visual_check: Optional[Literal["bz", "N"]] = Field(None, alias="visualCheck")
+    compliance_check: Optional[Literal["bz", "N"]] = Field(None, alias="complianceCheck")
+    notes: Optional[str] = None
+    done_by: Optional[str] = Field(None, alias="doneBy")
+    checked_by: Optional[str] = Field(None, alias="checkedBy")
+    lines: List[PoprawkaPozycji] = Field(default_factory=list)
+
+
+class PozycjaMagazynu(BaseModel):
+    """Nowa pozycja kartoteki, bez stanu: stan przychodzi dostawą."""
+
+    rodzaj: Literal["tuleja", "opakowanie", "przyprawa", "dodatek"]
+    nazwa: str = Field(..., min_length=1, max_length=80)
+    jednostka: str = Field("szt", min_length=1, max_length=10)
+
+
+class Powod(BaseModel):
+    powod: str = Field(..., min_length=3, max_length=300)

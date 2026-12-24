@@ -85,6 +85,18 @@ def reception_register_pdf(
     return _render(url, f"Rejestr-przyjecia_{first.strftime('%Y-%m')}.pdf")
 
 
+@router.get("/rejestr-ddfip/pdf")
+def ddfip_register_pdf(
+    od: str = Query(..., description="dowolny dzień miesiąca karty, RRRR-MM-DD"),
+    dane: int = Query(0, description="1 = wypełnij dostawami z systemu"),
+):
+    """Karta 1.3.1 — rejestr przyjęcia opakowań, przypraw i dodatków."""
+    first = _first_of_month(od)
+    url = (f"{settings.self_base_url}/office/rejestr-ddfip/druk"
+           f"?pdf=1&od={first.isoformat()}" + ("&dane=1" if dane else ""))
+    return _render(url, f"Rejestr-1.3.1_{first.strftime('%Y-%m')}.pdf")
+
+
 @router.get("/rejestr-przyjecia-szczegolowy/pdf")
 def reception_register_detail_pdf(
     od: str = Query(..., description="dowolny dzień miesiąca karty, RRRR-MM-DD"),

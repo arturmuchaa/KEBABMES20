@@ -35,6 +35,15 @@ describe('ddfipRows — karta 1.3.1', () => {
     expect(row.filter(c => c === '')).toHaveLength(1)   // tylko puste uwagi
   })
 
+  it('podpis PIN-em trafia do kratki; cofnięta dostawa tłumaczy lukę w numeracji', () => {
+    const [a, b] = ddfipRows([
+      doc({ signatures: { wykonal: { png: 'data:x', signerName: 'Jan Testowy', signedAt: '2026-08-12T08:00:00Z' } } }),
+      doc({ receptionNo: 'DF/2/08', receivedDate: '2026-08-13', cancelledAt: '2026-08-13T09:00:00Z', cancelReason: 'wpisana dwa razy' })], 11)
+    expect(a[9]).toMatchObject({ png: 'data:x', name: 'Jan Testowy' })
+    expect(a[10]).toBe('Marek')
+    expect([b[7], b[8]]).toEqual(['Cofnięta: wpisana dwa razy', '—'])
+  })
+
   it('ocena N wychodzi na wydruk jako N, nie jako pusto', () => {
     const [row] = ddfipRows([doc({ decision: 'N', visualCheck: 'N',
                                    notes: 'Rozerwane worki' })], 11)

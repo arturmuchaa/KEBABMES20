@@ -63,7 +63,7 @@ function ocena(v: string | null | undefined): string {
  *  (dane zmieniono po podpisaniu) nie dociera tu wcale — backend oddaje
  *  tylko aktywne. Pusta kratka jest uczciwa; podpis pod zmienioną treścią
  *  nie jest. */
-function podpis(
+export function podpis(
   sig?: { png: string; signerName?: string; signedAt?: string | null },
 ): Cell {
   // Pod podpisem staje PEŁNE imię i nazwisko oraz data z godziną. Sam rysunek

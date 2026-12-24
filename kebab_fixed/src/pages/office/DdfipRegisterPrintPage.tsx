@@ -29,10 +29,10 @@ export const DDFIP_COLS: Col[] = [
   { letter: 'e', w: 30, label: 'Faktura / atest' },
   { letter: 'f', w: 22, label: 'Ocena wizualna dostawy' },
   { letter: 'g', w: 26, label: 'Zgodność z zamówieniem. Długi termin przydatności' },
-  { letter: 'h', w: 32, label: 'Uwagi' },
+  { letter: 'h', w: 27, label: 'Uwagi' },
   { letter: 'i', w: 18, label: 'Ocena dostawy' },
-  { letter: 'j', w: 19, label: 'Wykonał' },
-  { letter: 'k', w: 18, label: 'Sprawdził' },
+  { letter: 'j', w: 21, label: 'Wykonał' },
+  { letter: 'k', w: 21, label: 'Sprawdził' },
 ]
 
 export function DdfipRegisterPrintPage() {
@@ -43,7 +43,7 @@ export function DdfipRegisterPrintPage() {
       isPdf={params.get('pdf') === '1'}
       withData={params.get('dane') === '1'}
       build={ddfipRows}
-      fetch={range => ingredientReceptionsApi.list(range)}
+      fetch={range => ingredientReceptionsApi.list({ ...range, cofniete: true })}
       title="Rejestr przyjęcia opakowań, przypraw i dodatków technologicznych"
       subtitle="Artykuły pomocnicze (DDFiP) — wpis dla każdej dostawy, w dniu jej przyjęcia"
       cols={DDFIP_COLS}

@@ -48,7 +48,7 @@ export const AREAS: AreaDef[] = [
     { key: 'palety', label: 'Palety i kartony', icon: Boxes, info: ['Stałe numery palet i kartonów', 'Skanowanie pakowania, mroźnia, załadunek'] },
     { key: 'inwentaryzacja', label: 'Inwentaryzacja', icon: ListChecks },
     { key: 'inne-towary', label: 'Inne towary', icon: ShoppingBasket },
-    { key: 'opakowania', label: 'Opakowania i dodatki', icon: Archive, info: ['Tuleje, kartony, przyprawy, dodatki'] },
+    { key: 'opakowania', label: 'Opakowania i przyprawy', icon: Archive },
   ] },
   { key: 'jakosc', label: 'Jakość', icon: ShieldCheck, modules: [
     { key: 'sledzenie', label: 'Śledzenie partii', icon: GitBranch },
@@ -74,7 +74,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'inne-towary', 'godziny', 'wyplaty', 'pracownicy'])
+export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'inne-towary', 'opakowania', 'godziny', 'wyplaty', 'pracownicy'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -111,7 +111,7 @@ export const NAV_DZIALY: NavDzial[] = [
   { label: 'Wysyłka', icon: Truck, keys: ['wysylki', 'dokumenty'] },
   { label: 'Planowanie', icon: CalendarRange, keys: ['planowanie', 'plan-masowania', 'plan-produkcji'] },
   { label: 'Produkcja', icon: Factory, keys: ['rozbior', 'masowanie', 'realizacja', 'bilans-dnia', 'zamkniecie-dnia'] },
-  { label: 'Magazyn', icon: Warehouse, keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inne-towary', 'inwentaryzacja'] },
+  { label: 'Magazyn', icon: Warehouse, keys: ['przyjecia', 'opakowania', 'surowce', 'magazyn-wg', 'palety', 'inne-towary', 'inwentaryzacja'] },
   { label: 'Receptury i etykiety', icon: BookOpen, keys: ['receptury', 'etykiety'] },
   { label: 'Jakość', icon: ShieldCheck, keys: ['karty-pk', 'sledzenie', 'wycofanie', 'haccp'] },
   { label: 'Pracownicy', icon: Users, keys: ['godziny', 'wyplaty', 'pracownicy'] },

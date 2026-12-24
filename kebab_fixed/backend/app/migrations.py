@@ -1612,6 +1612,11 @@ _DDL: list[str] = [
     )""",
     "CREATE INDEX IF NOT EXISTS idx_ingredient_reception_packaging_doc "
     "ON ingredient_reception_packaging (reception_id)",
+    # Cofnięta dostawa DF: stan zdjęty, numer i powód zostają (luka w numeracji musi mieć wyjaśnienie).
+    # Pozycje cofniętej i odrzuconej dostawy nie mają wierszy magazynu, więc siedzą na dokumencie.
+    "ALTER TABLE ingredient_receptions ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ",
+    "ALTER TABLE ingredient_receptions ADD COLUMN IF NOT EXISTS cancel_reason TEXT",
+    "ALTER TABLE ingredient_receptions ADD COLUMN IF NOT EXISTS lines_snapshot JSONB",
     # Kod katalogowy rodzaju i receptury. Identyfikatory w bazie to cuid-y
     # („7e3090df935f4f509658" = KEBAB MIX) — czytelne dla maszyny, bezużyteczne
     # w cenniku i w wymianie z księgowością.

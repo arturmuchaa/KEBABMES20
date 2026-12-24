@@ -14,6 +14,7 @@ Podpisującym jest ZAWSZE pracownik z kartoteki (`workers`), nigdy konto
 biura: wzór powstaje na HMI rozbioru, które zna wyłącznie tę tożsamość,
 a w kolumnie „Wykonał" karty HACCP ma stać człowiek, nie login systemowy.
 """
+import hashlib
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -22,7 +23,7 @@ from fastapi import HTTPException
 from app.auth.lockout import is_locked
 from app.db import execute, query_all, query_one
 from app.services.auth_service import _record_failure, _reset_failures
-from app.services.signature_hash import canonical_payload, content_hash
+from app.services.signature_hash import canonical_ddfip, canonical_payload
 from app.utils.ids import cuid, now_iso
 from app.utils.passwords import verify_secret
 
@@ -34,10 +35,10 @@ ROLE_KOLUMNA = {"wykonal": "can_sign_performed", "sprawdzil": "can_sign_checked"
 #: tylko czyjaś fotografia wysłana pomyłkowo albo złośliwie.
 MAX_PNG_BYTES = 200_000
 
-#: Na razie podpisujemy wyłącznie kontrolę przyjęcia. Mechanizm jest ogólny
+#: Kontrola przyjęcia surowca (1.1.1) i przyjęcie opakowań i przypraw (1.3.1). Mechanizm jest ogólny
 #: (doc_type, doc_id) — raport rozbioru 2.1.1 i zalecenie 2.5.1 dopisują się
 #: tutaj, gdy przyjdzie na nie czas.
-OBSLUGIWANE_DOKUMENTY = ("reception_check",)
+OBSLUGIWANE_DOKUMENTY = ("reception_check", "ingredient_reception")
 
 
 def _pracownik(worker_id: str) -> Dict[str, Any]:
@@ -144,12 +145,42 @@ def _tresc_dokumentu(reception_id: str) -> Dict[str, Any]:
     return row
 
 
-def current_hash(reception_id: str) -> str:
-    """Hash AKTUALNEJ treści dostawy razem z wpisem kontroli."""
-    row = _tresc_dokumentu(reception_id)
+def _tresc_ddfip(reception_id: str) -> tuple[Dict[str, Any], str]:
+    rec = query_one("SELECT * FROM ingredient_receptions WHERE id=%s", (reception_id,))
+    if not rec:
+        raise HTTPException(404, "Przyjęcie nie istnieje")
+    if rec.get("cancelled_at"):
+        raise HTTPException(409, "Ta dostawa jest cofnięta, nie ma czego podpisać")
+    linie = query_all(
+        """SELECT COALESCE(s.ingredient_name, i.name) AS name, s.qty_initial AS qty, i.unit,
+                  s.batch_no, s.expiry_date::text AS expiry_date, s.id
+             FROM ingredient_stock s LEFT JOIN ingredients i ON i.id = s.ingredient_id
+            WHERE s.reception_id=%s
+           UNION ALL
+           SELECT packaging_name, qty::numeric, unit, batch_no, expiry_date, id
+             FROM ingredient_reception_packaging WHERE reception_id=%s
+            ORDER BY id""", (reception_id, reception_id))
+    # Odmowa nie ma wierszy magazynu — jej pozycje siedzą na dokumencie.
+    linie = linie or [{**p, "name": p.get("ingredient_name")} for p in rec.get("lines_snapshot") or []]
+    return rec, canonical_ddfip(rec, linie)
+
+
+def _tresc_i_wiersz(doc_type: str, doc_id: str) -> tuple[Dict[str, Any], str]:
+    if doc_type == "ingredient_reception":
+        return _tresc_ddfip(doc_id)
+    row = _tresc_dokumentu(doc_id)
     # Ten sam wiersz jako dostawa i jako kontrola: `signature_hash` wybiera
     # pola po nazwie, a nazwy z obu zestawów nie kolidują.
-    return content_hash(row, row)
+    return row, canonical_payload(row, row)
+
+
+def _odcisk(tresc: str) -> str:
+    return hashlib.sha256(tresc.encode("utf-8")).hexdigest()
+
+
+def current_hash(doc_id: str, doc_type: str = "reception_check") -> str:
+    """Hash AKTUALNEJ treści dokumentu (dostawa razem z wpisem kontroli)."""
+    return _odcisk(_tresc_i_wiersz(doc_type, doc_id)[1])
 
 
 def nazwa_na_dokument(w: Dict[str, Any]) -> str:
@@ -182,7 +213,7 @@ def sign(doc_type: str, doc_id: str, role: str,
         raise HTTPException(400, "Pracownik nie ma wzoru podpisu")
     _sprawdz_pin(w, pin)
 
-    h = current_hash(doc_id)
+    h = current_hash(doc_id, doc_type)
     # Podpis pod NIEAKTUALNĄ treścią nie ma sensu — najpierw sprzątamy,
     # inaczej indeks częściowy odrzuciłby drugi aktywny podpis tej roli.
     supersede_if_changed(doc_type, doc_id, h)
@@ -281,9 +312,8 @@ def weryfikacja(doc_type: str, doc_id: str) -> Dict[str, Any]:
     """
     if doc_type not in OBSLUGIWANE_DOKUMENTY:
         raise HTTPException(422, "Nieobsługiwany typ dokumentu")
-    row = _tresc_dokumentu(doc_id)
-    tresc = canonical_payload(row, row)
-    teraz = content_hash(row, row)
+    row, tresc = _tresc_i_wiersz(doc_type, doc_id)
+    teraz = _odcisk(tresc)
 
     rows = query_all(
         """SELECT role, worker_id, signer_name, content_hash,

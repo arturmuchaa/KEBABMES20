@@ -15,6 +15,10 @@ import { stopienPodpisu } from './ReceptionRegisterPrintPage'
 const opis = (nazwisko: string) => `${nazwisko}  09.09.2026 09:30`
 
 describe('stopienPodpisu', () => {
+  it('nazwisko wielkimi literami dostaje drobniejsze pismo niż małymi (karta 1.3.1)', () => {
+    expect(stopienPodpisu(opis('ANNA MARIA PRZYKŁADOWSKA'))).toBeLessThan(stopienPodpisu(opis('Anna Maria Przykładowska')))
+  })
+
   it('krótki podpis dostaje pełny stopień pisma', () => {
     expect(stopienPodpisu(opis('JAN NOWAK'))).toBe(3.9)
   })

@@ -26,6 +26,7 @@ import { PlanProdukcjiModule } from './modules/plan-produkcji/PlanProdukcjiModul
 import { EtykietyModule } from './modules/etykiety/EtykietyModule'
 import { DokumentyModule } from './modules/dokumenty/DokumentyModule'
 import { SaldoPaletModule } from './modules/saldo-palet/SaldoPaletModule'
+import { OpakowaniaModule } from './modules/opakowania/OpakowaniaModule'
 import { InneTowaryModule } from './modules/inne-towary/InneTowaryModule'
 import { GodzinyModule } from './modules/pracownicy/GodzinyModule'
 import { WyplatyModule } from './modules/pracownicy/WyplatyModule'
@@ -417,7 +418,7 @@ function Shell() {
     ] },
     { key: 'narzedzia', label: 'Narzędzia', access: 'n', items: [
       { header: 'Pozostałe moduły' },
-      goMod('plan-masowania', 'Plan masowania', Layers), goMod('opakowania', 'Opakowania i dodatki', Archive), goMod('katalog', 'Katalog wyrobów i etykiety', Tags),
+      goMod('plan-masowania', 'Plan masowania', Layers), goMod('opakowania', 'Opakowania i przyprawy', Archive), goMod('katalog', 'Katalog wyrobów i etykiety', Tags),
       goMod('rozrachunki', 'Rozrachunki', Wallet), goMod('temperatury', 'Rejestr temperatur', Thermometer), goMod('analityka', 'Analityka', BarChart3), goMod('koszty', 'Kalkulacja kosztów', Calculator),
       { sep: true }, { header: 'To stanowisko' },
       { label: 'Drukarka etykiet…', icon: <Printer size={15} />, onSelect: () => setDrukarka(true) },
@@ -501,6 +502,7 @@ function Shell() {
     if (t.key === 'dokumenty') return <DokumentyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'planowanie') return <PlanowanieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'saldo-palet') return <SaldoPaletModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'opakowania') return <OpakowaniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'inne-towary') return <InneTowaryModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'godziny') return <GodzinyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'wyplaty') return <WyplatyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />

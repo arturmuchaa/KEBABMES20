@@ -47,6 +47,18 @@ def canonical_payload(reception: Dict[str, Any], check: Dict[str, Any]) -> str:
     return "\n".join(linie)
 
 
+def canonical_ddfip(rec: Dict[str, Any], lines: Any) -> str:
+    """Treść karty 1.3.1 (przyjęcie opakowań i przypraw) — kolumny a–i i pozycje dostawy."""
+    out = [f"{k}={_norm(k, rec.get(k))}" for k in (
+        "reception_no", "supplier_name", "received_date", "document_no",
+        "visual_check", "compliance_check", "notes", "decision", "assortment")]
+    for p in lines:
+        out.append("pozycja=" + "|".join((
+            str(p.get("name") or ""), f"{Decimal(str(p.get('qty') or 0)):.3f}", str(p.get("unit") or ""),
+            str(p.get("batch_no") or ""), str(p.get("expiry_date") or "")[:10])))
+    return "\n".join(out)
+
+
 def content_hash(reception: Dict[str, Any], check: Dict[str, Any]) -> str:
     return hashlib.sha256(
         canonical_payload(reception, check).encode("utf-8")).hexdigest()

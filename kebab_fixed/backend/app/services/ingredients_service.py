@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -299,6 +300,30 @@ def _rozpoznaj_pozycje_cx(conn, lines) -> List[Dict[str, Any]]:
     return rozpoznane
 
 
+def _sprawdz_haccp(dto, pozycje: List[Dict[str, Any]], day: str, decyzja: str) -> None:
+    """Komplet wymagany instrukcją 1.3 — sprawdzany, zanim cokolwiek wejdzie na stan.
+
+    Opakowania nie mają u nas partii ani terminu (tuleje, kartony), więc ich nie żądamy.
+    """
+    uwagi = (dto.notes or "").strip()
+    if not (dto.document_no or "").strip() and not uwagi:
+        raise HTTPException(400, "Wpisz numer dokumentu dostawy (faktura, WZ, atest) albo napisz w uwagach, dlaczego go nie ma")
+    if not uwagi and (decyzja == "N" or "N" in (dto.visual_check, dto.compliance_check)):
+        raise HTTPException(400, "Przy niezgodności albo odmowie napisz w uwagach, co było nie tak")
+    if decyzja != "K":
+        return
+    for p in pozycje:
+        if p["kind"] != "ingredient":
+            continue
+        linia = p["line"]
+        if not (linia.batch_no or "").strip():
+            raise HTTPException(400, f"{p['name']}: wpisz numer partii dostawcy")
+        if not linia.expiry_date and not linia.no_expiry:
+            raise HTTPException(400, f"{p['name']}: wpisz termin przydatności albo zaznacz, że towar go nie ma")
+        if linia.expiry_date and linia.expiry_date[:10] < day:
+            raise HTTPException(400, f"{p['name']}: jest po terminie, takiej dostawy nie można przyjąć")
+
+
 def create_ingredient_reception(dto) -> Dict[str, Any]:
     """Rejestracja dostawy DDFiP — jeden wiersz karty 1.3.1."""
     day = (dto.received_date or "")[:10] or date.today().isoformat()
@@ -323,6 +348,8 @@ def create_ingredient_reception(dto) -> Dict[str, Any]:
                      "z listy zakwalifikowanych podmiotów")
 
         pozycje = _rozpoznaj_pozycje_cx(conn, dto.lines)
+        if dto.haccp:
+            _sprawdz_haccp(dto, pozycje, day, decyzja)
 
         # Kolumna (c) karty: nazwy bez powtórzeń, w kolejności wpisania.
         # Dwie partie tej samej przyprawy to nadal JEDEN asortyment.
@@ -347,6 +374,12 @@ def create_ingredient_reception(dto) -> Dict[str, Any]:
         lines_out: List[Dict] = []
         # Odmowa nie tworzy ŻADNEGO lotu ani ruchu: towar fizycznie nie wjechał
         # do zakładu, więc magazyn nie ma prawa o nim wiedzieć.
+        if decyzja == "N":
+            zapis = [{"id": f"{rec_id}-{i}", "kind": p["kind"], f"{p['kind']}_id": p["id"], "ingredient_name": p["name"],
+                      "unit": p["unit"], "qty": float(p["line"].qty), "batch_no": p["line"].batch_no,
+                      "expiry_date": p["line"].expiry_date or None} for i, p in enumerate(pozycje)]
+            cx_execute(conn, "UPDATE ingredient_receptions SET lines_snapshot=%s::jsonb WHERE id=%s",
+                       (json.dumps(zapis), rec_id))
         if decyzja == "K":
             for poz in pozycje:
                 line = poz["line"]
@@ -444,7 +477,7 @@ def get_ingredient_reception(reception_id: str) -> Dict:
     # `datetime`), a `ingredient_reception_packaging.created_at` to TEXT z
     # `now_iso()`. Sortowanie surowych wartości wywraca się na porównaniu
     # str z datetime, więc obie strony sprowadzamy do jednej osi czasu.
-    rec["lines"] = sorted(skladniki + opakowania, key=_moment_wpisu)
+    rec["lines"] = rec.pop("lines_snapshot", None) or sorted(skladniki + opakowania, key=_moment_wpisu)
     return rec
 
 
@@ -461,13 +494,16 @@ def _moment_wpisu(row: Dict[str, Any]) -> datetime:
 
 
 def list_ingredient_receptions(date_from: Optional[str] = None,
-                               date_to: Optional[str] = None) -> List[Dict]:
+                               date_to: Optional[str] = None,
+                               z_cofnietymi: bool = False) -> List[Dict]:
     """Rejestr dostaw DDFiP — źródło karty 1.3.1.
 
     Najnowsze na górze (biuro szuka ostatniej dostawy), a wydruk karty i tak
     porządkuje wiersze po swojemu.
     """
     where, params = [], []
+    if not z_cofnietymi:
+        where.append("cancelled_at IS NULL")
     if date_from:
         where.append("received_date >= %s")
         params.append(date_from)
@@ -482,19 +518,38 @@ def list_ingredient_receptions(date_from: Optional[str] = None,
     if not recepcje:
         return []
 
+    ids = [r["id"] for r in recepcje]
     pozycje = query_all(
         """SELECT s.id, s.reception_id, s.ingredient_id, s.qty_initial AS qty,
-                  s.batch_no, s.expiry_date, s.price_per_unit,
+                  s.batch_no, s.expiry_date, s.price_per_unit, s.created_at,
                   COALESCE(s.ingredient_name, i.name) AS ingredient_name, i.unit
            FROM ingredient_stock s
            LEFT JOIN ingredients i ON i.id = s.ingredient_id
            WHERE s.reception_id = ANY(%s)
            ORDER BY s.created_at""",
-        ([r["id"] for r in recepcje],),
+        (ids,),
     )
+    opakowania = query_all(
+        """SELECT id, reception_id, packaging_id, packaging_name AS ingredient_name, unit, qty,
+                  batch_no, expiry_date, price_per_unit, created_at
+           FROM ingredient_reception_packaging WHERE reception_id = ANY(%s)""",
+        (ids,),
+    )
+    podpisy: Dict[str, Dict[str, Dict]] = {}
+    for s in query_all(
+        """SELECT doc_id, role, signer_name, png, signed_at FROM document_signatures
+            WHERE doc_type='ingredient_reception' AND superseded_at IS NULL AND doc_id = ANY(%s)""",
+        (ids,),
+    ):
+        podpisy.setdefault(s["doc_id"], {})[s["role"]] = {
+            "signerName": s["signer_name"], "png": s["png"],
+            "signedAt": s["signed_at"].isoformat() if s["signed_at"] else None}
     wg_dokumentu: Dict[str, List[Dict]] = {}
-    for p in pozycje:
-        wg_dokumentu.setdefault(p["reception_id"], []).append(p)
+    for kind, wiersze in (("ingredient", pozycje), ("packaging", opakowania)):
+        for p in wiersze:
+            p["kind"] = kind
+            wg_dokumentu.setdefault(p["reception_id"], []).append(p)
     for r in recepcje:
-        r["lines"] = wg_dokumentu.get(r["id"], [])
+        r["lines"] = r.pop("lines_snapshot", None) or sorted(wg_dokumentu.get(r["id"], []), key=_moment_wpisu)
+        r["signatures"] = podpisy.get(r["id"], {})
     return recepcje

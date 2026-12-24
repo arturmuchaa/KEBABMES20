@@ -170,8 +170,8 @@ export function KontrolaHaccp({ receptionId, category, storageState, cancelled, 
 const ROLA_OPIS: Record<Rola, string> = { wykonal: 'Wykonał — kto przyjął dostawę', sprawdzil: 'Sprawdził — kierownik albo technolog' }
 
 /** Podpis z biura: osoba z listy uprawnionych + JEJ PIN (sam wybór z listy = cudzy podpis). */
-export function PodpisDialog({ docId, role, juzPodpisal, onSigned, onClose }: {
-  docId: string; role: Rola; juzPodpisal?: string; onSigned: () => void; onClose: () => void
+export function PodpisDialog({ docType = 'reception_check', docId, role, juzPodpisal, onSigned, onClose }: {
+  docType?: 'reception_check' | 'ingredient_reception'; docId: string; role: Rola; juzPodpisal?: string; onSigned: () => void; onClose: () => void
 }) {
   const [osoby, setOsoby] = useState<Array<{ id: string; name: string; png: string }> | null>(null)
   const [wybrany, setWybrany] = useState<string | null>(null)
@@ -188,7 +188,7 @@ export function PodpisDialog({ docId, role, juzPodpisal, onSigned, onClose }: {
   const podpisz = () => {
     if (!wybrany || !pin || wysyla) return
     setWysyla(true); setBlad(null)
-    signaturesApi.sign({ docType: 'reception_check', docId, role, workerId: wybrany, pin })
+    signaturesApi.sign({ docType, docId, role, workerId: wybrany, pin })
       .then(() => { onSigned(); onClose() })
       .catch(e => setBlad(e instanceof Error ? e.message : 'Nie udało się złożyć podpisu'))
       .finally(() => setWysyla(false))

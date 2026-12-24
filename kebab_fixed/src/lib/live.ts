@@ -9,7 +9,7 @@
 import { BASE } from './api'
 import { tokenStore } from '@/features/auth/storage'
 
-export type TematLive = 'rozbior' | 'zaladunek' | 'zamowienia' | 'wyrob' | 'plan' | 'przyjecia' | 'zaloga'
+export type TematLive = 'rozbior' | 'zaladunek' | 'zamowienia' | 'wyrob' | 'plan' | 'przyjecia' | 'zaloga' | 'opakowania'
 export type StanLive = 'laczy' | 'online' | 'offline'
 export interface Live {
   subscribe: (temat: TematLive, cb: () => void) => () => void

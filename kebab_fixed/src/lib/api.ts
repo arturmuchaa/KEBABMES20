@@ -1665,6 +1665,10 @@ export interface IngredientReception {
   doneBy:          string      // j
   checkedBy:       string      // k
   lines:           IngredientReceptionLine[]
+  /** Ważne podpisy elektroniczne (PIN) — mają pierwszeństwo przed wpisanym nazwiskiem. */
+  signatures:      Partial<Record<'wykonal' | 'sprawdzil', { signerName: string; png: string; signedAt: string | null }>>
+  cancelledAt:     string | null
+  cancelReason:    string
 }
 
 function mapIngredientReceptionLine(raw: any): IngredientReceptionLine {
@@ -1700,14 +1704,19 @@ export function mapIngredientReception(raw: any): IngredientReception {
     doneBy:          raw.done_by    ?? raw.doneBy    ?? '',
     checkedBy:       raw.checked_by ?? raw.checkedBy ?? '',
     lines:           (raw.lines ?? []).map(mapIngredientReceptionLine),
+    signatures:      raw.signatures ?? {},
+    cancelledAt:     raw.cancelled_at ?? raw.cancelledAt ?? null,
+    cancelReason:    raw.cancel_reason ?? raw.cancelReason ?? '',
   }
 }
 
 export const ingredientReceptionsApi = {
-  list: (range?: { from?: string; to?: string }) => {
+  /** `cofniete`: także dostawy cofnięte (karta 1.3.1 musi wyjaśnić lukę w numeracji). */
+  list: (range?: { from?: string; to?: string; cofniete?: boolean }) => {
     const q = new URLSearchParams()
     if (range?.from) q.set('from', range.from)
     if (range?.to)   q.set('to', range.to)
+    if (range?.cofniete) q.set('cofniete', 'true')
     const suffix = q.toString() ? `?${q}` : ''
     return get<any[]>(`/ingredient-receptions${suffix}`)
       .then(r => (Array.isArray(r) ? r : []).map(mapIngredientReception))
@@ -1721,6 +1730,27 @@ export const ingredientReceptionsApi = {
   create: (dto: unknown) =>
     post<any>('/ingredient-receptions', dto).then(r => mapIngredientReception(
       { ...(r?.reception ?? r), lines: r?.lines ?? [] })),
+  popraw: (id: string, dto: unknown) => patch<any>(`/ingredient-receptions/${id}`, dto).then(mapIngredientReception),
+  cofnij: (id: string, powod: string) => post<{ ok: boolean; receptionNo: string }>(`/ingredient-receptions/${id}/cofnij`, { powod }),
+}
+
+// ─── Opakowania i przyprawy: stan z tempem zużycia (PROTRIMA) ───
+export interface OstatniaDostawa { data: string | null; ilosc: number; cena: number | null; dostawca: string; numer: string }
+interface PozycjaZapasu {
+  id: string; kod: string; nazwa: string; jednostka: string; stan: number; zuzycie28: number
+  /** Na ile dni starczy przy tempie z ostatnich 4 tygodni; null = nie zużywana. */
+  naDni: number | null; poziom: '' | 'malo' | 'brak'; ostatnia: OstatniaDostawa | null
+}
+export interface OpakowanieStan extends PozycjaZapasu { grupa: 'tuleje' | 'opakowania' }
+export interface PartiaPrzyprawy { id: string; partia: string; termin: string | null; ilosc: number; data: string | null; numer: string }
+export interface PrzyprawaStan extends PozycjaZapasu { kategoria: string; aktywna: boolean; termin: string | null; partie: PartiaPrzyprawy[] }
+export interface DostawcaDf { id: string; nazwa: string; skrot: string; zakres: string; dostaw: number; pozycje: string[] }
+export interface StanOpakowan { opakowania: OpakowanieStan[]; przyprawy: PrzyprawaStan[]; dostawcy: DostawcaDf[] }
+export type RodzajPozycjiDf = 'tuleja' | 'opakowanie' | 'przyprawa' | 'dodatek'
+export const opakowaniaApi = {
+  stan: () => get<StanOpakowan>('/opakowania-przyprawy'),
+  dodaj: (dto: { rodzaj: RodzajPozycjiDf; nazwa: string; jednostka: string }) =>
+    post<{ id: string; nazwa: string; jednostka: string }>('/opakowania-przyprawy/pozycje', dto),
 }
 
 // ─── Receptury ────────────────────────────────────────────────
@@ -4124,6 +4154,8 @@ export const haccpFormsApi = {
     `${BASE}/karty-haccp/kontrola-temperatury/pdf?od=${encodeURIComponent(day)}`,
   receptionPdfUrl: (day: string) =>
     `${BASE}/karty-haccp/rejestr-przyjecia/pdf?od=${encodeURIComponent(day)}`,
+  ddfipPdfUrl: (day: string) =>
+    `${BASE}/karty-haccp/rejestr-ddfip/pdf?od=${encodeURIComponent(day)}`,
   receptionDetailPdfUrl: (day: string) =>
     `${BASE}/karty-haccp/rejestr-przyjecia-szczegolowy/pdf?od=${encodeURIComponent(day)}`,
 }

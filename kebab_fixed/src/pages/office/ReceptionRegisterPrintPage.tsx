@@ -169,6 +169,11 @@ export function RegisterCard(props: {
   )
 }
 
+/** Szerokość tekstu Arialem w em: wielkie litery są wyraźnie szersze od małych i cyfr, odstępy i kropki węższe. */
+function szerokoscEm(tekst: string): number {
+  return [...tekst].reduce((s, z) => s + (/\p{Lu}/u.test(z) ? 0.7 : /[\s.:]/.test(z) ? 0.28 : 0.56), 0)
+}
+
 /**
  * stopienPodpisu — stopień pisma opisu pod podpisem, w punktach.
  *
@@ -188,11 +193,11 @@ export function stopienPodpisu(
   maxPt = 3.9,
   minPt = 2.4,
 ): number {
-  const znaki = opis.trim().length
-  if (!znaki) return maxPt
+  const em = szerokoscEm(opis.trim())
+  if (!em) return maxPt
   // 1 pt = 0,3528 mm; średni znak Arialu ≈ 0,5 szerokości stopnia pisma.
   const dostepneMm = szerokoscMm - 1.2
-  const ptNaZnak = dostepneMm / (znaki * 0.5 * 0.3528)
+  const ptNaZnak = dostepneMm / (em * 0.3528)
   // W DÓŁ, nie do najbliższego: zaokrąglenie w górę o 0,05 pt wypychało
   // tekst poza kratkę i wracał problem, który ta funkcja miała rozwiązać.
   return Math.floor(Math.max(minPt, Math.min(maxPt, ptNaZnak)) * 10) / 10
@@ -200,7 +205,7 @@ export function stopienPodpisu(
 
 /** Czy tekst zmieści się w kratce przy danym stopniu pisma. */
 function wchodziW(opis: string, pt: number, szerokoscMm: number): boolean {
-  return opis.length * 0.5 * pt * 0.3528 <= szerokoscMm - 1.2 + 0.01
+  return szerokoscEm(opis) * pt * 0.3528 <= szerokoscMm - 1.2 + 0.01
 }
 
 /**
