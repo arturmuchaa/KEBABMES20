@@ -19,7 +19,7 @@ export function Wyjazdy() {
   const { orders, loading } = useOrders()
   const kursy = useApi(() => zaladunkiApi.doWydruku())
   const hdi = useApi(() => hdiApi.list())
-  useNaZywo(['zaladunek', 'zamowienia', 'dokumenty'], () => { void kursy.refetch(); void hdi.refetch() }, { aktywny: true, minOdstepMs: 3000 })
+  useNaZywo(['zaladunek', 'zamowienia'], () => { void kursy.refetch(); void hdi.refetch() }, { aktywny: true, minOdstepMs: 3000 })
   /** HDI jest w każdym komplecie (także „całość na fakturę”, gdy WZ nie ma). */
   const numery = useMemo(() => new Map((hdi.data ?? []).map(zHdi).filter(d => d.stan === 'aktywny' && d.orderNo).map(d => [d.orderNo!, d.numer])), [hdi.data])
   const lista = useMemo(() => doPrzygotowania(orders).map(o => ({ o, m: computeMetrics(o) })), [orders])
