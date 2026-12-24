@@ -368,7 +368,7 @@ describe('okres obrotu i kg — lista i karta', () => {
     expect(kilogramy(-40)).toBe('−40 kg')
   })
   it('walutyPodsumowania: waluta z samym obrotem albo kg też dostaje kafelek', () => {
-    const zero = { naleznosci: 0, poTerminie: 0, gotowkaWz: 0, nadplaty: 0, obrot: 0, kg: 0 }
+    const zero = mapujListe({ ...SUROWA_LISTA, podsumowanie: { PLN: {} } }).podsumowanie.PLN
     const l = { ...mapujListe(SUROWA_LISTA), podsumowanie: { PLN: { ...zero, kg: 12.5 }, EUR: zero } }
     expect(walutyPodsumowania(l)).toEqual(['PLN'])
   })
