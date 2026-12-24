@@ -2029,6 +2029,12 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .it-in .field { width: 110px; }
 .it-box { max-width: 860px; }
 .ko-inne { display: flex; flex-direction: column; gap: 6px; }
-.ko-inne-w { display: grid; grid-template-columns: minmax(160px, 280px) 90px auto; gap: 14px; align-items: center; justify-content: start; }
+.ko-inne-w { display: grid; grid-template-columns: minmax(160px, 280px) 90px 124px auto; gap: 14px; align-items: center; justify-content: start; }
 .ko-inne-w .tnum { text-align: right; }
 .fs-tbl td.num { white-space: nowrap; }
+.ko-inne-c { display: inline-flex; align-items: center; gap: 12px; }
+.ko-inne-c .field { width: 90px; }
+.it-marza { min-height: 32px; justify-content: center; align-items: flex-start; }
+.it-zaloz { padding-top: 12px; border-top: 1px solid var(--line); }
+.it-zaloz p { margin: 0; }
+.fs-marza { font-weight: 400; margin-top: 2px; }

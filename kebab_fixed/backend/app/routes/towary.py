@@ -21,6 +21,8 @@ class Towar(BaseModel):
     symbol: str = ""
     nazwa_faktury: str = ""
     aktywny: bool = True
+    cena_zakupu: Liczba = None
+    vat: Optional[int] = None
 
 
 class Przyjecie(BaseModel):
@@ -28,11 +30,18 @@ class Przyjecie(BaseModel):
     data: Optional[date] = None
     dostawca: str = ""
     dokument: str = ""
+    cena_zakupu: Liczba = None
 
 
 class Spis(BaseModel):
     policzone: Liczba
     uwagi: str = ""
+
+
+class Cena(BaseModel):
+    order_id: str
+    towar_id: str
+    cena: Liczba
 
 
 class Strony(BaseModel):
@@ -69,6 +78,16 @@ def przyjecie(towar_id: str, dto: Przyjecie, request: Request):
 @router.post("/{towar_id}/spis")
 def spis(towar_id: str, dto: Spis, request: Request):
     return svc.spis(towar_id, dto.policzone, dto.uwagi, _operator(request))
+
+
+@router.post("/cena")
+def cena(dto: Cena, request: Request):
+    return svc.ustaw_cene(dto.order_id, dto.towar_id, dto.cena, _operator(request))
+
+
+@router.get("/zakup-wz/{wz_id}")
+def zakup_wz(wz_id: str):
+    return svc.zakup_na_wz(wz_id)
 
 
 @router.post("/strona")

@@ -3,7 +3,8 @@ import { Ban, Coins, Pencil, AlertTriangle, Plus, Trash2 } from 'lucide-react'
 import { useApp, Dialog } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
 import { SzkieletBloku } from '../../ui/Szkielet'
-import { carriersApi, cmrApi, fxApi, hdiApi, wzApi, type QuantityChain } from '@/lib/api'
+import { carriersApi, cmrApi, fxApi, hdiApi, towaryApi, wzApi, type QuantityChain } from '@/lib/api'
+import { Marza, zakupW } from '../inne-towary/marza'
 import type { Dok, Dzialanie } from './model'
 
 export type Okno = { co: Exclude<Dzialanie, 'dopisz'>; dok: Dok }
@@ -22,7 +23,7 @@ export function OknoDzialania({ okno, onClose, onZmiana }: Props) {
   return <RozjazdDialog d={okno.dok} onClose={onClose} />
 }
 
-type Linia = { name: string; qty: number; unit: string; total_kg?: number; price?: number | null; value?: number | null }
+type Linia = { line_id?: string; name: string; qty: number; unit: string; total_kg?: number; price?: number | null; value?: number | null }
 
 /** Ceny pozycji i waluta (PLN / EUR z kursem NBP) — zapis `wzApi.updatePrices`. */
 function CenyWzDialog({ d, onClose, onZmiana }: { d: Dok; onClose: () => void; onZmiana: () => void }) {
@@ -31,6 +32,8 @@ function CenyWzDialog({ d, onClose, onZmiana }: { d: Dok; onClose: () => void; o
   const [ceny, setCeny] = useState<string[]>([])
   const [waluta, setWaluta] = useState<'PLN' | 'EUR'>('PLN')
   const [kurs, setKurs] = useState('')
+  /** Ceny zakupu innych towarów (zł): marża tylko na ekranie, nigdy na WZ. */
+  const [zakup, setZakup] = useState<Record<string, number>>({})
   const [err, setErr] = useState<string | null>(null)
   const [zapis, setZapis] = useState(false)
   useEffect(() => {
@@ -38,6 +41,7 @@ function CenyWzDialog({ d, onClose, onZmiana }: { d: Dok; onClose: () => void; o
       const l = (doc.lines ?? []) as unknown as Linia[]
       setLinie(l); setCeny(l.map(x => cena2(x.price)))
       setWaluta(doc.currency === 'EUR' ? 'EUR' : 'PLN'); setKurs(doc.eur_rate ? String(doc.eur_rate).replace('.', ',') : '')
+      if (l.some(x => (x as { z_zamowienia?: boolean }).z_zamowienia)) towaryApi.zakupWz(d.id).then(setZakup).catch(() => {})
     }).catch(e => setErr(blad(e, 'Nie udało się wczytać dokumentu')))
   }, [d.id])
   const baza = (l: Linia) => Number(l.total_kg) > 0 ? Number(l.total_kg) : Number(l.qty)
@@ -75,7 +79,7 @@ function CenyWzDialog({ d, onClose, onZmiana }: { d: Dok; onClose: () => void; o
           <thead><tr><th>Pozycja</th><th className="num">Ilość</th><th className="num">Cena</th><th className="num">Wartość</th></tr></thead>
           <tbody>{linie.map((l, i) => (
             <tr key={i} className="row">
-              <td className="strong">{l.name}</td>
+              <td className="strong">{l.name}{l.line_id && zakup[l.line_id] != null && <div className="fs-marza"><Marza cena={ceny[i].trim() ? liczba(ceny[i]) : null} zakup={zakupW(zakup[l.line_id], waluta, liczba(kurs))} waluta={waluta} /></div>}</td>
               <td className="num">{Number(l.total_kg) > 0 ? `${l.total_kg} kg` : `${l.qty} ${l.unit}`}</td>
               <td className="num"><input className={`field num w-num${ceny[i].trim() && !(liczba(ceny[i]) >= 0) ? ' invalid' : ''}`} inputMode="decimal" value={ceny[i]}
                 onChange={e => setCeny(c => c.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Cena, ${l.name}`} /> <span className="sub">{waluta === 'EUR' ? '€' : 'zł'}</span></td>

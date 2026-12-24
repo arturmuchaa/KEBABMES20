@@ -2417,6 +2417,12 @@ _DDL: list[str] = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
     "CREATE INDEX IF NOT EXISTS ix_towary_ruchy_towar ON towary_ruchy (towar_id)",
+    # Cena zakupu (zł netto) do pilnowania marży i stawka VAT do założenia towaru w Subiekcie (24.12.2026).
+    "ALTER TABLE towary ADD COLUMN IF NOT EXISTS cena_zakupu NUMERIC(12,4)",
+    "ALTER TABLE towary ADD COLUMN IF NOT EXISTS vat SMALLINT",
+    "ALTER TABLE towary_ruchy ADD COLUMN IF NOT EXISTS cena_zakupu NUMERIC(12,4)",
+    # Symbole, których Subiekt nie zna — z nich okno pyta „Założyć?”.
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS brak_towarow JSONB",
     # Starszy program przy Subiekcie zna tylko kilogramy.
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS towary BOOLEAN NOT NULL DEFAULT false",
     # Biuro nacisnęło „Pobierz z Subiekta”: program raz otworzy Subiekta, gdy jest zamknięty.

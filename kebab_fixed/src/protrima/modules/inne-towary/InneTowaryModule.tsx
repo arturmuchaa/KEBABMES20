@@ -7,13 +7,14 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { num } from '../../data/model'
 import { towaryApi, type RuchTowaru, type Towar } from '@/lib/api'
 import { doPolaCeny } from '../kontrahenci/Cennik'
+import { ponizejZakupu } from './marza'
 import { TowarDialog } from './TowarDialog'
 
 const dzisIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const dataPl = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.')
 const zeZnakiem = (n: number) => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '0')
 const cena = (n: number | null, w: string) => (n == null ? <span className="faint">—</span> : `${doPolaCeny(n)} ${w}`)
-const COLS = 6
+const COLS = 7
 
 /**
  * Inne towary — jogurt, tortilla i podobne (właściciel 24.12.2026). Osobno od
@@ -50,7 +51,7 @@ export function InneTowaryModule({ active, setCtx, setCmds }: { active: boolean;
       <div className="workarea side">
         <div className="list-pane" style={{ flex: wybrany ? '1 1 55%' : 1 }}>
           <div className="tbl-wrap"><table className="tbl" role="grid" aria-label="Inne towary">
-            <thead><tr><th>Towar</th><th className="num">Na stanie</th><th className="num">W zamówieniach</th><th className="num">Zostanie</th><th className="num">Cena zł</th><th className="num">Cena €</th></tr></thead>
+            <thead><tr><th>Towar</th><th className="num">Na stanie</th><th className="num">W zamówieniach</th><th className="num">Zostanie</th><th className="num">Zakup zł</th><th className="num">Cena zł</th><th className="num">Cena €</th></tr></thead>
             <tbody>
               {!lista && !blad && <SzkieletWierszy kolumny={COLS} wiersze={5} />}
               {blad && <tr><td colSpan={COLS}><Pusto ikona={<ShoppingBasket size={20} />} tytul="Nie udało się pobrać towarów" akcja={<button className="btn sm" onClick={wczytaj}>Spróbuj ponownie</button>}>{blad}</Pusto></td></tr>}
@@ -62,7 +63,7 @@ export function InneTowaryModule({ active, setCtx, setCmds }: { active: boolean;
                   <td className="num">{t.liczony ? `${num(t.stan)} ${t.jednostka}` : <span className="muted">bez stanu</span>}</td>
                   <td className="num">{t.zamowione ? `${num(t.zamowione)} ${t.jednostka}` : <span className="faint">—</span>}</td>
                   <td className="num">{!t.liczony ? <span className="faint">—</span> : zostanie < 0 ? <span className="tag warn">brakuje {num(-zostanie)} {t.jednostka}</span> : `${num(zostanie)} ${t.jednostka}`}</td>
-                  <td className="num">{cena(t.cenaPln, 'zł')}</td><td className="num">{cena(t.cenaEur, '€')}</td>
+                  <td className="num">{cena(t.cenaZakupu, 'zł')}</td><td className="num">{ponizejZakupu(t.cenaPln, t.cenaZakupu) ? <span className="tag crit" data-tip="poniżej ceny zakupu">{doPolaCeny(t.cenaPln)} zł</span> : cena(t.cenaPln, 'zł')}</td><td className="num">{cena(t.cenaEur, '€')}</td>
                 </tr>) })}
             </tbody>
           </table></div>
@@ -98,7 +99,7 @@ function Historia({ t }: { t: Towar }) {
     return () => { zywe = false }
   }, [t.id])
   const opis = (r: RuchTowaru) => r.rodzaj === 'wydanie' ? ['Wyjechało', `${r.clientName} ${r.orderNo}`.trim()]
-    : r.rodzaj === 'przyjecie' ? ['Przyjęcie', [r.dostawca, r.dokument].filter(Boolean).join(', ')] : ['Poprawka stanu', r.uwagi]
+    : r.rodzaj === 'przyjecie' ? ['Przyjęcie', [r.dostawca, r.dokument, r.cenaZakupu != null && `po ${doPolaCeny(r.cenaZakupu)} zł`].filter(Boolean).join(', ')] : ['Poprawka stanu', r.uwagi]
   return (
     <table className="tbl" aria-label="Historia towaru">
       <thead><tr><th>Data</th><th>Co</th><th className="num">Ilość</th></tr></thead>
@@ -127,7 +128,7 @@ function useZapis(wyslij: () => Promise<Towar>, onZapis: (t: Towar) => void, onC
 }
 
 function PrzyjecieDialog({ t, onClose, onZapis }: { t: Towar; onClose: () => void; onZapis: (t: Towar) => void }) {
-  const [d, setD] = useState({ ilosc: '', data: dzisIso(), dostawca: '', dokument: '' })
+  const [d, setD] = useState({ ilosc: '', data: dzisIso(), dostawca: '', dokument: '', cenaZakupu: doPolaCeny(t.cenaZakupu) })
   const { zapisz, busy, nota } = useZapis(() => towaryApi.przyjecie(t.id, d), onZapis, onClose)
   return (
     <Dialog title={`Przyjęcie: ${t.nazwa}`} icon={<PackagePlus size={20} />} onClose={onClose}
@@ -136,6 +137,8 @@ function PrzyjecieDialog({ t, onClose, onZapis }: { t: Towar; onClose: () => voi
       <form className="it-form" onSubmit={e => { e.preventDefault(); if (d.ilosc.trim()) void zapisz() }}>
         <label className="fld"><span className="label">Ilość</span><span className="it-in"><input className="field num" inputMode="decimal" value={d.ilosc} onChange={e => setD({ ...d, ilosc: e.target.value })} data-autofocus aria-label="Ilość" /><span className="muted">{t.jednostka}</span></span></label>
         <label className="fld"><span className="label">Data</span><input type="date" className="field" value={d.data} max={dzisIso()} onChange={e => setD({ ...d, data: e.target.value })} aria-label="Data przyjęcia" /></label>
+        <label className="fld"><span className="label">Cena zakupu netto</span><span className="it-in"><input className="field num" inputMode="decimal" value={d.cenaZakupu} onChange={e => setD({ ...d, cenaZakupu: e.target.value })} aria-label="Cena zakupu" /><span className="muted">zł/{t.jednostka}</span></span></label>
+        <span />
         <label className="fld"><span className="label">Dostawca</span><input className="field" value={d.dostawca} onChange={e => setD({ ...d, dostawca: e.target.value })} aria-label="Dostawca" /></label>
         <label className="fld"><span className="label">Numer dokumentu</span><input className="field" value={d.dokument} onChange={e => setD({ ...d, dokument: e.target.value })} aria-label="Numer dokumentu" /></label>
         <button type="submit" hidden />

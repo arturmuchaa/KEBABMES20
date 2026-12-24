@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { TowaryOdbiorcy } from './TowaryOdbiorcy'
 import { Truck, FileText, Check, X, RefreshCw, Download, Printer, ListPlus, Pencil, Ban, ChevronDown, ChevronRight } from 'lucide-react'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { kg, num } from '../../data/model'
@@ -9,12 +8,16 @@ import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import {
   NAZWA_PRZED, PUSTA_DECYZJA, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
 } from './kurs'
+import type { TowarKursu } from './kurs'
+import { doPolaCeny } from '../kontrahenci/Cennik'
 import { Kolko, Praca } from '../../ui/Praca'
 import { PapierChip, PracaPapierow, useZaznaczonePapiery } from './Papiery'
 import { PodzialPozycji } from './PodzialPozycji'
 import { SaldoNaWz } from './SaldoNaWz'
 import { FakturaOdbiorcy, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
 import { opisUkladu, usePapieryKursu, useRozklad } from './usePapieryKursu'
+import { TowaryOdbiorcy } from './TowaryOdbiorcy'
+import { ponizejZakupu } from '../inne-towary/marza'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 
 const dzisIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -35,7 +38,14 @@ const godz = (iso: string | null) => {
  */
 export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: string; active: boolean; setCmds: (c: Cmd[]) => void; onDone: () => void }) {
   const app = useApp()
-  const { przed, orderId, kurs, blad, bladWczytania, popraw, setPopraw, decyzje, setDecyzje, transport, setTransport, carriers, pytanie, setPytanie, busy, setBusy, vatUe, vatUeLad, ponowVatUe, vatUeDlaWz, wczytaj, faktury, czekajace, wynik, wystaw, anuluj, wydrukowane, wybierzPrzewoznika } = usePapieryKursu(kursId, active)
+  const { przed, orderId, kurs, blad, bladWczytania, popraw, setPopraw, decyzje, setDecyzje, transport, setTransport, carriers, pytanie, setPytanie, busy, setBusy, vatUe, vatUeLad, ponowVatUe, vatUeDlaWz, wczytaj, faktury, czekajace: czekajaceSerwer, wynik, wystaw, anuluj, wydrukowane, wybierzPrzewoznika } = usePapieryKursu(kursId, active)
+  /** Strona i cena innych towarów zmienione w oknie — do następnego wczytania z serwera. */
+  const [zmianyTowarow, setZmianyTowarow] = useState<Record<string, Partial<TowarKursu>>>({})
+  useEffect(() => setZmianyTowarow({}), [kurs])
+  const czekajace = useMemo(() => czekajaceSerwer.map(p => (p.towary?.length ? { ...p, towary: p.towary.map(t => ({ ...t, ...zmianyTowarow[t.id] })) } : p)), [czekajaceSerwer, zmianyTowarow])
+  /** Inne towary, które pójdą na WZ bez ceny albo taniej, niż kupiliśmy. */
+  const zleCeny = czekajace.flatMap(p => (p.towary ?? []).filter(t => (t.strona === 'wz' || uklad(p, decyzje[p.order_id] ?? PUSTA_DECYZJA) === 'wz') && (t.waluta && t.cena == null || ponizejZakupu(t.cena, t.zakup)))
+    .map(t => ({ id: t.id, tekst: `${p.client_name}: ${t.nazwa} ${t.cena == null ? 'bez ceny' : `po ${doPolaCeny(t.cena)} ${t.waluta === 'EUR' ? '€' : 'zł'}, zakup ${doPolaCeny(Math.round(t.zakup! * 100) / 100)}`}` })))
   const bladRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (blad) bladRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [blad])
   const [dopisz, setDopisz] = useState<string | null>(null)
@@ -94,6 +104,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
               <span style={{ marginLeft: 'auto' }}><StanSubiektaChip stan={faktury.stan} onZmiana={faktury.odswiez} /></span></div>
             <div className={wielu ? 'ko-lista' : undefined}>{czekajace.map(p => <KartaOdbiorcy key={p.order_id} p={p} przed={przed} kursId={kursId} faktury={faktury} vatUe={plakietka(p)} vatOk={!!p.client_id && vatUe[p.client_id]?.status === 'aktywny'}
               zwin={wielu ? { otwarty: otwarty === p.order_id, ustaw: t => setOtwarty(o => (t ? p.order_id : o === p.order_id ? null : o)) } : undefined}
+              zmienTowar={(id, z) => setZmianyTowarow(m => ({ ...m, [id]: { ...m[id], ...z } }))}
               d={decyzje[p.order_id] ?? PUSTA_DECYZJA} zmien={d => setDecyzje(s => ({ ...s, [p.order_id]: d }))} />)}</div>
             <div className="box ov-card">
               <h4>Dane na listy przewozowe (CMR){przed ? '' : ' — wspólne dla kursu'}</h4>
@@ -163,6 +174,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
         footer={<><button className="btn" onClick={() => setPytanie(false)} data-autofocus>Wróć</button><button className="btn primary" disabled={!!busy} onClick={() => void wystaw()}>{busy === 'wystaw' ? 'Wystawianie…' : 'Wystaw komplet'}</button></>}>
         <p>Dla {wynik.orders.length} {wynik.orders.length === 1 ? 'odbiorcy' : 'odbiorców'} powstaną {przed ? 'WZ, HDI i CMR' : 'WM/WZ, HDI i CMR'}.</p>
         <ul style={{ margin: 0, paddingLeft: 18 }}>{czekajace.map(p => { const d = decyzje[p.order_id] ?? PUSTA_DECYZJA; return <li key={p.order_id}><b>{p.client_name}</b>: {opisUkladu(p, d, przed)}{d.hdiFv && uklad(p, d) !== 'wz' ? ' · HDI także do faktury' : ''}</li> })}</ul>
+        {zleCeny.length > 0 && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Sprawdź ceny na WZ, zanim wystawisz.</b>{zleCeny.map(x => <div key={x.id}>{x.tekst}</div>)}</div></div>}
         {bezNumeru.length > 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div><b>Brak numeru faktury: {bezNumeru.map(p => p.client_name || p.order_no).join(', ')}.</b> CMR wyjdzie bez numeru{!przed && faktury.stan?.wlaczone && faktury.stan.skonfigurowany ? ', a po wystawieniu kompletu faktury nie da się już zrobić z PROTRIMY. Najpierw kliknij „Wystaw w Subiekcie”' : ''}.</div></div>}
         {przed ? <div className="note info"><FlagIcon level="info" size={15} /><div>Stan magazynu się nie zmieni. WZ wewnętrzny (WM) powstanie po załadunku, a reszta dokumentów zachowa te same numery.</div></div> : <div className="note warn"><FlagIcon level="warn" size={15} /><div>WZ wewnętrzny (WM) <b>zdejmie towar ze stanu magazynu</b> — do tej chwili towar wyjechał, ale magazyn go jeszcze pokazuje.</div></div>}
       </Dialog>}
@@ -187,7 +199,7 @@ function UjeciaKursu({ p }: { p: PozycjaKursu }) {
   </div></div>
 }
 
-function KartaOdbiorcy({ p, d, zmien, vatUe, vatOk, zwin, kursId, faktury, przed }: { /** VAT UE w porządku: w linijce nie zajmuje miejsca. */ vatOk?: boolean; /** Kilku odbiorców: linijka, którą się rozwija. */ zwin?: { otwarty: boolean; ustaw: (t: boolean) => void }; przed: boolean; p: PozycjaKursu; kursId: string; faktury: ReturnType<typeof useFakturyKursu>; d: Decyzja; zmien: (d: Decyzja) => void; vatUe?: React.ReactNode }) {
+function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, faktury, przed }: { /** VAT UE w porządku: w linijce nie zajmuje miejsca. */ vatOk?: boolean; /** Kilku odbiorców: linijka, którą się rozwija. */ zwin?: { otwarty: boolean; ustaw: (t: boolean) => void }; przed: boolean; p: PozycjaKursu; kursId: string; faktury: ReturnType<typeof useFakturyKursu>; d: Decyzja; zmien: (d: Decyzja) => void; zmienTowar: (id: string, z: Partial<TowarKursu>) => void; vatUe?: React.ReactNode }) {
   const kto = p.client_name ?? ''
   const u = uklad(p, d)
   const fv = kgNaFakture(p, d), wz = kgNaWz(p, d)
@@ -236,7 +248,7 @@ function KartaOdbiorcy({ p, d, zmien, vatUe, vatOk, zwin, kursId, faktury, przed
             <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} szt={dzieli ? d.szt : undefined} liczy={dzieli && !d.szt} faktura={faktura} faktury={faktury} zwarta={!!zwin} onOdlaczona={przed ? () => ustaw({ fakturaNr: '' }) : undefined} />
             {faktura?.status === 'wystawiona' && (zFaktury ? faktura.kg > fv + 1e-3 : faktura.celKg > baza + 1e-3) && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>Faktura <b>{faktura.invoiceNo}</b> jest na {kg(faktura.kg)}, a wyjechało z niej {kg(zFaktury ? fv : baza)}. Skoryguj ją w Subiekcie.</div></div>}
   </>
-  const inne = p.towary?.length ? <TowaryOdbiorcy p={p} kursId={kursId} naFakture={u !== 'wz'} zamkniete={zamkniete} /> : null
+  const inne = p.towary?.length ? <TowaryOdbiorcy p={p} kursId={kursId} naFakture={u !== 'wz'} zamkniete={zamkniete} zmien={zmienTowar} /> : null
   const hdiFv = <label className="ko-chk"><input type="checkbox" className="cbx" checked={d.hdiFv} onChange={e => ustaw({ hdiFv: e.target.checked })} />HDI także do faktury <span className="faint">(drugie, obok HDI na całość)</span></label>
 
   if (zwin) {

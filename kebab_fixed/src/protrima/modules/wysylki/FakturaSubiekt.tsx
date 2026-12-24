@@ -6,6 +6,8 @@ import { kg, num } from '../../data/model'
 import { fakturySubiektApi, type FakturaSubiekt, type PropozycjaFaktury, type StanSubiekta, type WalutaCennika } from '@/lib/api'
 import { Kolko, useSekundy } from '../../ui/Praca'
 import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
+import { Marza } from '../inne-towary/marza'
+import { ZalozTowaryDialog } from './ZalozTowary'
 import { polaczTu, stanTu, type SubiektTu } from './subiektTu'
 
 const kwota = (n: number, w: string) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as never })} ${w === 'EUR' ? '€' : 'zł'}`
@@ -111,11 +113,12 @@ function PostepFaktury({ wToku, kolejka, zwarta, onWycofaj }: { wToku: boolean; 
 /** Przy odbiorcy: przycisk „Wystaw w Subiekcie” albo stan jego faktury. */
 export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, szt, liczy, zwarta, faktura, faktury, onOdlaczona }: { kursId: string; orderId: string; klient: string; celKg: number; /** Sztuki na fakturę przy podziale pozycji. */ szt?: Record<string, number>; /** Podział jeszcze się liczy. */ liczy?: boolean; /** Linijka jednego z kilku odbiorców. */ zwarta?: boolean; faktura?: FakturaSubiekt; faktury: Faktury; /** Tylko przed załadunkiem: pozwala odłączyć fakturę usuniętą w Subiekcie. */ onOdlaczona?: () => void }) {
   const app = useApp()
-  const [okno, setOkno] = useState<'wystaw' | 'sprawdz' | 'odlacz' | null>(null)
+  const [okno, setOkno] = useState<'wystaw' | 'sprawdz' | 'odlacz' | 'zaloz' | null>(null)
   if (!(faktury.stan?.wlaczone && faktury.stan.skonfigurowany) && !faktura) return null
   const zamknij = () => { setOkno(null); void faktury.odswiez() }
   const wycofaj = () => { fakturySubiektApi.anuluj(faktura!.id).then(() => faktury.odswiez()).catch(e => { app.toast({ kind: 'warn', title: 'Nie wycofano faktury', detail: komunikat(e, '') }); void faktury.odswiez() }) }
   const st = faktura?.status
+  const brakuje = st === 'blad' && !!faktura!.brakTowarow?.length
   return <>
     {st !== 'czeka' && st !== 'w_toku' && <span className="fs-stan" aria-live="polite">
       {(!faktura || st === 'blad') && <button type="button" className="btn" disabled={!faktury.stan?.polaczony || liczy} onClick={() => setOkno('wystaw')} aria-label={`Wystaw fakturę w Subiekcie, ${klient}`}
@@ -126,8 +129,10 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, szt, liczy, zw
     </span>}
     {(st === 'czeka' || st === 'w_toku') && <PostepFaktury key={st} wToku={st === 'w_toku'} kolejka={st === 'czeka' && faktury.lista.some(f => f.status === 'w_toku')} zwarta={zwarta} onWycofaj={wycofaj} />}
     {st === 'wystawiona' && faktura!.error && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>{faktura!.error}</div></div>}
-    {st === 'blad' && <div className="note crit" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="crit" size={15} /><div><b>Faktura nie powstała.</b> {faktura!.error}</div></div>}
+    {brakuje && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div><b>Faktura nie powstała.</b> {faktura!.error}. <button type="button" className="btn sm primary" disabled={!faktury.stan?.polaczony || liczy} onClick={() => setOkno('zaloz')}>Załóż w Subiekcie…</button></div></div>}
+    {st === 'blad' && !brakuje && <div className="note crit" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="crit" size={15} /><div><b>Faktura nie powstała.</b> {faktura!.error}</div></div>}
     {okno === 'wystaw' && <WystawDialog kursId={kursId} orderId={orderId} klient={klient} celKg={celKg} szt={szt} onClose={zamknij} />}
+    {okno === 'zaloz' && faktura && <ZalozTowaryDialog f={faktura} celKg={celKg} szt={szt} onClose={zamknij} />}
     {okno === 'odlacz' && faktura && <OdlaczDialog f={faktura} onOdlaczona={() => { onOdlaczona?.(); zamknij() }} onClose={zamknij} />}
     {okno === 'sprawdz' && faktura && <SprawdzDialog f={faktura} onClose={zamknij} />}
   </>
@@ -181,7 +186,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, szt, onClose }: { kursId
             const c = wpisane[i], zla = c === undefined
             return (
               <tr key={`${l.productTypeId}|${l.recipeId}`} className="row">
-                <td><b>{l.name}</b><div className="fs-nazwa">{l.invoiceName}</div></td><td className="num">{l.jm ? `${num(ile(l))} ${l.jm}` : kg(l.kg)}</td>
+                <td><b>{l.name}</b><div className="fs-nazwa">{l.invoiceName}</div>{l.zakup && typeof c === 'number' && <div className="fs-marza"><Marza cena={c} zakup={l.zakup[waluta]} waluta={waluta} /></div>}</td><td className="num">{l.jm ? `${num(ile(l))} ${l.jm}` : kg(l.kg)}</td>
                 <td className="num"><span className="wz-p-in"><input className={`field num${zla ? ' invalid' : ''}`} inputMode="decimal" value={ceny[i]} placeholder="wpisz" aria-label={`Cena za ${l.jm ?? 'kg'}: ${l.name}`} aria-invalid={zla}
                   {...(i === 0 ? { 'data-autofocus': true } : {})} onFocus={e => e.currentTarget.select()} onChange={e => { const v = e.target.value; setCeny(s => s.map((x, j) => (j === i ? v : x))) }} /><span>{waluta === 'EUR' ? '€' : 'zł'}/{l.jm ?? 'kg'}</span></span></td>
                 <td className="num">{typeof c === 'number' ? kwota(wartosc(ile(l), c), waluta) : '—'}</td>

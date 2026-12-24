@@ -14,6 +14,8 @@ export interface DokKursu { id: string; number: string; doc_series?: string; spl
 /** Tyle wystarczy, żeby złożyć listę papierów: pozycja kursu albo dokumenty zamówienia. */
 export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'faktura'>
 export interface LiniaKursu { id: string; nazwa: string; /** rodzaj + receptura */ rodzaj: string; kg_per_unit: number; qty: number; qty_invoice: number | null }
+/** `cena` i `zakup` w walucie WZ klienta (`waluta`). */
+export interface TowarKursu { id: string; towar_id?: string; nazwa: string; jednostka: string; ilosc: number; strona: 'fv' | 'wz'; cena?: number | null; waluta?: string; zakup?: number | null }
 export interface PozycjaKursu {
   order_id: string
   order_no: string | null
@@ -33,7 +35,7 @@ export interface PozycjaKursu {
   /** Pozycje sprzedaży do podziału na fakturę i WZ; brak = dzielimy tylko kilogramy. */
   linie?: LiniaKursu[]
   /** Inne towary tego auta (jogurt, tortilla). */
-  towary?: Array<{ id: string; nazwa: string; jednostka: string; ilosc: number; strona: 'fv' | 'wz' }>
+  towary?: TowarKursu[]
   zaladowano: Array<{ stock_id: string; batch_no: string | null; szt: number }>
   wz: DokKursu[]
   hdi: DokKursu[]

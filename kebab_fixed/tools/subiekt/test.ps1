@@ -3,7 +3,7 @@ $src = $PSScriptRoot; $script:ile = 0
 $e = $null; $t = $null
 [void][Management.Automation.Language.Parser]::ParseFile("$src/faktury.ps1", [ref]$t, [ref]$e); if ($e) { $e; exit 1 }
 function Sprawdz($opis, $ok) { $script:ile++; if (-not $ok) { Write-Host "NIE: $opis"; $global:zle = $true } else { Write-Host "ok: $opis" } }
-class Poz { [string]$TowarNazwa; [string]$Jm = 'Kg'; [double]$IloscJm; [double]$CenaNettoPrzedRabatem; [int]$VatId = 3 }
+class Poz { [double]$VatProcent = $global:vatProc; [string]$TowarNazwa; [string]$Jm = 'Kg'; [double]$IloscJm; [double]$CenaNettoPrzedRabatem; [int]$VatId = 3 }
 class Lista : Collections.IEnumerable { [Collections.ArrayList]$l = @(); [Collections.IEnumerator] GetEnumerator() { return $this.l.GetEnumerator() } [object] Dodaj($s) { $p = [Poz]::new(); $p.TowarNazwa = $global:towary[$s]; $p.Jm = $global:jm; [void]$this.l.Add($p); return $p } }
 class Dok {
   [int]$Identyfikator = 77;
@@ -22,14 +22,18 @@ class Rs { [object[]]$r = @(); [int]$i = 0; [bool]$EOF; [Pola]$Fields = [Pola]::
   [void] Ustaw() { $this.EOF = $this.i -ge $this.r.Count; if (-not $this.EOF) { $this.Fields.w = $this.r[$this.i]; $this.Fields.Count = $this.r[$this.i].Count } }
   [void] MoveNext() { $this.i++; $this.Ustaw() } [void] Close() { } }
 class Pol { [object] Execute([string]$q) { if ($q -notmatch '^SELECT ') { throw 'tylko odczyt' }; $global:pytan++; if ($global:polZle -eq 2 -or ($global:polZle -eq 1 -and $global:pytan % 2)) { throw 'zle argumenty' }; $rs = [Rs]::new()
-  if ($q -match 'INFORMATION_SCHEMA') { $rs.r = @(, @('wy_Wzorzec', 'wwz_Nazwa', 'wwz_Id')) } else { $global:sql = $q; $rs.r = $global:wzorce }; $rs.Ustaw(); return $rs } }
+  if ($q -match 'sl_StawkaVAT') { $global:sql = $q; $rs.r = $global:stawki } elseif ($q -match 'INFORMATION_SCHEMA') { $rs.r = @(, @('wy_Wzorzec', 'wwz_Nazwa', 'wwz_Id')) } else { $global:sql = $q; $rs.r = $global:wzorce }; $rs.Ustaw(); return $rs } }
 class Baza { [object]$Polaczenie = [Pol]::new() }
 class Men { [bool] Istnieje($n) { return $n -eq 'FS 74/12/2026' } [object] Wczytaj($n) { $d = [Dok]::new(); $d.WalutaSymbol = 'EUR'; $d.NumerPelny = $(if ($global:innyNumer) { 'FS 74/12/2025' } else { $n }); $d.KontrahentId = 'DE999999999'; $d.WartoscBrutto = 2500.5; $d.PlatnoscKredytKwota = 2500.5; $d.PlatnoscKredytTermin = [datetime]'2026-12-29'; return $d } [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
 class Kh { [int]$Identyfikator = 20; [string]$NIP; [string]$Nazwa = 'TESTOWY'; [void] Zamknij() { } }
 class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
 class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
+class NowyTowar { [string]$Symbol; [string]$Nazwa; [bool]$Aktywny; [int]$SprzedazVatId; [int]$ZakupVatId; [object]$Miary = $(if ($global:bezMiar) { $null } else { [Miary]::new() })
+  [void] Zapisz() { $global:towary[$this.Symbol] = $this.Nazwa; $global:zalozone += $this; if ($this.Miary) { $global:jm = $this.Miary.Podstawowa } } [void] Zamknij() { } }
+class Miary { [string]$Podstawowa = 'szt.' }
+class TowMen { [object] DodajTowar() { return [NowyTowar]::new() } }
 class Okno { [bool]$Widoczne = $true }
-class Sub { [object]$Okno = [Okno]::new(); [void] Zakoncz() { $global:zakonczone++ } [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new() }
+class Sub { [object]$Okno = [Okno]::new(); [void] Zakoncz() { $global:zakonczone++ } [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new(); [object]$TowaryManager = [TowMen]::new() }
 class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { $global:uruchomiono++; if ($global:startuje) { $global:proc = @($global:startuje) }; if ($global:wolny) { $global:przesun = 10 }; if ($global:zamykane -and $global:uruchomiono -eq 1) { $global:znika = 2 }; return [Sub]::new() } }
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
 function Start-Sleep { }
@@ -48,7 +52,7 @@ function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers,
   $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
   if ($Uri -match 'pobierz') { $global:zglosil = $c; $z = $global:kolejka; $global:kolejka = $null; $q = $global:pytania; $global:pytania = $null; $ot = [bool]$global:otworz; $global:otworz = $false; return [pscustomobject]@{ zlecenie = $z; kwoty = $q; otworz = $ot } }
   $global:odebrane += [pscustomobject]@{ uri = $Uri; c = $c; kod = $Headers['X-Subiekt-Token'] }; return $c }
-$kur = "Kebab mro$([char]0x17C)ony kurczak / Frozen kebab chicken"; $global:jm = 'Kg'
+$kur = "Kebab mro$([char]0x17C)ony kurczak / Frozen kebab chicken"; $global:jm = 'Kg'; $global:vatProc = 5
 $global:rusza = $false; $global:bezCofania = $false; $global:towary = @{ 'KEBAB KURCZAK' = $kur.ToUpper(); 'KEBAB YAPRAK' = 'Kebab yaprak' }
 function Zlecenie($zmiany) { $h = @{ id = 'z1'; waluta = 'EUR'; wdt = $true; netto = 980.0; termin_dni = 7; klient = @{ nazwa = 'TESTOWY'; nip = 'DE 999.999.999'; kraj = 'DE' }
   pozycje = @(@{ symbol = 'KEBAB KURCZAK'; nazwa = $kur; kg = 100; cena = 3.2 }, @{ symbol = 'KEBAB KURCZAK'; nazwa = $kur; kg = 100; cena = 3.2 }, @{ symbol = 'KEBAB YAPRAK'; nazwa = 'Kebab yaprak'; kg = 100; cena = 3.4 }) }; foreach ($k in $zmiany.Keys) { $h[$k] = $zmiany[$k] }; return ($h | ConvertTo-Json -Depth 5 | ConvertFrom-Json) }
@@ -78,6 +82,18 @@ $global:jm = 'szt.'; Bieg (Zlecenie @{}); Sprawdz 'towar w sztukach = nie zapisu
 $global:towary['JOGURT'] = 'Jogurt naturalny'; $jog = @{ symbol = 'JOGURT'; nazwa = 'Jogurt naturalny'; kg = 20; jm = 'szt'; cena = 4.5 }
 $global:jm = 'szt.'; Bieg (Zlecenie @{ pozycje = @(, $jog); netto = 90 }); Sprawdz 'inny towar w sztukach: ilosc i cena za sztuke' ($global:zapisane.Count -eq 1 -and $global:zapisane[0].Pozycje.l[0].IloscJm -eq 20 -and $global:zapisane[0].WartoscNetto -eq 90); $global:jm = 'Kg'
 Bieg (Zlecenie @{ pozycje = @(, $jog); netto = 90 }); Sprawdz 'inny towar: zla jednostka w Subiekcie = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'zamiast szt'); Sprawdz 'program mowi, ze umie inne towary' ($global:zglosil.towary -eq $true)
+# Zakladanie innego towaru: tylko po zgodzie biura (zaloz_vat), kebabu nigdy.
+$global:zalozone = @(); $global:stawki = @(, @('100005', '5')); $global:bezMiar = $false
+$tor = @{ symbol = 'TORTILLA'; nazwa = 'Tortilla 30 cm'; kg = 10; jm = 'opak.'; cena = 3; inny = $true }; $torz = $tor.Clone(); $torz.zaloz_vat = 5
+Bieg (Zlecenie @{ pozycje = @(, $tor); netto = 30 }); $o = $global:odebrane[0]
+Sprawdz 'brak innego towaru: pyta biuro, nic nie zaklada' ($global:zapisane.Count -eq 0 -and $global:zalozone.Count -eq 0 -and $o.uri -match 'blad' -and @($o.c.brak_towarow)[0] -eq 'TORTILLA' -and -not $o.c.mogla_powstac)
+Bieg (Zlecenie @{ pozycje = @(, $torz); netto = 30 }); $n = $global:zalozone[0]
+Sprawdz 'po zgodzie: towar z nazwa, jednostka i VAT, potem faktura' ($global:zalozone.Count -eq 1 -and $n.Nazwa -eq 'Tortilla 30 cm' -and $n.Miary.Podstawowa -eq 'opak.' -and $n.SprzedazVatId -eq 100005 -and $global:zapisane.Count -eq 1 -and $global:odebrane[0].c.numer)
+Bieg (Zlecenie @{ pozycje = @(, $torz); netto = 30 }); Sprawdz 'drugi raz juz nie zaklada' ($global:zalozone.Count -eq 1 -and $global:zapisane.Count -eq 1)
+$global:vatProc = 23; Bieg (Zlecenie @{ pozycje = @(, $torz); netto = 30 }); Sprawdz 'inny VAT w Subiekcie = nie zapisuje faktury' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'VAT 23'); $global:vatProc = 5
+$global:towary.Remove('TORTILLA'); $global:bezMiar = $true; Bieg (Zlecenie @{ pozycje = @(, $torz); netto = 30 })
+Sprawdz 'nieznana jednostka: towaru i faktury nie ma, komunikat dla serwisu' ($global:zalozone.Count -eq 1 -and $global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'recznie. Dla serwisu: .*Miary' -and -not @($global:odebrane[0].c.brak_towarow).Count); $global:bezMiar = $false
+$global:stawki = @(); Bieg (Zlecenie @{ pozycje = @(, $torz); netto = 30 }); Sprawdz 'nieznana stawka VAT = nic nie zaklada' ($global:zalozone.Count -eq 1 -and $global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'stawki VAT'); $global:jm = 'Kg'
 $global:rusza = $true; $global:cofniete = @(); Bieg (Zlecenie @{}); Sprawdz 'skutek magazynowy wycofany' (@($global:cofniete) -contains 77 -and $global:odebrane[0].c.numer)
 $global:bezCofania = $true; Bieg (Zlecenie @{}); Sprawdz 'nieudane wycofanie: numer wraca z uwaga' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'skutek'); $global:rusza = $false
 $global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do sprawdzenia' ($global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $true); $global:awaria = $false

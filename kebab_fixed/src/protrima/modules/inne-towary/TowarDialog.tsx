@@ -2,17 +2,23 @@ import { useRef, useState } from 'react'
 import { ShoppingBasket } from 'lucide-react'
 import { Dialog } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
-import { doPolaCeny } from '../kontrahenci/Cennik'
+import { Marza } from './marza'
+import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
 import { towaryApi, type Towar, type TowarForm } from '@/lib/api'
 
 const zLiczby = (n: number | null) => (n == null ? '' : String(n).replace('.', ','))
 const zCeny = (n: number | null) => (n == null ? '' : doPolaCeny(n))
 
+export function StawkaVat({ vat, onZmiana, opis }: { vat: number | null; onZmiana: (v: number) => void; opis?: string }) {
+  return <div className="fld"><span className="label">Stawka VAT</span><div className="seg" role="group" aria-label={opis ? `Stawka VAT: ${opis}` : 'Stawka VAT'}>{[5, 8, 23].map(v =>
+    <button key={v} type="button" aria-pressed={vat === v} onClick={() => onZmiana(v)}>{v} %</button>)}</div></div>
+}
+
 /** Karta innego towaru — ta sama w magazynie i przy pisaniu zamówienia. */
 export function TowarDialog({ towar, onClose, onZapis }: { towar?: Towar; onClose: () => void; onZapis: (t: Towar) => void }) {
   const [f, setF] = useState<TowarForm>(() => towar
-    ? { nazwa: towar.nazwa, jednostka: towar.jednostka, kgSzt: zLiczby(towar.kgSzt), cenaPln: zCeny(towar.cenaPln), cenaEur: zCeny(towar.cenaEur), symbol: towar.symbol, nazwaFaktury: towar.nazwaFaktury, aktywny: towar.aktywny }
-    : { nazwa: '', jednostka: 'szt', kgSzt: '', cenaPln: '', cenaEur: '', symbol: '', nazwaFaktury: '', aktywny: true })
+    ? { nazwa: towar.nazwa, jednostka: towar.jednostka, kgSzt: zLiczby(towar.kgSzt), cenaPln: zCeny(towar.cenaPln), cenaEur: zCeny(towar.cenaEur), symbol: towar.symbol, nazwaFaktury: towar.nazwaFaktury, aktywny: towar.aktywny, cenaZakupu: zCeny(towar.cenaZakupu), vat: towar.vat }
+    : { nazwa: '', jednostka: 'szt', kgSzt: '', cenaPln: '', cenaEur: '', symbol: '', nazwaFaktury: '', aktywny: true, cenaZakupu: '', vat: null })
   const [blad, setBlad] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
@@ -23,7 +29,7 @@ export function TowarDialog({ towar, onClose, onZapis }: { towar?: Towar; onClos
     try { onZapis(await towaryApi.zapisz(f, towar?.id)); onClose() }
     catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się zapisać towaru'); lock.current = false; setBusy(false) }
   }
-  const pole = (k: 'kgSzt' | 'cenaPln' | 'cenaEur', etykieta: string, jm: string) => (
+  const pole = (k: 'kgSzt' | 'cenaPln' | 'cenaEur' | 'cenaZakupu', etykieta: string, jm: string) => (
     <label className="fld"><span className="label">{etykieta}</span><span className="it-in">
       <input className="field num" inputMode="decimal" value={f[k]} onChange={e => ust({ [k]: e.target.value })} aria-label={etykieta} /><span className="muted">{jm}</span></span></label>)
   return (
@@ -35,12 +41,16 @@ export function TowarDialog({ towar, onClose, onZapis }: { towar?: Towar; onClos
         <div className="fld"><span className="label">Jednostka</span><div className="seg" role="group" aria-label="Jednostka">{(['szt', 'opak.', 'kg'] as const).map(j =>
           <button key={j} type="button" aria-pressed={f.jednostka === j} onClick={() => ust({ jednostka: j })}>{j}</button>)}</div></div>
         {f.jednostka !== 'kg' && pole('kgSzt', `Waga za 1 ${f.jednostka}`, 'kg, na CMR')}
-        {pole('cenaPln', 'Cena netto', `zł/${f.jednostka}`)}
-        {pole('cenaEur', 'Cena netto w euro', `€/${f.jednostka}`)}
+        {f.jednostka === 'kg' && <span />}
+        {pole('cenaZakupu', 'Cena zakupu netto', `zł/${f.jednostka}`)}
+        {pole('cenaPln', 'Cena sprzedaży netto', `zł/${f.jednostka}`)}
+        {pole('cenaEur', 'Cena sprzedaży w euro', `€/${f.jednostka}`)}
+        <div className="fld it-marza"><Marza cena={cenaZPola(f.cenaPln)} zakup={cenaZPola(f.cenaZakupu)} waluta="PLN" /></div>
         <h4 className="it-szer">W Subiekcie</h4>
         <label className="fld"><span className="label">Symbol</span><input className="field" maxLength={20} value={f.symbol} onChange={e => ust({ symbol: e.target.value })} placeholder={f.nazwa.trim().toUpperCase().slice(0, 20).trim() || 'JOGURT'} aria-label="Symbol w Subiekcie" /></label>
         <label className="fld"><span className="label">Nazwa na fakturze</span><input className="field" maxLength={50} value={f.nazwaFaktury} onChange={e => ust({ nazwaFaktury: e.target.value })} placeholder={f.nazwa.trim() || 'jak nazwa towaru'} aria-label="Nazwa na fakturze" /></label>
-        <p className="muted it-szer">Załóż w Subiekcie towar z tym samym symbolem, nazwą i jednostką. Stawkę VAT faktura weźmie stamtąd.</p>
+        <StawkaVat vat={f.vat} onZmiana={vat => ust({ vat })} />
+        <p className="muted it-szer">Jeśli Subiekt nie zna tego towaru, przy pierwszej fakturze PROTRIMA zapyta, czy go założyć.</p>
         {towar && <label className="ko-chk it-szer"><input type="checkbox" className="cbx" checked={f.aktywny} onChange={e => ust({ aktywny: e.target.checked })} /> Można go dodawać do zamówień</label>}
         <button type="submit" hidden />
       </form>

@@ -44,7 +44,7 @@ _MAX_PDF = 10 * 1024 * 1024
 _ZAJMUJE = ("czeka", "w_toku", "wystawiona", "do_sprawdzenia")
 _POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, szt, lines, net_value, status, "
          "invoice_no, invoice_net, invoice_vat, invoice_gross, due_date, error, (pdf IS NOT NULL) AS has_pdf, przed_zaladunkiem, "
-         "created_at, created_by, issued_at")
+         "created_at, created_by, issued_at, brak_towarow")
 
 
 # ── Faktura przed załadunkiem ───────────────────────────────────────────
@@ -243,7 +243,9 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[D
                      # Inny towar (jogurt): `ilosc` + `jm` zamiast kilogramów, reszta jak kebab.
                      + [{"product_type_id": towary_service.RODZAJ, "recipe_id": t["towar_id"], "name": t["nazwa"],
                          "invoice_name": t["nazwa_faktury"], "symbol": t["symbol"], "kg": 0.0, "ilosc": t["ilosc"],
-                         "jm": t["jednostka"], "price": ceny_innych[t["towar_id"]]} for t in inne]}
+                         "jm": t["jednostka"], "price": ceny_innych[t["towar_id"]],
+                         # Do sprawdzenia marży w oknie; biuro może przełączyć walutę.
+                         "zakup": {w: towary_service.zakup_w(t["cena_zakupu"], w) for w in cennik_service.WALUTY}} for t in inne]}
 
 
 # ── Zlecenie z biura ───────────────────────────────────────────────────
@@ -270,8 +272,8 @@ def faktury_kursu(loading_id: str) -> List[Dict[str, Any]]:
 
 def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
          lines: List[Dict[str, Any]], operator: str, gotowka: bool = False, termin_dni: Optional[int] = None,
-         szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
-    """Zleć fakturę. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
+         szt_fv: Optional[Dict[str, int]] = None, zaloz: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+    """Zleć fakturę. `zaloz` = towar → VAT, które biuro kazało założyć w Subiekcie. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
     _oznacz_przerwane()
     if currency not in cennik_service.WALUTY:
         raise HTTPException(400, f"Nieznana waluta: {currency}")
@@ -293,7 +295,11 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         if cena is None:
             raise HTTPException(400, f"Brak ceny: {l['name']}")
         netto += (Decimal(str(l.get("ilosc") or l["kg"])) * cena).quantize(Decimal("0.01"), ROUND_HALF_UP)
-        pozycje.append({**l, "price": float(cena)})
+        pozycja = {**l, "price": float(cena)}
+        pozycja.pop("zakup", None)
+        if l.get("jm") and l["recipe_id"] in (zaloz or {}):
+            pozycja["zaloz_vat"] = int(zaloz[l["recipe_id"]])
+        pozycje.append(pozycja)
     fid = cuid()
     with transaction() as conn:
         # Blokada odbiorcy kursu: dwa kliknięcia albo dwa komputery = jedna faktura.
@@ -337,6 +343,26 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         cennik_service.zapisz_cennik(p["client_id"], currency, do_cennika, operator)
     logger.info("faktura_subiekt.zlecona", extra={"faktura_id": fid, "loading_id": loading_id, "order_id": order_id})
     return _faktura(fid)
+
+
+def zaloz_i_wystaw(faktura_id: str, towary: List[Dict[str, Any]], cel_kg: float, szt_fv: Optional[Dict[str, int]],
+                   operator: str) -> Dict[str, Any]:
+    """Biuro zgodziło się założyć brakujące towary w Subiekcie. Nazwy zostają w kartotece, faktura idzie z tymi
+    samymi cenami i płatnością. Zakładamy tylko to, czego Subiekt przed chwilą nie znalazł."""
+    r = query_one("SELECT loading_id, order_id, currency, lines, gotowka, termin_dni, status, brak_towarow "
+                  "FROM faktury_subiekt WHERE id=%s", (faktura_id,))
+    if not r:
+        raise HTTPException(404, "Nie ma takiego zlecenia faktury")
+    if r["status"] != "blad" or not r["brak_towarow"]:
+        raise HTTPException(409, "W tej fakturze nie brakuje już towarów, odśwież papiery")
+    linie = _json(r["lines"])
+    brak = {l["recipe_id"]: l["name"] for l in linie if l.get("jm") and l["symbol"] in _json(r["brak_towarow"])}
+    podane = {str(t.get("id") or ""): t for t in towary}
+    if set(podane) != set(brak):
+        raise HTTPException(400, f"Podaj nazwę i VAT dla każdego towaru: {', '.join(brak.values())}")
+    zaloz = {tid: towary_service.nazwij_w_subiekcie(tid, t.get("nazwa"), t.get("vat"))["vat"] for tid, t in podane.items()}
+    return zlec(r["loading_id"], r["order_id"], cel_kg, r["currency"], [{**l, "zapisz": False} for l in linie], operator,
+                gotowka=r["gotowka"], termin_dni=r["termin_dni"], szt_fv=szt_fv, zaloz=zaloz)
 
 
 def anuluj(faktura_id: str) -> Dict[str, Any]:
@@ -400,7 +426,7 @@ def pobierz(podmiot: str = "", gotowka: bool = False, towary: bool = False) -> O
             "klient": {"nazwa": k.get("name") or "", "nip": k.get("nip") or "", "kraj": k.get("country") or "PL"},
             # `kg` = ilość w jednostce `jm`; nazwa pola została ze starszego programu.
             "pozycje": [{"nazwa": l["invoice_name"], "symbol": l["symbol"], "kg": l.get("ilosc") or l["kg"], "jm": l.get("jm") or "kg",
-                         "cena": l["price"]} for l in _json(r["lines"])]}
+                         "cena": l["price"], "inny": bool(l.get("jm")), "zaloz_vat": l.get("zaloz_vat")} for l in _json(r["lines"])]}
 
 
 def _kwota(v: Any, co: str) -> Decimal:
@@ -445,9 +471,10 @@ def wynik(faktura_id: str, dane: Dict[str, Any]) -> Dict[str, Any]:
     return {"ok": True}
 
 
-def blad(faktura_id: str, komunikat: str, mogla_powstac: bool) -> Dict[str, Any]:
-    r = query_one("UPDATE faktury_subiekt SET status=%s, error=%s WHERE id=%s AND status='w_toku' RETURNING id",
-                  ("do_sprawdzenia" if mogla_powstac else "blad", (komunikat or "Nieznany błąd Subiekta")[:500], faktura_id))
+def blad(faktura_id: str, komunikat: str, mogla_powstac: bool, brak_towarow: Optional[List[str]] = None) -> Dict[str, Any]:
+    brak = json.dumps(brak_towarow) if brak_towarow and not mogla_powstac else None
+    r = query_one("UPDATE faktury_subiekt SET status=%s, error=%s, brak_towarow=%s::jsonb WHERE id=%s AND status='w_toku' RETURNING id",
+                  ("do_sprawdzenia" if mogla_powstac else "blad", (komunikat or "Nieznany błąd Subiekta")[:500], brak, faktura_id))
     if not r:
         _faktura(faktura_id)
         raise HTTPException(409, "To zlecenie jest już zamknięte")

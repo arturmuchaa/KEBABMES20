@@ -74,7 +74,7 @@ def widok(order_id: str) -> Dict[str, Any]:
             "kg_fv_podzial": float(o["invoice_kg_target"]) if o["invoice_kg_target"] is not None else None,
             "linie": faktury_subiekt_service.widok_linii({"document_snapshot": {"lines": linie}}, order_id),
             # Do wyboru w oknie: zanim biuro podzieli, towar podpowiadamy na fakturę.
-            "towary": towary_service.wysylki(order_id, None, True),
+            "towary": towary_service.do_papierow(order_id, None, o["client_id"]),
             "faktura_nr": wstepne["faktura_nr"], "wz": wz, "hdi": hdi, "cmr": cmr, "palety": [],
             "ujecia": ujecie_kartonu_service.dla_papierow(order_id),
             "faktura": faktury_subiekt_service.do_druku(klucz, order_id),

@@ -857,7 +857,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "kg_fv_podzial": _kg_fv_podzialu(oid),
             "linie": faktury_subiekt_service.widok_linii(r, oid) if r.get("wz_status") == "do_wystawienia" else [],
             # Inne towary tego auta; przed decyzją biura zakładamy fakturę, ostatecznie liczy je WZ i faktura.
-            "towary": towary_service.wysylki(oid, loading_id, True),
+            "towary": towary_service.do_papierow(oid, loading_id, r.get("client_id")),
             # Ile z tego to towar usługobiorcy (pozycje usługowe) — biuro dzieli
             # na fakturę/WZ tylko resztę, usługa idzie na WM i HDI „usługa".
             # Kartony z ujętymi sztukami: dołożone albo zmniejszone przy załadunku (22.12.2026).

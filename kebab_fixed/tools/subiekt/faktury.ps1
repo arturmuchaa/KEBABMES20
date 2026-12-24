@@ -235,14 +235,61 @@ function Odczytaj-Kwote($sub, $p) {
     return @{ jest = $false }
 }
 
+# Pole jednostki podstawowej: w roznych wersjach Subiekta lezy w innym miejscu, wiec probujemy po kolei
+# i sprawdzamy, czy wartosc sie przyjela. Bez pewnej jednostki towaru nie zakladamy.
+function Ustaw-Jednostke($t, [string]$jm) {
+    $miejsca = @(, $t)
+    foreach ($n in 'Miary', 'JednostkiMiary') { try { $m = Com-Pobierz $t $n; if ($null -ne $m) { $miejsca += , $m } } catch { } }
+    $pasuje = { param($w) ([string]$w).Trim().TrimEnd('.') -eq $jm.TrimEnd('.') }
+    foreach ($o in $miejsca) {
+        foreach ($n in 'JednostkaMiary', 'JmPodstawowa', 'Podstawowa', 'JednMiary', 'Jm') {
+            try { if (& $pasuje $o.$n) { return $true } } catch { }
+            foreach ($w in @("$($jm.TrimEnd('.')).", $jm.TrimEnd('.'))) {
+                try { $o.$n = $w; if (& $pasuje $o.$n) { return $true } } catch { }
+            }
+        }
+    }
+    return $false
+}
+
+# Nowy towar w kartotece Subiekta - tylko gdy biuro potwierdzilo go w PROTRIMIE.
+function Zaloz-Towar($sub, $p) {
+    $vat = Zapytaj $sub "SELECT vat_Id, vat_Symbol FROM sl_StawkaVAT WHERE vat_Symbol = '$([int]$p.zaloz_vat)'"
+    if (@($vat).Count -ne 1) { throw "Nie znalazlem w Subiekcie stawki VAT $($p.zaloz_vat) % - zaloz towar '$($p.symbol)' recznie" }
+    $t = $sub.TowaryManager.DodajTowar()
+    try {
+        $t.Symbol = [string]$p.symbol
+        $t.Nazwa = [string]$p.nazwa
+        $t.Aktywny = $true
+        $t.SprzedazVatId = [int]$vat[0][0]
+        try { $t.ZakupVatId = [int]$vat[0][0] } catch { }
+        if (-not (Ustaw-Jednostke $t $p.jm)) {
+            $pola = @(Get-Member -InputObject $t | ForEach-Object { $_.Name })
+            try { $pola += @(Get-Member -InputObject (Com-Pobierz $t 'Miary') | ForEach-Object { "Miary.$($_.Name)" }) } catch { }
+            throw "Nie umiem ustawic jednostki '$($p.jm)' - zaloz towar '$($p.symbol)' recznie. Dla serwisu: $(@($pola | Where-Object { $_ -match 'Jm|Jedn|Miar|Podst' }) -join ', ')"
+        }
+        $t.Zapisz()
+    } finally { try { $t.Zamknij() } catch { } }
+    if (-not $sub.Towary.Istnieje($p.symbol)) { throw "Subiekt nie zapisal towaru '$($p.symbol)'" }
+    Zapisz-Dziennik "Zalozono towar: $($p.symbol), $($p.nazwa), $($p.jm), VAT $($p.zaloz_vat) %"
+}
+
 # Zwraca wynik. $stan.zapis = $true od chwili, gdy faktura MOGLA juz powstac.
 function Wystaw-Fakture($sub, $u, $z, $stan) {
     $stan.krok = 'klient i towar'
     $idKlienta = Znajdz-Klienta $sub $z.klient
     $stan.klient = "$script:nazwaKlienta, NIP $($z.klient.nip)"
-    foreach ($p in $z.pozycje) {
-        if (-not $sub.Towary.Istnieje($p.symbol)) { throw "W Subiekcie nie ma towaru o symbolu '$($p.symbol)' (nazwa: $($p.nazwa)). Zaloz go kopia obecnego towaru i sprobuj ponownie" }
+    # Inne towary (jogurt), ktorych nie ma: PROTRIMA zapyta biuro, czy je zalozyc. Kebabu nigdy nie zakladamy.
+    $nowe = @($z.pozycje | Where-Object { $_.inny -and -not $sub.Towary.Istnieje($_.symbol) })
+    $brak = @($nowe | Where-Object { -not $_.zaloz_vat })
+    if ($brak.Count) {
+        $stan.brak = @($brak | ForEach-Object { [string]$_.symbol })
+        throw "W Subiekcie nie ma jeszcze: $(@($brak | ForEach-Object { $_.nazwa }) -join ', ')"
     }
+    foreach ($p in $z.pozycje) {
+        if (-not $p.inny -and -not $sub.Towary.Istnieje($p.symbol)) { throw "W Subiekcie nie ma towaru o symbolu '$($p.symbol)' (nazwa: $($p.nazwa)). Zaloz go kopia obecnego towaru i sprobuj ponownie" }
+    }
+    foreach ($p in $nowe) { $stan.krok = "zakladanie towaru $($p.symbol)"; Zaloz-Towar $sub $p }
     $stan.krok = 'nowa faktura'
     $d = $sub.SuDokumentyManager.DodajFS()
     try {
@@ -277,6 +324,8 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             if ($nazwa -and (Sama-Tresc $poz.TowarNazwa) -ne (Sama-Tresc $nazwa)) { throw "Towar '$symbol' nazywa sie w Subiekcie '$($poz.TowarNazwa)', a na fakturze ma byc '$nazwa' - popraw nazwe towaru w Subiekcie" }
             $jm = [string](@($z.pozycje | Where-Object { $_.symbol -eq $symbol })[0].jm); if (-not $jm) { $jm = 'kg' }
             if (([string]$poz.Jm).Trim().TrimEnd('.') -ne $jm.TrimEnd('.')) { throw "Towar '$symbol' ma w Subiekcie jednostke '$($poz.Jm)' zamiast $jm - popraw towar w Subiekcie" }
+            $vat = (@($z.pozycje | Where-Object { $_.symbol -eq $symbol })[0]).zaloz_vat
+            if ($vat -and [decimal]$poz.VatProcent -ne [decimal]$vat) { throw "Towar '$symbol' ma w Subiekcie VAT $($poz.VatProcent) % zamiast $vat % - popraw towar w Subiekcie" }
             $poz.IloscJm = [double]$grupy[$c]
             $poz.CenaNettoPrzedRabatem = [double][decimal]::Parse($cena, $kultura)
             if ($z.wdt) { $poz.VatId = [int]$u.vat_wdt_id }
@@ -513,7 +562,7 @@ function Praca {
                     Odloz-Wynik $z.id 'wynik' $w "$($w.numer) $($z.klient.nazwa)"
                     Zapisz-Dziennik "Wystawiono $($w.numer) $($w.uwaga)"
                 } catch {
-                    Odloz-Wynik $z.id 'blad' @{ komunikat = (Opis-Bledu $_ $stan); mogla_powstac = [bool]$stan.zapis } $z.klient.nazwa
+                    Odloz-Wynik $z.id 'blad' @{ komunikat = (Opis-Bledu $_ $stan); mogla_powstac = [bool]$stan.zapis; brak_towarow = @($stan.brak | Where-Object { $_ }) } $z.klient.nazwa
                     Zapisz-Dziennik "BLAD: $(Opis-Bledu $_ $stan)"
                     if ($tlo -and (Zerwane-Polaczenie $_)) { $script:wlasny = $null; $s = $null }
                 }

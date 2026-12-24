@@ -36,6 +36,18 @@ class Zlecenie(Wysylka):
     termin_dni: Optional[int] = None
 
 
+class TowarDoZalozenia(BaseModel):
+    id: str
+    nazwa: str
+    vat: int
+
+
+class Zalozenie(BaseModel):
+    cel_kg: float
+    szt_fv: Optional[Dict[str, int]] = None
+    towary: List[TowarDoZalozenia]
+
+
 class Rozstrzygniecie(BaseModel):
     numer: Optional[str] = None
     brutto: Optional[Union[float, str]] = None
@@ -70,6 +82,11 @@ def zlec(dto: Zlecenie, request: Request):
 @router.get("/kurs/{loading_id}")
 def kurs(loading_id: str):
     return svc.faktury_kursu(loading_id)
+
+
+@router.post("/{faktura_id}/zaloz-towary")
+def zaloz_towary(faktura_id: str, dto: Zalozenie, request: Request):
+    return svc.zaloz_i_wystaw(faktura_id, [t.model_dump() for t in dto.towary], dto.cel_kg, dto.szt_fv, _operator(request))
 
 
 @router.post("/{faktura_id}/anuluj")
@@ -133,6 +150,7 @@ class Wynik(BaseModel):
 class Blad(BaseModel):
     komunikat: str
     mogla_powstac: bool
+    brak_towarow: List[str] = []
 
 
 @agent_router.post("/pobierz")
@@ -155,4 +173,4 @@ def wynik(faktura_id: str, dto: Wynik):
 
 @agent_router.post("/{faktura_id}/blad")
 def blad(faktura_id: str, dto: Blad):
-    return svc.blad(faktura_id, dto.komunikat, dto.mogla_powstac)
+    return svc.blad(faktura_id, dto.komunikat, dto.mogla_powstac, dto.brak_towarow)

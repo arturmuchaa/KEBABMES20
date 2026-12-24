@@ -162,3 +162,60 @@ def test_po_skanie_wz_sprzed_zaladunku_ma_jogurt_raz(zam):
     assert svc.jeden(t["id"])["stan"] == -20
     wystaw_z_kursu(k, [{"order_id": "o1", "cel_kg": 0, "invoice_no": ""}], FORMA)
     assert [l["name"] for l in _wzk()].count("Jogurt naturalny") == 1
+
+
+@pytest.fixture
+def kurs_nbp(monkeypatch):
+    monkeypatch.setattr("app.services.fx_service.nbp_eur_rate", lambda on=None: {"rate": 4.0, "date": "2026-12-23"})
+
+
+def test_brakujacy_towar_zaklada_sie_po_zgodzie_a_nazwa_zostaje(kurs):
+    t = _towar()
+    _w_zamowieniu(t["id"], kurs_id=kurs)
+    fak.pobierz("TEST", towary=True)
+    f = _zlec(kurs, 300)
+    assert fak.pobierz("TEST", towary=True)["pozycje"][-1]["zaloz_vat"] is None
+    fak.blad(f["id"], "W Subiekcie nie ma jeszcze: Jogurt naturalny", False, ["JOGURT NATURALNY"])
+    assert fak.faktury_kursu(kurs)[0]["brak_towarow"] == ["JOGURT NATURALNY"]
+    for zle in ([], [{"id": t["id"], "nazwa": "Jogurt", "vat": 7}], [{"id": t["id"], "nazwa": " ", "vat": 5}],
+                [{"id": "obcy", "nazwa": "X", "vat": 5}]):
+        with pytest.raises(HTTPException) as e:
+            fak.zaloz_i_wystaw(f["id"], zle, 300, None, "biuro")
+        assert e.value.status_code == 400
+    n = fak.zaloz_i_wystaw(f["id"], [{"id": t["id"], "nazwa": "Jogurt grecki 1 kg", "vat": 5}], 300, None, "biuro")
+    assert n["net_value"] == f["net_value"]
+    z = fak.pobierz("TEST", towary=True)["pozycje"]
+    assert (z[-1]["nazwa"], z[-1]["zaloz_vat"], z[-1]["inny"], z[-1]["cena"]) == ("Jogurt grecki 1 kg", 5, True, 4.4)
+    assert (z[0]["zaloz_vat"], z[0]["inny"]) == (None, False)            # kebabu nigdy nie zakładamy
+    assert (svc.jeden(t["id"])["nazwa_faktury"], svc.jeden(t["id"])["vat"]) == ("Jogurt grecki 1 kg", 5)
+    with pytest.raises(HTTPException) as e:                              # drugie kliknięcie = nadal jedna faktura
+        fak.zaloz_i_wystaw(f["id"], [{"id": t["id"], "nazwa": "Jogurt", "vat": 5}], 300, None, "biuro")
+    assert e.value.status_code == 409
+    fak.blad(n["id"], "padł prąd", True, ["JOGURT NATURALNY"])           # niepewna faktura: rozstrzyga człowiek
+    assert fak.faktury_kursu(kurs)[0]["brak_towarow"] is None
+
+
+def test_marza_na_wz_i_na_fakturze(kurs, kurs_nbp):
+    t = _towar(cena_zakupu="20", cena_eur="4,5")
+    _w_zamowieniu(t["id"], kurs_id=kurs)
+    p = zaladunek(kurs)["pozycje"][0]["towary"][0]
+    w_eur = p["waluta"] == "EUR"
+    assert (p["cena"], p["zakup"]) == ((4.5, 5.0) if w_eur else (19, 20))    # w obu walutach poniżej zakupu
+    assert fak.propozycja(kurs, "o1", 300)["lines"][-1]["zakup"] == {"PLN": 20, "EUR": 5.0}
+    assert svc.ustaw_cene("o1", t["id"], "6,20", "biuro")["cena"] == 6.2
+    assert zaladunek(kurs)["pozycje"][0]["towary"][0]["cena"] == 6.2
+    wystaw_z_kursu(kurs, [{"order_id": "o1", "cel_kg": 0, "invoice_no": ""}], FORMA)
+    w = query_one("SELECT id FROM wz_documents WHERE split_scope='wz_klienta' AND COALESCE(status,'')<>'anulowany'")["id"]
+    jog = [l for l in get_wz(w)["lines"] if l["name"] == "Jogurt naturalny"][0]
+    assert jog["price"] == 6.2 and "zakup" not in str(get_wz(w))             # zakup nie wychodzi na dokument
+    assert svc.zakup_na_wz(w) == {jog["line_id"]: 20.0}
+
+
+def test_przyjecie_ustawia_cene_zakupu_a_bez_kursu_nie_zgadujemy(db, monkeypatch):
+    t = _towar()
+    assert t["cena_zakupu"] is None
+    assert svc.przyjmij(t["id"], {"ilosc": 10, "cena_zakupu": "7,25"}, "biuro")["cena_zakupu"] == 7.25
+    assert svc.przyjmij(t["id"], {"ilosc": 10}, "biuro")["cena_zakupu"] == 7.25
+    assert [h["cena_zakupu"] for h in svc.historia(t["id"])] in ([None, 7.25], [7.25, None])
+    monkeypatch.setattr("app.services.fx_service.nbp_eur_rate", lambda on=None: None)
+    assert (svc.zakup_w(7.25, "EUR"), svc.zakup_w(7.25, "PLN")) == (None, 7.25)

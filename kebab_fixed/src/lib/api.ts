@@ -3372,14 +3372,14 @@ export const cennikApi = {
 }
 /** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
 export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana'
-export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string }
-export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; invoiceName: string; kg: number; price: number | null; /** Inny towar: ilość w jednostce `jm` zamiast kilogramów. */ ilosc?: number; jm?: string }
+export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string; /** Symbole innych towarów, których Subiekt nie zna. */ brakTowarow: string[] }
+export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; invoiceName: string; kg: number; price: number | null; /** Inny towar: ilość w jednostce `jm` zamiast kilogramów. */ ilosc?: number; jm?: string; /** Cena zakupu innego towaru w obu walutach. */ zakup?: Partial<Record<WalutaCennika, number | null>> }
 export interface PropozycjaFaktury { clientName: string; currency: WalutaCennika; wdt: boolean; powod: string; terminDni: number; kg: number; lines: PozycjaFaktury[] }
 export interface PlatnoscFaktury { gotowka: boolean; terminDni: number }
 export interface StanSubiekta { wlaczone: boolean; skonfigurowany: boolean; polaczony: boolean; podmiot: string; ostatnio: string | null }
 const mapFakturaSubiekt = (r: any): FakturaSubiekt => ({ id: r.id, orderId: r.order_id, clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt,
   celKg: Number(r.cel_kg ?? 0), kg: Number(r.kg ?? 0), szt: r.szt ?? null, netValue: Number(r.net_value ?? 0), status: r.status, invoiceNo: r.invoice_no ?? '',
-  gross: r.invoice_gross == null ? null : Number(r.invoice_gross), hasPdf: !!r.has_pdf, error: r.error ?? '' })
+  gross: r.invoice_gross == null ? null : Number(r.invoice_gross), hasPdf: !!r.has_pdf, error: r.error ?? '', brakTowarow: Array.isArray(r.brak_towarow) ? r.brak_towarow : [] })
 export const fakturySubiektApi = {
   stan: () => get<any>('/faktury-subiekt/stan').then((r): StanSubiekta => ({ wlaczone: !!r.wlaczone, skonfigurowany: !!r.skonfigurowany, polaczony: !!r.polaczony, podmiot: r.podmiot ?? '', ostatnio: r.ostatnio ?? null })),
   polacz: () => post<{ token: string }>('/faktury-subiekt/polacz', {}),
@@ -3388,12 +3388,15 @@ export const fakturySubiektApi = {
   propozycja: (loadingId: string, orderId: string, celKg: number, szt?: Record<string, number>) =>
     post<any>('/faktury-subiekt/propozycja', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, szt_fv: szt }).then((r): PropozycjaFaktury => ({
       clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt, powod: r.powod ?? '', terminDni: r.termin_dni ?? 7, kg: Number(r.kg),
-      lines: (r.lines ?? []).map((l: any): PozycjaFaktury => ({ productTypeId: l.product_type_id, recipeId: l.recipe_id, name: l.name ?? '', invoiceName: l.invoice_name ?? '', kg: Number(l.kg), price: l.price ?? null, ...(l.jm ? { ilosc: Number(l.ilosc), jm: l.jm } : {}) })) })),
+      lines: (r.lines ?? []).map((l: any): PozycjaFaktury => ({ productTypeId: l.product_type_id, recipeId: l.recipe_id, name: l.name ?? '', invoiceName: l.invoice_name ?? '', kg: Number(l.kg), price: l.price ?? null, ...(l.jm ? { ilosc: Number(l.ilosc), jm: l.jm, zakup: l.zakup } : {}) })) })),
   zlec: (loadingId: string, orderId: string, celKg: number, currency: WalutaCennika, lines: Array<{ productTypeId: string; recipeId: string; price: number; zapisz: boolean }>, platnosc: PlatnoscFaktury, szt?: Record<string, number>) =>
     post<any>('/faktury-subiekt', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, szt_fv: szt, currency, gotowka: platnosc.gotowka, termin_dni: platnosc.terminDni,
       lines: lines.map(l => ({ product_type_id: l.productTypeId, recipe_id: l.recipeId, price: l.price, zapisz: l.zapisz })) }).then(mapFakturaSubiekt),
   kurs: (loadingId: string) => get<any[]>(`/faktury-subiekt/kurs/${encodeURIComponent(loadingId)}`).then(r => (Array.isArray(r) ? r : []).map(mapFakturaSubiekt)),
   anuluj: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/anuluj`, {}).then(mapFakturaSubiekt),
+  /** Biuro zgodziło się założyć brakujące towary; faktura idzie z tymi samymi cenami. */
+  zalozTowary: (id: string, celKg: number, towary: Array<{ id: string; nazwa: string; vat: number }>, szt?: Record<string, number>) =>
+    post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/zaloz-towary`, { cel_kg: celKg, szt_fv: szt, towary }).then(mapFakturaSubiekt),
   /** Biuro usunęło w Subiekcie fakturę wystawioną przed załadunkiem. */
   odlacz: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/odlacz`, {}).then(mapFakturaSubiekt),
   rozstrzygnij: (id: string, numer: string | null, brutto: number | null) =>
@@ -3401,20 +3404,24 @@ export const fakturySubiektApi = {
   pdfUrl: (id: string) => `${BASE}/faktury-subiekt/${encodeURIComponent(id)}/pdf`,
 }
 /** Inne towary (jogurt, tortilla): kartoteka i prosty magazyn poza HACCP. */
-export interface Towar { id: string; nazwa: string; jednostka: string; kgSzt: number | null; cenaPln: number | null; cenaEur: number | null; symbol: string; nazwaFaktury: string; aktywny: boolean
+export interface Towar { id: string; nazwa: string; jednostka: string; kgSzt: number | null; cenaPln: number | null; cenaEur: number | null; symbol: string; nazwaFaktury: string; aktywny: boolean; /** zł netto za jednostkę */ cenaZakupu: number | null; vat: number | null
   stan: number; /** Było przyjęcie albo spis — bez tego stan nic nie mówi. */ liczony: boolean; /** W zamówieniach, które jeszcze nie wyjechały. */ zamowione: number }
-export interface RuchTowaru { id: string; rodzaj: 'przyjecie' | 'wydanie' | 'korekta'; ilosc: number; data: string; dostawca: string; dokument: string; uwagi: string; kto: string; orderNo: string; clientName: string }
-export type TowarForm = { nazwa: string; jednostka: string; kgSzt: string; cenaPln: string; cenaEur: string; symbol: string; nazwaFaktury: string; aktywny: boolean }
+export interface RuchTowaru { id: string; rodzaj: 'przyjecie' | 'wydanie' | 'korekta'; ilosc: number; data: string; dostawca: string; dokument: string; uwagi: string; kto: string; orderNo: string; clientName: string; cenaZakupu: number | null }
+export type TowarForm = { nazwa: string; jednostka: string; kgSzt: string; cenaPln: string; cenaEur: string; symbol: string; nazwaFaktury: string; aktywny: boolean; cenaZakupu: string; vat: number | null }
 const mapTowar = (t: any): Towar => ({ id: t.id, nazwa: t.nazwa, jednostka: t.jednostka, kgSzt: t.kg_szt ?? null, cenaPln: t.cena_pln ?? null, cenaEur: t.cena_eur ?? null, symbol: t.symbol ?? '',
-  nazwaFaktury: t.nazwa_faktury ?? '', aktywny: t.aktywny !== false, stan: Number(t.stan ?? 0), liczony: !!t.liczony, zamowione: Number(t.zamowione ?? 0) })
-const towarDoApi = (f: TowarForm) => ({ nazwa: f.nazwa, jednostka: f.jednostka, kg_szt: f.kgSzt || null, cena_pln: f.cenaPln || null, cena_eur: f.cenaEur || null, symbol: f.symbol, nazwa_faktury: f.nazwaFaktury, aktywny: f.aktywny })
+  nazwaFaktury: t.nazwa_faktury ?? '', aktywny: t.aktywny !== false, cenaZakupu: t.cena_zakupu ?? null, vat: t.vat ?? null, stan: Number(t.stan ?? 0), liczony: !!t.liczony, zamowione: Number(t.zamowione ?? 0) })
+const towarDoApi = (f: TowarForm) => ({ nazwa: f.nazwa, jednostka: f.jednostka, kg_szt: f.kgSzt || null, cena_pln: f.cenaPln || null, cena_eur: f.cenaEur || null, symbol: f.symbol, nazwa_faktury: f.nazwaFaktury, aktywny: f.aktywny, cena_zakupu: f.cenaZakupu || null, vat: f.vat })
 export const towaryApi = {
   list: () => get<any[]>('/towary').then(r => (Array.isArray(r) ? r : []).map(mapTowar)),
   zapisz: (f: TowarForm, id?: string) => (id ? put<any>(`/towary/${encodeURIComponent(id)}`, towarDoApi(f)) : post<any>('/towary', towarDoApi(f))).then(mapTowar),
-  przyjecie: (id: string, d: { ilosc: string; data: string; dostawca: string; dokument: string }) => post<any>(`/towary/${encodeURIComponent(id)}/przyjecie`, d).then(mapTowar),
+  przyjecie: (id: string, { cenaZakupu, ...d }: { ilosc: string; data: string; dostawca: string; dokument: string; cenaZakupu: string }) => post<any>(`/towary/${encodeURIComponent(id)}/przyjecie`, { ...d, cena_zakupu: cenaZakupu || null }).then(mapTowar),
   spis: (id: string, policzone: string, uwagi: string) => post<any>(`/towary/${encodeURIComponent(id)}/spis`, { policzone, uwagi }).then(mapTowar),
   historia: (id: string) => get<any[]>(`/towary/${encodeURIComponent(id)}/historia`).then(r => (Array.isArray(r) ? r : []).map((h): RuchTowaru => ({ id: h.id, rodzaj: h.rodzaj, ilosc: Number(h.ilosc), data: h.data,
-    dostawca: h.dostawca ?? '', dokument: h.dokument ?? '', uwagi: h.uwagi ?? '', kto: h.kto ?? '', orderNo: h.order_no ?? '', clientName: h.client_name ?? '' }))),
+    dostawca: h.dostawca ?? '', dokument: h.dokument ?? '', uwagi: h.uwagi ?? '', kto: h.kto ?? '', orderNo: h.order_no ?? '', clientName: h.client_name ?? '', cenaZakupu: h.cena_zakupu ?? null }))),
+  /** Cena na WZ poprawiona w papierach; zostaje przy kliencie. */
+  ustawCene: (orderId: string, towarId: string, cena: number) => post<any>('/towary/cena', { order_id: orderId, towar_id: towarId, cena }),
+  /** Ceny zakupu (zł) pozycji WZ po `line_id`. */
+  zakupWz: (wzId: string) => get<Record<string, number>>(`/towary/zakup-wz/${encodeURIComponent(wzId)}`),
   /** Papiery: czy towar idzie na fakturę, czy na WZ. */
   ustawStrone: (orderId: string, loadingId: string, strony: Record<string, 'fv' | 'wz'>) => post<any>('/towary/strona', { order_id: orderId, loading_id: loadingId, strony }),
 }

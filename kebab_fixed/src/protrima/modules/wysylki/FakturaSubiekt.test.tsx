@@ -5,10 +5,12 @@ import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
 /** Faktury z papierów kursu przez Subiekta (22.12.2026). Dane fikcyjne. */
-const fs = vi.hoisted(() => ({ stan: vi.fn(), polacz: vi.fn(), propozycja: vi.fn(), zlec: vi.fn(), kurs: vi.fn(), anuluj: vi.fn(), rozstrzygnij: vi.fn(), pdfUrl: (id: string) => `/fv/${id}` }))
+const fs = vi.hoisted(() => ({ stan: vi.fn(), polacz: vi.fn(), propozycja: vi.fn(), zlec: vi.fn(), kurs: vi.fn(), anuluj: vi.fn(), rozstrzygnij: vi.fn(), zalozTowary: vi.fn(), pdfUrl: (id: string) => `/fv/${id}` }))
 const strona = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true })))
+const ustawCene = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true })))
+const JOG = vi.hoisted(() => ({ id: 'j1', nazwa: 'Jogurt', jednostka: 'szt', symbol: 'JOGURT', nazwaFaktury: 'Jogurt', vat: null }))
 const zal = vi.hoisted(() => ({ get: vi.fn(), wystaw: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), fakturySubiektApi: fs, zaladunkiApi: zal, towaryApi: { ustawStrone: strona }, carriersApi: { list: () => Promise.resolve([]) }, vatUeApi: { sprawdzKurs: () => Promise.resolve([]) } }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), fakturySubiektApi: fs, zaladunkiApi: zal, towaryApi: { ustawStrone: strona, ustawCene, list: () => Promise.resolve([JOG]) }, carriersApi: { list: () => Promise.resolve([]) }, vatUeApi: { sprawdzKurs: () => Promise.resolve([]) } }))
 vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh: () => Promise.resolve() }) }))
 import { PapieryKursu } from './PapieryKursu'
 import { papieryPozycji } from './kurs'
@@ -135,5 +137,36 @@ describe('Inne towary w papierach kursu (24.12.2026)', () => {
     expect((await within(okno).findByLabelText('Cena za szt: Jogurt naturalny') as HTMLInputElement).value).toBe('4,50')
     expect(within(okno).getByText('20 szt')).toBeTruthy()
     expect(within(okno).getByText(/^2\s?010,00 €$/)).toBeTruthy()
+  })
+})
+
+describe('Zakładanie towaru w Subiekcie i marża (24.12.2026)', () => {
+  it('pyta przed założeniem; nazwę wpisuje biuro, VAT trzeba wybrać', async () => {
+    fs.kurs.mockResolvedValue([{ ...F, status: 'blad', invoiceNo: '', error: 'W Subiekcie nie ma jeszcze: Jogurt', brakTowarow: ['JOGURT'] }]); fs.zalozTowary.mockResolvedValue(F)
+    mount(); fireEvent.click(await screen.findByRole('button', { name: 'Załóż w Subiekcie…' }))
+    const okno = await screen.findByRole('dialog', { name: /Założyć towar w Subiekcie/ })
+    const zaloz = within(okno).getByRole('button', { name: 'Załóż i wystaw fakturę' }) as HTMLButtonElement
+    fireEvent.change(await within(okno).findByLabelText('Nazwa w Subiekcie: Jogurt'), { target: { value: 'Jogurt grecki' } })
+    expect(zaloz.disabled).toBe(true)
+    fireEvent.click(within(okno).getByRole('button', { name: '5 %' }))
+    fireEvent.click(zaloz); fireEvent.click(zaloz)
+    await waitFor(() => expect(fs.zalozTowary).toHaveBeenCalledTimes(1))
+    expect(fs.zalozTowary).toHaveBeenCalledWith('f1', 1000, [{ id: 'j1', nazwa: 'Jogurt grecki', vat: 5 }], undefined)
+  })
+  it('WZ poniżej zakupu: ostrzega przy towarze i przed wystawieniem, poprawka ceny je zdejmuje', async () => {
+    zal.get.mockResolvedValue({ ...KURS, pozycje: [{ ...KURS.pozycje[0], towary: [{ id: 'p1', towar_id: 'j1', nazwa: 'Jogurt', jednostka: 'szt', ilosc: 20, strona: 'wz', cena: 4, waluta: 'EUR', zakup: 5 }] }] })
+    mount(); fireEvent.click(await screen.findByRole('button', { name: 'Całość na WZ' }))
+    expect(await screen.findByText('poniżej zakupu (5,00 €)')).toBeTruthy()
+    React.act(() => { (cmds.find(c => c.id === 'issue') as unknown as { run: () => void }).run() })
+    expect(within(screen.getByRole('dialog')).getByText(/Jogurt po 4,00 €, zakup 5,00/)).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Wróć' }))
+    const pole = screen.getByLabelText('Cena na WZ: Jogurt'); fireEvent.change(pole, { target: { value: '6,25' } }); fireEvent.blur(pole)
+    await waitFor(() => expect(ustawCene).toHaveBeenCalledWith('o1', 'j1', 6.25))
+    expect(screen.getByText('marża 20 %, zakup 5,00 €')).toBeTruthy()
+  })
+  it('faktura też pokazuje sprzedaż poniżej zakupu', async () => {
+    fs.propozycja.mockResolvedValue({ ...PROP, lines: [{ productTypeId: 'towar', recipeId: 'j1', name: 'Jogurt', invoiceName: 'Jogurt', kg: 0, ilosc: 20, jm: 'szt', price: 4, zakup: { PLN: 20, EUR: 5 } }] })
+    mount(); fireEvent.click(await wystawBtn())
+    expect(await screen.findByText('poniżej zakupu (5,00 €)')).toBeTruthy()
   })
 })

@@ -25,6 +25,8 @@ STRONY = ("auto", "fv", "wz")
 _MAX_SYMBOL, _MAX_NAZWA = 20, 50
 #: Znacznik pozycji faktury, która jest innym towarem (w miejscu rodzaju kebabu).
 RODZAJ = "towar"
+#: Stawki, z którymi zakładamy towar w Subiekcie.
+STAWKI_VAT = (5, 8, 23)
 
 
 def _liczba(v: Any, pole: str, miejsc: int, *, zero: bool = False) -> Decimal:
@@ -60,7 +62,7 @@ def liczba(x: Any) -> Any:
 
 _SQL_LISTA = """
     SELECT t.id, t.nazwa, t.jednostka, t.kg_szt::float, t.cena_pln::float, t.cena_eur::float, t.symbol, t.nazwa_faktury,
-           t.aktywny, COALESCE(r.stan, 0)::float AS stan, COALESCE(r.liczony, false) AS liczony,
+           t.aktywny, t.cena_zakupu::float, t.vat, COALESCE(r.stan, 0)::float AS stan, COALESCE(r.liczony, false) AS liczony,
            COALESCE(z.zamowione, 0)::float AS zamowione
       FROM towary t
       LEFT JOIN (SELECT towar_id, sum(ilosc) AS stan, bool_or(rodzaj <> 'wydanie') AS liczony
@@ -82,6 +84,24 @@ def jeden(towar_id: str) -> Dict[str, Any]:
     return t
 
 
+def stawka_vat(v: Any) -> Optional[int]:
+    if v is None or str(v).strip() == "":
+        return None
+    if str(v) not in {str(s) for s in STAWKI_VAT}:
+        raise HTTPException(400, f"Stawka VAT: wybierz {', '.join(str(s) for s in STAWKI_VAT)} %")
+    return int(v)
+
+
+def nazwij_w_subiekcie(towar_id: str, nazwa: str, vat: Any) -> Dict[str, Any]:
+    """Biuro zakłada towar w Subiekcie: wpisana nazwa i stawka zostają przy towarze na stałe."""
+    t = jeden(towar_id)
+    if stawka_vat(vat) is None:
+        raise HTTPException(400, f"{t['nazwa']}: wybierz stawkę VAT")
+    if not str(nazwa or "").strip():
+        raise HTTPException(400, f"{t['nazwa']}: wpisz nazwę do Subiekta")
+    return zapisz({**t, "nazwa_faktury": nazwa, "vat": vat}, towar_id)
+
+
 def zapisz(dane: Dict[str, Any], towar_id: Optional[str] = None) -> Dict[str, Any]:
     nazwa = " ".join(str(dane.get("nazwa") or "").split())
     if not nazwa or len(nazwa) > _MAX_NAZWA:
@@ -97,7 +117,8 @@ def zapisz(dane: Dict[str, Any], towar_id: Optional[str] = None) -> Dict[str, An
         raise HTTPException(400, f"Nazwa w Subiekcie: najwyżej {_MAX_NAZWA} znaków")
     pola = (nazwa, jednostka, None if jednostka == "kg" else _opcjonalna(dane.get("kg_szt"), "Waga", 3),
             _opcjonalna(dane.get("cena_pln"), "Cena w złotych", 4), _opcjonalna(dane.get("cena_eur"), "Cena w euro", 4),
-            symbol, na_fakturze, dane.get("aktywny") is not False)
+            symbol, na_fakturze, dane.get("aktywny") is not False, _opcjonalna(dane.get("cena_zakupu"), "Cena zakupu", 4),
+            stawka_vat(dane.get("vat")))
     with transaction() as conn:
         cx_execute(conn, "SELECT pg_advisory_xact_lock(202612240001)")
         for kolumna, wartosc, co in (("nazwa", nazwa, "nazwie"), ("symbol", symbol, "symbolu w Subiekcie")):
@@ -116,11 +137,11 @@ def zapisz(dane: Dict[str, Any], towar_id: Optional[str] = None) -> Dict[str, An
                           "SELECT 1 FROM zamowienie_towary WHERE towar_id=%s LIMIT 1", (towar_id, towar_id)):
                 raise HTTPException(409, "Ten towar był już używany, więc jednostki nie można zmienić. Dodaj nowy towar.")
             cx_execute(conn, "UPDATE towary SET nazwa=%s, jednostka=%s, kg_szt=%s, cena_pln=%s, cena_eur=%s, symbol=%s, "
-                             "nazwa_faktury=%s, aktywny=%s WHERE id=%s", (*pola, towar_id))
+                             "nazwa_faktury=%s, aktywny=%s, cena_zakupu=%s, vat=%s WHERE id=%s", (*pola, towar_id))
         else:
             towar_id = cuid()
-            cx_execute(conn, "INSERT INTO towary (nazwa, jednostka, kg_szt, cena_pln, cena_eur, symbol, nazwa_faktury, aktywny, id) "
-                             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", (*pola, towar_id))
+            cx_execute(conn, "INSERT INTO towary (nazwa, jednostka, kg_szt, cena_pln, cena_eur, symbol, nazwa_faktury, aktywny, "
+                             "cena_zakupu, vat, id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (*pola, towar_id))
     return jeden(towar_id)
 
 
@@ -134,10 +155,13 @@ def _blokuj_cx(conn, towar_id: str) -> Dict[str, Any]:
 def przyjmij(towar_id: str, dane: Dict[str, Any], kto: str) -> Dict[str, Any]:
     with transaction() as conn:
         t = _blokuj_cx(conn, towar_id)
-        cx_execute(conn, "INSERT INTO towary_ruchy (id, towar_id, rodzaj, ilosc, data, dostawca, dokument, kto) "
-                         "VALUES (%s,%s,'przyjecie',%s,COALESCE(%s::date, CURRENT_DATE),%s,%s,%s)",
+        zakup = _opcjonalna(dane.get("cena_zakupu"), "Cena zakupu", 4)
+        if zakup is not None:           # ostatnia dostawa mówi, po ile dziś kupujemy
+            cx_execute(conn, "UPDATE towary SET cena_zakupu=%s WHERE id=%s", (zakup, towar_id))
+        cx_execute(conn, "INSERT INTO towary_ruchy (id, towar_id, rodzaj, ilosc, data, dostawca, dokument, kto, cena_zakupu) "
+                         "VALUES (%s,%s,'przyjecie',%s,COALESCE(%s::date, CURRENT_DATE),%s,%s,%s,%s)",
                    (cuid(), towar_id, _ilosc(dane.get("ilosc"), t["jednostka"]), dane.get("data"),
-                    str(dane.get("dostawca") or "").strip()[:120], str(dane.get("dokument") or "").strip()[:60], kto))
+                    str(dane.get("dostawca") or "").strip()[:120], str(dane.get("dokument") or "").strip()[:60], kto, zakup))
     return jeden(towar_id)
 
 
@@ -153,7 +177,7 @@ def spis(towar_id: str, policzone: Any, uwagi: str, kto: str) -> Dict[str, Any]:
 
 
 def historia(towar_id: str) -> List[Dict[str, Any]]:
-    return query_all("""SELECT r.id, r.rodzaj, r.ilosc::float, r.data, r.dostawca, r.dokument, r.uwagi, r.kto, r.created_at,
+    return query_all("""SELECT r.id, r.rodzaj, r.ilosc::float, r.data, r.dostawca, r.dokument, r.uwagi, r.kto, r.created_at, r.cena_zakupu::float,
                                o.order_no, o.client_name
                           FROM towary_ruchy r LEFT JOIN zamowienie_towary p ON p.id = r.pozycja_id
                           LEFT JOIN client_orders o ON o.id = p.order_id
@@ -163,7 +187,7 @@ def historia(towar_id: str) -> List[Dict[str, Any]]:
 # ── Zamówienie ─────────────────────────────────────────────────────────
 
 _SQL_POZYCJE = """SELECT p.id, p.order_id, p.towar_id, p.ilosc::float, p.strona, p.loading_id, t.nazwa, t.jednostka, t.kg_szt::float,
-                         t.symbol, t.nazwa_faktury, t.cena_pln::float, t.cena_eur::float
+                         t.symbol, t.nazwa_faktury, t.cena_pln::float, t.cena_eur::float, t.cena_zakupu::float, t.vat
                     FROM zamowienie_towary p JOIN towary t ON t.id = p.towar_id"""
 
 
@@ -272,6 +296,53 @@ def ceny(client_id: Optional[str], waluta: str, poz: List[Dict[str, Any]]) -> Di
     return {p["towar_id"]: klienta.get(p["towar_id"], p["cena_eur" if waluta == "EUR" else "cena_pln"]) for p in poz}
 
 
+def zakup_w(zakup_pln: Optional[float], waluta: str) -> Optional[float]:
+    """Cena zakupu w walucie sprzedaży; bez kursu NBP nie zgadujemy (None = marży nie sprawdzono)."""
+    if zakup_pln is None or waluta == "PLN":
+        return zakup_pln
+    from app.services import fx_service
+    kurs = fx_service.nbp_eur_rate()
+    return round(zakup_pln / kurs["rate"], 4) if kurs and kurs.get("rate") else None
+
+
+def _waluta_wz(client_id: Optional[str]) -> str:
+    k = query_one("SELECT settlement_currency FROM clients WHERE id=%s", (client_id,)) or {}
+    return k.get("settlement_currency") or "PLN"
+
+
+def do_papierow(order_id: str, loading_id: Optional[str], client_id: Optional[str]) -> List[Dict[str, Any]]:
+    """Towary dla okna papierów: cena na WZ i cena zakupu w tej samej walucie, żeby biuro widziało marżę."""
+    poz = wysylki(order_id, loading_id, True)
+    if not poz:
+        return []
+    waluta = _waluta_wz(client_id)
+    cena = ceny(client_id, waluta, poz)
+    return [{**p, "cena": cena[p["towar_id"]], "waluta": waluta, "zakup": zakup_w(p["cena_zakupu"], waluta)} for p in poz]
+
+
+def ustaw_cene(order_id: str, towar_id: str, cena: Any, kto: str) -> Dict[str, Any]:
+    """Cena na WZ poprawiona w papierach — zostaje przy kliencie na następny raz."""
+    o = query_one("SELECT client_id FROM client_orders WHERE id=%s", (order_id,))
+    if not o or not o["client_id"]:
+        raise HTTPException(409, "Zamówienie nie ma klienta z kartoteki")
+    jeden(towar_id)
+    c = _liczba(cena, "Cena", 4)
+    waluta = _waluta_wz(o["client_id"])
+    zapisz_ceny(o["client_id"], waluta, {towar_id: c}, kto)
+    return {"cena": float(c), "waluta": waluta}
+
+
+def zakup_na_wz(wz_id: str) -> Dict[str, float]:
+    """Cena zakupu (zł) pozycji WZ, które przyszły z zamówienia. Osobno od WZ, żeby nigdy nie trafiła na wydruk."""
+    w = query_one("SELECT lines FROM wz_documents WHERE id=%s", (wz_id,))
+    if not w:
+        raise HTTPException(404, "Nie ma takiej WZ")
+    ids = [l["line_id"] for l in w["lines"] or [] if l.get("z_zamowienia") and l.get("line_id")]
+    return {r["id"]: r["cena_zakupu"] for r in query_all(
+        "SELECT p.id, t.cena_zakupu::float FROM zamowienie_towary p JOIN towary t ON t.id=p.towar_id "
+        "WHERE p.id = ANY(%s) AND t.cena_zakupu IS NOT NULL", (ids,))}
+
+
 def zapisz_ceny(client_id: str, waluta: str, ceny_: Dict[str, Any], kto: str) -> None:
     with transaction() as conn:
         for towar_id, cena in ceny_.items():
@@ -283,8 +354,7 @@ def zapisz_ceny(client_id: str, waluta: str, ceny_: Dict[str, Any], kto: str) ->
 
 def linie_wz(order: Dict[str, Any], poz: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Pozycje WZ klienta: jak dopisane z ręki, ale z zamówienia — przeliczenie WZ je odświeża."""
-    k = query_one("SELECT settlement_currency FROM clients WHERE id=%s", (order.get("client_id"),)) or {}
-    cena = ceny(order.get("client_id"), k.get("settlement_currency") or "PLN", poz)
+    cena = ceny(order.get("client_id"), _waluta_wz(order.get("client_id")), poz)
     out = []
     for p in poz:
         c = cena[p["towar_id"]]
