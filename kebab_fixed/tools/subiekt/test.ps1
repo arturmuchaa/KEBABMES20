@@ -24,7 +24,7 @@ class Rs { [object[]]$r = @(); [int]$i = 0; [bool]$EOF; [Pola]$Fields = [Pola]::
 class Pol { [object] Execute([string]$q) { if ($q -notmatch '^SELECT ') { throw 'tylko odczyt' }; $global:pytan++; if ($global:polZle -eq 2 -or ($global:polZle -eq 1 -and $global:pytan % 2)) { throw 'zle argumenty' }; $rs = [Rs]::new()
   if ($q -match 'INFORMATION_SCHEMA') { $rs.r = @(, @('wy_Wzorzec', 'wwz_Nazwa', 'wwz_Id')) } else { $global:sql = $q; $rs.r = $global:wzorce }; $rs.Ustaw(); return $rs } }
 class Baza { [object]$Polaczenie = [Pol]::new() }
-class Men { [bool] Istnieje($n) { return $n -eq 'FS 74/12/2026' } [object] Wczytaj($n) { $d = [Dok]::new(); $d.WalutaSymbol = 'EUR'; return $d } [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
+class Men { [bool] Istnieje($n) { return $n -eq 'FS 74/12/2026' } [object] Wczytaj($n) { $d = [Dok]::new(); $d.WalutaSymbol = 'EUR'; $d.NumerPelny = $(if ($global:innyNumer) { 'FS 74/12/2025' } else { $n }); $d.KontrahentId = 'DE999999999'; $d.WartoscBrutto = 2500.5; $d.PlatnoscKredytKwota = 2500.5; $d.PlatnoscKredytTermin = [datetime]'2026-12-29'; return $d } [void] SkutekMagazynowyCofnij([int]$id) { if ($global:bezCofania) { throw 'nie' }; $global:cofniete += $id } [object] DodajFS() { return [Dok]::new() } }
 class Kh { [int]$Identyfikator = 20; [string]$NIP; [string]$Nazwa = 'TESTOWY'; [void] Zamknij() { } }
 class Khs { [bool] Istnieje($s) { return $global:kartoteka.ContainsKey([string]$s) } [object] Wczytaj($s) { $k = [Kh]::new(); $k.NIP = $global:kartoteka[[string]$s]; return $k } }
 class Tow { [bool] Istnieje($s) { return $global:towary.ContainsKey([string]$s) } }
@@ -46,7 +46,7 @@ function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers,
   if ($global:zlyKod) { $w = [Exception]::new('401'); $w | Add-Member Response ([pscustomobject]@{ StatusCode = 401 }); throw $w }
   if ($global:bezSieci -gt 0 -and $Uri -notmatch 'pobierz') { $global:bezSieci--; throw 'siec' }
   $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
-  if ($Uri -match 'pobierz') { $global:zglosil = $c; $z = $global:kolejka; $global:kolejka = $null; return [pscustomobject]@{ zlecenie = $z } }
+  if ($Uri -match 'pobierz') { $global:zglosil = $c; $z = $global:kolejka; $global:kolejka = $null; $q = $global:pytania; $global:pytania = $null; $ot = [bool]$global:otworz; $global:otworz = $false; return [pscustomobject]@{ zlecenie = $z; kwoty = $q; otworz = $ot } }
   $global:odebrane += [pscustomobject]@{ uri = $Uri; c = $c; kod = $Headers['X-Subiekt-Token'] }; return $c }
 $kur = "Kebab mro$([char]0x17C)ony kurczak / Frozen kebab chicken"; $global:jm = 'Kg'
 $global:rusza = $false; $global:bezCofania = $false; $global:towary = @{ 'KEBAB KURCZAK' = $kur.ToUpper(); 'KEBAB YAPRAK' = 'Kebab yaprak' }
@@ -143,4 +143,18 @@ $ust | Set-Content "$global:prac/ustawienia.json"
 $global:dobryKod = 'nowy'; $global:poBledzie = '{"adres":"https://przyklad.test/","kod":"nowy"}'; BiegTlo $null 4; $global:dobryKod = $null
 Sprawdz 'w tle: nowy kod z PROTRIMY przejmuje bez restartu i go nie kasuje' ($global:ostatniKod -eq 'nowy' -and (Get-Content "$global:prac/ustawienia.json" -Raw | ConvertFrom-Json).kod -eq 'nowy')
 $global:zlyKod = $true; Bieg $null 3; Sprawdz 'zly kod: program prosi o nowy' (-not (Get-Content "$global:prac/ustawienia.json" -Raw | ConvertFrom-Json).kod)
+# Kwoty faktur, ktore biuro wystawilo w Subiekcie samo.
+$global:dobryKod = $null; $global:zlyKod = $false; $ust | Set-Content "$global:prac/ustawienia.json"
+$global:kartoteka = @{ 'DE999999999' = 'DE 999-999-999' }; $global:proc = @(400)
+$pyt = @([pscustomobject]@{ id = 'd1'; numery = @('FS 074/12/2026', 'FS 74/12/2026') }, [pscustomobject]@{ id = 'd2'; numery = @('FS 9/12/2026') })
+$global:pytania = $pyt; BiegTlo $null 2; $a, $b = $global:odebrane
+Sprawdz 'kwota z Subiekta: kwota, waluta, NIP i termin' ($a.uri -match 'd1/kwota$' -and $a.c.jest -and $a.c.brutto -eq '2500.5' -and $a.c.waluta -eq 'EUR' -and $a.c.nip -match '999-999' -and $a.c.termin -eq '2026-12-29')
+Sprawdz 'kwota: faktury nie ma, nic nie wystawia i niczego nie zapisuje' ($b.uri -match 'd2/kwota$' -and -not $b.c.jest -and $global:zapisane.Count -eq 0)
+Sprawdz 'mowi PROTRIMIE, ze Subiekt jest otwarty' ($global:zglosil.kwoty -eq $true)
+$global:innyNumer = $true; $global:pytania = @($pyt[0]); BiegTlo $null 2; $global:innyNumer = $false
+Sprawdz 'kwota: podobny numer to nie ten numer' ($global:odebrane.Count -eq 1 -and -not $global:odebrane[0].c.jest)
+$global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo $null 2
+Sprawdz 'bez prosby biura nie otwiera Subiekta po kwoty' ($global:uruchomiono -eq 0 -and $global:zglosil.kwoty -eq $false)
+$global:proc = @(); $global:startuje = 500; $global:otworz = $true; BiegTlo $null 3
+Sprawdz 'prosba biura otwiera Subiekta raz' ($global:uruchomiono -eq 1 -and $global:zglosil.kwoty -eq $true)
 Write-Host "razem: $script:ile"; if ($global:zle) { exit 1 }

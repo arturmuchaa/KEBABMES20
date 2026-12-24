@@ -217,6 +217,24 @@ function Pdf-Gotowej($u) {
     } finally { try { $d.Zamknij() } catch { } }
 }
 
+# Kwota, waluta, termin i NIP faktury, ktora jest juz w Subiekcie. Tylko odczyt.
+function Odczytaj-Kwote($sub, $p) {
+    foreach ($numer in @($p.numery)) {
+        if (-not $sub.SuDokumentyManager.Istnieje($numer)) { continue }
+        $d = $sub.SuDokumentyManager.Wczytaj($numer)
+        try {
+            # Podobny numer to nie ten numer: faktura musi nazywac sie dokladnie tak samo.
+            if (([string]$d.NumerPelny -replace '\s', '') -ne ($numer -replace '\s', '')) { continue }
+            $kh = $sub.Kontrahenci.Wczytaj($d.KontrahentId)
+            try { $nip = [string]$kh.NIP } finally { try { $kh.Zamknij() } catch { } }
+            $termin = $null
+            if ((Kwota $d.PlatnoscKredytKwota) -gt 0 -and $d.PlatnoscKredytTermin) { $termin = ([datetime]$d.PlatnoscKredytTermin).ToString('yyyy-MM-dd') }
+            return @{ jest = $true; nip = $nip; waluta = [string]$d.WalutaSymbol; brutto = (Kwota $d.WartoscBrutto).ToString($kultura); termin = $termin }
+        } finally { try { $d.Zamknij() } catch { } }
+    }
+    return @{ jest = $false }
+}
+
 # Zwraca wynik. $stan.zapis = $true od chwili, gdy faktura MOGLA juz powstac.
 function Wystaw-Fakture($sub, $u, $z, $stan) {
     $stan.krok = 'klient i towar'
@@ -481,7 +499,8 @@ function Praca {
         if ($tlo -and -not (Rodzic-Zyje)) { Zapisz-Dziennik 'PROTRIMA zamknieta, koncze prace.'; return }
         try {
             Wyslij-Zalegle $u
-            $z = (Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true }).zlecenie
+            $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
+            $z = $o.zlecenie
             if ($cisza) { Zapisz-Dziennik 'Polaczenie z PROTRIMA wrocilo.'; $cisza = $false }
             if ($z) {
                 Zapisz-Dziennik "Zlecenie: $($z.klient.nazwa), $($z.netto) $($z.waluta)"
@@ -497,6 +516,17 @@ function Praca {
                     if ($tlo -and (Zerwane-Polaczenie $_)) { $script:wlasny = $null; $s = $null }
                 }
                 Wyslij-Zalegle $u
+            }
+            if ($o.otworz -and $tlo) { try { $s = Subiekt-Do-Zlecenia $s } catch { Zapisz-Dziennik "Kwoty faktur: $($_.Exception.Message)"; $s = $null } }
+            foreach ($p in @($o.kwoty | Where-Object { $_ })) {
+                try { $k = Odczytaj-Kwote $s.sub $p }
+                catch {
+                    Zapisz-Dziennik "Nie odczytano kwoty $(@($p.numery)[0]): $($_.Exception.Message)"
+                    if ($tlo -and (Zerwane-Polaczenie $_)) { $script:wlasny = $null; $s = $null; break }
+                    continue
+                }
+                [void](Wyslij $u "$($p.id)/kwota" $k)
+                Zapisz-Dziennik "Kwota $(@($p.numery)[0]): $(if ($k.jest) { "$($k.brutto) $($k.waluta)" } else { 'nie ma w Subiekcie' })"
             }
         } catch {
             $kod = 0; try { $kod = [int]$_.Exception.Response.StatusCode } catch { }

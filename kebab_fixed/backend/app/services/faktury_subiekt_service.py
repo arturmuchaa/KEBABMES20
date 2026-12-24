@@ -19,6 +19,7 @@ import json
 import os
 import secrets
 from collections import OrderedDict
+import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List, Optional
@@ -488,3 +489,91 @@ def dopisz_kwoty(loading_id: str) -> None:
             edytuj_dokument(d["id"], zmiany, "Subiekt")
         except Exception:
             logger.exception("faktura_subiekt.kwota_do_salda", extra={"numer": f["invoice_no"]})
+
+
+# ── Kwoty faktur wystawionych w Subiekcie ręcznie ──────────────────────
+
+_NUMER_FS = re.compile(r"^(?:FV|FS|FA)?\s*(\d{1,6})\s*/\s*(\d{1,2})\s*/\s*(\d{4})$", re.I)
+
+
+def numery_w_subiekcie(numer: str) -> List[str]:
+    """„FV 7/01/2027” z PROTRIMY to w Subiekcie „FS 7/01/2027” albo „FS 7/1/2027”. Inny zapis — nie zgadujemy."""
+    m = _NUMER_FS.match((numer or "").strip())
+    if not m:
+        return []
+    nr, mc, rok = int(m[1]), int(m[2]), m[3]
+    if not 1 <= mc <= 12:
+        return []
+    return list(dict.fromkeys([f"FS {nr}/{mc:02d}/{rok}", f"FS {nr}/{mc}/{rok}"]))
+
+
+def kwoty_do_sprawdzenia(limit: int = 5) -> List[Dict[str, Any]]:
+    """Faktury z papierów kursu bez kwoty — po kilka naraz. Bez odpowiedzi pytamy znów po 10 min,
+    z odpowiedzią „nie ma / nie pasuje” po 6 godzinach (faktura mogła powstać później)."""
+    wynik = []
+    for r in query_all("""SELECT d.id, d.numer FROM rozl_dokumenty d LEFT JOIN rozl_subiekt_kwoty s ON s.dokument_id=d.id
+                           WHERE d.zrodlo='kurs' AND d.ksiega='fv' AND d.kwota IS NULL AND d.usuniety_at IS NULL
+                             AND d.client_id IS NOT NULL AND d.stan_zrodla <> 'anulowany'
+                             AND (s.dokument_id IS NULL OR s.pytano_at < now() - CASE WHEN s.odpowiedz
+                                  THEN interval '6 hours' ELSE interval '10 minutes' END)
+                           ORDER BY s.pytano_at NULLS FIRST, d.data_dok DESC, d.id LIMIT %s""", (limit,)):
+        numery = numery_w_subiekcie(r["numer"])
+        _pytano(r["id"], not numery, "" if numery else "numer faktury zapisany inaczej niż w Subiekcie")
+        if numery:
+            wynik.append({"id": r["id"], "numery": numery})
+    return wynik
+
+
+def _pytano(dokument_id: str, odpowiedz: bool, powod: str) -> None:
+    execute("""INSERT INTO rozl_subiekt_kwoty (dokument_id, odpowiedz, powod) VALUES (%s,%s,%s)
+               ON CONFLICT (dokument_id) DO UPDATE SET pytano_at=now(), odpowiedz=EXCLUDED.odpowiedz,
+                   powod=CASE WHEN EXCLUDED.odpowiedz THEN EXCLUDED.powod ELSE rozl_subiekt_kwoty.powod END""",
+            (dokument_id, odpowiedz, powod))
+
+
+def _nip_cyfry(nip: Any) -> str:
+    return re.sub(r"[^A-Z0-9]", "", re.sub(r"^\s*[A-Za-z]{2}", "", str(nip or "")).upper())
+
+
+def kwota_z_subiekta(dokument_id: str, dane: Dict[str, Any]) -> Dict[str, Any]:
+    """Odpowiedź programu przy Subiekcie. Kwota wchodzi do salda tylko, gdy zgadza się klient (NIP) i waluta."""
+    from app.services.rozliczenia_service import edytuj_dokument
+    d = query_one("""SELECT d.id, d.numer, d.waluta, d.kwota, d.data_dok, d.usuniety_at, c.nip FROM rozl_dokumenty d
+                       JOIN clients c ON c.id=d.client_id WHERE d.id=%s AND d.zrodlo='kurs' AND d.ksiega='fv'""", (dokument_id,))
+    if not d or d["usuniety_at"] is not None or d["kwota"] is not None:
+        return {"ok": True, "wpisana": False}        # biuro zdążyło wpisać samo — nic nie nadpisujemy
+    powod = ""
+    if not dane.get("jest"):
+        powod = "nie ma jej jeszcze w Subiekcie"
+    elif not _nip_cyfry(d["nip"]) or _nip_cyfry(dane.get("nip")) != _nip_cyfry(d["nip"]):
+        powod = "w Subiekcie ten numer jest na innego klienta"
+    elif str(dane.get("waluta") or "").strip().upper() != d["waluta"]:
+        powod = f"w Subiekcie jest w innej walucie ({str(dane.get('waluta') or '?')[:5]})"
+    if not powod:
+        try:
+            zmiany: Dict[str, Any] = {"kwota": _kwota(dane.get("brutto"), "kwota brutto")}
+            termin = str(dane.get("termin") or "")[:10]
+            if termin and date.fromisoformat(termin) >= d["data_dok"]:
+                zmiany["termin"] = termin
+            edytuj_dokument(d["id"], zmiany, "Subiekt")
+            logger.info("faktura_subiekt.kwota_dociagnieta", extra={"numer": d["numer"]})
+        except (HTTPException, ValueError):
+            logger.exception("faktura_subiekt.kwota_odrzucona", extra={"numer": d["numer"]})
+            powod = "kwoty z Subiekta nie udało się wpisać"
+    _pytano(d["id"], True, powod)
+    return {"ok": True, "wpisana": not powod}
+
+
+def prosba_o_kwoty() -> bool:
+    """Świeża prośba biura — oddawana programowi tylko raz (nie otwieramy Subiekta w kółko)."""
+    return query_one("UPDATE subiekt_polaczenie SET kwoty_prosba_at=NULL WHERE id=1 "
+                     "AND kwoty_prosba_at > now() - interval '5 minutes' RETURNING id") is not None
+
+
+def sprawdz_kwoty_teraz() -> Dict[str, Any]:
+    """Przycisk „Pobierz z Subiekta”: zapomnij, kiedy pytaliśmy — program weźmie wszystkie przy najbliższych obiegach."""
+    execute("UPDATE rozl_subiekt_kwoty SET pytano_at='epoch'")
+    execute("UPDATE subiekt_polaczenie SET kwoty_prosba_at=now() WHERE id=1")
+    r = query_one("""SELECT count(*) AS ile FROM rozl_dokumenty WHERE zrodlo='kurs' AND ksiega='fv' AND kwota IS NULL
+                      AND usuniety_at IS NULL AND stan_zrodla <> 'anulowany' AND client_id IS NOT NULL""")
+    return {"ile": int(r["ile"])}

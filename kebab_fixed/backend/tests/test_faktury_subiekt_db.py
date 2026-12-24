@@ -167,7 +167,7 @@ def test_trasy_programu_wymagaja_kodu_a_biura_logowania(kurs):
     kod = svc.polacz("test")["token"]
     assert kod not in str(query_one("SELECT * FROM subiekt_polaczenie"))
     r = c.post("/api/subiekt-agent/pobierz", json={"podmiot": "TEST"}, headers={"X-Subiekt-Token": kod})
-    assert r.status_code == 200 and r.json() == {"zlecenie": None}
+    assert r.status_code == 200 and r.json() == {"zlecenie": None, "kwoty": [], "otworz": False}
     assert c.get("/api/faktury-subiekt/stan").status_code == 401
     assert svc.stan()["polaczony"] is True
 

@@ -365,6 +365,8 @@ def karta(client_id: str, dzis: Optional[date] = None, od: Optional[date] = None
         "okres": {"od": p_od.isoformat(), "do": _d(p_do)},
         "obrot": _f(obrot["obrot"]),
         "kg": _kg(obrot["kg"]),
+        "ksiegi": {"fv": _ksiega_na_liste(fv, obrot["kg_fv"]), "wz": _ksiega_na_liste(wz, obrot["kg_wz"])},
+        "jak_placi": _jak_placi(fv["dokumenty"] + wz["dokumenty"]),
         "fv_bez_kwoty": obrot["fv_bez_kwoty"],
         # Rozliczenia „otwarte” = biuro wprowadziło saldo otwarcia (choćby 0).
         # Dopiero wtedy saldo drukuje się na WZ i w papierach kursu.
@@ -389,6 +391,9 @@ def karta(client_id: str, dzis: Optional[date] = None, od: Optional[date] = None
             [r for r in k["bez_kwoty"] if r["ksiega"] == ks])
             for ks in KSIEGI},
         "wplaty": wplaty,
+        "subiekt": {r["dokument_id"]: r["powod"] for r in query_all(
+            "SELECT s.dokument_id, s.powod FROM rozl_subiekt_kwoty s JOIN rozl_dokumenty d ON d.id=s.dokument_id "
+            "WHERE d.client_id=%s AND d.kwota IS NULL AND s.powod <> ''", (client_id,))},
         "czeka_na_ceny": [{"id": r["id"], "numer": r["numer"], "data": _d(r["data_dok"])}
                           for r in k["czeka_na_ceny"]],
         "inna_waluta": [{**r, "data": _d(r["data"]), "kwota": _f(r["kwota"])}
@@ -455,6 +460,26 @@ def _w_zlotowkach(podsumowanie: dict[str, dict], dzis: date) -> dict[str, Any]:
     return wynik
 
 
+def _ksiega_na_liste(k: dict, kg: Decimal) -> dict:
+    """Jedna księga klienta na liście: ile do zapłaty, ile po terminie, ile kg."""
+    return {"do_zaplaty": _f(k["do_zaplaty"]), "po_terminie": _f(k["po_terminie"]),
+            "nadplata": _f(k["nadplata"]), "najstarsza_dni": k["najstarsza_dni"], "kg": _kg(kg)}
+
+
+#: „Powinno wpłynąć” — dokumenty z terminem od dziś przez tyle dni.
+DNI_NAPRZOD = 7
+
+
+def _jak_placi(dokumenty: list[dict]) -> Optional[dict]:
+    """Średnio ile dni po (+) albo przed (−) terminem klient płacił ostatnie 10 dokumentów.
+    Mniej niż 3 zapłacone — za mało, żeby coś mówić. Saldo otwarcia nie ma prawdziwego terminu."""
+    z = sorted((d for d in dokumenty if d["zamkniety"] is not None and d["zaplacono"] > 0 and not d["otwarcie"]
+                and d["zrodlo"] != ZRODLO_OTWARCIE), key=lambda d: (d["zamkniety"], d["data"]))[-10:]
+    if len(z) < 3:
+        return None
+    return {"dni": round(sum((d["zamkniety"] - d["termin"]).days for d in z) / len(z)), "z_ilu": len(z)}
+
+
 def lista(dzis: Optional[date] = None, od: Optional[date] = None,
           do: Optional[date] = None) -> dict:
     """Lista kontrahentów z saldami, obrotem i kg za okres oraz podsumowanie
@@ -499,7 +524,10 @@ def lista(dzis: Optional[date] = None, od: Optional[date] = None,
             "ORDER BY d.data_dok, d.numer", (start,))]
 
     zero = {"naleznosci": _ZERO, "po_terminie": _ZERO, "gotowka_wz": _ZERO, "nadplaty": _ZERO,
-            "obrot": _ZERO, "kg": kilogramy(0)}
+            "obrot": _ZERO, "kg": kilogramy(0), "kg_fv": kilogramy(0), "kg_wz": kilogramy(0),
+            "fv_do_zaplaty": _ZERO, "fv_po_terminie": _ZERO, "wz_do_zaplaty": _ZERO,
+            "wz_po_terminie": _ZERO, "do_7_dni": _ZERO, "wplynelo": _ZERO,
+            "wiek_7": _ZERO, "wiek_30": _ZERO, "wiek_ponad_30": _ZERO}
     podsumowanie: dict[str, dict] = {"PLN": dict(zero), "EUR": dict(zero)}
     kontrahenci = []
     inna_waluta = 0
@@ -530,6 +558,10 @@ def lista(dzis: Optional[date] = None, od: Optional[date] = None,
             "inna_waluta": len(k["inna_waluta"]),
             "przypomnienie": cid in z_przypomnieniem,
             "obrot": _f(obrot["obrot"]), "kg": _kg(obrot["kg"]),
+            "fv": _ksiega_na_liste(fv, obrot["kg_fv"]), "wz": _ksiega_na_liste(wz, obrot["kg_wz"]),
+            "ostatnia_wplata": _d(max((kr["data"] for ks in KSIEGI for kr in k[ks]["kredyty"]
+                                       if kr["rodzaj"] == "wplata"), default=None)),
+            "czeka_na_ceny": len(k["czeka_na_ceny"]),
             "fv_bez_kwoty": obrot["fv_bez_kwoty"]})
         suma = podsumowanie.setdefault(klient["settlement_currency"], dict(zero))
         suma["naleznosci"] += wz["do_zaplaty"] + fv["do_zaplaty"]
@@ -538,11 +570,24 @@ def lista(dzis: Optional[date] = None, od: Optional[date] = None,
         suma["gotowka_wz"] += sum((d["zostalo"] for d in wz["dokumenty"]
                                    if d["forma"] == "gotowka"), _ZERO)
         suma["obrot"] += obrot["obrot"]
-        suma["kg"] += obrot["kg"]
+        for p in ("kg", "kg_fv", "kg_wz"):
+            suma[p] += obrot[p]
+        for ks in KSIEGI:
+            suma[f"{ks}_do_zaplaty"] += k[ks]["do_zaplaty"]
+            suma[f"{ks}_po_terminie"] += k[ks]["po_terminie"]
+            suma["wplynelo"] += sum((kr["kwota"] for kr in k[ks]["kredyty"] if kr["rodzaj"] == "wplata"
+                                     and kr["data"] >= p_od and (p_do is None or kr["data"] <= p_do)), _ZERO)
+        for d in otwarte:
+            dni = d["stan"]["dni"]
+            if d["stan"]["kod"] != "po_terminie":
+                if dni <= DNI_NAPRZOD:
+                    suma["do_7_dni"] += d["zostalo"]
+            else:
+                suma["wiek_7" if dni <= 7 else "wiek_30" if dni <= 30 else "wiek_ponad_30"] += d["zostalo"]
     # Rozliczeni zawsze na końcu (spec 8.1), reszta: najdłużej zalegający na górze.
     kontrahenci.sort(key=lambda r: (r["stan"] == "rozliczony", -r["najstarsza_dni"],
                                     r["saldo"]))
-    wynik_sum: dict[str, Any] = {w: {p: (_kg(v) if p == "kg" else _f(v)) for p, v in s.items()}
+    wynik_sum: dict[str, Any] = {w: {p: (_kg(v) if p.startswith("kg") else _f(v)) for p, v in s.items()}
                                  for w, s in podsumowanie.items()}
     wynik_sum.update(_w_zlotowkach(podsumowanie, dzis))
     return {"start": start.isoformat(),

@@ -85,9 +85,11 @@ def obrot_okresu(dokumenty: Iterable[dict], waluta: str, od: date,
     Saldo otwarcia nie wchodzi nigdzie — także rozpisane na zaległe dokumenty
     (`zrodlo='otwarcie'`). `fv_bez_kwoty` — liczba
     faktur czekających na kwotę, bez względu na okres.
+    `kg_fv` / `kg_wz` — te same kilogramy w podziale na faktury i WZ.
     Wejście: wiersze `rozl_dokumenty` (nieusunięte, od daty startu).
     """
-    obrot, kg, bez_kwoty = _ZERO, _ZERO_KG, 0
+    obrot, bez_kwoty = _ZERO, 0
+    kg = {"fv": _ZERO_KG, "wz": _ZERO_KG}
     for r in dokumenty:
         # Zaległe dokumenty sprzed startu to saldo otwarcia (D3a, D13).
         if r.get("nie_licz") or r.get("zrodlo") == "otwarcie":
@@ -99,15 +101,16 @@ def obrot_okresu(dokumenty: Iterable[dict], waluta: str, od: date,
             continue
         kg_r = abs(kilogramy(r.get("kg")))
         if brak_kwoty or r["stan_zrodla"] == "czeka_na_ceny":
-            kg += kg_r
+            kg[r["ksiega"]] += kg_r
             continue
         if r["stan_zrodla"] != "aktywny":
             continue
         kwota = grosze(r["kwota"])
-        kg += -kg_r if kwota < 0 else kg_r
+        kg[r["ksiega"]] += -kg_r if kwota < 0 else kg_r
         if r["waluta"] == waluta:
             obrot += kwota
-    return {"obrot": obrot, "kg": kg, "fv_bez_kwoty": bez_kwoty}
+    return {"obrot": obrot, "kg": kg["fv"] + kg["wz"], "kg_fv": kg["fv"], "kg_wz": kg["wz"],
+            "fv_bez_kwoty": bez_kwoty}
 
 
 def ma_vat(lines: Iterable[dict]) -> bool:

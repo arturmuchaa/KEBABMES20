@@ -46,6 +46,11 @@ def stan():
     return svc.stan()
 
 
+@router.post("/kwoty")
+def kwoty():
+    return svc.sprawdz_kwoty_teraz()
+
+
 @router.post("/polacz")
 def polacz(request: Request):
     return svc.polacz(_operator(request))
@@ -104,6 +109,15 @@ agent_router = APIRouter(prefix="/api/subiekt-agent", tags=["subiekt-agent"], de
 class Zgloszenie(BaseModel):
     podmiot: str = ""
     gotowka: bool = False
+    kwoty: Optional[bool] = None    # czy program może teraz czytać gotowe faktury; None = starszy program, nie umie
+
+
+class KwotaFaktury(BaseModel):
+    jest: bool
+    nip: str = ""
+    waluta: str = ""
+    brutto: Any = None
+    termin: Optional[str] = None
 
 
 class Wynik(BaseModel):
@@ -122,7 +136,15 @@ class Blad(BaseModel):
 
 @agent_router.post("/pobierz")
 def pobierz(dto: Zgloszenie):
-    return {"zlecenie": svc.pobierz(dto.podmiot, dto.gotowka)}
+    z = svc.pobierz(dto.podmiot, dto.gotowka)
+    # Wystawienie faktury ma pierwszeństwo — odczyt kwot tylko, gdy nic nie czeka.
+    return {"zlecenie": z, "kwoty": svc.kwoty_do_sprawdzenia() if dto.kwoty and not z else [],
+            "otworz": dto.kwoty is False and not z and svc.prosba_o_kwoty()}
+
+
+@agent_router.post("/{dokument_id}/kwota")
+def kwota(dokument_id: str, dto: KwotaFaktury):
+    return svc.kwota_z_subiekta(dokument_id, dto.model_dump())
 
 
 @agent_router.post("/{faktura_id}/wynik")

@@ -2352,6 +2352,15 @@ _DDL: list[str] = [
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS szt JSONB",
     # Czy program przy Subiekcie umie fakturę gotówkową (starszy wystawiłby przelew).
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS gotowka BOOLEAN NOT NULL DEFAULT false",
+    # Kwoty faktur wpisanych z ręcznym numerem, dociągane z Subiekta (24.12.2026): kiedy pytaliśmy i co wyszło.
+    """CREATE TABLE IF NOT EXISTS rozl_subiekt_kwoty (
+        dokument_id TEXT PRIMARY KEY REFERENCES rozl_dokumenty(id) ON DELETE CASCADE,
+        pytano_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+        odpowiedz   BOOLEAN NOT NULL DEFAULT false,
+        powod       TEXT NOT NULL DEFAULT ''
+    )""",
+    # Biuro nacisnęło „Pobierz z Subiekta”: program raz otworzy Subiekta, gdy jest zamknięty.
+    "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS kwoty_prosba_at TIMESTAMPTZ",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_faktury_subiekt_wysylka ON faktury_subiekt (loading_id, order_id) "
     "WHERE status IN ('czeka','w_toku','wystawiona','do_sprawdzenia')",

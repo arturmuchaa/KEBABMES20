@@ -357,7 +357,9 @@ def test_obrot_okresu_faktura_bez_kwoty_daje_kg_bez_obrotu():
 
     # kg: 25 + 5 (bez kwoty) + 10 + 3 (EUR — kg nie ma waluty) + 9 (czeka na ceny)
     # − 4 (korekta); obrót: 100 − 20 (EUR i bez ceny poza obrotem).
-    assert w == {"obrot": Decimal("80.00"), "kg": Decimal("48.000"), "fv_bez_kwoty": 3}
+    assert w == {"obrot": Decimal("80.00"), "kg": Decimal("48.000"),
+                 "kg_fv": w["kg_fv"], "kg_wz": w["kg_wz"], "fv_bez_kwoty": 3}
+    assert w["kg_fv"] + w["kg_wz"] == w["kg"]
 
 
 def test_faktura_reczna_z_kg_i_edycja_kg(db):

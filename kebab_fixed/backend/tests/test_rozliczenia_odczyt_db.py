@@ -174,7 +174,8 @@ def test_lista_ROJPAK(rojpak):
     assert wynik["podsumowanie"]["EUR"]["naleznosci"] == 38447.70
     assert wynik["podsumowanie"]["EUR"]["gotowka_wz"] == 8409.50
     assert wynik["podsumowanie"]["EUR"]["po_terminie"] == 15689.50
-    assert wynik["podsumowanie"]["PLN"] == {"naleznosci": 0.0, "po_terminie": 0.0,
+    stare = ("naleznosci", "po_terminie", "gotowka_wz", "nadplaty", "obrot", "kg")
+    assert {p: wynik["podsumowanie"]["PLN"][p] for p in stare} == {"naleznosci": 0.0, "po_terminie": 0.0,
                                             "gotowka_wz": 0.0, "nadplaty": 0.0,
                                             "obrot": 0.0, "kg": 0.0}
     assert wynik["start"] == "2026-10-01"
