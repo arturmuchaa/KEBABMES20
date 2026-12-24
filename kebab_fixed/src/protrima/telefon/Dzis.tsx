@@ -20,7 +20,7 @@ export function Dzis() {
 
   const otwarte = orders.filter(o => !isClosed(o) && o.status !== 'draft').map(o => ({ o, m: computeMetrics(o) }))
   const grupy = [
-    { t: 'Zaległe', f: 'overdue', zle: true }, { t: 'Wyjazd dziś', f: 'today' }, { t: 'Wyjazd jutro', f: 'tomorrow' },
+    { t: 'Zaległe', f: 'overdue', zle: true }, { t: 'Na dziś', f: 'today' }, { t: 'Na jutro', f: 'tomorrow' },
   ].map(g => { const x = otwarte.filter(y => y.m.bucket === g.f); return { ...g, n: x.length, kg: x.reduce((a, y) => a + y.m.orderedKg, 0), brak: x.reduce((a, y) => a + y.m.missingKg, 0) } })
   const h = rozbior.data
   return <>
@@ -29,10 +29,9 @@ export function Dzis() {
       {statusy.data ? <Etapy s={statusy.data} /> : <p className="t-czeka">{statusy.error ? 'Nie udało się pobrać.' : 'Wczytuję…'}</p>}</section>
     {(auta.data ?? []).map(a => <Auto key={a.vehicleId} a={a} />)}
     <section className="t-p" aria-label="Zamówienia"><h2>Zamówienia</h2>
-      {loading && !orders.length ? <p className="t-czeka">Wczytuję…</p> : grupy.map(g => (
-        <a key={g.f} className="t-w" href="#/zamowienia"><span className={g.zle && g.n ? 'zle' : ''}><b>{g.t}</b>
-          <small>{g.n ? g.brak > 0 ? <em>brakuje {kg(g.brak)} wyrobu</em> : 'wyrób kompletny' : 'nic'}</small></span>
-          <span className="r"><b>{g.n}</b><small>{g.n ? kg(g.kg) : ''}</small></span></a>))}</section>
+      {loading && !orders.length ? <p className="t-czeka">Wczytuję…</p> : <div className="t-trzy">{grupy.map(g => (
+        <a key={g.f} className={g.n ? '' : 'pusty'} href="#/zamowienia"><span>{g.t}</span><b className={g.zle && g.n ? 'zle' : ''}>{g.n}</b>
+          {g.n > 0 && <><small>{kg(g.kg)}</small>{g.brak > 0 ? <em>brakuje {kg(g.brak)}</em> : <small className="dobrze">komplet</small>}</>}</a>))}</div>}</section>
     <section className="t-p" aria-label="Rozbiór dziś"><h2>Rozbiór dziś</h2>
       {!h ? <p className="t-czeka">{rozbior.error ? 'Nie udało się pobrać.' : 'Liczę…'}</p> : h.okres.kgQuarter === 0 ? <p className="t-czeka">Dziś jeszcze nic nie zważono</p> : <Liczby h={h} dzis={new Date()} />}</section>
   </>
@@ -47,7 +46,7 @@ function Etapy({ s }: { s: StatusyDnia }) {
     { k: 'wysylki', n: 'Wysyłka', v: s.wysylki.zaladowaneKg ? kg(s.wysylki.zaladowaneKg) : '' },
   ] as const
   return <ol className="t-etapy">{w.map(e => (
-    <li key={e.k}><i className={`t-k ${s[e.k].stan}`} aria-hidden="true" /><span><b>{e.n}</b><small className={s[e.k].stan}>{opisStatusu(e.k, s[e.k])}</small></span><span className="r">{e.v}</span></li>))}</ol>
+    <li key={e.k} className={s[e.k].stan === 'czeka' ? 'czeka' : ''}><i className={`t-k ${s[e.k].stan}`} aria-hidden="true" /><span><b>{e.n}</b><small className={s[e.k].stan}>{opisStatusu(e.k, s[e.k])}</small></span><span className="r">{e.v}</span></li>))}</ol>
 }
 
 function Auto({ a }: { a: ZaladunekAuta }) {

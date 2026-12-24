@@ -1,15 +1,15 @@
-import React, { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, FileText, Share2 } from 'lucide-react'
+import React, { useState } from 'react'
+import { ChevronDown, FileText } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { Dialog, useApp } from '../shell/context'
 import { kg } from '../data/model'
-import { ile } from '../data/tekst'
-import { Kolko, Praca } from '../ui/Praca'
+import { Praca } from '../ui/Praca'
 import { FakturaOdbiorcy, type Faktury } from '../modules/wysylki/FakturaSubiekt'
 import { PodzialPozycji } from '../modules/wysylki/PodzialPozycji'
 import { opisUkladu, usePapieryKursu, useRozklad } from '../modules/wysylki/usePapieryKursu'
-import { calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, polaczPdf, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
-import { PodgladPdf, wyslijPlik } from './PodgladPdf'
+import { calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
+import { Paczka } from './Paczka'
+import { PodgladPdf } from './PodgladPdf'
 
 export const Wyjazd = ({ kursId }: { kursId: string }) => <Ekran key={kursId} kursId={kursId} />
 
@@ -91,21 +91,7 @@ function Odbiorca({ p, d, zmien, kursId, przed, faktury, vat, zablokowane, zwin 
     {zwin.otwarty && szczegoly}</section>
 }
 
-/** Do wysłania klientowi: jego dokumenty, każdy raz, bez wewnętrznego WM (dwa egzemplarze faktury są tylko do druku). */
-export const kompletDlaKlienta = (p: PozycjaKursu): PapierKursu[] => papieryPozycji({ ...p, wz: p.wz.filter(d => d.doc_series !== 'WM') }).map(d => ({ ...d, kopie: 1 }))
-
 function Gotowe({ p, onOtworz }: { p: PozycjaKursu; onOtworz: (d: PapierKursu) => void }) {
-  const [plik, setPlik] = useState<File | null>(null), [n, setN] = useState<number | null>(null), [blad, setBlad] = useState('')
-  const papiery = kompletDlaKlienta(p), klucz = papiery.map(x => x.key).join()
-  useEffect(() => setPlik(null), [klucz])
-  const przygotuj = async () => {
-    setBlad(''); setN(0)
-    try { setPlik(new File([await polaczPdf(papiery, setN)], `${`${p.client_name ?? ''} ${p.order_no ?? ''}`.replace(/[^\p{L}\p{N}]+/gu, '_')}.pdf`, { type: 'application/pdf' })) }
-    catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się przygotować PDF') } finally { setN(null) }
-  }
   return <section className="t-p" aria-label={`Dokumenty ${p.client_name ?? ''}`}><h2>{p.client_name}<small>{kg(p.kg_zaladowane)}</small></h2>
-    {papieryPozycji(p).map(d => <button type="button" key={d.key} className="t-w" onClick={() => onOtworz(d)}><span><b>{d.etykieta}</b><small>{d.numer}</small></span><ChevronRight size={20} aria-hidden="true" /></button>)}
-    {papiery.length > 0 && <div className="t-akcje">{blad && <div className="t-blad" role="alert">{blad}</div>}
-      {plik ? <button type="button" className="t-glowny" onClick={() => wyslijPlik(plik).catch(e => setBlad((e as Error).message))}><Share2 size={18} aria-hidden="true" />Wyślij komplet</button>
-        : <button type="button" className="btn" disabled={n !== null} onClick={() => void przygotuj()}>{n !== null ? <><Kolko maly />Przygotowuję {n} z {papiery.length}</> : `Komplet do wysłania (${ile(papiery.length, 'dokument', 'dokumenty', 'dokumentów')})`}</button>}</div>}</section>
+    <Paczka papiery={papieryPozycji(p)} nazwa={`${p.client_name ?? ''} ${p.order_no ?? ''}`} onOtworz={onOtworz} /></section>
 }

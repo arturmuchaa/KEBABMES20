@@ -3,10 +3,11 @@ import { ChevronRight } from 'lucide-react'
 import { useApi } from '@/hooks/useApi'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { hdiApi, zaladunkiApi } from '@/lib/api'
-import { BUCKET_LABEL, computeMetrics, dueText, isClosed, kg, type Bucket, type Order } from '../data/model'
+import { BUCKET_LABEL, computeMetrics, isClosed, kg, type Bucket, type Order } from '../data/model'
 import { useOrders } from '../data/store'
 import { zHdi } from '../modules/dokumenty/model'
 import { kluczPrzed } from '../modules/wysylki/kurs'
+import { Kartka } from './Kartka'
 
 const KOLEJNOSC: Bucket[] = ['overdue', 'today', 'tomorrow', 'week', 'later', 'nodate']
 export const adresWyjazdu = (kursId: string) => `#/wyjazd/${encodeURIComponent(kursId)}`
@@ -31,9 +32,9 @@ export function Wyjazdy() {
     {loading && !orders.length ? <p className="t-czeka">Wczytuję zamówienia…</p> : !lista.length ? <p className="t-czeka">Nic nie czeka na przygotowanie</p>
       : KOLEJNOSC.map(b => { const g = lista.filter(x => x.m.bucket === b); return g.length > 0 && (
         <section key={b} className="t-p" aria-label={BUCKET_LABEL[b]}><h2 className={b === 'overdue' ? 'zle' : ''}>{BUCKET_LABEL[b]}</h2>
-          {g.map(({ o, m }) => <a key={o.id} className="t-w" href={adresWyjazdu(kluczPrzed(o.id))}><span><b>{o.client.name}</b><small>{o.no}</small>
+          {g.map(({ o, m }) => <a key={o.id} className="t-w" href={adresWyjazdu(kluczPrzed(o.id))}><Kartka d={o.delivery} zle={b === 'overdue'} /><span><b>{o.client.name}</b><small>{o.no}</small>
             <small>{!hdi.data ? '' : numery.has(o.no) ? <span className="dobrze">wystawione, HDI {numery.get(o.no)}</span> : 'do przygotowania'}</small></span>
-            <span className="r"><b>{kg(m.orderedKg)}</b><small>{dueText(o).split(' — ')[0]}</small></span><ChevronRight size={20} aria-hidden="true" /></a>)}</section>) })}
+            <span className="r"><b>{kg(m.orderedKg)}</b></span><ChevronRight size={20} aria-hidden="true" /></a>)}</section>) })}
     <a className="t-w t-osobno" href="#/dokumenty"><span><b>Wystawione dokumenty</b><small>WZ, HDI i CMR wszystkich klientów</small></span><ChevronRight size={20} aria-hidden="true" /></a>
   </>
 }

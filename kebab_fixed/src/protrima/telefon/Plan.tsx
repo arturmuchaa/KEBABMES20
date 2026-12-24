@@ -8,6 +8,7 @@ import { Dialog, useApp } from '../shell/context'
 import { opisWsadow } from '../modules/plan-masowania/model'
 import { ddmm, dodajDni, isoDnia, kg, paskiMasowania, WAGA, zIso } from '../modules/planowanie/model'
 import { ile } from '../data/tekst'
+import { Barwa } from './Wyrob'
 
 const DNI = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota']
 export const pelnyDzien = (iso: string) => `${DNI[zIso(iso).getDay()]} ${ddmm(iso)}`
@@ -37,7 +38,7 @@ export function Plan() {
       <div className="t-dni-h" aria-hidden="true"><span>Dzień</span><span>Masowanie</span><span>Produkcja</span></div>
       {w.dni.map(d => {
         const czeka = d.masowanieDoZaplanowaniaKg > 0
-        return <a key={d.data} className="t-dni" href={adres('dzien', d.data)}>
+        return <a key={d.data} className={`t-dni${kiedy(d.data) === 'dziś' ? ' dzis' : ''}${!d.pracuje.masownia && !d.pracuje.produkcja && !d.wyjazdy.length ? ' pusty' : ''}`} href={adres('dzien', d.data)}>
           <span><b>{pelnyDzien(d.data)}</b><small>{[kiedy(d.data), d.wyjazdy.length ? ile(d.wyjazdy.length, 'wyjazd', 'wyjazdy', 'wyjazdów') : ''].filter(Boolean).join(', ') || 'bez wyjazdów'}</small></span>
           <span className="r">{d.pracuje.masownia ? <><b>{razem(d.masowanieZaplanowaneKg, d.masowanieDoZaplanowaniaKg)}</b>{czeka && <em>{d.masowanieSzkicKg > 0 ? 'szkic' : 'do ułożenia'}</em>}</> : <small>wolne</small>}</span>
           <span className="r">{d.pracuje.produkcja ? <><b>{razem(d.produkcjaZaplanowanaKg, d.produkcjaDoZaplanowaniaKg)}</b>{d.produkcjaDoZaplanowaniaKg > 0 && <em>do ułożenia</em>}</> : <small>wolne</small>}</span></a>
@@ -91,7 +92,7 @@ function Masownia({ d, w, mozna, onUloz }: { d: PlanDzien; w: PlanWidok; mozna: 
     {d.pracuje.masownia && <><div className="t-miara"><div className="t-pasek" aria-hidden="true"><i style={{ width: `${p.zaplanowane}%` }} /><i className="czeka" style={{ width: `${p.doZaplanowania}%` }} /></div>
       <small>cel {kg(w.ustawienia.celKg)}{d.ponadCel && <>, <span className="zle">ponad cel</span></>}</small></div>
       <dl className="t-dane"><div><dt>W planie</dt><dd>{kg(d.masowanieZaplanowaneKg)}</dd></div>{d.masowanieDoZaplanowaniaKg > 0 && <div><dt>Do ułożenia</dt><dd><em>{kg(d.masowanieDoZaplanowaniaKg)}</em></dd></div>}</dl>
-      {wsady.map(x => <div key={x.recipeId} className="t-w"><span><b>{x.recipeName}</b><small>wsady {opisWsadow(x.kgMiesa)}</small></span><span className="r"><b>{kg(x.kgMiesa)}</b></span></div>)}
+      {wsady.map(x => <div key={x.recipeId} className="t-w"><span><b><Barwa r={x.recipeName} />{x.recipeName}</b><small>wsady {opisWsadow(x.kgMiesa)}</small></span><span className="r"><b>{kg(x.kgMiesa)}</b></span></div>)}
       {mozna && d.masowanieDoZaplanowaniaKg > 0 && <div className="t-akcje"><button type="button" className={`btn${d.masowanieSzkicKg > 0 ? '' : ' primary'}`} onClick={onUloz}>{d.masowanieSzkicKg > 0 ? 'Ułóż szkic od nowa' : 'Ułóż szkic planu'}</button></div>}</>}
     <a className="t-w" href={adres('masowanie', d.data)}><span><b>Plan masowania</b><small>{d.masowanieSzkicKg > 0 ? <em>szkic {kg(d.masowanieSzkicKg)} czeka na zatwierdzenie</em> : 'receptury, kolejność, partie mięsa'}</small></span><ChevronRight size={20} aria-hidden="true" /></a>
   </section>

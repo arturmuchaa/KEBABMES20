@@ -8,17 +8,14 @@ import { pctPokrycia, poziomPokrycia } from '../ui/Meters'
 import { useAuth } from '@/features/auth/AuthContext'
 import { kluczPrzed } from '../modules/wysylki/kurs'
 import { adresWyjazdu } from './Wyjazdy'
+import { Barwa } from './Wyrob'
+import { Kartka } from './Kartka'
 
 const KOLEJNOSC: Bucket[] = ['overdue', 'today', 'tomorrow', 'week', 'later', 'nodate', 'closed']
 const FILTRY = [['otwarte', 'Otwarte'], ['braki', 'Z brakami'], ['zamkniete', 'Zakończone']] as const
 type FiltrListy = typeof FILTRY[number][0]
 const MAKS = 60
 const bezOgonkow = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l')
-
-const Pokrycie = ({ m }: { m: Metrics }) => {
-  const p = m.coverPct
-  return <span className="t-pokr"><span className="t-pasek"><i className={poziomPokrycia(p)} style={{ width: `${Math.min(100, p)}%` }} /></span><b>{pctPokrycia(p)}%</b></span>
-}
 
 export function ListaZamowien() {
   const { orders, loading } = useOrders()
@@ -37,18 +34,19 @@ export function ListaZamowien() {
     <div className="t-filtry" role="group" aria-label="Które zamówienia">{FILTRY.map(([k, n]) => <button type="button" key={k} aria-pressed={filtr === k} onClick={() => setFiltr(k)}>{n}</button>)}</div>
     {loading && !orders.length ? <p className="t-czeka">Wczytuję zamówienia…</p> : !lista.length ? <p className="t-czeka">Brak takich zamówień</p>
       : KOLEJNOSC.map(b => { const g = widac.filter(x => x.m.bucket === b); return g.length > 0 && (
-        <section key={b} className="t-p"><h2 className={b === 'overdue' ? 'zle' : ''}>{BUCKET_LABEL[b]}</h2>{g.map(({ o, m }) => <Wiersz key={o.id} o={o} m={m} />)}</section>) })}
+        <section key={b} className="t-p t-karty"><h2 className={b === 'overdue' ? 'zle' : ''}>{BUCKET_LABEL[b]}<small>{kg(g.reduce((a, x) => a + x.m.orderedKg, 0))}</small></h2>{g.map(({ o, m }) => <Wiersz key={o.id} o={o} m={m} />)}</section>) })}
     {lista.length > MAKS && <p className="t-czeka">Pokazuję {MAKS} z {lista.length}. Wpisz klienta albo numer, żeby zawęzić.</p>}
   </>
 }
 
 function Wiersz({ o, m }: { o: Order; m: Metrics }) {
-  const e = etapZamowienia(o, m)
+  const e = etapZamowienia(o, m), otwarte = !isClosed(o), brak = otwarte && o.status !== 'draft' && m.missingKg > 0
   return <a className="t-zam" href={`#/zamowienie/${encodeURIComponent(o.id)}`}>
-    <span className="t-l"><b>{o.client.name}</b><b className="nw">{kg(m.orderedKg)}</b></span>
-    <span className="t-l"><small>{o.no}</small><small>{isClosed(o) ? '' : dueText(o).replace(' — ', ', ').replace(' po terminie wyjazdu', ' po terminie')}</small></span>
-    <span className="t-l"><small>{e.tekst}{e.szczegol ? `, ${e.szczegol}` : ''}</small>{!isClosed(o) && <Pokrycie m={m} />}</span>
-    {!isClosed(o) && o.status !== 'draft' && m.missingKg > 0 && <em>brakuje {num(m.missingQty)} szt., {kg(m.missingKg)}</em>}
+    <Kartka d={o.delivery} zle={m.bucket === 'overdue'} />
+    <span className="t-zam-t"><span className="t-l"><b className="t-nazwa">{o.client.name}</b><b className="nw">{kg(m.orderedKg)}</b></span>
+      <small>{o.no}{e.tekst !== 'Potwierdzone' && `, ${e.tekst.toLowerCase()}`}{e.szczegol ? `, ${e.szczegol}` : ''}</small>
+      {otwarte && <span className="t-zam-p"><span className="t-pasek" aria-hidden="true"><i className={poziomPokrycia(m.coverPct)} style={{ width: `${Math.min(100, m.coverPct)}%` }} /></span><b>{pctPokrycia(m.coverPct)}%</b></span>}
+      {brak ? <em>brakuje {num(m.missingQty)} szt., {kg(m.missingKg)}</em> : otwarte && o.status !== 'draft' && <small className="dobrze">wyrób kompletny</small>}</span>
   </a>
 }
 
@@ -73,7 +71,7 @@ export function Zamowienie({ id }: { id: string }) {
 
 function Pozycja({ l, zamkniete }: { l: Line; zamkniete: boolean }) {
   const brak = zamkniete ? 0 : lineMissing(l)
-  return <div className="t-poz"><span className="t-l"><b>{l.recipe}</b><b className="nw">{kg(l.qty * l.kgPerUnit)}</b></span>
+  return <div className="t-poz"><span className="t-l"><b><Barwa r={l.recipe} />{l.recipe}</b><b className="nw">{kg(l.qty * l.kgPerUnit)}</b></span>
     <span className="t-ile">{num(l.qty)} szt. po {l.kgPerUnit.toLocaleString('pl-PL')} kg</span>
     <span className="t-tagi"><Rodzaj p={l.product} /><Tuleja n={l.packaging} />{l.usluga && <span className="tul">usługa</span>}</span>
     {!zamkniete && <small>{brak ? <em>brakuje {num(brak)} z {num(l.qty)} szt.</em> : <span className="dobrze">komplet</span>}</small>}</div>
