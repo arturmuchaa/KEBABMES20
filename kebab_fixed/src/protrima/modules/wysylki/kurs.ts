@@ -32,6 +32,8 @@ export interface PozycjaKursu {
   kg_usluga?: number
   /** Pozycje sprzedaży do podziału na fakturę i WZ; brak = dzielimy tylko kilogramy. */
   linie?: LiniaKursu[]
+  /** Inne towary tego auta (jogurt, tortilla). */
+  towary?: Array<{ id: string; nazwa: string; jednostka: string; ilosc: number; strona: 'fv' | 'wz' }>
   zaladowano: Array<{ stock_id: string; batch_no: string | null; szt: number }>
   wz: DokKursu[]
   hdi: DokKursu[]

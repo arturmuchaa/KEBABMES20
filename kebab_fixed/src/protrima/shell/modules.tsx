@@ -2,7 +2,7 @@ import {
   LayoutGrid, ShoppingCart, Building2, Truck, FileText, Wallet, CalendarRange, ClipboardList, BookOpen, Tags,
   Factory, Scissors, Layers, MonitorSmartphone, History, Warehouse, PackageOpen, Beef, Package, Boxes, Archive,
   ShieldCheck, ShieldAlert, GitBranch, ClipboardCheck, Thermometer, BarChart3, FileBarChart, Calculator, Settings, Users, type LucideIcon,
-  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake, CalendarDays, ListChecks, MoonStar, Scale,
+  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake, CalendarDays, ListChecks, MoonStar, Scale, ShoppingBasket,
 } from 'lucide-react'
 
 export interface ModuleDef { key: string; label: string; icon: LucideIcon; info?: string[]; /** Tylko konto administratora (stary MES: Użytkownicy, Audyt). */ admin?: boolean }
@@ -47,6 +47,7 @@ export const AREAS: AreaDef[] = [
     { key: 'magazyn-wg', label: 'Wyrób gotowy', icon: Package, info: ['Stany z automatycznym łączeniem partii', 'Kartony magazynowe i przydział do zamówień'] },
     { key: 'palety', label: 'Palety i kartony', icon: Boxes, info: ['Stałe numery palet i kartonów', 'Skanowanie pakowania, mroźnia, załadunek'] },
     { key: 'inwentaryzacja', label: 'Inwentaryzacja', icon: ListChecks },
+    { key: 'inne-towary', label: 'Inne towary', icon: ShoppingBasket },
     { key: 'opakowania', label: 'Opakowania i dodatki', icon: Archive, info: ['Tuleje, kartony, przyprawy, dodatki'] },
   ] },
   { key: 'jakosc', label: 'Jakość', icon: ShieldCheck, modules: [
@@ -72,7 +73,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia'])
+export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'inne-towary'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -109,7 +110,7 @@ export const NAV_DZIALY: NavDzial[] = [
   { label: 'Wysyłka', icon: Truck, keys: ['wysylki', 'dokumenty'] },
   { label: 'Planowanie', icon: CalendarRange, keys: ['planowanie', 'plan-masowania', 'plan-produkcji'] },
   { label: 'Produkcja', icon: Factory, keys: ['rozbior', 'masowanie', 'realizacja', 'bilans-dnia', 'zamkniecie-dnia'] },
-  { label: 'Magazyn', icon: Warehouse, keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inwentaryzacja'] },
+  { label: 'Magazyn', icon: Warehouse, keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inne-towary', 'inwentaryzacja'] },
   { label: 'Receptury i etykiety', icon: BookOpen, keys: ['receptury', 'etykiety'] },
   { label: 'Jakość', icon: ShieldCheck, keys: ['karty-pk', 'sledzenie', 'wycofanie', 'haccp'] },
   { label: 'Raporty', icon: FileBarChart, keys: ['raporty'] },

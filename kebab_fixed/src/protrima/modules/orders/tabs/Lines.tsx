@@ -41,6 +41,15 @@ export function LinesTab({ order }: { order: Order }) {
           <tfoot><tr><td className="sd" /><td>Razem</td><td className="num">{num(totalQty)}</td><td /><td className="sd" /><td className="num">{kg(totalKg)}</td><td className="hide-m" /><td className="sd" /></tr></tfoot>
         </table>
       </div>
+      {!!order.towary?.length && <>
+        <div className="sect-h"><h3>Inne towary</h3><span className="sub">jadą razem z kebabem, bez produkcji i HACCP</span></div>
+        <div className="box"><table className="tbl" aria-label="Inne towary">
+          <thead><tr><th>Towar</th><th className="num">Ilość</th><th className="sd">Stan</th></tr></thead>
+          <tbody>{order.towary.map((t, i) => (
+            <tr key={t.id} className={`row${i % 2 ? ' zebra' : ''}`}><td className="strong">{t.nazwa}</td><td className="num">{num(t.ilosc)} {t.jednostka}</td>
+              <td className="muted sd">{t.loadingId ? 'wyjechał' : 'czeka na wyjazd'}</td></tr>))}</tbody>
+        </table></div>
+      </>}
     </div>
   )
 }

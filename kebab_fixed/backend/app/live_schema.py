@@ -28,6 +28,7 @@ TEMATY: dict[str, tuple[str, ...]] = {
         # inaczej panel Dokumenty nie widział go do restartu (19.12.2026).
         "hdi_documents",
         "faktury_subiekt",
+        "towary", "towary_ruchy", "zamowienie_towary",
     ),
     "wyrob": (
         "finished_goods", "finished_units", "stock_cartons", "stock_carton_lines",

@@ -12,6 +12,7 @@ from app.services.order_stock_service import (
     produced_by_key_from_plan_lines,
     stock_portions_for_order,
 )
+from app.services import towary_service
 from app.services.settings_service import get_company
 from app.utils.zakres import ZAKRES_CALOSC, ZAKRES_FV, sprawdz_zakres, ZAKRES_USLUGA
 
@@ -196,6 +197,12 @@ def build_cmr(order_id: str, form: Dict[str, Any],
     if actual and form.get("goods_manual"):
         raise HTTPException(409, "Dokument z załadunku nie może zawierać dopisanego, niezeskanowanego towaru.")
     goods = build_goods(plan_lines, form.get("goods_manual") or [])
+    # Inne towary jadą tym samym autem; list pod fakturę wymienia tylko te z faktury.
+    ma_fakture = scope == ZAKRES_FV or any(
+        int(l["qty_invoice"] or 0) > 0 for l in shipment.lines_for(order_id, query_all(
+            "SELECT qty, qty_invoice FROM client_order_lines WHERE order_id=%s", (order_id,))))
+    towary = towary_service.wysylki(order_id, (actual or {}).get("loading_id"), ma_fakture)
+    goods += towary_service.na_cmr([t for t in towary if scope == ZAKRES_CALOSC or t["strona"] == "fv"])
     if not goods:
         raise HTTPException(400, "Brak towaru do umieszczenia na CMR")
     totals = cmr_totals(goods)

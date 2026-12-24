@@ -26,6 +26,7 @@ import { PlanProdukcjiModule } from './modules/plan-produkcji/PlanProdukcjiModul
 import { EtykietyModule } from './modules/etykiety/EtykietyModule'
 import { DokumentyModule } from './modules/dokumenty/DokumentyModule'
 import { SaldoPaletModule } from './modules/saldo-palet/SaldoPaletModule'
+import { InneTowaryModule } from './modules/inne-towary/InneTowaryModule'
 import { InwentaryzacjaModule } from './modules/inwentaryzacja/InwentaryzacjaModule'
 import { ZamkniecieDniaModule } from './modules/zamkniecie-dnia/ZamkniecieDniaModule'
 import { BilansDniaModule } from './modules/bilans-dnia/BilansDniaModule'
@@ -497,6 +498,7 @@ function Shell() {
     if (t.key === 'dokumenty') return <DokumentyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'planowanie') return <PlanowanieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'saldo-palet') return <SaldoPaletModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'inne-towary') return <InneTowaryModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'inwentaryzacja') return <InwentaryzacjaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'zamkniecie-dnia') return <ZamkniecieDniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'bilans-dnia') return <BilansDniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />

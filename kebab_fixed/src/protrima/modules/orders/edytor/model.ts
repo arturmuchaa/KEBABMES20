@@ -19,7 +19,16 @@ export interface FormZam {
   deliveryDate: string
   notes: string
   lines: LineForm[]
+  /** Inne towary (jogurt, tortilla). Brak = biuro ich nie ruszało, serwer zostawia, co ma. */
+  towary?: WierszTowaru[]
 }
+export interface WierszTowaru { id: string; towarId: string; ilosc: string; /** Już pojechał — tylko do odczytu. */ wyjechal?: boolean; nazwa?: string; jednostka?: string }
+export const pustyTowar = (t: WierszTowaru) => !t.id && !t.towarId && !t.ilosc.trim()
+/** Sztuki i opakowania w całości, kilogramy z przecinkiem. */
+export const iloscTowaru = (t: WierszTowaru) => { const s = t.ilosc.trim().replace(',', '.'); return (t.jednostka === 'kg' ? /^\d+(\.\d{1,3})?$/ : /^\d+$/).test(s) ? Number(s) : 0 }
+/** `x` = towar, `y` = ilość — tak nazywają się pola na ekranie. */
+export type PoleTowaru = 'x' | 'y'
+const brakTowaru = (t: WierszTowaru): PoleTowaru | null => (!t.towarId ? 'x' : iloscTowaru(t) > 0 ? null : 'y')
 export interface Slowniki {
   productTypes: Array<{ id: string; name: string }>
   recipes: Array<{ id: string; name: string; productTypeId?: string; productTypeName?: string }>
@@ -40,6 +49,7 @@ export function zZamowienia(o: ClientOrder, nazwaTulei?: (id: string) => string 
       productTypeId: l.productTypeId, recipeId: l.recipeId, packagingId: l.packagingId ?? '', notes: l.notes ?? '',
       usluga: !!l.usluga,
     })), nazwaTulei),
+    ...(o.towary ? { towary: o.towary.map(t => ({ id: t.id, towarId: t.towarId, ilosc: String(t.ilosc).replace('.', ','), wyjechal: !!t.loadingId, nazwa: t.nazwa, jednostka: t.jednostka })) } : {}),
   }
 }
 
@@ -84,11 +94,17 @@ export function walidacja(f: FormZam): Bledy {
     if (!ilosc(l)) e[`q${i}`] = 'Ilość: liczba całkowita sztuk większa od zera.'
     if (!(num(l.kgPerUnit) > 0)) e[`k${i}`] = 'Gramatura musi być większa od zera.'
   })
+  ;(f.towary ?? []).forEach((t, i) => {
+    if (pustyTowar(t)) return
+    const p = brakTowaru(t)
+    if (p) e[`${p}${i}`] = p === 'x' ? 'Wybierz towar.' : 'Wpisz ilość.'
+    else if (f.towary!.some((u, j) => j < i && !u.wyjechal && !t.wyjechal && u.towarId === t.towarId)) e[`x${i}`] = 'Ten towar jest już wyżej — zmień tam ilość.'
+  })
   return e
 }
 
 /** Miejsce, które blokuje zapis — tam idzie kursor po kliknięciu zablokowanego „Zapisz”. */
-export type CelBraku = { pole: 'client' | 'orderDate' | 'deliveryDate' } | { pole: Exclude<PoleWiersza, 't'>; i: number }
+export type CelBraku = { pole: 'client' | 'orderDate' | 'deliveryDate' } | { pole: Exclude<PoleWiersza, 't'> | PoleTowaru; i: number }
 export interface Brak { cel: CelBraku; opis: string }
 
 const opisPola = (p: Exclude<PoleWiersza, 't'>, l: LineForm) =>
@@ -114,6 +130,10 @@ export function braki(f: FormZam): Brak[] {
     lp += 1
     const p = pierwszyBrak(l)
     if (p) b.push({ cel: { pole: p, i }, opis: `poz. ${lp} — ${opisPola(p, l)}` })
+  })
+  const e = walidacja(f)
+  ;(f.towary ?? []).forEach((_, i) => {
+    for (const p of ['x', 'y'] as const) if (e[`${p}${i}`]) b.push({ cel: { pole: p, i }, opis: `inne towary — ${e[`${p}${i}`].replace(/\.$/, '').replace(/^./, c => c.toLowerCase())}` })
   })
   return b
 }
@@ -167,6 +187,7 @@ export function doDto(f: FormZam, s: Slowniki): CreateClientOrderDto {
       notes: l.notes.trim() || undefined,
       usluga: !!l.usluga,
     })),
+    ...(f.towary ? { towary: f.towary.filter(t => !pustyTowar(t)).map(t => ({ id: t.id || undefined, towarId: t.towarId, ilosc: Number(t.ilosc.replace(',', '.')) })) } : {}),
   }
 }
 

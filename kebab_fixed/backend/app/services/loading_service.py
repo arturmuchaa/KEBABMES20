@@ -751,7 +751,10 @@ def _zapisz_kurs(conn, vehicle_id: str, plate: str, operator: str,
             (kurs_id, r.get("order_id"), r.get("wz_id"), r.get("wz_status"),
               json.dumps(r.get("pozycje") or [], default=str)))
     from app.services.faktury_subiekt_service import przejmij_do_kursu_cx
-    przejmij_do_kursu_cx(conn, kurs_id, [r["order_id"] for r in wzięte if r.get("order_id")])
+    order_ids = [r["order_id"] for r in wzięte if r.get("order_id")]
+    przejmij_do_kursu_cx(conn, kurs_id, order_ids)
+    from app.services import towary_service
+    towary_service.przejmij_do_kursu_cx(conn, kurs_id, order_ids)
     return kurs_id
 
 
@@ -806,7 +809,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
     podziale wysyłki), HDI i CMR. Biuro drukuje komplet, a nie sam WZ —
     kierowca bez CMR nie ruszy, a odbiorca bez HDI nie przyjmie towaru.
     """
-    from app.services import faktury_subiekt_service, ujecie_kartonu_service
+    from app.services import faktury_subiekt_service, towary_service, ujecie_kartonu_service
     kurs = query_one(
         "SELECT id, plate, finished_at, printed_at, response FROM loadings WHERE id=%s",
         (loading_id,))
@@ -853,6 +856,8 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             # także po papierach wystawionych przed załadunkiem (21.12.2026).
             "kg_fv_podzial": _kg_fv_podzialu(oid),
             "linie": faktury_subiekt_service.widok_linii(r, oid) if r.get("wz_status") == "do_wystawienia" else [],
+            # Inne towary tego auta; przed decyzją biura zakładamy fakturę, ostatecznie liczy je WZ i faktura.
+            "towary": towary_service.wysylki(oid, loading_id, True),
             # Ile z tego to towar usługobiorcy (pozycje usługowe) — biuro dzieli
             # na fakturę/WZ tylko resztę, usługa idzie na WM i HDI „usługa".
             # Kartony z ujętymi sztukami: dołożone albo zmniejszone przy załadunku (22.12.2026).

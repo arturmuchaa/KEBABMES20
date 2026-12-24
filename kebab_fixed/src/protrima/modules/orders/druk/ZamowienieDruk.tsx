@@ -150,15 +150,20 @@ export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palet
             <td className="r">× {nf(r.kgPerUnit)} kg</td>
             <td className="r">{nf(r.kg)} kg</td>
           </tr>
+        ))}{(o.towary ?? []).map((t, i) => (
+          <tr key={t.id}>
+            <td className="c-lp">{p.rows.length + i + 1}</td><td><b>{t.nazwa}</b></td><td>—</td>
+            <td className="r"><b>{nf(t.ilosc)}</b> {t.jednostka === 'szt' ? 'szt.' : t.jednostka}</td><td className="r">—</td><td className="r">—</td>
+          </tr>
         ))}</tbody>
       </table>
 
       <section className="dz-sum">
         <div className="dz-notes">{o.notes ? <><h3>Uwagi</h3><p>{o.notes}</p></> : null}</div>
         <dl className="dz-totals">
-          <dt>Pozycji</dt><dd>{p.rows.length}</dd>
-          <dt>Łącznie sztuk</dt><dd>{nf(p.qty)}</dd>
-          <dt className="big">Łączna masa</dt><dd className="big">{nf(p.kg)} kg</dd>
+          <dt>Pozycji</dt><dd>{p.rows.length + (o.towary?.length ?? 0)}</dd>
+          <dt>{o.towary?.length ? 'Sztuk kebabu' : 'Łącznie sztuk'}</dt><dd>{nf(p.qty)}</dd>
+          <dt className="big">{o.towary?.length ? 'Masa kebabu' : 'Łączna masa'}</dt><dd className="big">{nf(p.kg)} kg</dd>
         </dl>
       </section>
 

@@ -30,7 +30,7 @@ import type {
   SeasonedMeatBatch,
   MachineLock, MachineId,
   Client, CreateClientDto,
-  ClientOrder, CreateClientOrderDto,
+  ClientOrder, CreateClientOrderDto, TowarZamowienia,
   PackagingItem, CreatePackagingDto,
   ProductionPlan, CreateProductionPlanDto,
   FinishedGoodsItem,
@@ -1991,6 +1991,8 @@ export function mapOrderMixing(raw: any): import('./mockApi').OrderMixing | null
   }
 }
 
+export const mapTowarZamowienia = (t: any): TowarZamowienia => ({ id: t.id, towarId: t.towar_id, nazwa: t.nazwa ?? '', jednostka: t.jednostka ?? 'szt',
+  ilosc: Number(t.ilosc ?? 0), strona: t.strona ?? 'auto', loadingId: t.loading_id ?? null })
 export function mapClientOrder(raw: any): ClientOrder {
   return {
     id:           raw.id           ?? '',
@@ -2000,6 +2002,7 @@ export function mapClientOrder(raw: any): ClientOrder {
     orderDate:    raw.order_date   ?? raw.orderDate   ?? '',
     deliveryDate: raw.delivery_date ?? raw.deliveryDate,
     lines:        (raw.lines ?? []).map(mapOrderLine),
+    towary:       Array.isArray(raw.towary) ? raw.towary.map(mapTowarZamowienia) : undefined,
     totalKg:      Number(raw.total_kg    ?? raw.totalKg    ?? 0),
     totalUnits:   Number(raw.total_units ?? raw.totalUnits ?? 0),
     status:       raw.status       ?? 'draft',
@@ -2033,6 +2036,7 @@ export function toSnakeOrderDto(dto: CreateClientOrderDto) {
       // Wysyłane tylko gdy formularz je zna — inaczej backend zachowuje flagę.
       ...(l.usluga === undefined ? {} : { usluga: l.usluga }),
     })),
+    ...(dto.towary === undefined ? {} : { towary: dto.towary.map(t => ({ id: t.id || '', towar_id: t.towarId, ilosc: t.ilosc })) }),
   }
 }
 
@@ -3369,7 +3373,7 @@ export const cennikApi = {
 /** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
 export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana'
 export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string }
-export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; invoiceName: string; kg: number; price: number | null }
+export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; invoiceName: string; kg: number; price: number | null; /** Inny towar: ilość w jednostce `jm` zamiast kilogramów. */ ilosc?: number; jm?: string }
 export interface PropozycjaFaktury { clientName: string; currency: WalutaCennika; wdt: boolean; powod: string; terminDni: number; kg: number; lines: PozycjaFaktury[] }
 export interface PlatnoscFaktury { gotowka: boolean; terminDni: number }
 export interface StanSubiekta { wlaczone: boolean; skonfigurowany: boolean; polaczony: boolean; podmiot: string; ostatnio: string | null }
@@ -3384,7 +3388,7 @@ export const fakturySubiektApi = {
   propozycja: (loadingId: string, orderId: string, celKg: number, szt?: Record<string, number>) =>
     post<any>('/faktury-subiekt/propozycja', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, szt_fv: szt }).then((r): PropozycjaFaktury => ({
       clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt, powod: r.powod ?? '', terminDni: r.termin_dni ?? 7, kg: Number(r.kg),
-      lines: (r.lines ?? []).map((l: any): PozycjaFaktury => ({ productTypeId: l.product_type_id, recipeId: l.recipe_id, name: l.name ?? '', invoiceName: l.invoice_name ?? '', kg: Number(l.kg), price: l.price ?? null })) })),
+      lines: (r.lines ?? []).map((l: any): PozycjaFaktury => ({ productTypeId: l.product_type_id, recipeId: l.recipe_id, name: l.name ?? '', invoiceName: l.invoice_name ?? '', kg: Number(l.kg), price: l.price ?? null, ...(l.jm ? { ilosc: Number(l.ilosc), jm: l.jm } : {}) })) })),
   zlec: (loadingId: string, orderId: string, celKg: number, currency: WalutaCennika, lines: Array<{ productTypeId: string; recipeId: string; price: number; zapisz: boolean }>, platnosc: PlatnoscFaktury, szt?: Record<string, number>) =>
     post<any>('/faktury-subiekt', { loading_id: loadingId, order_id: orderId, cel_kg: celKg, szt_fv: szt, currency, gotowka: platnosc.gotowka, termin_dni: platnosc.terminDni,
       lines: lines.map(l => ({ product_type_id: l.productTypeId, recipe_id: l.recipeId, price: l.price, zapisz: l.zapisz })) }).then(mapFakturaSubiekt),
@@ -3395,6 +3399,24 @@ export const fakturySubiektApi = {
   rozstrzygnij: (id: string, numer: string | null, brutto: number | null) =>
     post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/rozstrzygnij`, { numer, brutto }).then(mapFakturaSubiekt),
   pdfUrl: (id: string) => `${BASE}/faktury-subiekt/${encodeURIComponent(id)}/pdf`,
+}
+/** Inne towary (jogurt, tortilla): kartoteka i prosty magazyn poza HACCP. */
+export interface Towar { id: string; nazwa: string; jednostka: string; kgSzt: number | null; cenaPln: number | null; cenaEur: number | null; symbol: string; nazwaFaktury: string; aktywny: boolean
+  stan: number; /** Było przyjęcie albo spis — bez tego stan nic nie mówi. */ liczony: boolean; /** W zamówieniach, które jeszcze nie wyjechały. */ zamowione: number }
+export interface RuchTowaru { id: string; rodzaj: 'przyjecie' | 'wydanie' | 'korekta'; ilosc: number; data: string; dostawca: string; dokument: string; uwagi: string; kto: string; orderNo: string; clientName: string }
+export type TowarForm = { nazwa: string; jednostka: string; kgSzt: string; cenaPln: string; cenaEur: string; symbol: string; nazwaFaktury: string; aktywny: boolean }
+const mapTowar = (t: any): Towar => ({ id: t.id, nazwa: t.nazwa, jednostka: t.jednostka, kgSzt: t.kg_szt ?? null, cenaPln: t.cena_pln ?? null, cenaEur: t.cena_eur ?? null, symbol: t.symbol ?? '',
+  nazwaFaktury: t.nazwa_faktury ?? '', aktywny: t.aktywny !== false, stan: Number(t.stan ?? 0), liczony: !!t.liczony, zamowione: Number(t.zamowione ?? 0) })
+const towarDoApi = (f: TowarForm) => ({ nazwa: f.nazwa, jednostka: f.jednostka, kg_szt: f.kgSzt || null, cena_pln: f.cenaPln || null, cena_eur: f.cenaEur || null, symbol: f.symbol, nazwa_faktury: f.nazwaFaktury, aktywny: f.aktywny })
+export const towaryApi = {
+  list: () => get<any[]>('/towary').then(r => (Array.isArray(r) ? r : []).map(mapTowar)),
+  zapisz: (f: TowarForm, id?: string) => (id ? put<any>(`/towary/${encodeURIComponent(id)}`, towarDoApi(f)) : post<any>('/towary', towarDoApi(f))).then(mapTowar),
+  przyjecie: (id: string, d: { ilosc: string; data: string; dostawca: string; dokument: string }) => post<any>(`/towary/${encodeURIComponent(id)}/przyjecie`, d).then(mapTowar),
+  spis: (id: string, policzone: string, uwagi: string) => post<any>(`/towary/${encodeURIComponent(id)}/spis`, { policzone, uwagi }).then(mapTowar),
+  historia: (id: string) => get<any[]>(`/towary/${encodeURIComponent(id)}/historia`).then(r => (Array.isArray(r) ? r : []).map((h): RuchTowaru => ({ id: h.id, rodzaj: h.rodzaj, ilosc: Number(h.ilosc), data: h.data,
+    dostawca: h.dostawca ?? '', dokument: h.dokument ?? '', uwagi: h.uwagi ?? '', kto: h.kto ?? '', orderNo: h.order_no ?? '', clientName: h.client_name ?? '' }))),
+  /** Papiery: czy towar idzie na fakturę, czy na WZ. */
+  ustawStrone: (orderId: string, loadingId: string, strony: Record<string, 'fv' | 'wz'>) => post<any>('/towary/strona', { order_id: orderId, loading_id: loadingId, strony }),
 }
 export const companyApi = {
   gus: (nip: string) => get<NipCompany>(`/gus/${encodeURIComponent(nip)}`),

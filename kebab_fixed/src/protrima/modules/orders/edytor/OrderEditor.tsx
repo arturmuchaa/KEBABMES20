@@ -11,7 +11,8 @@ import type { ClientOrder } from '@/lib/mockApi'
 import type { LineForm } from '@/features/orders/order-form/types'
 import { filterRecipesFor } from '@/features/orders/order-form/types'
 import { num } from '@/features/orders/order-entry/model'
-import { braki, doDto, dzisIso, kolejnaPozycja, najblizszeDni, nowyFormularz, opisTerminu, ostrzezenieUsuniecia, pierwszyBrak, poDniach, pustyWiersz, sumy, walidacja, wierszNastepny, zZamowienia, type FormZam, type PoleWiersza } from './model'
+import { braki, doDto, dzisIso, kolejnaPozycja, najblizszeDni, nowyFormularz, opisTerminu, ostrzezenieUsuniecia, pierwszyBrak, poDniach, pustyWiersz, sumy, walidacja, wierszNastepny, zZamowienia, type FormZam, type PoleTowaru, type PoleWiersza } from './model'
+import { InneTowary } from './InneTowary'
 import { SzkieletBloku } from '../../../ui/Szkielet'
 import { Wybor } from '../../../ui/Wybor'
 import { PasekMasowania } from './PasekMasowania'
@@ -75,7 +76,8 @@ export function OrderEditor({ tabId, orderId, copyFromId, active, setCmds, onDon
     const nazwa = new Map(s.packaging.map(p => [p.id, p.name]))
     const z = zZamowienia(zrodlo, id => nazwa.get(id))
     // Kopia: bez id pozycji (to nowe pozycje), dzisiejsza data, bez terminu.
-    setF(copyFromId ? { ...z, orderDate: dzisIso(), deliveryDate: '', lines: z.lines.map(l => ({ ...l, id: '' })) } : z)
+    setF(copyFromId ? { ...z, orderDate: dzisIso(), deliveryDate: '', lines: z.lines.map(l => ({ ...l, id: '' })),
+      ...(z.towary ? { towary: z.towary.map(t => ({ ...t, id: '', wyjechal: false })) } : {}) } : z)
     if (copyFromId) setDirty(true)
   }, [orderId, copyFromId, zrodlo, packRes.data, s.packaging])
 
@@ -102,7 +104,7 @@ export function OrderEditor({ tabId, orderId, copyFromId, active, setCmds, onDon
     const el = document.getElementById(id) as HTMLInputElement | null
     el?.focus(); el?.select?.()
   }), [])
-  const skocz = useCallback((i: number, pole: PoleWiersza) => fokus(`${tabId}-${pole}-${i}`), [tabId, fokus])
+  const skocz = useCallback((i: number, pole: PoleWiersza | PoleTowaru) => fokus(`${tabId}-${pole}-${i}`), [tabId, fokus])
   // Skok szt → kg → szt następnej pozycji od razu, gdy pole już jest (zwykle jest: wpis w kg przerysował wiersz).
   // Przez klatkę opóźnienia szybko wpisana cyfra lądowała w starym polu (Chromium: „8 Enter 1,25 Enter 9” → kg „1,259”).
   const skoczTeraz = (i: number, pole: PoleWiersza) => {
@@ -371,6 +373,7 @@ export function OrderEditor({ tabId, orderId, copyFromId, active, setCmds, onDon
                 <td className="num">{fmtNum(t.szt)} <span className="sub">szt.</span></td><td /><td className="num">{kg(t.kg)}</td>{zUsluga && <td />}<td className="hide-m" /><td /></tr></tfoot>
             </table>
           </div>
+          {ready && <InneTowary tabId={tabId} wiersze={f.towary ?? []} errors={errors} disabled={!!blokada} onZmiana={towary => upd({ towary })} />}
           {PROBA && <div className="note info"><FlagIcon level="info" size={15} /><div>W wersji próbnej zapis trafia do KOPII bazy. „Zapisz szkic” zostawia zamówienie poza planowaniem, „Zapisz i potwierdź” od razu je potwierdza.</div></div>}
         </div>
       </div>

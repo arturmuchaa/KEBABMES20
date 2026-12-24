@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app.db import atomic_operation, query_all, query_one
 from app.logging_config import get_logger
-from app.services import faktury_subiekt_service, order_split_service
+from app.services import faktury_subiekt_service, order_split_service, towary_service
 from app.services import split_documents_service as dokumenty
 
 logger = get_logger(__name__)
@@ -49,6 +49,8 @@ def widok(order_id: str) -> Dict[str, Any]:
     podzielone = all(l["qty_invoice"] is not None for l in linie if not l["usluga"])
     ma_fv = any(int(l["qty_invoice"] or 0) > 0 for l in linie if not l["usluga"])
     ma_wz = any(int(l["qty"] or 0) > int(l["qty_invoice"] or 0) for l in linie if not l["usluga"])
+    towary = towary_service.wysylki(order_id, None, ma_fv)
+    ma_wz = ma_wz or any(t["strona"] == "wz" for t in towary)
     # Papiery „do faktury” z poprzedniej wersji podziału nie są już częścią kompletu.
     zakres = "" if ma_fv else "AND COALESCE(scope,'calosc')<>'fv'"
     wz = query_all("SELECT id, number, doc_series, split_scope FROM wz_documents WHERE source_type='order' AND source_id=%s "
@@ -71,6 +73,8 @@ def widok(order_id: str) -> Dict[str, Any]:
             "zaladowano": [{"stock_id": "", "batch_no": None, "szt": int(l["qty"] or 0)} for l in linie],
             "kg_fv_podzial": float(o["invoice_kg_target"]) if o["invoice_kg_target"] is not None else None,
             "linie": faktury_subiekt_service.widok_linii({"document_snapshot": {"lines": linie}}, order_id),
+            # Do wyboru w oknie: zanim biuro podzieli, towar podpowiadamy na fakturę.
+            "towary": towary_service.wysylki(order_id, None, True),
             "faktura_nr": wstepne["faktura_nr"], "wz": wz, "hdi": hdi, "cmr": cmr, "palety": [],
             "ujecia": ujecie_kartonu_service.dla_papierow(order_id),
             "faktura": faktury_subiekt_service.do_druku(klucz, order_id),

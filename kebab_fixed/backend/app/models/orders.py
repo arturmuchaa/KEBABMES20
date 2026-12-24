@@ -22,12 +22,20 @@ class OrderLineCreate(BaseModel):
     usluga: Optional[bool] = None
 
 
+class TowarZamowienia(BaseModel):
+    id: str = ""
+    towar_id: str
+    ilosc: float
+
+
 class ClientOrderCreate(BaseModel):
     client_id: str
     order_date: str
     delivery_date: str = ""
     notes: str = ""
     lines: List[OrderLineCreate]
+    #: Inne towary (jogurt, tortilla). `None` = starszy formularz ich nie zna, zostają bez zmian.
+    towary: Optional[List[TowarZamowienia]] = None
 
 
 class RequirementsPreviewItem(BaseModel):

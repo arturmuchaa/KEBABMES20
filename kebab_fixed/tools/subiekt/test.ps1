@@ -75,6 +75,9 @@ Sprawdz 'ta sama cena, inne mieso = osobne pozycje' ($global:zapisane.Count -eq 
 $global:towary['KEBAB YAPRAK'] = 'Cos innego'; Bieg (Zlecenie @{}); Sprawdz 'inna nazwa towaru = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'ma byc')
 $global:towary.Remove('KEBAB YAPRAK'); Bieg (Zlecenie @{}); Sprawdz 'brak towaru = nie zapisuje i mowi jaki' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'KEBAB YAPRAK'); $global:towary['KEBAB YAPRAK'] = 'Kebab yaprak'
 $global:jm = 'szt.'; Bieg (Zlecenie @{}); Sprawdz 'towar w sztukach = nie zapisuje' ($global:zapisane.Count -eq 0); $global:jm = 'Kg'
+$global:towary['JOGURT'] = 'Jogurt naturalny'; $jog = @{ symbol = 'JOGURT'; nazwa = 'Jogurt naturalny'; kg = 20; jm = 'szt'; cena = 4.5 }
+$global:jm = 'szt.'; Bieg (Zlecenie @{ pozycje = @(, $jog); netto = 90 }); Sprawdz 'inny towar w sztukach: ilosc i cena za sztuke' ($global:zapisane.Count -eq 1 -and $global:zapisane[0].Pozycje.l[0].IloscJm -eq 20 -and $global:zapisane[0].WartoscNetto -eq 90); $global:jm = 'Kg'
+Bieg (Zlecenie @{ pozycje = @(, $jog); netto = 90 }); Sprawdz 'inny towar: zla jednostka w Subiekcie = nie zapisuje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].c.komunikat -match 'zamiast szt'); Sprawdz 'program mowi, ze umie inne towary' ($global:zglosil.towary -eq $true)
 $global:rusza = $true; $global:cofniete = @(); Bieg (Zlecenie @{}); Sprawdz 'skutek magazynowy wycofany' (@($global:cofniete) -contains 77 -and $global:odebrane[0].c.numer)
 $global:bezCofania = $true; Bieg (Zlecenie @{}); Sprawdz 'nieudane wycofanie: numer wraca z uwaga' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'skutek'); $global:rusza = $false
 $global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do sprawdzenia' ($global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $true); $global:awaria = $false
@@ -84,7 +87,7 @@ Sprawdz 'nic nie zostalo do wyslania' (@(Get-ChildItem "$global:prac/wyslane" -F
 function Read-Host($p) { $o = $global:odp[0]; $global:odp = @($global:odp | Select-Object -Skip 1); return $o }
 function Recznie($o) { $global:odp = $o; $global:zapisane = @(); Get-ChildItem $global:prac -Filter *.pdf | Remove-Item; $global:ekran = (. "$global:prac/faktury.ps1" -Reczna 6>&1 | Out-String) }
 $global:awaria = $false; $global:towary['KEBAB DANA-HINDI'] = "Kebab mro$([char]0x17C)ony dana-hindi / Frozen kebab dana-hindi"
-Recznie @('DE999999999', 't', 't', '9', '1', 'abc', '1 200,5', '3,20', '3', '100', '3,5', '', '', 'TAK')
+Recznie @('DE999999999', 't', 't', '9', '1', 'abc', '1 200,5', '3,20', '4', '100', '3,5', '', '', 'TAK')
 Sprawdz 'reczna: pokazuje kurs i date' ($global:ekran -match '4.429' -and $global:ekran -match '2026-12-21')
 Sprawdz 'reczna: dwie pozycje, WDT EUR, bez magazynu' ($global:zapisane.Count -eq 1 -and $global:zapisane[0].WartoscNetto -eq 4191.6 -and $global:zapisane[0].TransakcjaRodzajOperacjiVat -eq 2 -and -not $global:zapisane[0].SkutekMagazynowy)
 Sprawdz 'reczna: PDF obok programu i podsumowanie z klientem' ((Test-Path "$global:prac/Faktura FS-1-12-2026.pdf") -and $global:ekran -match 'TESTOWY' -and $global:ekran -match '4191')

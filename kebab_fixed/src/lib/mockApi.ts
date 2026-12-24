@@ -2328,7 +2328,17 @@ export interface OrderLine {
   usluga?: boolean
 }
 
+/** Inny towar w zamówieniu (jogurt, tortilla): poza produkcją, paletami i HACCP. */
+export interface TowarZamowienia {
+  id: string; towarId: string; nazwa: string; jednostka: string; ilosc: number
+  /** Na co idzie: `auto` = na fakturę, gdy jest, inaczej na WZ. */
+  strona: 'auto' | 'fv' | 'wz'
+  /** Auto, którym już pojechał — takiej pozycji nie można zmienić. */
+  loadingId: string | null
+}
+
 export interface ClientOrder {
+  towary?: TowarZamowienia[]
   /** Kartony magazynowe klienta przypięte przy tym zapisie (automat FEFO); tylko w odpowiedzi create/update. */
   linkedCartons?: Array<{ cartonId: string; cartonLabel?: string; units?: number }>
   id:          string
@@ -2369,6 +2379,8 @@ export interface CreateClientOrderDto {
   deliveryDate?: string
   lines:        CreateOrderLineDto[]
   notes?:       string
+  /** Brak = zostają bez zmian. */
+  towary?:      Array<{ id?: string; towarId: string; ilosc: number }>
 }
 
 let clientOrders  = load<ClientOrder>('kebab_mes_client_orders', [])

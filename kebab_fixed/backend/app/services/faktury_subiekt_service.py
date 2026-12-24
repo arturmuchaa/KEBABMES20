@@ -28,7 +28,7 @@ from fastapi import HTTPException
 
 from app.db import cx_execute, cx_query_one, execute, query_all, query_one, transaction
 from app.logging_config import get_logger
-from app.services import cennik_service
+from app.services import cennik_service, towary_service
 from app.services.adresy import KRAJE_UE
 from app.services.nazwy_faktury import nazwa_na_fakturze
 from app.services.order_split import podziel_ze_stalymi, sprawdz_sztuki
@@ -232,11 +232,18 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[D
         if not na_fakturze[t]:
             raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}” — "
                                      "uzupełnij skład mięsa w rodzaju kebabu albo wystaw tę fakturę w Subiekcie")
+    inne = [t for t in towary_service.wysylki(order_id, None if loading_id == klucz_przed(order_id) else loading_id, True)
+            if t["strona"] == "fv"]
+    ceny_innych = towary_service.ceny(r["client_id"], c["currency"], inne)
     return {"loading_id": loading_id, "order_id": order_id, "client_id": r["client_id"], "client_name": r["client_name"],
             "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())), "szt": szt,
             "lines": [{"product_type_id": t, "recipe_id": rec, "name": (ceny.get((t, rec)) or {}).get("name") or nazwy[(t, rec)],
                        "invoice_name": na_fakturze[t]["nazwa"], "symbol": na_fakturze[t]["symbol"],
-                       "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]}
+                       "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]
+                     # Inny towar (jogurt): `ilosc` + `jm` zamiast kilogramów, reszta jak kebab.
+                     + [{"product_type_id": towary_service.RODZAJ, "recipe_id": t["towar_id"], "name": t["nazwa"],
+                         "invoice_name": t["nazwa_faktury"], "symbol": t["symbol"], "kg": 0.0, "ilosc": t["ilosc"],
+                         "jm": t["jednostka"], "price": ceny_innych[t["towar_id"]]} for t in inne]}
 
 
 # ── Zlecenie z biura ───────────────────────────────────────────────────
@@ -276,13 +283,16 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         raise HTTPException(409, "Program przy Subiekcie jest starszy i nie zna gotówki — zaktualizuj PROTRIMĘ na komputerze "
                                  "z Subiektem i połącz go tam przyciskiem „Połącz ten komputer”")
     p = propozycja(loading_id, order_id, cel_kg, szt_fv)
+    if any(l.get("jm") for l in p["lines"]) and not (query_one("SELECT towary FROM subiekt_polaczenie WHERE id=1") or {}).get("towary"):
+        raise HTTPException(409, "Program przy Subiekcie jest starszy i nie zna innych towarów — zaktualizuj PROTRIMĘ na komputerze "
+                                 "z Subiektem albo przenieś te towary na WZ")
     ceny = {(str(l.get("product_type_id") or ""), str(l.get("recipe_id") or "")): l for l in lines or []}
     pozycje, netto = [], Decimal(0)
     for l in p["lines"]:
         cena = cennik_service._cena((ceny.get((l["product_type_id"], l["recipe_id"])) or {}).get("price"))
         if cena is None:
             raise HTTPException(400, f"Brak ceny: {l['name']}")
-        netto += (Decimal(str(l["kg"])) * cena).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        netto += (Decimal(str(l.get("ilosc") or l["kg"])) * cena).quantize(Decimal("0.01"), ROUND_HALF_UP)
         pozycje.append({**l, "price": float(cena)})
     fid = cuid()
     with transaction() as conn:
@@ -319,6 +329,10 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
                     json.dumps(p["szt"])))
     do_cennika = [{**l, "price": l["price"]} for l in pozycje
                   if (ceny[(l["product_type_id"], l["recipe_id"])]).get("zapisz")]
+    innych = {l["recipe_id"]: l["price"] for l in do_cennika if l.get("jm")}
+    do_cennika = [l for l in do_cennika if not l.get("jm")]
+    if innych:
+        towary_service.zapisz_ceny(p["client_id"], currency, innych, operator)
     if do_cennika:
         cennik_service.zapisz_cennik(p["client_id"], currency, do_cennika, operator)
     logger.info("faktura_subiekt.zlecona", extra={"faktura_id": fid, "loading_id": loading_id, "order_id": order_id})
@@ -370,9 +384,10 @@ def pdf(faktura_id: str) -> Dict[str, Any]:
 
 # ── Program przy Subiekcie ─────────────────────────────────────────────
 
-def pobierz(podmiot: str = "", gotowka: bool = False) -> Optional[Dict[str, Any]]:
+def pobierz(podmiot: str = "", gotowka: bool = False, towary: bool = False) -> Optional[Dict[str, Any]]:
     """Znak życia programu i — jeśli czeka — jedno zlecenie. Każde wydajemy tylko raz."""
-    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s, gotowka=%s WHERE id=1", ((podmiot or "")[:120], gotowka))
+    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s, gotowka=%s, towary=%s WHERE id=1",
+            ((podmiot or "")[:120], gotowka, towary))
     r = query_one("""UPDATE faktury_subiekt SET status='w_toku', claimed_at=now()
                       WHERE id=(SELECT id FROM faktury_subiekt WHERE status='czeka' ORDER BY created_at, id
                                  LIMIT 1 FOR UPDATE SKIP LOCKED)
@@ -383,7 +398,9 @@ def pobierz(podmiot: str = "", gotowka: bool = False) -> Optional[Dict[str, Any]
     return {"id": r["id"], "waluta": r["currency"], "wdt": bool(r["wdt"]), "netto": float(r["net_value"]),
             "gotowka": r["gotowka"], "termin_dni": _termin_klienta(k) if r["termin_dni"] is None else r["termin_dni"],
             "klient": {"nazwa": k.get("name") or "", "nip": k.get("nip") or "", "kraj": k.get("country") or "PL"},
-            "pozycje": [{"nazwa": l["invoice_name"], "symbol": l["symbol"], "kg": l["kg"], "cena": l["price"]} for l in _json(r["lines"])]}
+            # `kg` = ilość w jednostce `jm`; nazwa pola została ze starszego programu.
+            "pozycje": [{"nazwa": l["invoice_name"], "symbol": l["symbol"], "kg": l.get("ilosc") or l["kg"], "jm": l.get("jm") or "kg",
+                         "cena": l["price"]} for l in _json(r["lines"])]}
 
 
 def _kwota(v: Any, co: str) -> Decimal:

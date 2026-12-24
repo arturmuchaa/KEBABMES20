@@ -15,6 +15,7 @@ from app.db import (
 )
 from app.logging_config import get_logger
 from app.models.orders import ClientOrderCreate, OrderLineCreate
+from app.services import towary_service
 from app.services.finished_goods_service import przepnij_do_pilniejszego_cx
 from app.services.order_fulfillment import attach_fulfillment
 from app.utils.ids import cuid, now_iso, slugify_for_number
@@ -508,6 +509,7 @@ def _hydrate_order(
     order: Dict[str, Any],
     pokrycie: Dict[str, Dict[str, Dict[str, int]]] | None = None,
     loaded_lines: List[Dict[str, Any]] | None = None,
+    towary: List[Dict[str, Any]] | None = None,
 ) -> Dict[str, Any]:
     lines = loaded_lines if loaded_lines is not None else query_all(
         "SELECT * FROM client_order_lines WHERE order_id = %s ORDER BY position",
@@ -550,6 +552,7 @@ def _hydrate_order(
         line["qty_done"] = line["qty_stock"] + line["qty_delivered"]
 
     order["lines"] = lines
+    order["towary"] = towary if towary is not None else towary_service.dla_zamowien([order["id"]]).get(order["id"], [])
     return attach_fulfillment(order)
 
 
@@ -585,7 +588,8 @@ def list_orders(status: str | None) -> List[Dict]:
     by_order: Dict[str, List[Dict[str, Any]]] = {}
     for line in lines:
         by_order.setdefault(line["order_id"], []).append(line)
-    return [_hydrate_order(order, pokrycie, by_order.get(order["id"], [])) for order in orders]
+    towary = towary_service.dla_zamowien([order["id"] for order in orders])
+    return [_hydrate_order(order, pokrycie, by_order.get(order["id"], []), towary.get(order["id"], [])) for order in orders]
 
 
 def get_order(order_id: str) -> Dict[str, Any]:
@@ -675,6 +679,8 @@ def create_order(dto: ClientOrderCreate) -> Dict:
                 ),
             )
 
+        towary_service.zapisz_w_zamowieniu_cx(conn, order["id"], [t.model_dump() for t in dto.towary] if dto.towary is not None else None)
+
         # Sztuki nieruszone, ostemplowane zamówieniem tego klienta jadącym
         # PÓŹNIEJ, przechodzą na to zamówienie — jeśli wyjeżdża wcześniej.
         # Stempel to przydział, nie fakt fizyczny (patrz
@@ -693,6 +699,7 @@ def create_order(dto: ClientOrderCreate) -> Dict:
     # Po COMMIT-cie: kartony magazynowe klienta przypinają się same, od najstarszych.
     from app.services.stock_carton_link_service import auto_assign_fefo_safely
     order["linkedCartons"] = auto_assign_fefo_safely(order["id"])
+    order["towary"] = towary_service.dla_zamowien([order["id"]]).get(order["id"], [])
     logger.info("order.created",
                 extra={"order_id": order["id"], "reallocated": przepiete})
     return order
@@ -1055,6 +1062,7 @@ def update_order(order_id: str, dto: ClientOrderCreate) -> Dict:
         from app.services import pallet_transfer_service as palety
         rozpis_przed = palety.snapshot_items(conn, order_id)
         _reconcile_lines_cx(conn, order_id, dto.lines)
+        towary_service.zapisz_w_zamowieniu_cx(conn, order_id, [t.model_dump() for t in dto.towary] if dto.towary is not None else None)
         # Paleta, której edycja zabrała pozycję, nie zostaje okrojona: wraca do
         # poczekalni z pełnym rozpisem i od razu próbuje wrócić tutaj albo do
         # innego zamówienia odbiorcy. Zmiana klienta — tak samo.
@@ -1097,6 +1105,7 @@ def update_order(order_id: str, dto: ClientOrderCreate) -> Dict:
     # Zwiększona pozycja albo nowa pozycja → kolejne kartony klienta (FEFO).
     from app.services.stock_carton_link_service import auto_assign_fefo_safely
     updated["linkedCartons"] = auto_assign_fefo_safely(order_id)
+    updated["towary"] = towary_service.dla_zamowien([order_id]).get(order_id, [])
     logger.info("order.updated", extra={"order_id": order_id})
     return updated
 

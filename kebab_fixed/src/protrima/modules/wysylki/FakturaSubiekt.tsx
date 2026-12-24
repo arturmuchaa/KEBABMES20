@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, FileText, Plug } from 'lucide-react'
 import { useApp, Dialog } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
-import { kg } from '../../data/model'
+import { kg, num } from '../../data/model'
 import { fakturySubiektApi, type FakturaSubiekt, type PropozycjaFaktury, type StanSubiekta, type WalutaCennika } from '@/lib/api'
 import { Kolko, useSekundy } from '../../ui/Praca'
 import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
@@ -13,6 +13,8 @@ const komunikat = (e: unknown, domyslny: string) => (e instanceof Error ? e.mess
 /** Zaokrąglenie pozycji do groszy jak na serwerze i w Subiekcie. */
 const wartosc = (kilo: number, cena: number) => Math.round((kilo * cena + Number.EPSILON) * 100) / 100
 
+/** Kebab w kilogramach, inny towar w swojej jednostce. */
+const ile = (l: { kg: number; ilosc?: number }) => l.ilosc ?? l.kg
 const dataZa = (dni: number) => { const d = new Date(); d.setDate(d.getDate() + dni); return d.toLocaleDateString('pl-PL') }
 
 /** Faktury kursu i połączenie z Subiektem; częściej pytamy tylko, gdy coś się wystawia. */
@@ -150,7 +152,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, szt, onClose }: { kursId
   const zlyTermin = !gotowka && terminDni === null
   const cenyWpisane = !!p && wpisane.every(c => typeof c === 'number')
   const komplet = cenyWpisane && !zlyTermin
-  const netto = p ? p.lines.reduce((s, l, i) => s + (typeof wpisane[i] === 'number' ? wartosc(l.kg, wpisane[i] as number) : 0), 0) : 0
+  const netto = p ? p.lines.reduce((s, l, i) => s + (typeof wpisane[i] === 'number' ? wartosc(ile(l), wpisane[i] as number) : 0), 0) : 0
   // Ceny innej niż cennikowa waluty nie porównujemy z cennikiem.
   const inne = !!p && p.lines.some((l, i) => typeof wpisane[i] === 'number' && (waluta !== p.currency || wpisane[i] !== l.price))
   const zmienWalute = (w: WalutaCennika) => { if (w === waluta || !p) return; setWaluta(w); setCeny(p.lines.map(l => (w === p.currency ? doPolaCeny(l.price) : ''))) }
@@ -174,15 +176,15 @@ function WystawDialog({ kursId, orderId, klient, celKg, szt, onClose }: { kursId
           {p.powod && <span className="tag warn">{p.powod}</span>}
         </div>
         <table className="tbl fs-tbl" aria-label="Pozycje faktury">
-          <thead><tr><th>Rodzaj kebabu</th><th className="num">Ilość</th><th className="num">Cena netto</th><th className="num">Wartość netto</th></tr></thead>
+          <thead><tr><th>{p.lines.some(l => l.jm) ? 'Pozycja' : 'Rodzaj kebabu'}</th><th className="num">Ilość</th><th className="num">Cena netto</th><th className="num">Wartość netto</th></tr></thead>
           <tbody>{p.lines.map((l, i) => {
             const c = wpisane[i], zla = c === undefined
             return (
               <tr key={`${l.productTypeId}|${l.recipeId}`} className="row">
-                <td><b>{l.name}</b><div className="fs-nazwa">{l.invoiceName}</div></td><td className="num">{kg(l.kg)}</td>
-                <td className="num"><span className="wz-p-in"><input className={`field num${zla ? ' invalid' : ''}`} inputMode="decimal" value={ceny[i]} placeholder="wpisz" aria-label={`Cena za kg: ${l.name}`} aria-invalid={zla}
-                  {...(i === 0 ? { 'data-autofocus': true } : {})} onFocus={e => e.currentTarget.select()} onChange={e => { const v = e.target.value; setCeny(s => s.map((x, j) => (j === i ? v : x))) }} /><span>{waluta === 'EUR' ? '€' : 'zł'}/kg</span></span></td>
-                <td className="num">{typeof c === 'number' ? kwota(wartosc(l.kg, c), waluta) : '—'}</td>
+                <td><b>{l.name}</b><div className="fs-nazwa">{l.invoiceName}</div></td><td className="num">{l.jm ? `${num(ile(l))} ${l.jm}` : kg(l.kg)}</td>
+                <td className="num"><span className="wz-p-in"><input className={`field num${zla ? ' invalid' : ''}`} inputMode="decimal" value={ceny[i]} placeholder="wpisz" aria-label={`Cena za ${l.jm ?? 'kg'}: ${l.name}`} aria-invalid={zla}
+                  {...(i === 0 ? { 'data-autofocus': true } : {})} onFocus={e => e.currentTarget.select()} onChange={e => { const v = e.target.value; setCeny(s => s.map((x, j) => (j === i ? v : x))) }} /><span>{waluta === 'EUR' ? '€' : 'zł'}/{l.jm ?? 'kg'}</span></span></td>
+                <td className="num">{typeof c === 'number' ? kwota(wartosc(ile(l), c), waluta) : '—'}</td>
               </tr>)
           })}</tbody>
         </table>

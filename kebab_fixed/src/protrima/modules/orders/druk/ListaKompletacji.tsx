@@ -78,6 +78,7 @@ export function ListaKompletacjiDialog({ orderIds, onClose }: { orderIds: string
 
 export function KartkaKompletacji({ o, pallets, firma, rozpis = true }: { o: ClientOrder; pallets: OrderPallet[]; firma?: string; rozpis?: boolean }) {
   const k = useMemo(() => wierszeKompletacji(o, pallets), [o, pallets])
+  const inne = (o.towary ?? []).filter(t => !t.loadingId)
   return (
     <article className="doc-zam doc-komp" aria-label="Lista kompletacji">
       <header className="dz-head">
@@ -104,6 +105,11 @@ export function KartkaKompletacji({ o, pallets, firma, rozpis = true }: { o: Cli
         ))}</tbody>
         <tfoot><tr><td /><td style={{ textAlign: 'right' }}>RAZEM</td><td className="r">{nf(k.szt)}</td><td /><td className="r">{nf(k.kg)}</td><td colSpan={3} /></tr></tfoot>
       </table>
+      {!!inne.length && <table className="dz-tbl" style={{ marginTop: 10 }} aria-label="Inne towary">
+        <thead><tr><th>Inne towary — dołóż do auta</th><th className="r">Ilość</th><th style={{ width: 52, textAlign: 'center' }}>✓</th></tr></thead>
+        <tbody>{inne.map(t => <tr key={t.id}><td><b>{t.nazwa}</b></td><td className="r"><b>{nf(t.ilosc)}</b> {t.jednostka}</td>
+          <td style={{ textAlign: 'center' }}><span className="dk-box" aria-label="kratka" /></td></tr>)}</tbody>
+      </table>}
       <section className="dz-sum">
         <div className="dz-notes">{o.notes ? <><h3>Uwagi</h3><p>{o.notes}</p></> : null}</div>
         <dl className="dz-totals"><dt>Pozycji</dt><dd>{o.lines.length}</dd><dt>Sztuk</dt><dd>{nf(k.szt)}</dd><dt>Palet</dt><dd>{pallets.length}</dd><dt className="big">Masa</dt><dd className="big">{nf(k.kg, 1)} kg</dd></dl>

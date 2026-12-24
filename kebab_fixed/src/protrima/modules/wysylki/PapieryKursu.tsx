@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { TowaryOdbiorcy } from './TowaryOdbiorcy'
 import { Truck, FileText, Check, X, RefreshCw, Download, Printer, ListPlus, Pencil, Ban, ChevronDown, ChevronRight } from 'lucide-react'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { kg, num } from '../../data/model'
@@ -235,11 +236,12 @@ function KartaOdbiorcy({ p, d, zmien, vatUe, vatOk, zwin, kursId, faktury, przed
             <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} szt={dzieli ? d.szt : undefined} liczy={dzieli && !d.szt} faktura={faktura} faktury={faktury} zwarta={!!zwin} onOdlaczona={przed ? () => ustaw({ fakturaNr: '' }) : undefined} />
             {faktura?.status === 'wystawiona' && (zFaktury ? faktura.kg > fv + 1e-3 : faktura.celKg > baza + 1e-3) && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>Faktura <b>{faktura.invoiceNo}</b> jest na {kg(faktura.kg)}, a wyjechało z niej {kg(zFaktury ? fv : baza)}. Skoryguj ją w Subiekcie.</div></div>}
   </>
+  const inne = p.towary?.length ? <TowaryOdbiorcy p={p} kursId={kursId} naFakture={u !== 'wz'} zamkniete={zamkniete} /> : null
   const hdiFv = <label className="ko-chk"><input type="checkbox" className="cbx" checked={d.hdiFv} onChange={e => ustaw({ hdiFv: e.target.checked })} />HDI także do faktury <span className="faint">(drugie, obok HDI na całość)</span></label>
 
   if (zwin) {
     const cale = dzieli ? grupyPozycji(p).filter(g => stronaGrupy(g, d) === 'wz').map(g => g.nazwa) : []
-    const skrot = [u === 'podzial' || dzieli ? `na fakturę ${kg(fv)}, na WZ ${kg(wz)}` : '', cale.length ? `w całości na WZ: ${cale.join(', ')}` : '', u !== 'wz' && !d.hdiFv ? 'bez HDI do faktury' : ''].filter(Boolean).join('; ')
+    const skrot = [u === 'podzial' || dzieli ? `na fakturę ${kg(fv)}, na WZ ${kg(wz)}` : '', cale.length ? `w całości na WZ: ${cale.join(', ')}` : '', p.towary?.length ? `inne towary: ${p.towary.map(t => `${t.nazwa} ${num(t.ilosc)} ${t.jednostka}`).join(', ')}` : '', u !== 'wz' && !d.hdiFv ? 'bez HDI do faktury' : ''].filter(Boolean).join('; ')
     const sama = tylkoUsluga(p)
     return (
       <div className={`box kurs-odb ko-zw${zwin.otwarty ? ' otwarty' : ''}`} aria-label={`Odbiorca ${kto}`}>
@@ -261,6 +263,7 @@ function KartaOdbiorcy({ p, d, zmien, vatUe, vatOk, zwin, kursId, faktury, przed
             {notaUslugi}
             <fieldset className="ko-podzial ko-fs ko-bez-wyboru" disabled={zamkniete}>{polaKg}</fieldset>
             {szczegoly}
+            {inne}
             {u !== 'wz' && hdiFv}</>}
         </div>}
       </div>
@@ -278,6 +281,7 @@ function KartaOdbiorcy({ p, d, zmien, vatUe, vatOk, zwin, kursId, faktury, przed
       {notaUslugi}
       <fieldset className="ko-podzial ko-fs" disabled={zamkniete}>{wybor(['Całość na fakturę', 'Całość na WZ'])}{polaKg}</fieldset>
       {szczegoly}
+      {inne}
       {bladRozkladu}
       <div className="ko-f">
         {u !== 'wz'

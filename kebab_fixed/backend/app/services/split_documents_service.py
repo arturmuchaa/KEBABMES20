@@ -25,7 +25,7 @@ from fastapi import HTTPException
 
 from app.db import atomic_operation, cx_execute, cx_query_all, cx_query_one, query_all, query_one, transaction
 from app.logging_config import get_logger
-from app.services import cmr_service, hdi_service
+from app.services import cmr_service, hdi_service, towary_service
 from app.services.document_naming import tuleja_suffix
 from app.services.hdi_service import nazwa_u_odbiorcy
 from app.services.nazwy_faktury import nazwa_na_fakturze
@@ -234,6 +234,13 @@ def wystaw_wz_wewnetrzny(order_id: str) -> Dict[str, Any]:
     return {"id": wid, "number": number, "kg": kg}
 
 
+def _towary_na_wz(order_id: str) -> List[Dict[str, Any]]:
+    """Inne towary (jogurt, tortilla) tej wysyłki, które nie idą na fakturę."""
+    wysylka = shipment.current(order_id) or {}
+    return [p for p in towary_service.wysylki(order_id, wysylka.get("loading_id"), _ma_czesc_fakturowana(order_id))
+            if p["strona"] == "wz"]
+
+
 def _ma_czesc_niefakturowana(order_id: str) -> bool:
     """Czy z zamówienia zostaje cokolwiek POZA fakturą (czyli czy WZ dla
     klienta ma co opisać). Brak podziału = nie ma o czym mówić."""
@@ -244,7 +251,7 @@ def _ma_czesc_niefakturowana(order_id: str) -> bool:
         return False
     # Usługa nie idzie na WZ klienta — fakturuje ją sam usługobiorca.
     return any(int(l.get("qty") or 0) - int(l.get("qty_invoice") or 0) > 0
-               for l in linie if not l.get("usluga"))
+               for l in linie if not l.get("usluga")) or bool(_towary_na_wz(order_id))
 
 
 def _ma_czesc_fakturowana(order_id: str) -> bool:
@@ -358,7 +365,8 @@ def _zachowaj_wpisane(stare: Any, nowe: List[Dict[str, Any]]) -> Tuple[List[Dict
         if l.get("name") in ceny:
             l["price"] = ceny[l["name"]]
             l["value"] = round(float(l.get("total_kg") or l["qty"]) * float(l["price"]), 2)
-    wynik += [l for l in stare if l.get("line_id")]
+    # Towar z zamówienia przychodzi świeży w `nowe`; stara kopia mogłaby zostać po zmianie na fakturę.
+    wynik += [l for l in stare if l.get("line_id") and not l.get("z_zamowienia")]
     return wynik, round(sum(float(l.get("value") or 0) for l in wynik), 2)
 
 
@@ -400,10 +408,13 @@ def wystaw_wz_klienta(order_id: str) -> Dict[str, Any]:
     # WZ klienta dostaje pozycje ZBIORCZE (pozycja cennikowa); WM zostaje
     # per partia — patrz `_scal_pozycje_cennikowe`.
     items = _scal_pozycje_cennikowe(_pozycje_niefakturowane(order, linie))
-    if not items:
+    towary = _towary_na_wz(order_id)
+    if not items and not towary:
         raise HTTPException(400, "Cały towar poszedł na fakturę — nie ma nic do WZ dla klienta")
 
-    lines, total = build_wz_lines(items, valued=False)
+    lines, _ = build_wz_lines(items, valued=False)
+    lines += towary_service.linie_wz(order, towary)
+    total = round(sum(float(l.get("value") or 0) for l in lines), 2)
     issued = date.today().isoformat()
     with transaction() as conn:
         raced = cx_query_one(
@@ -767,9 +778,12 @@ def _wz_klienta_przed_zaladunkiem(order_id: str) -> Dict[str, Any]:
         "recipe_id, recipe_name, packaging_name, position, usluga "
         "FROM client_order_lines WHERE order_id=%s ORDER BY position", (order_id,))
     items = _scal_pozycje_cennikowe(_pozycje_niefakturowane(order, linie))
-    if not items:
+    towary = _towary_na_wz(order_id)
+    if not items and not towary:
         raise HTTPException(400, "Cały towar poszedł na fakturę — nie ma nic do WZ dla klienta")
-    lines, total = build_wz_lines(items, valued=False)
+    lines, _ = build_wz_lines(items, valued=False)
+    lines += towary_service.linie_wz(order, towary)
+    total = round(sum(float(l.get("value") or 0) for l in lines), 2)
     issued = date.today().isoformat()
     with transaction() as conn:
         jest = cx_query_one(

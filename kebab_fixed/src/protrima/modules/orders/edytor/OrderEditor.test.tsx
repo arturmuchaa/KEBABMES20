@@ -11,12 +11,15 @@ import { AppCtx, type AppApi, type Cmd } from '../../../shell/context'
 const api = vi.hoisted(() => ({
   create: vi.fn(), update: vi.fn(), updateStatus: vi.fn(), byId: vi.fn(),
 }))
+const JOGURT = vi.hoisted(() => ({ id: 'j1', nazwa: 'Jogurt naturalny', jednostka: 'szt', kgSzt: 1, cenaPln: 19, cenaEur: 4.5, symbol: 'JOGURT', nazwaFaktury: 'Jogurt naturalny', aktywny: true, stan: 12, liczony: true, zamowione: 0 }))
+const zapiszTowar = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api', () => ({
   clientsApi: { list: () => Promise.resolve([{ id: 'c1', name: 'TEST SP. Z O.O.', displayName: 'TEST', city: 'NYSA' }, { id: 'c2', name: 'VATAN SP. Z O.O.', displayName: 'VATAN', city: 'KRAKÓW', uslugi: true }]) },
   productTypesApi: { list: () => Promise.resolve([{ id: 'pt', name: 'KEBAB UDO 100%' }, { id: 'pm', name: 'KEBAB MIX 70/30' }]) },
   recipesApi: { list: () => Promise.resolve([{ id: 'r1', name: 'BEYAZ', productTypeId: 'pt' }, { id: 'r2', name: 'KIRMIZI', productTypeId: 'pt' }, { id: 'r3', name: 'MIX OSTRY', productTypeId: 'pm' }]) },
   packagingApi: { list: () => Promise.resolve([{ id: 'pk', name: 'METAL 65CM' }]) },
   clientOrdersApi: api,
+  towaryApi: { list: () => Promise.resolve([JOGURT]), zapisz: zapiszTowar },
   materialRequirementsApi: { preview: () => Promise.resolve({ lines: [], totalsByRaw: [], yieldPct: 70 }) },
 }))
 const refresh = vi.fn(() => Promise.resolve())
@@ -349,5 +352,48 @@ describe('OrderEditor', () => {
     const okno = await screen.findByRole('dialog', { name: 'Zamknąć bez zapisu?' })
     fireEvent.click(within(okno).getByRole('button', { name: 'Zamknij bez zapisu' }))
     expect(onDone).toHaveBeenCalledWith()
+  })
+})
+
+describe('Inne towary w zamówieniu (24.12.2026)', () => {
+  const kebab = async () => {
+    await wybierz('Klient', 'tes', /TEST/)
+    await wybierz('Rodzaj, pozycja 1', 'udo', /UDO/); await wybierz('Receptura, pozycja 1', 'bey', /BEYAZ/)
+    typ('Ilość sztuk, pozycja 1', '10'); typ('Gramatura kg, pozycja 1', '15')
+  }
+  it('jogurt zapisuje się razem z zamówieniem, a brak ilości blokuje zapis', async () => {
+    api.create.mockResolvedValue({ id: 'n1', orderNo: 'T/1', status: 'draft' }); mount(); await kebab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Dodaj inny towar' }))
+    await wybierz('Inny towar 1', 'jog', /Jogurt/)
+    expect(cmd('save')!.disabled).toBe(true)
+    expect(cmd('save')!.tip).toMatch(/inne towary — wpisz ilość/)
+    typ('Ilość, inny towar 1', '20')
+    expect(screen.getByText('na stanie tylko 12 szt')).toBeTruthy()
+    run('save')
+    await waitFor(() => expect(api.create).toHaveBeenCalled())
+    expect(api.create.mock.calls[0][0].towary).toEqual([{ id: undefined, towarId: 'j1', ilosc: 20 }])
+    expect(api.create.mock.calls[0][0].lines).toHaveLength(1)
+  })
+  it('bez innych towarów zapis ich nie wysyła; nowy towar dodany z zamówienia od razu jest w wierszu', async () => {
+    api.create.mockResolvedValue({ id: 'n1', orderNo: 'T/1', status: 'draft' }); mount(); await kebab()
+    run('save')
+    await waitFor(() => expect(api.create).toHaveBeenCalled())
+    expect('towary' in api.create.mock.calls[0][0]).toBe(false)
+    cleanup(); mount(); await kebab()
+    zapiszTowar.mockResolvedValue({ ...JOGURT, id: 't2', nazwa: 'Tortilla', jednostka: 'opak.' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Dodaj inny towar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nowy towar w kartotece…' }))
+    fireEvent.change(screen.getByLabelText('Nazwa towaru'), { target: { value: 'Tortilla' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz towar' }))
+    await waitFor(() => expect(pole('Inny towar 1').value).toBe('Tortilla'))
+    expect(screen.queryByLabelText('Inny towar 2')).toBeNull()
+  })
+  it('towar, który już wyjechał, jest tylko do odczytu', async () => {
+    api.byId.mockResolvedValue({ id: 'o1', orderNo: 'T/9', clientId: 'c1', clientName: 'TEST', orderDate: '2026-12-20', status: 'confirmed', totalKg: 150, totalUnits: 10, createdAt: '',
+      lines: [{ id: 'l1', qty: 10, kgPerUnit: 15, productTypeId: 'pt', recipeId: 'r1' }],
+      towary: [{ id: 'p1', towarId: 'j1', nazwa: 'Jogurt naturalny', jednostka: 'szt', ilosc: 20, strona: 'auto', loadingId: 'k1' }] })
+    mount({ orderId: 'o1' })
+    expect(await screen.findByText('już wyjechał')).toBeTruthy()
+    expect(screen.queryByLabelText('Usuń inny towar 1')).toBeNull()
   })
 })

@@ -124,6 +124,8 @@ export interface Order {
   createdBy: string
   notes?: string
   lines: Line[]
+  /** Inne towary (jogurt, tortilla) — poza produkcją i paletami. */
+  towary?: import('@/lib/mockApi').TowarZamowienia[]
   pallets: Pallet[]
   /** Numery palet usuniętych — zablokowane, nie są używane ponownie. */
   retiredPalletNos: number[]

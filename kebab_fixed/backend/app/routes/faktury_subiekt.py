@@ -109,6 +109,7 @@ agent_router = APIRouter(prefix="/api/subiekt-agent", tags=["subiekt-agent"], de
 class Zgloszenie(BaseModel):
     podmiot: str = ""
     gotowka: bool = False
+    towary: bool = False            # program umie pozycje w sztukach i opakowaniach
     kwoty: Optional[bool] = None    # czy program może teraz czytać gotowe faktury; None = starszy program, nie umie
 
 
@@ -136,7 +137,7 @@ class Blad(BaseModel):
 
 @agent_router.post("/pobierz")
 def pobierz(dto: Zgloszenie):
-    z = svc.pobierz(dto.podmiot, dto.gotowka)
+    z = svc.pobierz(dto.podmiot, dto.gotowka, dto.towary)
     # Wystawienie faktury ma pierwszeństwo — odczyt kwot tylko, gdy nic nie czeka.
     return {"zlecenie": z, "kwoty": svc.kwoty_do_sprawdzenia() if dto.kwoty and not z else [],
             "otworz": dto.kwoty is False and not z and svc.prosba_o_kwoty()}

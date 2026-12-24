@@ -6,8 +6,9 @@ import { AppCtx, type AppApi } from '../../shell/context'
 
 /** Faktury z papierów kursu przez Subiekta (22.12.2026). Dane fikcyjne. */
 const fs = vi.hoisted(() => ({ stan: vi.fn(), polacz: vi.fn(), propozycja: vi.fn(), zlec: vi.fn(), kurs: vi.fn(), anuluj: vi.fn(), rozstrzygnij: vi.fn(), pdfUrl: (id: string) => `/fv/${id}` }))
+const strona = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true })))
 const zal = vi.hoisted(() => ({ get: vi.fn(), wystaw: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), fakturySubiektApi: fs, zaladunkiApi: zal, carriersApi: { list: () => Promise.resolve([]) }, vatUeApi: { sprawdzKurs: () => Promise.resolve([]) } }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), fakturySubiektApi: fs, zaladunkiApi: zal, towaryApi: { ustawStrone: strona }, carriersApi: { list: () => Promise.resolve([]) }, vatUeApi: { sprawdzKurs: () => Promise.resolve([]) } }))
 vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh: () => Promise.resolve() }) }))
 import { PapieryKursu } from './PapieryKursu'
 import { papieryPozycji } from './kurs'
@@ -111,5 +112,28 @@ describe('Faktura w Subiekcie', () => {
   it('PDF faktury jest w komplecie do druku', () => {
     const p = papieryPozycji({ ...KURS.pozycje[0], faktura: { id: 'f1', number: 'FS 1/12/2026' } })
     expect(p).toMatchObject([{ key: 'fv-f1', etykieta: 'Faktura', numer: 'FS 1/12/2026', url: '/fv/f1' }])
+  })
+})
+
+describe('Inne towary w papierach kursu (24.12.2026)', () => {
+  const Z_JOGURTEM = { ...KURS, pozycje: [{ ...KURS.pozycje[0], towary: [{ id: 'p1', nazwa: 'Jogurt naturalny', jednostka: 'szt', ilosc: 20, strona: 'fv' }] }] }
+  it('domyślnie na fakturę; biuro przenosi na WZ; przy całości na WZ nie ma wyboru', async () => {
+    zal.get.mockResolvedValue(Z_JOGURTEM); mount()
+    const g = await screen.findByRole('group', { name: 'Jogurt naturalny: faktura czy WZ' })
+    expect(within(g).getByRole('button', { name: 'Faktura' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(g).getByRole('button', { name: 'WZ' }))
+    await waitFor(() => expect(strona).toHaveBeenCalledWith('o1', 'k1', { p1: 'wz' }))
+    expect(within(g).getByRole('button', { name: 'WZ' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Całość na WZ' }))
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Jogurt naturalny: faktura czy WZ' })).toBeNull())
+    expect(within(screen.getByRole('group', { name: 'Inne towary, TESTOWY GMBH' })).getByText('na WZ')).toBeTruthy()
+  })
+  it('na fakturze liczy się za sztukę, nie za kilogram', async () => {
+    fs.propozycja.mockResolvedValue({ ...PROP, lines: [PROP.lines[0], { productTypeId: 'towar', recipeId: 'j1', name: 'Jogurt naturalny', invoiceName: 'Jogurt naturalny', kg: 0, ilosc: 20, jm: 'szt', price: 4.5 }] })
+    mount(); fireEvent.click(await wystawBtn())
+    const okno = await screen.findByRole('dialog')
+    expect((await within(okno).findByLabelText('Cena za szt: Jogurt naturalny') as HTMLInputElement).value).toBe('4,50')
+    expect(within(okno).getByText('20 szt')).toBeTruthy()
+    expect(within(okno).getByText(/^2\s?010,00 €$/)).toBeTruthy()
   })
 })

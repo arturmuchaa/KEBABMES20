@@ -19,7 +19,7 @@ describe('nawigacja boczna — działy (24.12.2026)', () => {
   it('nic nie zniknęło: każdy moduł z dawnego paska jest w dokładnie jednym dziale', () => {
     const dawne = ['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki', 'saldo-palet', 'planowanie', 'zamkniecie-dnia', 'bilans-dnia', 'plan-produkcji', 'karty-pk', 'plan-masowania', 'rozbior', 'masowanie', 'realizacja', 'receptury', 'etykiety', 'przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inwentaryzacja', 'sledzenie', 'wycofanie', 'haccp', 'raporty']
     const klucze = NAV_DZIALY.flatMap(d => d.keys)
-    expect([...klucze].sort()).toEqual([...dawne].sort())
+    expect([...klucze].sort()).toEqual([...dawne, 'inne-towary'].sort())
     for (const k of klucze) expect(ALL_MODULES.some(m => m.key === k)).toBe(true)
   })
   it('dzialModulu znajduje dział', () => {

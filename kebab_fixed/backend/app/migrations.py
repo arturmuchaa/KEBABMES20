@@ -2368,6 +2368,57 @@ _DDL: list[str] = [
         zapisano  TIMESTAMPTZ NOT NULL DEFAULT now(),
         zapisal   TEXT NOT NULL DEFAULT ''
     )""",
+    # Inne towary (jogurt, tortilla) — poza HACCP, partiami i produkcją (24.12.2026).
+    """CREATE TABLE IF NOT EXISTS towary (
+        id           TEXT PRIMARY KEY,
+        nazwa        TEXT NOT NULL,
+        jednostka    TEXT NOT NULL CHECK (jednostka IN ('szt','kg','opak.')),
+        kg_szt       NUMERIC(10,3),
+        cena_pln     NUMERIC(12,4),
+        cena_eur     NUMERIC(12,4),
+        symbol       TEXT NOT NULL,
+        nazwa_faktury TEXT NOT NULL,
+        aktywny      BOOLEAN NOT NULL DEFAULT true,
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_towary_nazwa ON towary (lower(nazwa))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_towary_symbol ON towary (lower(symbol))",
+    """CREATE TABLE IF NOT EXISTS towary_ceny (
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        towar_id  TEXT NOT NULL REFERENCES towary(id) ON DELETE CASCADE,
+        waluta    TEXT NOT NULL,
+        cena      NUMERIC(12,4) NOT NULL,
+        zapisal   TEXT NOT NULL DEFAULT '',
+        zapisano  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (client_id, towar_id, waluta)
+    )""",
+    # `loading_id` = auto, którym towar pojechał; NULL = jeszcze nie wyjechał.
+    """CREATE TABLE IF NOT EXISTS zamowienie_towary (
+        id         TEXT PRIMARY KEY,
+        order_id   TEXT NOT NULL REFERENCES client_orders(id) ON DELETE CASCADE,
+        towar_id   TEXT NOT NULL REFERENCES towary(id),
+        position   INTEGER NOT NULL DEFAULT 0,
+        ilosc      NUMERIC(12,3) NOT NULL CHECK (ilosc > 0),
+        strona     TEXT NOT NULL DEFAULT 'auto' CHECK (strona IN ('auto','fv','wz')),
+        loading_id TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_zamowienie_towary_order ON zamowienie_towary (order_id)",
+    """CREATE TABLE IF NOT EXISTS towary_ruchy (
+        id         TEXT PRIMARY KEY,
+        towar_id   TEXT NOT NULL REFERENCES towary(id),
+        rodzaj     TEXT NOT NULL CHECK (rodzaj IN ('przyjecie','wydanie','korekta')),
+        ilosc      NUMERIC(12,3) NOT NULL,
+        data       DATE NOT NULL DEFAULT CURRENT_DATE,
+        dostawca   TEXT NOT NULL DEFAULT '',
+        dokument   TEXT NOT NULL DEFAULT '',
+        uwagi      TEXT NOT NULL DEFAULT '',
+        pozycja_id TEXT UNIQUE,
+        kto        TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_towary_ruchy_towar ON towary_ruchy (towar_id)",
+    # Starszy program przy Subiekcie zna tylko kilogramy.
+    "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS towary BOOLEAN NOT NULL DEFAULT false",
     # Biuro nacisnęło „Pobierz z Subiekta”: program raz otworzy Subiekta, gdy jest zamknięty.
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS kwoty_prosba_at TIMESTAMPTZ",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.

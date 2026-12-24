@@ -275,7 +275,8 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             if ($null -eq $poz) { throw "Subiekt nie dodal pozycji '$symbol'" }
             $nazwa = [string](@($z.pozycje | Where-Object { $_.symbol -eq $symbol })[0].nazwa)
             if ($nazwa -and (Sama-Tresc $poz.TowarNazwa) -ne (Sama-Tresc $nazwa)) { throw "Towar '$symbol' nazywa sie w Subiekcie '$($poz.TowarNazwa)', a na fakturze ma byc '$nazwa' - popraw nazwe towaru w Subiekcie" }
-            if ([string]$poz.Jm -notmatch '^kg\.?$') { throw "Towar '$symbol' ma w Subiekcie jednostke '$($poz.Jm)' zamiast kg - popraw towar w Subiekcie" }
+            $jm = [string](@($z.pozycje | Where-Object { $_.symbol -eq $symbol })[0].jm); if (-not $jm) { $jm = 'kg' }
+            if (([string]$poz.Jm).Trim().TrimEnd('.') -ne $jm.TrimEnd('.')) { throw "Towar '$symbol' ma w Subiekcie jednostke '$($poz.Jm)' zamiast $jm - popraw towar w Subiekcie" }
             $poz.IloscJm = [double]$grupy[$c]
             $poz.CenaNettoPrzedRabatem = [double][decimal]::Parse($cena, $kultura)
             if ($z.wdt) { $poz.VatId = [int]$u.vat_wdt_id }
@@ -500,7 +501,7 @@ function Praca {
         if ($tlo -and -not (Rodzic-Zyje)) { Zapisz-Dziennik 'PROTRIMA zamknieta, koncze prace.'; return }
         try {
             Wyslij-Zalegle $u
-            $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
+            $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; towary = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
             $z = $o.zlecenie
             if ($cisza) { Zapisz-Dziennik 'Polaczenie z PROTRIMA wrocilo.'; $cisza = $false }
             if ($z) {

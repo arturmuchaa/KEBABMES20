@@ -151,6 +151,7 @@ export function mapujZamowienie(o: ClientOrder, ctx: KontekstZamowien): Order {
     createdBy: '',
     notes: o.notes || undefined,
     lines: o.lines.map((l, i) => mapujPozycje(l, i + 1, ctx.planByLine[l.id])),
+    ...(o.towary?.length ? { towary: o.towary } : {}),
     // Puste historyczne rekordy (np. zawartość przeniesiona do innego
     // zamówienia) zostają w API dla zachowania numeru i historii skanów,
     // ale nie są paletami do planowania ani załadunku.
