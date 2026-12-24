@@ -7,10 +7,11 @@ import type { PozycjaKursu } from './kurs'
 /** Inne towary odbiorcy: domyślnie idą tam, gdzie faktura; biuro może przenieść je na WZ. */
 export function TowaryOdbiorcy({ p, kursId, naFakture, zamkniete }: { p: PozycjaKursu; kursId: string; /** Cokolwiek z kebabu idzie na fakturę. */ naFakture: boolean; zamkniete: boolean }) {
   const app = useApp()
-  const [strony, setStrony] = useState<Record<string, 'fv' | 'wz'>>({})
+  const zPozycji = (): Record<string, 'fv' | 'wz'> => Object.fromEntries(p.towary!.map(t => [t.id, t.strona]))
+  const [strony, setStrony] = useState(zPozycji)
   const [busy, setBusy] = useState(false)
   const zSerwera = p.towary!.map(t => `${t.id}:${t.strona}`).join()
-  useEffect(() => setStrony(Object.fromEntries(p.towary!.map(t => [t.id, t.strona]))), [zSerwera]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setStrony(zPozycji()), [zSerwera]) // eslint-disable-line react-hooks/exhaustive-deps
   const wybierz = async (id: string, s: 'fv' | 'wz') => {
     if (strony[id] === s || busy) return
     const przedtem = strony
