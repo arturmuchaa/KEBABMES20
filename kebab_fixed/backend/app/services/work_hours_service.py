@@ -8,6 +8,7 @@ Brak wiersza znaczy „jeszcze nie wpisane" i to zupełnie co innego niż wolne
 — stąd osobna kolumna `status`, a nie wnioskowanie z pustych godzin.
 """
 import re
+from datetime import date
 from typing import Dict, List, Optional
 
 from fastapi import HTTPException
@@ -15,6 +16,7 @@ from fastapi import HTTPException
 from app.db import cx_execute, cx_query_all, cx_query_one, query_all, transaction
 from app.logging_config import get_logger
 from app.models.work_hours import WorkHoursDto
+from app.models.wyplaty import DzienPracy
 from app.utils.ids import cuid, now_iso
 
 logger = get_logger(__name__)
@@ -203,3 +205,69 @@ def delete_hours(worker_id: str, work_date: str, seq: Optional[int] = None) -> D
                 (worker_id, work_date, int(seq)),
             )
     return {"ok": True}
+
+
+# ── Cały dzień naraz (PROTRIMA) ───────────────────────────────────────
+
+def _zmiany(d: DzienPracy) -> List[tuple]:
+    """„6–14:30, 18–20” → [(6:00, 14:30, 8.5), (18:00, 20:00, 2.0)]. Bez nakładania się."""
+    wynik, poprzedni = [], -1
+    for i, z in enumerate(d.zmiany):
+        a = parse_hhmm(z.od)
+        b = parse_hhmm(z.do) if z.do.strip() else None
+        godz = compute_hours(z.od, z.do) if b is not None else None
+        ostatnia = i == len(d.zmiany) - 1
+        if a <= poprzedni or (not ostatnia and b is None) or (not ostatnia and b is not None and b < a):
+            raise HTTPException(400, "Zmiany w dniu nachodzą na siebie")
+        poprzedni = b if b is not None else a
+        wynik.append((_fmt(a), _fmt(b) if b is not None else None, godz))
+    # Zmiana przez północ kończy się nazajutrz, więc może być tylko ostatnia.
+    return wynik
+
+
+def zapisz_dni(dni: List[DzienPracy], operator: str = "") -> Dict:
+    """Zastępuje wpisy podanych dni. Wszystko albo nic — „wpisz dzień wszystkim”
+    nie może zostawić połowy załogi bez godzin."""
+    if not dni or len(dni) > 400:
+        raise HTTPException(400, "Brak dni do zapisania")
+    with transaction() as conn:
+        for d in dni:
+            try:
+                dzien = date.fromisoformat(d.work_date).isoformat()
+            except ValueError:
+                raise HTTPException(400, "Nieprawidłowa data")
+            w = cx_query_one(conn, "SELECT name, role, pay_mode FROM workers WHERE id=%s FOR UPDATE", (d.worker_id,))
+            if not w:
+                raise HTTPException(404, "Pracownik nie istnieje")
+            if "GENERAL" not in (w["role"] or ""):
+                raise HTTPException(400, f"{w['name']}: godziny wpisuje się tylko pracownikom na godziny")
+            _assert_not_settled(conn, d.worker_id, dzien)
+            if d.status and d.status not in HOUR_STATUSES:
+                raise HTTPException(400, "Nieznany status dnia")
+            dniowka = (w.get("pay_mode") or "hourly") == "daily"
+            if d.status == "work" and not dniowka:
+                if not d.zmiany:
+                    raise HTTPException(400, f"{w['name']}: podaj godziny")
+                wpisy = _zmiany(d)
+            elif d.status:
+                wpisy = [(None, None, None)]
+            else:
+                wpisy = []
+            cx_execute(conn, "DELETE FROM worker_hours WHERE worker_id=%s AND work_date=%s", (d.worker_id, dzien))
+            for i, (a, b, h) in enumerate(wpisy, 1):
+                cx_execute(conn, """
+                    INSERT INTO worker_hours (id, worker_id, work_date, seq, status, time_from, time_to, hours,
+                                              note, created_by, created_at, updated_at)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'',%s,%s,%s)
+                    """, (cuid(), d.worker_id, dzien, i, d.status, a, b, h, operator, now_iso(), now_iso()))
+    return {"ok": True, "zapisane": len(dni)}
+
+
+def bez_konca(przed: str) -> List[Dict]:
+    """Zmiany bez godziny końca sprzed danego dnia — nikt za nie nie zapłaci, dopóki są otwarte."""
+    return [{"workerId": r["worker_id"], "nazwa": r["name"], "data": str(r["work_date"]), "od": r["time_from"]} for r in query_all(
+        """SELECT h.worker_id, w.name, h.work_date, h.time_from FROM worker_hours h
+           JOIN workers w ON w.id=h.worker_id
+           LEFT JOIN settled_days s ON s.worker_id=h.worker_id AND s.work_date=h.work_date
+           WHERE h.status='work' AND h.time_from IS NOT NULL AND h.time_to IS NULL AND s.worker_id IS NULL
+             AND w.active AND w.role='WORKER_GENERAL' AND h.work_date < %s ORDER BY h.work_date, w.name""", (przed,))]

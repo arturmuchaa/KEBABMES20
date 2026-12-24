@@ -767,7 +767,7 @@ def create_settlement(dto: CreateSettlementDto) -> Dict:
                     400, f"Potrącenie „{row['description']}” nie jest już oczekujące"
                 )
             dd = str(row["deduction_date"])
-            if not (dto.date_from <= dd <= dto.date_to):
+            if dd > dto.date_to or (dd < dto.date_from and not dto.zalegle_potracenia):
                 raise HTTPException(
                     400,
                     f"Potrącenie „{row['description']}” z {dd} jest poza zakresem "

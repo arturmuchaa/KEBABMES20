@@ -1,5 +1,6 @@
 """Worker and payroll endpoints."""
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import Response
 
 from app.models.work_hours import WorkHoursDto
 from app.models.workers import (
@@ -10,7 +11,12 @@ from app.models.workers import (
     CreateSettlementDto,
     KgAdjustmentDto,
 )
+from app.auth.audit import _subject_label
+from app.config import settings
+from app.models.wyplaty import DniPracyDto, RozliczDto
 from app.services import work_hours_service as hours_svc
+from app.services import wyplaty_service as wyplaty
+from app.services.pdf_render import render_url_to_pdf
 from app.services import workers_service as svc
 
 router = APIRouter(tags=["workers"])
@@ -148,3 +154,46 @@ def pending_kg_days(
     date_to: str = Query("", alias="dateTo"),
 ):
     return svc.pending_kg_days(worker_id, date_from, date_to)
+
+
+# --- Wypłaty i godziny w PROTRIMA (24.12.2026) ---
+
+@router.get("/api/payroll/tydzien")
+def tydzien(od: str, do: str):
+    return wyplaty.tydzien(od, do)
+
+
+@router.post("/api/payroll/rozlicz")
+def rozlicz(dto: RozliczDto):
+    return wyplaty.rozlicz(dto)
+
+
+@router.get("/api/payroll/historia/{worker_id}")
+def historia_wyplat(worker_id: str):
+    return wyplaty.historia(worker_id)
+
+
+@router.get("/api/payroll/paski")
+def paski(ids: str):
+    return wyplaty.paski([i for i in ids.split(",") if i])
+
+
+@router.get("/api/payroll/paski/pdf")
+def paski_pdf(ids: str):
+    lista = wyplaty.paski([i for i in ids.split(",") if i])     # 404, zanim ruszy Chrome
+    try:
+        dane = render_url_to_pdf(f"{settings.self_base_url}/office/wyplaty/druk?pdf=1&ids={','.join(p['id'] for p in lista)}")
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc))
+    return Response(content=dane, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="PASKI_{max(p["date_to"] for p in lista)}.pdf"'})
+
+
+@router.put("/api/payroll/hours/dni")
+def zapisz_dni(dto: DniPracyDto, request: Request):
+    return hours_svc.zapisz_dni(dto.dni, _subject_label(getattr(request.state, "subject", None)) or "")
+
+
+@router.get("/api/payroll/hours/bez-konca")
+def bez_konca(przed: str):
+    return hours_svc.bez_konca(przed)

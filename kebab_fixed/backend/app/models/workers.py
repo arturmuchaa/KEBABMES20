@@ -120,4 +120,6 @@ class CreateSettlementDto(BaseModel):
     deductions: List[SettlementDeductionDto] = []
     #: Potrącenia oczekujące z rejestru, wskazane do konsumpcji.
     deduction_ids: List[str] = []
+    #: Wypłaty tygodnia: biuro świadomie dołącza potrącenia sprzed okresu.
+    zalegle_potracenia: bool = False
     notes: str = ""
