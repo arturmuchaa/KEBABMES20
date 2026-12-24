@@ -256,10 +256,18 @@ div.pstage { cursor: default; }
 .pal .pno { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pal .pc { color: var(--ink-3); font-size: var(--fs-sm); }
 .pal .ph .cbx { margin-left: auto; }
-.pal ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
-.pal li { display: flex; gap: 8px; justify-content: space-between; }
-.pal li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-.pal li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pal ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+/* Zawartość bez ucinania: ilość + receptura + kg, pod spodem rodzaj i tuleja; długa nazwa się zawija. */
+.pal .pal-l1 { display: flex; gap: 8px; align-items: baseline; }
+.pal .pal-l1 b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pal .pal-rec { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.pal .pal-kg { white-space: nowrap; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.pal .pal-l2 { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 2px; }
+.pal .pal-l2 .rodz, .pal .pal-l2 .tul { margin: 0; white-space: normal; }
+.pal .pf { margin-top: auto; flex-wrap: wrap; }
+.pal .pal-szt { margin-left: auto; font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pal.podglad:hover { box-shadow: var(--e1); }
+.pal .pal-waga { font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pal .pf { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .pal .tot { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :root[data-density="compact"] .pal .pflow i { width: 9px; }
@@ -838,7 +846,7 @@ div.pstage { cursor: default; }
 
 /* Rozpiska palet: tuleja przy pozycji */
 .tul { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: var(--r-xs); background: var(--surface-sunk); font-size: var(--fs-xs); font-weight: 500; line-height: 1.5; vertical-align: 1px; }
-.tul, .pal li .tul { color: var(--ink-3); }
+.tul { color: var(--ink-3); }
 .rodz { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: var(--r-xs); background: var(--accent-tint); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 650; line-height: 1.5; vertical-align: 1px; white-space: nowrap; }
 
 /* Szczegóły palety: ważenie przed mroźnią */
@@ -1414,7 +1422,7 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .dk-podglad-ladowanie { display: flex; gap: 12px; align-items: flex-start; }
 
 /* Znacznik wydruku kartki na karcie palety (rejestr wydruków, 19.11.2026). */
-.pal .pprint { padding: 0 12px 6px; font-size: var(--fs-xs); color: var(--ink-3); }
+.pal .pprint { font-size: var(--fs-xs); color: var(--ink-3); }
 .pal .pprint.warn-ink { color: var(--warn-ink); font-weight: 600; }
 
 /* Wyrób gotowy: Dodaj wyrób — drzewo zamówień + partie */

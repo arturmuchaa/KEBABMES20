@@ -3,6 +3,7 @@ import { orderPalletsApi, type OrderPallet } from '@/lib/api'
 import { kg, type Order } from '../../../data/model'
 import { ile } from '../../../data/tekst'
 import { Pusto } from '../../../ui/Pusto'
+import { PozycjePalety } from './KafelPalety'
 
 /**
  * Wysłane palety zakończonego zamówienia — tylko podgląd, do reklamacji
@@ -42,28 +43,26 @@ export function WyslanePalety({ order }: { order: Order }) {
     <div className="dock-pad">
       <div className="sect-h"><h3>Wysłane palety</h3>
         <span className="sub">{ile(palety.length, 'paleta', 'palety', 'palet')} · {szt} szt. · {kg(razemKg)}{order.zaladunek?.plate ? ` · auto ${order.zaladunek.plate}` : ''}</span></div>
-      <div className="box"><table className="tbl">
-        <thead><tr><th>Paleta</th><th>Karton</th><th>Zawartość</th><th className="num">Sztuk</th><th className="num">kg (zamówienie)</th><th>Ważenie na hali</th><th>Załadowano</th></tr></thead>
-        <tbody>{palety.map((p, i) => {
-          const w = p.weighing
-          return (
-            <tr key={p.id ?? p.palletNo} className={`row${i % 2 ? ' zebra' : ''}`}>
-              <td className="strong">P{p.palletNo}</td>
-              <td className="code">{p.cartonNo || '—'}</td>
-              <td style={{ whiteSpace: 'normal' }}>{p.items.filter(it => it.qty > 0).map((it, j) => (
-                <div key={j}>{`${it.qty} × ${it.recipeName || it.productTypeName || '—'} ${it.kgPerUnit} kg${it.packagingName ? ` · ${it.packagingName}` : ''}`}</div>))}</td>
-              <td className="num">{sztuk(p)}</td>
-              <td className="num">{kg(kgZamowienia(p))}</td>
-              <td style={{ whiteSpace: 'normal' }}>{w ? <>
-                <div>netto {kg1(w.netKg)} · brutto {kg1(w.grossKg)}</div>
-                {w.diffKg != null && <div className="muted">{w.diffKg > 0 ? '+' : ''}{kg1(w.diffKg)} <span className={`tag ${w.ok ? 'ok' : 'warn'}`}>{w.ok ? 'w normie' : 'poza tolerancją'}</span></div>}
-                <div className="muted">{[w.operator, kiedy(w.at)].filter(x => x && x !== '—').join(', ')}</div>
-              </> : <span className="muted">nie ważono</span>}</td>
-              <td className="tnum">{p.status === 'loaded' || p.loadedAt ? kiedy(p.loadedAt) : <span className="tag warn">nie załadowano</span>}</td>
-            </tr>
-          )
-        })}</tbody>
-      </table></div>
+      <div className="pal-grid">{palety.map(p => {
+        const w = p.weighing
+        const jedzie = p.status === 'loaded' || !!p.loadedAt
+        return (
+          <article key={p.id ?? p.palletNo} className="pal podglad" aria-label={`Paleta ${p.palletNo}, karton ${p.cartonNo || 'bez numeru'}`}>
+            <div className="ph"><span className="pno">Paleta {p.palletNo}</span><span className="pc code">{p.cartonNo || '—'}</span><span className="pal-szt">{sztuk(p)} szt.</span></div>
+            <PozycjePalety pozycje={p.items.filter(it => it.qty > 0).map(it => ({ qty: it.qty, wyrob: {
+              kgPerUnit: it.kgPerUnit || 0, receptura: it.recipeName || it.productTypeName || '—', rodzaj: it.recipeName ? it.productTypeName : undefined, tuleja: it.packagingName || undefined } }))} />
+            <div className="pal-waga">{w ? <>
+              <div>netto {kg1(w.netKg)} · brutto {kg1(w.grossKg)}</div>
+              {w.diffKg != null && <div>{w.diffKg > 0 ? '+' : ''}{kg1(w.diffKg)} <span className={`tag ${w.ok ? 'ok' : 'warn'}`}>{w.ok ? 'w normie' : 'poza tolerancją'}</span></div>}
+              <div className="muted">zważono: {[w.operator, kiedy(w.at)].filter(x => x && x !== '—').join(', ')}</div>
+            </> : <span className="muted">nie ważono</span>}</div>
+            <div className="pf">
+              {jedzie ? <span className="pst loaded">załadowano{p.loadedAt ? ` ${kiedy(p.loadedAt)}` : ''}</span> : <span className="tag warn">nie załadowano</span>}
+              <span className="tot">{kg(kgZamowienia(p))}</span>
+            </div>
+          </article>
+        )
+      })}</div>
     </div>
   )
 }

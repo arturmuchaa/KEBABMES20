@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { scalPozycje } from '@/lib/scalPozycje'
 import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut, Split, Warehouse, PackageMinus } from 'lucide-react'
 import { useApp, Dialog } from '../../../shell/context'
 import { useOrders } from '../../../data/store'
@@ -21,7 +20,8 @@ import { PodzielDostawyDialog } from '../biuro/PodzielDostawy'
 import { NaMagazynDialog } from '../biuro/NaMagazyn'
 import { PropozycjeMagazynu } from '../biuro/PropozycjeMagazynu'
 import { WyslanePalety } from './WyslanePalety'
-import { bezPalety, bledyPalety, rozpisz, sztukNaPalete, wykryjSztuki, zDodanymi, zZmieniona, MAX_KG_RESZTKI, STANDARD_SZTUK, WARIANTY_SZTUK, rodzajKrotko, type ItemLite } from '../palety/model'
+import { PozycjePalety, Rodzaj, Tuleja } from './KafelPalety'
+import { bezPalety, bledyPalety, rozpisz, sztukNaPalete, wykryjSztuki, zDodanymi, zZmieniona, MAX_KG_RESZTKI, STANDARD_SZTUK, WARIANTY_SZTUK, type ItemLite } from '../palety/model'
 
 /** Zasada numeracji palet — w notce przy szczegółach palety i w podpowiedzi „Nowa paleta”. */
 const STALE_NUMERY = 'Numery palet i kartonów są stałe — usunięta paleta nie oddaje numeru, nowa dostaje kolejny.'
@@ -255,17 +255,6 @@ function PaletyZamowienia({ order }: { order: Order }) {
   )
 }
 
-/** Tuleja przy pozycji — ten sam kebab z inną tuleją to inna pozycja na palecie (właściciel 31.10.2026). */
-/** Rodzaj (MIX / UDO…) — bez niego dwie pozycje „KIRMIZI 25 kg” były nie do odróżnienia. */
-function Rodzaj({ p }: { p?: string }) {
-  const r = rodzajKrotko(p)
-  return r ? <span className="rodz" data-tip="Rodzaj wyrobu">{r}</span> : null
-}
-
-function Tuleja({ n }: { n?: string }) {
-  return n ? <span className="tul" data-tip="Tuleja / opakowanie">{n}</span> : null
-}
-
 function PalletCard({ order, p, sel, marked, onSelect, onMark }: { order: Order; p: Pallet; sel: boolean; marked: boolean; onSelect: () => void; onMark: () => void }) {
   return (
     <div className={`pal${sel ? ' sel' : ''}`} role="button" tabIndex={0} aria-pressed={sel} onClick={onSelect}
@@ -275,10 +264,10 @@ function PalletCard({ order, p, sel, marked, onSelect, onMark }: { order: Order;
         <span className="pno">Paleta {p.no}</span><span className="pc code">{p.carton}</span>
         <input type="checkbox" className="cbx" checked={marked} onChange={onMark} onClick={e => e.stopPropagation()} aria-label={`Zaznacz paletę ${p.no} (wydruk kartek, przeniesienie)`} />
       </div>
-      <ul>
-        {scalPozycje(p.items, it => order.lines.find(x => x.id === it.lineId), l => `${l.kgPerUnit}|${l.product}|${l.recipeId}|${l.recipe}|${l.packaging ?? ''}`).map(({ qty, linia: l, id }) => (
-          <li key={id}><span>{l ? <><b>{qty} × {l.kgPerUnit} kg</b> <Rodzaj p={l.product} />{l.recipe}<Tuleja n={l.packaging} /></> : `${qty} × pozycja usunięta`}</span><span>{l ? kg(qty * l.kgPerUnit) : '—'}</span></li>))}
-      </ul>
+      <PozycjePalety pozycje={p.items.map(it => {
+        const l = order.lines.find(x => x.id === it.lineId)
+        return { qty: it.qty, wyrob: l && { kgPerUnit: l.kgPerUnit, receptura: l.recipe, rodzaj: l.product, tuleja: l.packaging } }
+      })} />
       {p.nowaKartka ? <div className="pprint warn-ink strong">wydrukuj nową kartkę</div> : p.printedAt
         ? <div className="pprint">{`wydrukowano ${p.printedAt}${p.printedBy ? ` · ${p.printedBy}` : ''}${(p.printCount ?? 0) > 1 ? ` · ${p.printCount}×` : ''}`}</div>
         : <div className="pprint warn-ink">kartka niewydrukowana</div>}

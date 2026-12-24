@@ -26,7 +26,7 @@ describe('wysłane palety zakończonego zamówienia', () => {
   it('ważenie bez zapisanej różnicy nie udaje „0,0 kg w normie”', async () => {
     lista.mockResolvedValue([{ ...P[0], weighing: { ...P[0].weighing!, diffKg: null } }])
     mount()
-    const w = (await screen.findByText('000001')).closest('tr')!
+    const w = (await screen.findByText('000001')).closest('.pal')!
     expect(w.textContent).toMatch(/netto 351,2 kg/)
     expect(w.textContent).not.toMatch(/0,0 kg|w normie/)
   })
@@ -34,7 +34,7 @@ describe('wysłane palety zakończonego zamówienia', () => {
   it('paleta, która nie pojechała, oznaczona „nie załadowano”', async () => {
     lista.mockResolvedValue([{ ...P[1], status: 'cold_storage' }])
     mount()
-    expect((await screen.findByText('000002')).closest('tr')!.textContent).toMatch(/nie załadowano/)
+    expect((await screen.findByText('000002')).closest('.pal')!.textContent).toMatch(/nie załadowano/)
   })
 
   it('pokazuje ile palet i co w nich było', async () => {
@@ -42,18 +42,19 @@ describe('wysłane palety zakończonego zamówienia', () => {
     mount()
     expect(await screen.findByText('000001')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Wysłane palety' }).parentElement!.textContent).toMatch(/2 palety · 14 szt\. · 360 kg.*KR 12345/)
-    expect(screen.getByText('10 × KIRMIZI 30 kg · METAL 65CM')).toBeTruthy()
+    const k = (screen.getByText('000001').closest('.pal')!.textContent ?? '').replace(/\u00a0/g, ' ')
+    for (const x of ['Paleta 1', '10 × 30 kg KIRMIZI', 'UDO', 'METAL 65CM', '10 szt.', '300 kg']) expect(k).toContain(x)
     expect(lista).toHaveBeenCalledWith('o1')
   })
 
   it('pokazuje ważenie z hali; bez ważenia „nie ważono”', async () => {
     lista.mockResolvedValue(P)
     mount()
-    const w1 = (await screen.findByText('000001')).closest('tr')!
+    const w1 = (await screen.findByText('000001')).closest('.pal')!
     expect(w1.textContent).toMatch(/netto 351,2 kg · brutto 378,4 kg/)
     expect(w1.textContent).toMatch(/\+2,4 kg.*w normie/)
     expect(w1.textContent).toMatch(/Jan/)
-    expect(screen.getByText('000002').closest('tr')!.textContent).toMatch(/nie ważono/)
+    expect(screen.getByText('000002').closest('.pal')!.textContent).toMatch(/nie ważono/)
   })
 
   it('pomija puste rekordy palet', async () => {
@@ -79,7 +80,7 @@ describe('wysłane palety zakończonego zamówienia', () => {
   it('bez przycisków akcji', async () => {
     lista.mockResolvedValue(P)
     mount()
-    const t = (await screen.findByText('000001')).closest('table')!
+    const t = (await screen.findByText('000001')).closest('.pal-grid')!
     expect(within(t).queryAllByRole('button')).toHaveLength(0)
   })
 })
