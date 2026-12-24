@@ -41,7 +41,7 @@ async def auth_middleware(request: Request, call_next):
     subject = auth_service.resolve_session(_bearer(request))
     request.state.subject = subject
 
-    if not can_access(subject, required):
+    if not can_access(subject, required, request.method, path):
         code = 401 if subject is None else 403
         return JSONResponse({"detail": "Brak dostępu"}, status_code=code)
 

@@ -282,3 +282,34 @@ def test_usuniecie_kartonu_tylko_biuro():
 def test_zmniejszenie_kartonu_przy_zaladunku_nalezy_do_wydania():
     """22.12.2026: magazynier przy aucie zmniejsza karton, z którego ujęto sztuki."""
     assert permission_for_path("/api/magazyn/zaladunek/zmniejsz-karton", "POST") == "wydanie"
+
+
+def test_konto_podgladu_czyta_ale_niczego_nie_zmienia():
+    """Telefon (24.12.2026): konto „tylko podgląd" widzi to co biuro, zapis zawsze odrzucony."""
+    p = {"kind": "office", "role": "podglad"}
+    for sciezka in ("/api/orders", "/api/wz/abc/pdf", "/api/deboning/entries", "/api/biuro/statusy-dnia"):
+        assert can_access(p, permission_for_path(sciezka, "GET"), "GET", sciezka)
+        for m in ("POST", "PUT", "PATCH", "DELETE"):
+            assert not can_access(p, permission_for_path(sciezka, m), m, sciezka)
+    # Ścieżki „dla każdego zalogowanego" też tylko do odczytu, poza własnym kontem.
+    assert not can_access(p, permission_for_path("/api/druk/x", "POST"), "POST", "/api/druk/x")
+    assert can_access(p, permission_for_path("/api/auth/logout", "POST"), "POST", "/api/auth/logout")
+    assert can_access(p, permission_for_path("/api/auth/change-password", "POST"), "POST", "/api/auth/change-password")
+    assert not can_access(p, permission_for_path("/api/app-users", "GET"), "GET", "/api/app-users")
+    # Bez podanej metody nie zgadujemy, że to odczyt.
+    assert not can_access(p, "office")
+
+
+def test_nieznana_rola_nie_jest_biurem():
+    assert not can_access({"kind": "office", "role": "cos"}, "office", "GET", "/api/orders")
+
+
+def test_rola_konta_tylko_ze_znanych():
+    import pytest
+    from pydantic import ValidationError
+    from app.models.auth import AppUserCreate, AppUserUpdate
+    assert AppUserCreate(login="a", password="12345678", role="podglad").role == "podglad"
+    with pytest.raises(ValidationError):
+        AppUserCreate(login="a", password="12345678", role="cos")
+    with pytest.raises(ValidationError):
+        AppUserUpdate(role="cos")

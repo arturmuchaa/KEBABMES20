@@ -6,7 +6,7 @@ export interface AuthUser {
   kind: 'office' | 'operator'
   id: string
   name: string
-  role: 'admin' | 'office' | null
+  role: 'admin' | 'office' | 'podglad' | null
   departments: string[]
   must_change_password: boolean
 }

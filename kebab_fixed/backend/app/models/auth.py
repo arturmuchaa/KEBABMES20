@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel
 
 
@@ -21,12 +21,12 @@ class ChangePasswordDto(BaseModel):
 class AppUserCreate(BaseModel):
     login: str
     password: str
-    role: str = "office"      # 'admin' | 'office'
+    role: Literal["admin", "office", "podglad"] = "office"
     display_name: str = ""
 
 
 class AppUserUpdate(BaseModel):
     display_name: Optional[str] = None
-    role: Optional[str] = None
+    role: Optional[Literal["admin", "office", "podglad"]] = None
     active: Optional[bool] = None
     new_password: Optional[str] = None

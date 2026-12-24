@@ -4,7 +4,7 @@ Zwracane uprawnienia:
   "public" — bez logowania
   "any"    — dowolny zalogowany
   "admin"  — tylko konto biura roli admin
-  "office" — konto biura (admin lub office)
+  "office" — konto biura (admin lub office; podglad tylko do odczytu)
   <slug>   — operator z tym działem LUB biuro
 """
 from __future__ import annotations
@@ -236,11 +236,18 @@ def permission_for_path(path: str, method: str = "GET") -> str:
     return "office"  # default-deny: wymaga co najmniej biura
 
 
-def can_access(subject: Optional[dict], required: str) -> bool:
+# Zapis dozwolony kontu „tylko podgląd": wyłącznie własna sesja i hasło.
+PODGLAD_ZAPIS = ("/api/auth/logout", "/api/auth/change-password")
+
+
+def can_access(subject: Optional[dict], required: str, method: str = "", path: str = "") -> bool:
     if required == "public":
         return True
     if subject is None:
         return False
+    # Konto „tylko podgląd" (telefon, 24.12.2026): czyta jak biuro, niczego nie zmienia.
+    if subject.get("role") == "podglad":
+        return required != "admin" and (method in ("GET", "HEAD") or path in PODGLAD_ZAPIS)
     if required == "any":
         return True
 
@@ -249,8 +256,8 @@ def can_access(subject: Optional[dict], required: str) -> bool:
     if kind == "office":
         if role == "admin":
             return True
-        # office: wszystko poza kontami biura
-        return required != "admin"
+        # office: wszystko poza kontami biura; nieznana rola nie dostaje nic
+        return role == "office" and required != "admin"
 
     # operator
     # „a|b" — ścieżka wspólna dla kilku działów (np. skan sztuki gotowej robi

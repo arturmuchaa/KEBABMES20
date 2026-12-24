@@ -41,7 +41,7 @@ function UsersInner() {
                onChange={e => setForm({ ...form, password: e.target.value })} />
         <select className={inputCls} value={form.role}
                 onChange={e => setForm({ ...form, role: e.target.value })}>
-          <option value="office">Biuro</option><option value="admin">Admin</option>
+          <option value="office">Biuro</option><option value="admin">Admin</option><option value="podglad">Tylko podgląd (telefon)</option>
         </select>
         <button onClick={create} className="h-9 px-4 rounded-md bg-brand text-white text-sm font-semibold hover:bg-brand-dark">Dodaj konto</button>
       </div>
@@ -58,7 +58,7 @@ function UsersInner() {
           { key: 'name', header: 'Imię i nazwisko', sortable: true, sortValue: u => u.display_name,
             cell: u => u.display_name || '—' },
           { key: 'role', header: 'Rola', sortable: true, sortValue: u => u.role,
-            cell: u => u.role === 'admin' ? 'Administrator' : 'Biuro' },
+            cell: u => u.role === 'admin' ? 'Administrator' : u.role === 'podglad' ? 'Tylko podgląd' : 'Biuro' },
           { key: 'active', header: 'Status', sortable: true, sortValue: u => (u.active ? 1 : 0),
             cell: u => u.active
               ? <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">aktywne</span>

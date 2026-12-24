@@ -68,6 +68,8 @@ export default defineConfig(({ mode }) => ({
         'magazyn': path.resolve(__dirname, 'magazyn.html'),
         // PROTRIMA — nowy interfejs biura (docs/protrima-ui); próba albo produkcja wg trybu
         'protrima': path.resolve(__dirname, 'protrima.html'),
+        // PROTRIMA na telefon — sam podgląd, otwierana z przeglądarki
+        'telefon': path.resolve(__dirname, 'telefon.html'),
       },
       output: {
         // Podział na paczki wg biblioteki.

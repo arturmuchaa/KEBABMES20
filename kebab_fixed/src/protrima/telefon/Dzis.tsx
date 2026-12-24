@@ -1,0 +1,61 @@
+import React from 'react'
+import { useApi } from '@/hooks/useApi'
+import { useNaZywo } from '@/hooks/useNaZywo'
+import { biuroApi, deboningApi, type StatusyDnia, type ZaladunekAuta } from '@/lib/api'
+import { computeMetrics, isClosed, kg, longDate, num, TODAY } from '../data/model'
+import { useOrders } from '../data/store'
+import { ile } from '../data/tekst'
+import { opisStatusu } from '../modules/dashboard/statusyDnia'
+import { Liczby } from '../modules/rozbior/statystyki/Tabele'
+import { okres } from '../modules/rozbior/statystyki/model'
+
+const godz = (iso: string) => new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+
+export function Dzis() {
+  const { orders, loading } = useOrders()
+  const statusy = useApi(() => biuroApi.statusyDnia())
+  const auta = useApi(() => biuroApi.zaladunekNaZywo())
+  const rozbior = useApi(() => { const { od, do: d } = okres('dzis', new Date()); return deboningApi.historia(od, d) })
+  useNaZywo(['rozbior', 'przyjecia', 'plan', 'zaladunek', 'wyrob'], () => { void statusy.refetch(); void auta.refetch(); void rozbior.refetch() }, { aktywny: true, minOdstepMs: 3000 })
+
+  const otwarte = orders.filter(o => !isClosed(o) && o.status !== 'draft').map(o => ({ o, m: computeMetrics(o) }))
+  const grupy = [
+    { t: 'Zaległe', f: 'overdue', zle: true }, { t: 'Wyjazd dziś', f: 'today' }, { t: 'Wyjazd jutro', f: 'tomorrow' },
+  ].map(g => { const x = otwarte.filter(y => y.m.bucket === g.f); return { ...g, n: x.length, kg: x.reduce((a, y) => a + y.m.orderedKg, 0), brak: x.reduce((a, y) => a + y.m.missingKg, 0) } })
+  const h = rozbior.data
+  return <>
+    <p className="t-data">{longDate(TODAY)}</p>
+    <section className="t-p" aria-label="Przebieg dnia"><h2>Przebieg dnia</h2>
+      {statusy.data ? <Etapy s={statusy.data} /> : <p className="t-czeka">{statusy.error ? 'Nie udało się pobrać.' : 'Wczytuję…'}</p>}</section>
+    {(auta.data ?? []).map(a => <Auto key={a.vehicleId} a={a} />)}
+    <section className="t-p" aria-label="Zamówienia"><h2>Zamówienia</h2>
+      {loading && !orders.length ? <p className="t-czeka">Wczytuję…</p> : grupy.map(g => (
+        <a key={g.f} className="t-w" href="#/zamowienia"><span className={g.zle && g.n ? 'zle' : ''}><b>{g.t}</b>
+          <small>{g.n ? g.brak > 0 ? <em>brakuje {kg(g.brak)} wyrobu</em> : 'wyrób kompletny' : 'nic'}</small></span>
+          <span className="r"><b>{g.n}</b><small>{g.n ? kg(g.kg) : ''}</small></span></a>))}</section>
+    <section className="t-p" aria-label="Rozbiór dziś"><h2>Rozbiór dziś</h2>
+      {!h ? <p className="t-czeka">{rozbior.error ? 'Nie udało się pobrać.' : 'Liczę…'}</p> : h.okres.kgQuarter === 0 ? <p className="t-czeka">Dziś jeszcze nic nie zważono</p> : <Liczby h={h} dzis={new Date()} />}</section>
+  </>
+}
+
+function Etapy({ s }: { s: StatusyDnia }) {
+  const w = [
+    { k: 'przyjecia', n: 'Przyjęcie surowca', v: s.przyjecia.dostaw ? ile(s.przyjecia.dostaw, 'dostawa', 'dostawy', 'dostaw') : '' },
+    { k: 'rozbior', n: 'Rozbiór', v: s.rozbior.miesoKg ? `${num(s.rozbior.miesoKg)} kg mięsa` : '' },
+    { k: 'masowanie', n: 'Masowanie', v: '' },
+    { k: 'realizacja', n: 'Produkcja', v: '' },
+    { k: 'wysylki', n: 'Wysyłka', v: s.wysylki.zaladowaneKg ? kg(s.wysylki.zaladowaneKg) : '' },
+  ] as const
+  return <ol className="t-etapy">{w.map(e => (
+    <li key={e.k}><i className={`t-k ${s[e.k].stan}`} aria-hidden="true" /><span><b>{e.n}</b><small className={s[e.k].stan}>{opisStatusu(e.k, s[e.k])}</small></span><span className="r">{e.v}</span></li>))}</ol>
+}
+
+function Auto({ a }: { a: ZaladunekAuta }) {
+  const zam = [...a.orders].sort((x, y) => (x.position ?? 0) - (y.position ?? 0))
+  return <section className="t-p" aria-label={`Załadunek ${a.plate || a.name}`}><h2>Załadunek: {a.plate || a.name}</h2>
+    <div className="t-pasek" role="progressbar" aria-label="Załadowane palety" aria-valuemin={0} aria-valuemax={a.unitsToLoad} aria-valuenow={a.unitsLoaded}><i style={{ width: `${a.unitsToLoad ? Math.min(100, a.unitsLoaded / a.unitsToLoad * 100) : 0}%` }} /></div>
+    <p className="t-opis"><b>{a.unitsLoaded} z {a.unitsToLoad}</b> palet, {num(a.kgLoaded)} z {num(a.kgToLoad)} kg{a.lastLoadedAt ? `, ostatnia ${godz(a.lastLoadedAt)}` : ''}</p>
+    {zam.map((o, i) => <a key={o.orderId} className="t-w" href={`#/zamowienie/${encodeURIComponent(o.orderId)}`}><span><b>{i + 1}. {o.clientShortName || o.clientName}</b><small>{o.orderNo}</small></span>
+      <span className="r"><b className={o.complete ? 'dobrze' : ''}>{o.complete ? 'komplet' : `${o.unitsHere} z ${o.unitsTotal - o.unitsShippedBefore - (o.unitsOtherVehicles ?? 0)}`}</b><small>{kg(o.kgHere)}</small></span></a>)}
+  </section>
+}

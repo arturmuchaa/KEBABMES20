@@ -279,7 +279,7 @@ export async function openDocumentBlob(blob: Blob, name: string): Promise<void> 
 }
 
 /** Blob → base64 (bez prefiksu `data:`) — tym formatem rozmawiamy z Rustem. */
-function blobToBase64(blob: Blob): Promise<string> {
+export function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onerror = () => reject(new Error('Nie udało się odczytać pobranego dokumentu'))
@@ -3987,6 +3987,7 @@ export const cmrApi = {
   generateDispatch: (dispatchId: string, form: CmrFormInput) =>
     post<{ id: string; number: string; status: string }>(`/cmr/generate-dispatch?dispatch_id=${encodeURIComponent(dispatchId)}`, form),
   get: (id: string) => get<any>(`/cmr/${id}`),
+  list: () => get<any[]>('/cmr'),
   listDocs: () => get<any[]>('/cmr').then(rs => (rs ?? []).map((r): CmrListRow => ({
     id: r.id, number: r.number ?? '', clientName: r.client_name ?? '', status: r.status ?? '',
     issueDate: r.issue_date ?? '', createdAt: r.created_at ?? '',
