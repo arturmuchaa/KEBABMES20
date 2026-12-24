@@ -21,7 +21,7 @@ vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => {} }))
 const auth = vi.hoisted(() => ({ user: null as unknown }))
 vi.mock('@/features/auth/AuthContext', () => ({ useAuth: () => ({ user: auth.user, loading: false, loginOffice: vi.fn(), logout: vi.fn() }) }))
 import { czytajAdres, Telefon } from './Telefon'
-import { filtrujWyrob, opcje, ulozWyrob } from './wyrob'
+import { filtrujWyrob, opcje, ulozWyrob } from './wyrobLista'
 
 const zam = (id: string, klient: string, status = 'confirmed') => mapujZamowienie(mapClientOrder({ id, order_no: `T/Z/${id}`, client_name: klient, status, lines: ['a', 'b'].map(l => ({
   id: id + l, qty: 45, kg_per_unit: 10, recipe_id: 'k', recipe_name: 'KIRMIZI', product_type_name: 'KEBAB UDO 100%', packaging_name: 'KARTON 50CM', usluga: l === 'b' })) }),

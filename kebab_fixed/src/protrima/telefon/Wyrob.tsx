@@ -7,7 +7,7 @@ import { ile } from '../data/tekst'
 import { Rodzaj, Tuleja } from '../modules/orders/tabs/KafelPalety'
 import { kluczPrzed } from '../modules/wysylki/kurs'
 import { Dialog } from '../shell/context'
-import { barwa, filtrujWyrob, opcje, ulozWyrob, waga, wolna, WOLNE, type Cecha, type Filtry, type Grupuj, type Ktore, type Sortuj, type WierszWyrobu } from './wyrob'
+import { barwa, filtrujWyrob, opcje, ulozWyrob, waga, wolna, WOLNE, type Cecha, type Filtry, type Grupuj, type Ktore, type Sortuj, type WierszWyrobu } from './wyrobLista'
 import { adresWyjazdu } from './Wyjazdy'
 
 const GRUPY: [Grupuj, string][] = [['receptura', 'receptury'], ['klient', 'klienta'], ['waga', 'wagi sztuki'], ['rodzaj', 'rodzaju'], ['data', 'dnia produkcji']]
