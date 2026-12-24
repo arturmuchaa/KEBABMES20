@@ -3,8 +3,8 @@ import type { DzienPlacy, GrupaPracy, OsobaPlacy, PodstawaPlacy, PotraceniePlacy
 
 export const GRUPA: Record<GrupaPracy, string> = { WORKER_DEBONING: 'Rozbiór', WORKER_PRODUCTION: 'Produkcja', WORKER_GENERAL: 'Na godziny' }
 export const JM: Record<PodstawaPlacy, string> = { kg: 'kg', hours: 'h', daily: 'dni' }
-export const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as Intl.NumberFormatOptions)} zł`
-export const liczba = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 2, useGrouping: 'always' } as Intl.NumberFormatOptions)
+export const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions)} zł`
+export const liczba = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 2, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions)
 const D = (iso: string) => new Date(`${iso}T12:00:00`)
 export const dzienTyg = (iso: string) => D(iso).toLocaleDateString('pl-PL', { weekday: 'short' }).replace('.', '')
 export const krotko = (iso: string) => iso.slice(5).split('-').reverse().join('.')

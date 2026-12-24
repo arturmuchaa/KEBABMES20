@@ -85,7 +85,7 @@ describe('Wypłaty', () => {
     const ola = async () => (await screen.findByRole('checkbox', { name: 'Do wypłaty: OLA' }) as HTMLInputElement).checked
     expect(await ola()).toBe(false); expect(screen.getByText('wypłata co miesiąc')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Miesiąc' }))
-    await waitFor(() => { const [od, do_] = api.tydzien.mock.calls.at(-1)!; expect(od).toMatch(/-01$/); expect(dodajDni(do_, 1)).toMatch(/-01$/) })
+    await waitFor(() => { const [od, do_] = api.tydzien.mock.calls[api.tydzien.mock.calls.length - 1]; expect(od).toMatch(/-01$/); expect(dodajDni(do_, 1)).toMatch(/-01$/) })
     expect(await ola()).toBe(true); expect((screen.getByRole('checkbox', { name: 'Do wypłaty: JAN' }) as HTMLInputElement).checked).toBe(false)
   })
   it('zaległy dzień: widać go, dołącza się zaznaczeniem i podnosi kwotę', async () => {
