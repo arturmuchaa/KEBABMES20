@@ -1134,7 +1134,7 @@ def update_plan(plan_id: str, dto: ProductionPlanCreate) -> Dict:
         # (nie z payloadu; tablet mógł spakować więcej między załadowaniem a zapisem).
         old_lines = cx_query_all(
             conn,
-            "SELECT id, qty_done, recipe_id, qty, total_kg, position, "
+            "SELECT id, qty_done, recipe_id, qty, total_kg, position, priorytet, przeniesiono_z, "
             "EXISTS (SELECT 1 FROM finished_units u WHERE u.plan_line_id = l.id "
             "        AND u.status <> 'planned') AS scanned "
             "FROM production_plan_lines l WHERE plan_id=%s FOR UPDATE",
@@ -1247,6 +1247,7 @@ def update_plan(plan_id: str, dto: ProductionPlanCreate) -> Dict:
                     (pos_by_line_id[lid], lid),
                 )
 
+        oznaczenia = {str(r["id"]): r for r in old_lines if r.get("priorytet") or r.get("przeniesiono_z")}
         for pos, line in enumerate(editable_lines, start=1):
             pos = pos_by_line_id.get(str(line.id or ""), pos)
             line_kg = round(line.qty * line.kg_per_unit, 3)
@@ -1281,6 +1282,11 @@ def update_plan(plan_id: str, dto: ProductionPlanCreate) -> Dict:
                 allocation,
                 pos,
             )
+            # Pozycja powstaje od nowa — oznaczenia, których nie ma w formularzu, przenosimy ze starej.
+            stara = oznaczenia.get(str(line.id or ""))
+            if stara:
+                cx_execute(conn, "UPDATE production_plan_lines SET priorytet=%s, przeniesiono_z=%s WHERE id=%s",
+                           (bool(stara.get("priorytet")), stara.get("przeniesiono_z"), nowa_id))
             _apply_reservations(conn, allocation)
             if aktywny:
                 # Plan już wysłany: sztuki idą za planem w TEJ transakcji —

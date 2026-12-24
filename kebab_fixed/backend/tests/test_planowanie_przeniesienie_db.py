@@ -53,3 +53,19 @@ def test_pilne_pierwsze_na_liscie(plan):
     assert [l['id'] for l in pps.get_plan(plan)['lines']][0] == 'l2'
     psvc.ustaw_priorytet(plan, 'l2', False)
     assert [l['id'] for l in pps.get_plan(plan)['lines']][0] == 'l1'
+
+
+def test_zapis_planu_nie_gubi_pilne_ani_dnia_przeniesienia(db):
+    """24.12.2026: zapis szkicu odtwarza pozycje od nowa i gubił oba oznaczenia."""
+    from app.models.production import PlanLineCreate, ProductionPlanCreate
+    from app.services import production_plans_service as pps
+    execute("INSERT INTO recipes(id, name, active, created_at) VALUES ('r-pil','TEST PILNE',true,now()) ON CONFLICT DO NOTHING")
+
+    def linia(i, qty):
+        return PlanLineCreate(id=i, qty=qty, kgPerUnit=10, recipeId='r-pil', recipeName='TEST PILNE', productTypeId='', productTypeName='')
+    plan = pps.create_plan(ProductionPlanCreate(planDate='2026-12-28', lines=[linia('', 5), linia('', 7)]))
+    a, b = [r['id'] for r in query_all("SELECT id FROM production_plan_lines WHERE plan_id=%s ORDER BY position", (plan['id'],))]
+    execute("UPDATE production_plan_lines SET priorytet=true, przeniesiono_z='2026-12-23' WHERE id=%s", (a,))
+    pps.update_plan(plan['id'], ProductionPlanCreate(planDate='2026-12-28', lines=[linia(a, 6), linia(b, 7)]))
+    w = query_all("SELECT qty, priorytet, przeniesiono_z FROM production_plan_lines WHERE plan_id=%s ORDER BY position", (plan['id'],))
+    assert [(r['qty'], r['priorytet'], str(r['przeniesiono_z'] or '')[:10]) for r in w] == [(6, True, '2026-12-23'), (7, False, '')]

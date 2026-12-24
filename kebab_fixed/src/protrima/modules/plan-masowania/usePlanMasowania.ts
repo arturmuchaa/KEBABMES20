@@ -116,8 +116,6 @@ export function usePlanMasowania({ active, start, zablokuj = false, naBlad }: { 
   // Stałe referencje: `cmds` zależy od nich, a każde nowe `cmds` → setCmds → render powłoki → render modułu (pętla).
   const brak = useMemo(() => pierwszyBlad(wiersze, bl), [wiersze, bl])
   const pelne = useMemo(() => wiersze.filter(wypelniony), [wiersze])
-  const recItems = useMemo<WyborItem[]>(() => [...receptury.values()].sort((x, y) => x.name.localeCompare(y.name, 'pl'))
-    .map(r => ({ id: r.id, label: r.name, sub: `${fmt(r.totalOutputPer100kg)} kg / 100 kg` })), [receptury])
   const nazwa = (w: Wiersz) => receptury.get(w.recipeId)?.name ?? ''
 
   // ── Edycja szkicu ──
