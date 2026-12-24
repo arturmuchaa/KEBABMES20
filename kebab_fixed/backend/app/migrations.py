@@ -1340,6 +1340,8 @@ _DDL: list[str] = [
     # Myjący dostaje 150 zł za dzień, w którym był — godziny nie mają dla
     # niego znaczenia, więc w grafiku wybiera się tylko obecny/nieobecny.
     "ALTER TABLE workers ADD COLUMN IF NOT EXISTS pay_mode TEXT DEFAULT 'hourly'",
+    # Kto dostaje wypłatę raz w miesiącu, nie zaznacza się sam w wypłatach tygodnia.
+    "ALTER TABLE workers ADD COLUMN IF NOT EXISTS pay_period TEXT NOT NULL DEFAULT 'weekly'",
     "ALTER TABLE workers DROP CONSTRAINT IF EXISTS workers_pay_mode_ck",
     "ALTER TABLE workers ADD CONSTRAINT workers_pay_mode_ck "
     "CHECK (pay_mode = ANY (ARRAY['hourly','daily']))",

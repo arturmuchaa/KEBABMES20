@@ -54,7 +54,7 @@ export function PracownicyModule({ active, setCtx, setCmds }: Props) {
               <td className="strong"><button className="pr-link" onClick={e => { e.stopPropagation(); setOkno(p) }}>{p.name}</button></td><td>{p.fullName || <span className="faint">—</span>}</td>
               <td className="num">{s ? `${kw(s, 4)} zł/${jm}` : <span className="tag warn">bez stawki</span>}</td>
               <td>{[p.saturdayBonusEnabled && `sobota +${kw(p.saturdayBonusPerHour)} zł/h`, p.sundayBonusEnabled && `niedziela +${kw(p.sundayBonusPerHour)} zł/h`].filter(Boolean).join(', ') || <span className="faint">—</span>}</td>
-              <td>{p.contractType === 'praca' ? 'o pracę' : 'zlecenie'}</td>
+              <td>{p.contractType === 'praca' ? 'o pracę' : 'zlecenie'}{p.payPeriod === 'monthly' && ', wypłata co miesiąc'}</td>
               <td>{DZIALY.filter(([k]) => p.departments.includes(k)).map(([, n]) => n).join(', ') || <span className="faint">—</span>}</td>
             </tr>) })}</tbody>}
       </table></div></div></div>
@@ -68,7 +68,7 @@ const zP = (n: number) => (n ? String(n).replace('.', ',') : '')
 const naL = (t: string) => { const n = Number(t.replace(/\s/g, '').replace(',', '.') || 0); return Number.isFinite(n) && n >= 0 ? n : NaN }
 function Karta({ p, grupa, nazwy, onClose, onZapis }: { p: Pracownik | null; grupa: GrupaPracy; nazwy: string[]; onClose: () => void; onZapis: (p: Pracownik, co: string) => void }) {
   const [f, setF] = useState(() => ({
-    name: p?.name ?? '', fullName: p?.fullName ?? '', role: p?.role ?? grupa, payMode: p?.payMode ?? 'hourly',
+    name: p?.name ?? '', fullName: p?.fullName ?? '', role: p?.role ?? grupa, payMode: p?.payMode ?? 'hourly', payPeriod: p?.payPeriod ?? 'weekly',
     kg: zP(p?.ratePerKg ?? 0), godz: zP(p?.ratePerHour ?? 0), dzien: zP(p?.ratePerDay ?? 0), sob: p?.saturdayBonusEnabled ? zP(p.saturdayBonusPerHour) : '', nd: p?.sundayBonusEnabled ? zP(p.sundayBonusPerHour) : '',
     contractType: p?.contractType ?? 'zlecenie', koszt: zP(p?.employerCostAmount ?? 0), pin: '', departments: p?.departments ?? [], crewSize: p?.crewSize ?? 1,
     isWrapper: !!p?.isWrapper, canSignPerformed: !!p?.canSignPerformed, canSignChecked: !!p?.canSignChecked,
@@ -87,7 +87,7 @@ function Karta({ p, grupa, nazwy, onClose, onZapis }: { p: Pracownik | null; gru
     try { onZapis(await fn(), co); onClose() } catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się zapisać'); lock.current = false; setBusy(false) }
   }
   const zapisz = () => { if (ok) void wyslij(() => zalogaApi.zapiszPracownika({
-    name: f.name.trim(), fullName: f.fullName.trim(), role: f.role, payMode: f.payMode, ratePerKg: liczby.kg, ratePerHour: liczby.godz, ratePerDay: liczby.dzien,
+    name: f.name.trim(), fullName: f.fullName.trim(), role: f.role, payMode: f.payMode, payPeriod: f.payPeriod, ratePerKg: liczby.kg, ratePerHour: liczby.godz, ratePerDay: liczby.dzien,
     saturdayBonusEnabled: liczby.sob > 0, saturdayBonusPerHour: liczby.sob, sundayBonusEnabled: liczby.nd > 0, sundayBonusPerHour: liczby.nd,
     contractType: f.contractType, employerCostAmount: liczby.koszt, departments: f.departments, crewSize: f.crewSize, isWrapper: f.isWrapper,
     canSignPerformed: f.canSignPerformed, canSignChecked: f.canSignChecked, ...(f.pin ? { pin: f.pin } : {}),
@@ -111,6 +111,7 @@ function Karta({ p, grupa, nazwy, onClose, onZapis }: { p: Pracownik | null; gru
         {ogolny && !dniowka ? <div className="pr-dwa">{pole('sob', 'Dodatek za sobotę', 'zł/h')}{pole('nd', 'Dodatek za niedzielę', 'zł/h')}</div> : <span />}
         <div className="fld"><span className="label">Umowa</span><div className="seg" role="group" aria-label="Umowa">{[['zlecenie', 'zlecenie'], ['praca', 'o pracę']].map(([k, n]) => <button key={k} type="button" aria-pressed={f.contractType === k} onClick={() => ust({ contractType: k })}>{n}</button>)}</div></div>
         {pole('koszt', 'Koszty pracodawcy', 'zł/mies.')}
+        <div className="fld"><span className="label">Wypłata</span><div className="seg" role="group" aria-label="Wypłata">{([['weekly', 'co tydzień'], ['monthly', 'co miesiąc']] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={f.payPeriod === k} onClick={() => ust({ payPeriod: k })}>{n}</button>)}</div></div>
         {p && <p className="muted it-szer">Nowa stawka obejmie wszystkie dni, które nie są jeszcze rozliczone.</p>}
         <h4 className="it-szer">Hala</h4>
         <div className="fld it-szer"><span className="label">Panele, do których się loguje</span><div className="pr-dzialy">{DZIALY.map(([k, n]) => <label key={k} className="ko-chk"><input type="checkbox" className="cbx" checked={f.departments.includes(k)} onChange={() => ust({ departments: f.departments.includes(k) ? f.departments.filter(x => x !== k) : [...f.departments, k] })} /> {n}</label>)}</div></div>

@@ -20,6 +20,8 @@ class WorkerCreate(BaseModel):
     saturday_bonus_per_hour: float = 0.0
     #: 'hourly' = płatne za godziny, 'daily' = za dzień obecności (myjący).
     pay_mode: str = "hourly"
+    #: Jak często dostaje wypłatę: 'weekly' (co tydzień) albo 'monthly'.
+    pay_period: str = "weekly"
     rate_per_day: float = 0.0
     contract_type: str = "zlecenie"
     employer_cost_amount: float = 0.0
@@ -48,6 +50,7 @@ class WorkerUpdate(BaseModel):
     saturday_bonus_enabled: Optional[bool] = None
     saturday_bonus_per_hour: Optional[float] = None
     pay_mode: Optional[str] = None
+    pay_period: Optional[str] = None
     rate_per_day: Optional[float] = None
     contract_type: Optional[str] = None
     employer_cost_amount: Optional[float] = None

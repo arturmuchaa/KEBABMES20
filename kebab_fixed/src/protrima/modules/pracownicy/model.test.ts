@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OsobaPlacy, WpisGodzin } from '@/lib/api'
-import { czytajDzien, domyslny, godzinDnia, ileOsob, piszDzien, policz, przeszkoda } from './model'
+import { czytajDzien, domyslny, godzinDnia, ileOsob, koniec, piszDzien, policz, przeszkoda, przesun } from './model'
 
 const g = (t: string) => { const d = czytajDzien(t); return 'blad' in d ? d.blad : d.zmiany.length ? godzinDnia(d) : d.status }
 describe('wpis dnia', () => {
@@ -17,7 +17,7 @@ describe('wpis dnia', () => {
   })
 })
 const d = (data: string, ile: number, x = {}) => ({ data, ile, status: 'work', zmiany: [], otwarty: false, rozliczony: false, zwazone: null, korekta: null, ...x })
-const O: OsobaPlacy = { id: 'a', nazwa: 'JAN', rola: 'WORKER_GENERAL', aktywny: true, podstawa: 'hours', stawka: 30, dodatekSob: 5, dodatekNd: 10,
+const O: OsobaPlacy = { id: 'a', nazwa: 'JAN', rola: 'WORKER_GENERAL', aktywny: true, miesiecznie: false, podstawa: 'hours', stawka: 30, dodatekSob: 5, dodatekNd: 10,
   dni: [d('2026-12-14', 8.5), d('2026-12-15', 8, { rozliczony: true }), d('2026-12-16', 0, { otwarty: true }), d('2026-12-19', 6), d('2026-12-20', 4)], zalegle: [d('2026-12-02', 10)],
   rozliczenia: [], potracenia: [{ id: 'p', deductionDate: '2026-12-15', description: 'Zaliczka', amount: 100, kind: 'deduction', sourceType: 'manual' }, { id: 'k', deductionDate: '2026-12-15', description: 'Dodatek', amount: 20.5, kind: 'credit', sourceType: 'manual' }],
   zaleglePotracenia: [{ id: 'z', deductionDate: '2026-11-01', description: 'Mięso', amount: 75, kind: 'deduction', sourceType: 'wz' }], innyAkord: { dni: 0, kg: 0 } }
@@ -32,4 +32,8 @@ describe('liczenie wypłaty', () => {
   })
   it('przeszkody', () => { expect(przeszkoda(O, policz(O, { dni: [], potracenia: [] }))).toBe('nic do zapłaty'); expect(przeszkoda(O, policz({ ...O, stawka: 0, dodatekSob: 0, dodatekNd: 0 }, domyslny(O)))).toMatch(/większe/) })
   it('odmiana', () => expect([1, 3, 5, 12, 13, 22, 25].map(ileOsob)).toEqual(['1 osobę', '3 osoby', '5 osób', '12 osób', '13 osób', '22 osoby', '25 osób']))
+})
+it('miesiące różnej długości i przełom roku', () => {
+  expect(['2026-12-01', '2027-02-01', '2028-02-01', '2026-11-01'].map(d => koniec(d, 'miesiac'))).toEqual(['2026-12-31', '2027-02-28', '2028-02-29', '2026-11-30'])
+  expect([przesun('2026-12-01', 'miesiac', 1), przesun('2027-01-01', 'miesiac', -1), przesun('2026-12-28', 'tydzien', 1)]).toEqual(['2027-01-01', '2026-12-01', '2027-01-04'])
 })

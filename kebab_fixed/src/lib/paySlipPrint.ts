@@ -16,7 +16,13 @@ export const SLIPS_PER_PAGE = 4
  * ucinany przez overflow:hidden (pasek ARTUR-a za 3–9.08.2026).
  */
 const COMPACT_THRESHOLD_LINES = 8
-const SPLIT_THRESHOLD_LINES = 14
+/** Bez kolumny godzin: dwie kolumny po 7 dni mieszczą się w zwykłym pasku. */
+const SPLIT_MAX_LINES = 14
+/** Miejsce na dni pod nagłówkiem tabeli i wysokość wiersza w drobniejszym kroju [mm]. */
+const DAYS_HEIGHT_MM = 52
+/** Tyle wierszy podsumowania mieści się nad kwotą; dalsze potrącenia idą razem w ostatnim. */
+const MAX_SUM_ROWS = 10
+const compactMm = (d: any, withShift: boolean) => 1.26 + 3.3 * dayLines(d, withShift)
 
 /** Wszystkie zmiany dnia, jedna pod drugą — powrót po południu (6–15,
  *  potem 18–20) to dwa osobne wiersze, nie jeden. */
@@ -41,20 +47,33 @@ export function totalDayLines(days: any[], withShift: boolean): number {
  *  • compact — jedna kolumna drobniejszym pismem, do 14 linii. Godziny ZOSTAJĄ:
  *              pracownik z dwiema zmianami dziennie właśnie po to bierze pasek,
  *              żeby sprawdzić, od której do której pracował;
- *  • split   — dwie kolumny (data + wartość), dla rozliczeń wielotygodniowych,
- *              gdzie żadne zagęszczenie już nie wystarczy.
- *
- * Bez kolumny godzin trybu zagęszczonego NIE MA: wiersz jest jednolinijkowy,
- * więc długa lista czyta się lepiej w dwóch kolumnach niż drobnym pismem
- * w jednej — i tak ta ścieżka działała dotąd na produkcji dla akordu.
+ *  • split   — dwie kolumny (data + wartość) dla akordu i dniówki do 14 dni;
+ *  • wide    — rozliczenie miesięczne (24.12.2026): pasek na całą szerokość kartki,
+ *              czyli dwa pola siatki. Dni idą w kolumnach obok siebie i niczego
+ *              nie gubią: zostaje dzień tygodnia i godziny od–do.
  */
-export function daysLayout(days: any[], withShift: boolean): 'plain' | 'compact' | 'split' {
+export function daysLayout(days: any[], withShift: boolean): 'plain' | 'compact' | 'split' | 'wide' {
   const lines = totalDayLines(days, withShift)
-  if (!withShift) return lines > COMPACT_THRESHOLD_LINES ? 'split' : 'plain'
-  if (lines > SPLIT_THRESHOLD_LINES) return 'split'
-  if (lines > COMPACT_THRESHOLD_LINES) return 'compact'
-  return 'plain'
+  if (lines <= COMPACT_THRESHOLD_LINES) return 'plain'
+  if (!withShift) return lines <= SPLIT_MAX_LINES ? 'split' : 'wide'
+  return days.reduce((mm, d) => mm + compactMm(d, true), 0) <= DAYS_HEIGHT_MM ? 'compact' : 'wide'
 }
+
+/** Dni w kolumnach szerokiego paska: po kolei, każda do pełnej wysokości. */
+export function dayColumns<T>(days: T[], withShift: boolean): T[][] {
+  const cols: T[][] = [[]]
+  let mm = 0
+  for (const d of days) {
+    const h = compactMm(d, withShift)
+    if (mm + h > DAYS_HEIGHT_MM && cols[cols.length - 1].length) { cols.push([]); mm = 0 }
+    cols[cols.length - 1].push(d); mm += h
+  }
+  return cols
+}
+
+/** Czas pracy „od–do” widać tylko przy rozliczeniu godzinowym. */
+const hasShifts = (s: any) => basisOf(s) === 'hours' && (s?.work_dates_detail ?? []).some((d: any) => d.time_from || (d.shifts ?? []).length)
+export const isWideSlip = (s: any): boolean => !!s && daysLayout(s.work_dates_detail ?? [], hasShifts(s)) === 'wide'
 
 export const ROLE_LABEL: Record<string, string> = {
   WORKER_DEBONING: 'Rozbiór', WORKER_PRODUCTION: 'Produkcja', WORKER_GENERAL: 'Ogólny',
@@ -85,9 +104,18 @@ export function chunkIntoPages<T>(items: T[]): (T | null)[][] {
   return pages
 }
 
-/** Liczba kartek A4 dla n pasków (min 1) — licznik w stopce dialogu. */
-export function pageCount(n: number): number {
-  return Math.max(1, Math.ceil(n / SLIPS_PER_PAGE))
+/** Miejsca na kartkach: najpierw zwykłe paski, potem szerokie, każdy w swoim rzędzie.
+ *  `undefined` = pole zajęte przez szeroki pasek obok. */
+function slots(items: any[]): any[] {
+  const zwykle: any[] = items.filter(s => !isWideSlip(s))
+  const szerokie = items.filter(isWideSlip)
+  if (szerokie.length && zwykle.length % 2) zwykle.push(null)
+  return [...zwykle, ...szerokie.flatMap(s => [s, undefined])]
+}
+
+/** Liczba kartek A4 (min 1): dla samej liczby zwykłych pasków albo dla listy rozliczeń. */
+export function pageCount(n: number | any[]): number {
+  return Math.max(1, Math.ceil((typeof n === 'number' ? n : slots(n).length) / SLIPS_PER_PAGE))
 }
 
 // ─── Formatowanie ─────────────────────────────────────────────
@@ -184,14 +212,24 @@ function paySlipHtml(s: any | null): string {
   const label = basisLabel(s)
   const unit = basisUnit(s)
   const days: any[] = s.work_dates_detail ?? []
-  const deducts: any[] = s.deductions ?? []
+  const wszystkie: any[] = s.deductions ?? []
+  // Kilka zaliczek w miesiącu nie może wypchnąć kwoty do wypłaty poza pasek.
+  const stale = 2 + (saturdayBonusTotal(s) > 0 ? 1 : 0) + (sundayBonusTotal(s) > 0 ? 1 : 0)
+  const miejsca = MAX_SUM_ROWS - stale
+  const reszta = wszystkie.length > miejsca ? wszystkie.slice(miejsca - 1) : []
+  const saldo = reszta.reduce((x, d) => x + (d.kind === 'credit' ? 1 : -1) * Number(d.amount ?? 0), 0)
+  const deducts: any[] = reszta.length
+    ? [...wszystkie.slice(0, miejsca - 1), { description: `Pozostałe (${reszta.length})`, amount: Math.abs(saldo), kind: saldo > 0 ? 'credit' : 'deduction' }]
+    : wszystkie
+  const wierszy = stale + deducts.length
+  const gesto = wierszy > 6 ? ' ciasno' : wierszy > 5 ? ' gesto' : ''
 
   // Przy podstawie godzinowej pracownik musi widzieć, OD KTÓREJ DO KTÓREJ
   // pracował — sama suma nie pozwala mu sprawdzić dnia. Kolumna dochodzi
   // tylko tam, gdzie ma sens (akord jej nie ma).
   const hourly = basisOf(s) === 'hours'
   const daily = basisOf(s) === 'daily'
-  const withShift = hourly && days.some((d: any) => d.time_from || (d.shifts ?? []).length)
+  const withShift = hasShifts(s)
 
   // Stawka ukryta na pasku, ale używamy jej do policzenia zarobku per dzień.
   // Wariant listy dni MUSI być wybrany po withShift — bez kolumny godzin dzień
@@ -199,8 +237,10 @@ function paySlipHtml(s: any | null): string {
   const layout = daysLayout(days, withShift)
   const split = layout === 'split'
   const compact = layout === 'compact'
+  const wide = layout === 'wide'
+  const cols = wide ? dayColumns(days, withShift) : []
   // W dwóch kolumnach brakuje miejsca na nazwę dnia tygodnia — sama data.
-  const dateFmt: Intl.DateTimeFormatOptions = split
+  const dateFmt: Intl.DateTimeFormatOptions = split || cols.length > 4
     ? { day: '2-digit', month: '2-digit' }
     : { weekday: 'short', day: '2-digit', month: '2-digit' }
 
@@ -237,6 +277,8 @@ function paySlipHtml(s: any | null): string {
   const half = Math.ceil(days.length / 2)
   const daysBlock = days.length === 0
     ? `<div class="no-days">Rozliczenie zbiorcze za okres</div>`
+    : wide
+      ? `<div class="days-wrap compact${cols.length > 4 ? ' waskie' : ''}" style="grid-template-columns:repeat(${Math.max(3, cols.length)},1fr)">${cols.map(daysTable).join('')}</div>`
     : split
       ? `<div class="days-wrap split">${daysTable(days.slice(0, half))}${daysTable(days.slice(half))}</div>`
       : `<div class="days-wrap${compact ? ' compact' : ''}">${daysTable(days)}</div>`
@@ -253,7 +295,7 @@ function paySlipHtml(s: any | null): string {
       <td class="r minus">− ${num(d.amount)} zł</td>
     </tr>`).join('')
 
-  return `<div class="cell">
+  return `<div class="cell${wide ? ' wide' : ''}${gesto}">
     <div class="head">
       <div>
         <div class="kicker">Pasek wypłaty</div>
@@ -266,7 +308,7 @@ function paySlipHtml(s: any | null): string {
       </div>
     </div>
 
-    <div class="body${split ? ' wide-days' : ''}">
+    <div class="body${split ? ' wide-days' : wide ? ' full' : ''}">
       <div class="col-days">${daysBlock}</div>
       <div class="col-sum">
         <table class="sum">
@@ -309,6 +351,7 @@ export const PASKI_CSS = `
     grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;page-break-after:always}
   .sheet:last-child{page-break-after:auto}
   .cell{border:1px dashed #999;padding:7mm 8mm;display:flex;flex-direction:column;overflow:hidden;font-size:12px;line-height:1.35}
+  .cell.wide{grid-column:span 2}
   .cell.empty{align-items:center;justify-content:center;color:#bbb;font-size:10px;font-style:italic}
   .empty-mark{transform:rotate(-12deg);opacity:.5}
 
@@ -325,9 +368,14 @@ export const PASKI_CSS = `
   /* Środek: dni pracy | rozliczenie */
   .body{flex:1;display:grid;grid-template-columns:1.15fr 1fr;gap:7mm;min-height:0}
   .body.wide-days{grid-template-columns:1.3fr 1fr;gap:6mm}
+  .body.full{grid-template-columns:1fr 66mm;gap:9mm}
+  .cell.wide .days-wrap{gap:7mm}
+  .cell.wide .days-wrap.waskie{gap:3.5mm}
+  .days-wrap.compact.waskie .days td{font-size:9.5px}
+  .days-wrap.waskie td+td,.days-wrap.waskie th+th{padding-left:1.5mm}
   .col-days{min-width:0;overflow:hidden}
   .col-sum{display:flex;flex-direction:column;justify-content:flex-start}
-  .days-wrap{display:grid;grid-template-columns:1fr;gap:4mm}
+  .days-wrap{display:grid;grid-template-columns:1fr;gap:4mm;align-items:start}
   .days-wrap.split{grid-template-columns:1fr 1fr}
 
   table{width:100%;border-collapse:collapse}
@@ -352,17 +400,23 @@ export const PASKI_CSS = `
      kroju wychodził poza komórkę. Zbite interlinie na SAMYCH zmianach —
      data i liczba godzin zostają czytelne. */
   .days-wrap.compact .days th{font-size:8.5px;padding-bottom:.7mm}
-  .days-wrap.compact .days td{font-size:10.5px;padding:.7mm 0;line-height:1.15}
+  .days-wrap.compact .days td{font-size:10.5px;padding-top:.5mm;padding-bottom:.5mm;line-height:1.15}
   .days-wrap.compact .days td .nw+.nw{margin-top:.2mm}
   .no-days{font-size:11px;color:#888;font-style:italic;padding-top:2mm}
 
   .sum td{font-size:12.5px;border-bottom:1px solid #e8e8e8}
+
+  .cell.gesto .sum td{font-size:11px;padding-top:.8mm;padding-bottom:.8mm}
+  .cell.ciasno .sum td{font-size:10px;padding-top:.3mm;padding-bottom:.3mm}
 
   /* Kwota do wypłaty — najważniejsza liczba na pasku */
   .net{margin-top:4mm;border:2.5px solid #166534;padding:3mm 3.5mm;color:#166534;
     display:flex;justify-content:space-between;align-items:baseline;gap:3mm}
   .net-lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;white-space:nowrap}
   .net-val{font-size:21px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  .cell.ciasno .net{margin-top:2mm;padding:1.5mm 3mm}
+  .cell.ciasno .net-val{font-size:18px}
 
   .sigs{display:grid;grid-template-columns:1fr 1fr;gap:10mm;margin-top:auto;padding-top:7mm}
   .sig{border-top:1px solid #333;padding-top:1.2mm;font-size:9px;color:#666;text-align:center}
@@ -378,8 +432,8 @@ export const PASKI_CSS = `
 
 /** Same kartki z paskami, bez opakowania HTML — do osadzenia w aplikacji. */
 export function buildPaySlipsSheets(items: any[]): string {
-  return chunkIntoPages(items)
-    .map(p => `<div class="sheet">${p.map(paySlipHtml).join('')}</div>`)
+  return chunkIntoPages(slots(items))
+    .map(p => `<div class="sheet">${p.filter(s => s !== undefined).map(paySlipHtml).join('')}</div>`)
     .join('')
 }
 

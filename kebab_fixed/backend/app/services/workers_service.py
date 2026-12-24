@@ -60,10 +60,10 @@ def create_worker(dto: WorkerCreate) -> Dict:
                 (id, name, full_name, role, pin, pin_hash, departments, active, rate_per_kg,
                  rate_per_hour, sunday_bonus_enabled, sunday_bonus_per_hour,
                  saturday_bonus_enabled, saturday_bonus_per_hour,
-                 pay_mode, rate_per_day,
+                 pay_mode, pay_period, rate_per_day,
                  contract_type, employer_cost_amount, crew_size, is_wrapper,
                  can_sign_performed, can_sign_checked, created_at)
-            VALUES (%s,%s,%s,%s,NULL,%s,%s,true,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            VALUES (%s,%s,%s,%s,NULL,%s,%s,true,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING *
             """,
             (
@@ -80,6 +80,7 @@ def create_worker(dto: WorkerCreate) -> Dict:
                 dto.saturday_bonus_enabled,
                 dto.saturday_bonus_per_hour,
                 "daily" if dto.pay_mode == "daily" else "hourly",
+                "monthly" if dto.pay_period == "monthly" else "weekly",
                 dto.rate_per_day,
                 dto.contract_type,
                 dto.employer_cost_amount,
@@ -136,6 +137,9 @@ def update_worker(worker_id: str, dto: WorkerUpdate) -> Dict:
         if dto.saturday_bonus_per_hour is not None:
             fields.append("saturday_bonus_per_hour=%s")
             vals.append(dto.saturday_bonus_per_hour)
+        if dto.pay_period is not None:
+            fields.append("pay_period=%s")
+            vals.append("monthly" if dto.pay_period == "monthly" else "weekly")
         if dto.pay_mode is not None:
             fields.append("pay_mode=%s")
             vals.append("daily" if dto.pay_mode == "daily" else "hourly")

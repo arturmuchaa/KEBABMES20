@@ -78,3 +78,10 @@ export function przeszkoda(o: OsobaPlacy, w: Wynik): string | null {
 export const bezKonca = (o: OsobaPlacy) => o.dni.filter(d => d.otwarty)
 /** „1 osobę”, „3 osoby”, „13 osób” */
 export const ileOsob = (n: number) => `${n} ${n === 1 ? 'osobę' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'osoby' : 'osób'}`
+
+export type Tryb = 'tydzien' | 'miesiac'
+export const poczMies = (iso: string) => `${iso.slice(0, 7)}-01`
+/** Ostatni dzień okresu, który zaczyna się w `od`. */
+export const koniec = (od: string, t: Tryb) => (t === 'tydzien' ? dodajDni(od, 6) : dodajDni(poczMies(dodajDni(od, 31)), -1))
+export const przesun = (od: string, t: Tryb, ile: 1 | -1) => (t === 'tydzien' ? dodajDni(od, 7 * ile) : ile > 0 ? dodajDni(koniec(od, t), 1) : poczMies(dodajDni(od, -1)))
+export const nazwaOkresu = (od: string, t: Tryb) => (t === 'tydzien' ? zakresPl(od, koniec(od, t)) : D(od).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' }))

@@ -112,3 +112,18 @@ def test_zapis_dni_wszystko_albo_nic(db):
     assert float(query_one("SELECT hours FROM worker_hours")["hours"]) == 8
     godz.zapisz_dni([_dzien("g1", "2026-08-03", status="")])        # puste pole czyści dzień
     assert query_all("SELECT * FROM worker_hours") == []
+
+
+def test_wyplata_raz_w_miesiacu_obejmuje_caly_miesiac(db):
+    from app.models.workers import WorkerCreate, WorkerUpdate
+    w = w_svc.create_worker(WorkerCreate(name="MIESIĘCZNA", role="WORKER_GENERAL", rate_per_hour=30, pay_period="monthly"))
+    dni = [f"2026-07-{d:02d}" for d in range(1, 32)]
+    godz.zapisz_dni([_dzien(w["id"], d, ("6", "14")) for d in dni], "biuro")
+    o = next(x for x in svc.tydzien("2026-07-01", "2026-07-31")["osoby"] if x["id"] == w["id"])
+    assert o["miesiecznie"] is True and len(o["dni"]) == 31
+    wynik = svc.rozlicz(RozliczDto(od="2026-07-01", do="2026-07-31", osoby=[OsobaDoRozliczenia(worker_id=w["id"], dni=dni, potracenia=[], netto=31 * 8 * 30)]))
+    assert wynik["bledy"] == []
+    pasek = svc.paski([wynik["rozliczone"][0]["id"]])[0]
+    assert (str(pasek["date_from"]), str(pasek["date_to"]), len(pasek["work_dates_detail"])) == ("2026-07-01", "2026-07-31", 31)
+    w_svc.update_worker(w["id"], WorkerUpdate(pay_period="weekly"))
+    assert next(x for x in svc.tydzien("2026-07-01", "2026-07-31")["osoby"] if x["id"] == w["id"])["miesiecznie"] is False

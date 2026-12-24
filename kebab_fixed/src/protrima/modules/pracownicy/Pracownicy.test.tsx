@@ -14,11 +14,11 @@ import { PracownicyModule } from './PracownicyModule'
 import { dodajDni } from './model'
 import { tenTydzien } from './Tydzien'
 
-const P = { id: 'a', name: 'JAN', fullName: '', role: 'WORKER_GENERAL', active: true, departments: ['magazyn'], payMode: 'hourly', ratePerKg: 0.55, ratePerHour: 30, ratePerDay: 0, saturdayBonusEnabled: false, saturdayBonusPerHour: 5,
+const P = { id: 'a', name: 'JAN', fullName: '', role: 'WORKER_GENERAL', active: true, departments: ['magazyn'], payMode: 'hourly', payPeriod: 'weekly', ratePerKg: 0.55, ratePerHour: 30, ratePerDay: 0, saturdayBonusEnabled: false, saturdayBonusPerHour: 5,
   sundayBonusEnabled: false, sundayBonusPerHour: 0, contractType: 'zlecenie', employerCostAmount: 0, crewSize: 1, isWrapper: false, canSignPerformed: false, canSignChecked: true }
 const pon = dodajDni(tenTydzien(), -7)
 const dz = (n: number, ile: number, x = {}) => ({ data: dodajDni(pon, n), ile, status: 'work', zmiany: ['6:00–14:00'], otwarty: false, rozliczony: false, zwazone: null, korekta: null, ...x })
-const O = { id: 'a', nazwa: 'JAN', rola: 'WORKER_GENERAL', aktywny: true, podstawa: 'hours', stawka: 30, dodatekSob: 0, dodatekNd: 0, dni: [dz(0, 8), dz(1, 8)], zalegle: [dz(-10, 10)], rozliczenia: [], potracenia: [], zaleglePotracenia: [], innyAkord: { dni: 0, kg: 0 } }
+const O = { id: 'a', nazwa: 'JAN', rola: 'WORKER_GENERAL', aktywny: true, miesiecznie: false, podstawa: 'hours', stawka: 30, dodatekSob: 0, dodatekNd: 0, dni: [dz(0, 8), dz(1, 8)], zalegle: [dz(-10, 10)], rozliczenia: [], potracenia: [], zaleglePotracenia: [], innyAkord: { dni: 0, kg: 0 } }
 const OLA = { ...O, id: 'b', nazwa: 'OLA', dni: [dz(0, 8), dz(1, 0, { otwarty: true })], zalegle: [] }
 let cmds: Cmd[] = []
 const app = { toast: vi.fn(), appRef: { current: null }, scale: 1 } as unknown as AppApi
@@ -78,6 +78,15 @@ describe('Wypłaty', () => {
     polecenie('rozlicz'); expect(within(screen.getByRole('dialog', { name: /Rozliczyć 1 osobę/ })).getByText('ROZBIERACZ')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Anuluj' })); naGodziny()
     expect(await screen.findByText('JAN')).toBeTruthy(); expect(screen.queryByText('ROZBIERACZ')).toBeNull()
+  })
+  it('kto ma wypłatę co miesiąc, nie zaznacza się w tygodniu, tylko w miesiącu', async () => {
+    api.tydzien.mockImplementation(async (od: string) => ({ od, do: od, osoby: [O, { ...OLA, miesiecznie: true, dni: [dz(0, 8)] }] }))
+    mount(WyplatyModule); naGodziny()
+    const ola = async () => (await screen.findByRole('checkbox', { name: 'Do wypłaty: OLA' }) as HTMLInputElement).checked
+    expect(await ola()).toBe(false); expect(screen.getByText('wypłata co miesiąc')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Miesiąc' }))
+    await waitFor(() => { const [od, do_] = api.tydzien.mock.calls.at(-1)!; expect(od).toMatch(/-01$/); expect(dodajDni(do_, 1)).toMatch(/-01$/) })
+    expect(await ola()).toBe(true); expect((screen.getByRole('checkbox', { name: 'Do wypłaty: JAN' }) as HTMLInputElement).checked).toBe(false)
   })
   it('zaległy dzień: widać go, dołącza się zaznaczeniem i podnosi kwotę', async () => {
     mount(WyplatyModule); naGodziny(); fireEvent.click(await screen.findByText('JAN'))

@@ -1531,7 +1531,7 @@ export interface DzienPlacy { data: string; ile: number; status: string; zmiany:
 export interface PotraceniePlacy { id: string; deductionDate: string; description: string; amount: number; kind: 'deduction' | 'credit'; sourceType: string }
 export interface RozliczeniePlacy { id: string; od: string; do: string; podstawa: PodstawaPlacy; ile: number; brutto: number; potracenia: number; netto: number; kiedy: string | null; dni: number }
 export interface OsobaPlacy {
-  id: string; nazwa: string; rola: GrupaPracy; aktywny: boolean; podstawa: PodstawaPlacy; stawka: number; dodatekSob: number; dodatekNd: number
+  id: string; nazwa: string; rola: GrupaPracy; aktywny: boolean; miesiecznie: boolean; podstawa: PodstawaPlacy; stawka: number; dodatekSob: number; dodatekNd: number
   dni: DzienPlacy[]; zalegle: DzienPlacy[]; rozliczenia: RozliczeniePlacy[]; potracenia: PotraceniePlacy[]; zaleglePotracenia: PotraceniePlacy[]
   innyAkord: { dni: number; kg: number }
 }
@@ -1539,13 +1539,13 @@ export interface WpisGodzin { workerId: string; workDate: string; seq: number; s
 export interface DzienDoZapisu { workerId: string; workDate: string; status: string; zmiany: Array<{ od: string; do: string }> }
 export interface Pracownik {
   id: string; name: string; fullName: string; role: GrupaPracy; active: boolean; departments: string[]
-  payMode: 'hourly' | 'daily'; ratePerKg: number; ratePerHour: number; ratePerDay: number
+  payMode: 'hourly' | 'daily'; payPeriod: 'weekly' | 'monthly'; ratePerKg: number; ratePerHour: number; ratePerDay: number
   saturdayBonusEnabled: boolean; saturdayBonusPerHour: number; sundayBonusEnabled: boolean; sundayBonusPerHour: number
   contractType: string; employerCostAmount: number; crewSize: number; isWrapper: boolean; canSignPerformed: boolean; canSignChecked: boolean
 }
 const mapPracownik = (r: any): Pracownik => ({
   id: r.id, name: r.name ?? '', fullName: r.full_name ?? '', role: r.role, active: r.active !== false, departments: Array.isArray(r.departments) ? r.departments : [],
-  payMode: r.pay_mode === 'daily' ? 'daily' : 'hourly', ratePerKg: Number(r.rate_per_kg ?? 0), ratePerHour: Number(r.rate_per_hour ?? 0), ratePerDay: Number(r.rate_per_day ?? 0),
+  payMode: r.pay_mode === 'daily' ? 'daily' : 'hourly', payPeriod: r.pay_period === 'monthly' ? 'monthly' : 'weekly', ratePerKg: Number(r.rate_per_kg ?? 0), ratePerHour: Number(r.rate_per_hour ?? 0), ratePerDay: Number(r.rate_per_day ?? 0),
   saturdayBonusEnabled: !!r.saturday_bonus_enabled, saturdayBonusPerHour: Number(r.saturday_bonus_per_hour ?? 0),
   sundayBonusEnabled: !!r.sunday_bonus_enabled, sundayBonusPerHour: Number(r.sunday_bonus_per_hour ?? 0),
   contractType: r.contract_type ?? 'zlecenie', employerCostAmount: Number(r.employer_cost_amount ?? 0), crewSize: Number(r.crew_size ?? 1),

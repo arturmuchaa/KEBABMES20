@@ -6,7 +6,7 @@ import { SzkieletWierszy } from '../../ui/Szkielet'
 import { FlagIcon } from '../../ui/Glyphs'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { openDocument, zalogaApi, type DzienPlacy, type GrupaPracy, type OsobaPlacy, type PotraceniePlacy, type RozliczeniePlacy } from '@/lib/api'
-import { GRUPA, JM, STATUS, bezKonca, dataPl, doZaplaty, dodajDni, domyslny, ileOsob, dzienTyg, dzisIso, krotko, liczba, policz, przeszkoda, zakresPl, zl, type Wybor, type Wynik } from './model'
+import { GRUPA, JM, STATUS, bezKonca, dataPl, doZaplaty, dodajDni, domyslny, ileOsob, dzienTyg, dzisIso, koniec, krotko, liczba, poczMies, policz, przeszkoda, zakresPl, zl, type Tryb, type Wybor, type Wynik } from './model'
 import { Grupy, Tydzien, tenTydzien } from './Tydzien'
 
 type Props = { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }
@@ -22,10 +22,11 @@ const stawka = (o: OsobaPlacy) => (o.stawka ? `${o.stawka.toLocaleString('pl-PL'
  */
 export function WyplatyModule({ active, setCtx, setCmds }: Props) {
   const app = useApp()
-  const poprzedni = dodajDni(tenTydzien(), -7)
+  const [tryb, setTryb] = useState<Tryb>('tydzien')
+  const poprzedni = tryb === 'tydzien' ? dodajDni(tenTydzien(), -7) : poczMies(dodajDni(poczMies(dzisIso()), -1))
   const [od, setOd] = useState(poprzedni)
-  const do_ = dodajDni(od, 6)
-  const [dane, setDane] = useState<{ od: string; osoby: OsobaPlacy[] } | null>(null)
+  const do_ = koniec(od, tryb)
+  const [dane, setDane] = useState<{ okres: string; osoby: OsobaPlacy[] } | null>(null)
   const [blad, setBlad] = useState<string | null>(null)
   const [grupa, setGrupa] = useState<GrupaPracy>('WORKER_DEBONING')
   const [id, setId] = useState<string | null>(null)
@@ -35,19 +36,22 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
   const nr = useRef(0)
   const wczytaj = useCallback(async () => {
     const n = ++nr.current
-    try { const d = await zalogaApi.tydzien(od, dodajDni(od, 6)); if (n === nr.current) { setDane({ od, osoby: d.osoby }); setBlad(null) } }
+    try { const d = await zalogaApi.tydzien(od, do_); if (n === nr.current) { setDane({ okres: `${od}|${do_}`, osoby: d.osoby }); setBlad(null) } }
     catch (e) { if (n === nr.current) setBlad(tekstBledu(e, 'Nie udało się pobrać wypłat')) }
-  }, [od])
+  }, [od, do_])
   useEffect(() => { void wczytaj() }, [wczytaj])
   useNaZywo(['zaloga', 'rozbior'], () => void wczytaj(), { aktywny: active, minOdstepMs: 3000 })
-  const zmienTydzien = (n: string) => { setWybory({}); setZaznaczenia({}); setOd(n) }
+  const zmienOkres = (n: string) => { setWybory({}); setZaznaczenia({}); setOd(n) }
+  const zmienTryb = (t: Tryb) => { if (t !== tryb) { setTryb(t); zmienOkres(t === 'tydzien' ? dodajDni(tenTydzien(), -7) : poczMies(dodajDni(poczMies(dzisIso()), -1))) } }
 
-  const osoby = useMemo(() => (dane?.od === od ? dane.osoby : null), [dane, od])
+  const osoby = useMemo(() => (dane?.okres === `${od}|${do_}` ? dane.osoby : null), [dane, od, do_])
   const wiersze = useMemo(() => (osoby ?? []).map(o => { const wybor = wybory[o.id] ?? domyslny(o); return { o, wybor, w: policz(o, wybor) } }), [osoby, wybory])
   const maCos = (x: typeof wiersze[number]) => !!(x.o.dni.length || x.o.zalegle.length || x.o.rozliczenia.length || x.o.potracenia.length || x.o.zaleglePotracenia.length || x.o.innyAkord.dni)
   const zPraca = wiersze.filter(maCos)
   const widoczne = zPraca.filter(x => x.o.rola === grupa)
-  const zazn = (x: typeof wiersze[number]) => !przeszkoda(x.o, x.w) && (zaznaczenia[x.o.id] ?? !bezKonca(x.o).length)
+  // Samo zaznacza się tylko to, co należy do tego okresu: miesięczni w miesiącu, reszta w tygodniu.
+  const swojOkres = (o: OsobaPlacy) => !!o.miesiecznie === (tryb === 'miesiac')
+  const zazn = (x: typeof wiersze[number]) => !przeszkoda(x.o, x.w) && (zaznaczenia[x.o.id] ?? (swojOkres(x.o) && !bezKonca(x.o).length))
   const doRozl = widoczne.filter(zazn)
   const razem = suma(doRozl.map(x => x.w.netto))
   const rozliczone = widoczne.flatMap(x => x.o.rozliczenia)
@@ -63,7 +67,7 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
   const klucz = doRozl.map(x => x.o.id).join(), paski = rozliczone.map(r => r.id).join()
   const cmds = useMemo<Cmd[]>(() => [
     { id: 'rozlicz', group: 1, primary: true, label: klucz ? `Rozlicz ${ileOsob(klucz.split(',').length)}…` : 'Rozlicz…', icon: <Banknote size={17} />, disabled: !klucz, tip: 'nikt nie jest zaznaczony', run: () => setOkno({ typ: 'rozlicz', ids: klucz.split(',') }) },
-    { id: 'paski', group: 2, label: 'Drukuj paski', icon: <Printer size={17} />, disabled: !paski, tip: 'w tym tygodniu nikt nie jest jeszcze rozliczony', run: () => void drukuj(paski.split(',')) },
+    { id: 'paski', group: 2, label: 'Drukuj paski', icon: <Printer size={17} />, disabled: !paski, tip: 'w tym okresie nikt nie jest jeszcze rozliczony', run: () => void drukuj(paski.split(',')) },
     { id: 'reload', group: 4, label: 'Odśwież', icon: <RefreshCw size={17} />, run: () => void wczytaj() },
   ], [klucz, paski, drukuj, wczytaj])
   useEffect(() => { if (active) setCmds(cmds) }, [active, cmds, setCmds])
@@ -74,7 +78,8 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
     <>
       <CommandBar title="Wypłaty" cmds={cmds} />
       <div className="toolbar" role="toolbar" aria-label="Tydzień i grupa">
-        <Tydzien od={od} onZmiana={zmienTydzien} domyslny={poprzedni} powrot="Ostatni pełny tydzień" />
+        <div className="seg" role="group" aria-label="Okres wypłaty"><button aria-pressed={tryb === 'tydzien'} onClick={() => zmienTryb('tydzien')}>Tydzień</button><button aria-pressed={tryb === 'miesiac'} onClick={() => zmienTryb('miesiac')}>Miesiąc</button></div>
+        <Tydzien tryb={tryb} od={od} onZmiana={zmienOkres} domyslny={poprzedni} powrot={tryb === 'tydzien' ? 'Ostatni pełny tydzień' : 'Ostatni pełny miesiąc'} />
         <Grupy grupa={grupa} onZmiana={setGrupa} ile={g => zPraca.filter(x => x.o.rola === g).length} />
         <span className="grow" />
         <dl className="pr-sumy">
@@ -82,14 +87,14 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
           <div><dt>Rozliczone</dt><dd>{osoby ? zl(suma(rozliczone.map(r => r.netto))) : '—'}</dd></div>
         </dl>
       </div>
-      {tygTrwa && osoby && <div className="note info pr-uwaga"><FlagIcon level="warn" size={15} /><div>Ten tydzień jeszcze trwa. Kto dostanie wypłatę teraz, resztę dni będzie miał w osobnym rozliczeniu.</div></div>}
+      {tygTrwa && osoby && <div className="note info pr-uwaga"><FlagIcon level="warn" size={15} /><div>{tryb === 'tydzien' ? 'Ten tydzień' : 'Ten miesiąc'} jeszcze trwa. Kto dostanie wypłatę teraz, resztę dni będzie miał w osobnym rozliczeniu.</div></div>}
       <div className="workarea side">
         <div className="list-pane" style={{ flex: wybrany ? '1 1 62%' : 1 }}><div className="tbl-wrap">
           <table className="tbl pr-wyp" role="grid" aria-label="Wypłaty tygodnia">
             <thead><tr><th className="pr-ch" /><th>Pracownik</th><th className="num">Dni</th><th className="num">Praca</th>{!wybrany && <><th className="num">Stawka</th><th className="num">Zarobek</th></>}<th className="num">Dodatki i potrącenia</th><th className="num">Do wypłaty</th></tr></thead>
             {!osoby && <tbody>{blad ? <tr><td colSpan={COLS}><Pusto ikona={<Banknote size={20} />} tytul="Nie udało się pobrać wypłat" akcja={<button className="btn sm" onClick={() => void wczytaj()}>Spróbuj ponownie</button>}>{blad}</Pusto></td></tr> : <SzkieletWierszy kolumny={COLS} wiersze={9} />}</tbody>}
-            {osoby && !widoczne.length && <tbody><tr><td colSpan={COLS}><Pusto ikona={<Banknote size={20} />} tytul={`${GRUPA[grupa]}: w tym tygodniu nie ma nic do rozliczenia`}>Godziny wpisuje się w module Godziny pracy, a kilogramy przychodzą z rozbioru.</Pusto></td></tr></tbody>}
-            {osoby && !!widoczne.length && <tbody>{widoczne.map(x => <Wiersz key={x.o.id} {...x} waski={!!wybrany} zazn={zazn(x)} sel={wybrany?.o.id === x.o.id} onWybierz={() => setId(x.o.id)} onZazn={v => setZaznaczenia(s => ({ ...s, [x.o.id]: v }))} />)}</tbody>}
+            {osoby && !widoczne.length && <tbody><tr><td colSpan={COLS}><Pusto ikona={<Banknote size={20} />} tytul={`${GRUPA[grupa]}: w tym okresie nie ma nic do rozliczenia`}>Godziny wpisuje się w module Godziny pracy, a kilogramy przychodzą z rozbioru.</Pusto></td></tr></tbody>}
+            {osoby && !!widoczne.length && <tbody>{widoczne.map(x => <Wiersz key={x.o.id} {...x} waski={!!wybrany} tryb={tryb} zazn={zazn(x)} sel={wybrany?.o.id === x.o.id} onWybierz={() => setId(x.o.id)} onZazn={v => setZaznaczenia(s => ({ ...s, [x.o.id]: v }))} />)}</tbody>}
           </table></div></div>
         {wybrany && <div className="dock" aria-label={`Wypłata: ${wybrany.o.nazwa}`} style={{ flex: '1 1 38%', minWidth: 440 }}>
           <Szczegoly key={wybrany.o.id} {...wybrany} onZamknij={() => setId(null)} onUstaw={f => ustaw(wybrany.o, f)} onOkno={setOkno} onDruk={drukuj} onZmiana={wczytaj} />
@@ -106,10 +111,11 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
   )
 }
 
-function Wiersz({ o, w, waski, zazn, sel, onWybierz, onZazn }: { o: OsobaPlacy; w: Wynik; waski: boolean; zazn: boolean; sel: boolean; onWybierz: () => void; onZazn: (v: boolean) => void }) {
+function Wiersz({ o, w, waski, tryb, zazn, sel, onWybierz, onZazn }: { o: OsobaPlacy; w: Wynik; waski: boolean; tryb: Tryb; zazn: boolean; sel: boolean; onWybierz: () => void; onZazn: (v: boolean) => void }) {
   const p = przeszkoda(o, w), otw = bezKonca(o)
   const gotowe = o.rozliczenia.length > 0 && !w.dni.length
-  const zal = o.zalegle.length + o.zaleglePotracenia.length
+  // W tygodniu osoba miesięczna zawsze ma „zaległe” wcześniejsze tygodnie — to nie jest ostrzeżenie.
+  const zal = o.miesiecznie && tryb === 'tydzien' ? 0 : o.zalegle.length + o.zaleglePotracenia.length
   const r = { ile: suma(o.rozliczenia.map(x => x.ile)), brutto: suma(o.rozliczenia.map(x => x.brutto)), potr: suma(o.rozliczenia.map(x => x.potracenia)), netto: suma(o.rozliczenia.map(x => x.netto)), dni: o.rozliczenia.reduce((s, x) => s + x.dni, 0) }
   const ile = gotowe ? r.ile : w.ile, brutto = gotowe ? r.brutto : w.brutto, zmiana = gotowe ? -r.potr : suma([w.plus, -w.minus])
   return (
@@ -117,8 +123,9 @@ function Wiersz({ o, w, waski, zazn, sel, onWybierz, onZazn }: { o: OsobaPlacy; 
       <td className="pr-ch" onClick={e => e.stopPropagation()}>{!gotowe && <input type="checkbox" className="cbx" checked={zazn} disabled={!!p} aria-label={`Do wypłaty: ${o.nazwa}`} onChange={e => onZazn(e.target.checked)} />}</td>
       <td className="strong"><span className="pr-kto">{o.nazwa}
         {!o.aktywny && <span className="tag outline">nie pracuje</span>}
-        {otw.length > 0 && <span className="tag warn">bez końca: {otw.map(d => dzienTyg(d.data)).join(', ')}</span>}
-        {zal > 0 && <span className="tag warn" data-tip="Nierozliczone dni albo potrącenia sprzed tego tygodnia">zaległe</span>}
+        {o.miesiecznie && tryb === 'tydzien' && <span className="tag outline">wypłata co miesiąc</span>}
+        {otw.length > 0 && <span className="tag warn">bez końca: {otw.map(d => (tryb === 'tydzien' ? dzienTyg : krotko)(d.data)).join(', ')}</span>}
+        {zal > 0 && <span className="tag warn" data-tip="Nierozliczone dni albo potrącenia sprzed tego okresu">zaległe</span>}
         {w.dni.length > 0 && w.netto < 0 && <span className="tag crit">potrącenia większe niż zarobek</span>}</span></td>
       <td className="num">{(gotowe ? r.dni : w.dni.length) || <span className="faint">—</span>}</td>
       <td className="num">{ile ? `${liczba(ile)} ${JM[o.podstawa]}` : <span className="faint">—</span>}</td>
@@ -173,12 +180,12 @@ function Szczegoly({ o, wybor, w, onZamknij, onUstaw, onOkno, onDruk, onZmiana }
       <div className="dock-body pr-szcz">
         {o.innyAkord.dni > 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div>Ma też {liczba(o.innyAkord.kg)} kg nierozliczonego rozbioru ({o.innyAkord.dni} dni). Żeby to zapłacić, przestaw tę osobę w kartotece na rozbiór.</div></div>}
         <h3>Dni pracy</h3>
-        <table className="tbl pr-kol" aria-label="Dni pracy">{KOLUMNY}<tbody>{o.dni.map(dzien)}{!o.dni.length && <tr><td className="faint" colSpan={5}>W tym tygodniu nie ma wpisów.</td></tr>}</tbody></table>
+        <table className="tbl pr-kol" aria-label="Dni pracy">{KOLUMNY}<tbody>{o.dni.map(dzien)}{!o.dni.length && <tr><td className="faint" colSpan={5}>W tym okresie nie ma wpisów.</td></tr>}</tbody></table>
         {(o.zalegle.length > 0 || o.zaleglePotracenia.length > 0) && <>
-          <h3>Zaległe z wcześniejszych tygodni <span className="muted">zaznacz, co dołączyć do tej wypłaty</span></h3>
+          <h3>Zaległe sprzed tego okresu <span className="muted">zaznacz, co dołączyć do tej wypłaty</span></h3>
           <table className="tbl pr-kol" aria-label="Zaległe">{KOLUMNY}<tbody>{o.zalegle.map(dzien)}{o.zaleglePotracenia.map(potr)}</tbody></table></>}
         <h3>Dodatki i potrącenia</h3>
-        <table className="tbl pr-kol" aria-label="Dodatki i potrącenia">{KOLUMNY}<tbody>{o.potracenia.map(potr)}{!o.potracenia.length && <tr><td className="faint" colSpan={5}>Nie ma żadnych w tym tygodniu.</td></tr>}</tbody></table>
+        <table className="tbl pr-kol" aria-label="Dodatki i potrącenia">{KOLUMNY}<tbody>{o.potracenia.map(potr)}{!o.potracenia.length && <tr><td className="faint" colSpan={5}>Nie ma żadnych w tym okresie.</td></tr>}</tbody></table>
         {w.dni.length > 0 && <dl className="pr-rach">
           <div><dt>Zarobek{w.premia ? ` (w tym za weekend ${zl(w.premia)})` : ''}</dt><dd>{zl(w.brutto)}</dd></div>
           {!!w.plus && <div><dt>Dodatki</dt><dd>+{zl(w.plus)}</dd></div>}
@@ -262,7 +269,7 @@ function PotracenieDialog({ o, data: start, onClose, onZapis }: { o: OsobaPlacy;
       <label className="fld"><span className="label">Kwota</span><span className="it-in"><input className="field num" inputMode="decimal" value={f.kwota} onChange={e => setF({ ...f, kwota: e.target.value })} data-autofocus aria-label="Kwota" /><span className="muted">zł</span></span></label>
       <label className="fld"><span className="label">Data</span><input type="date" className="field" value={f.data} onChange={e => setF({ ...f, data: e.target.value })} aria-label="Data" /></label>
       <label className="fld it-szer"><span className="label">Za co</span><input className="field" value={f.opis} onChange={e => setF({ ...f, opis: e.target.value })} aria-label="Za co" /></label>
-      <p className="muted it-szer">Wejdzie do wypłaty za tydzień z tą datą i będzie na pasku.</p>
+      <p className="muted it-szer">Wejdzie do wypłaty za okres z tą datą i będzie na pasku.</p>
     </Okienko>
   )
 }

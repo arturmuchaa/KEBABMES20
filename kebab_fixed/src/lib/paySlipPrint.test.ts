@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   settlementOverlapsRange, chunkIntoPages, pageCount, buildPaySlipsDocument,
   basisLabel, basisTotal, basisUnit, dayEarning, sundayBonusTotal, saturdayBonusTotal,
-  dayLines, totalDayLines, daysLayout,
+  dayColumns, dayLines, totalDayLines, daysLayout,
 } from './paySlipPrint'
 
 const sample = (over: Record<string, unknown> = {}) => ({
@@ -467,12 +467,34 @@ describe('gęstość listy dni liczona w LINIACH, nie w dniach', () => {
       .not.toContain('days-wrap compact')
   })
 
-  it('dopiero rozliczenie dwutygodniowe idzie na dwie kolumny', () => {
-    const dwaTygodnie = [...arturDni, ...arturDni.map(d => ({ ...d, work_date: '2026-08-1' + d.work_date.slice(-1) }))]
-    expect(totalDayLines(dwaTygodnie, true)).toBe(26)
-    expect(daysLayout(dwaTygodnie, true)).toBe('split')
-    expect(buildPaySlipsDocument([hourly({ work_dates_detail: dwaTygodnie })]))
-      .toContain('days-wrap split')
+  const miesiac = (dwieZmiany = 0) => Array.from({ length: 31 }, (_, i) => ({ work_date: `2026-12-${String(i + 1).padStart(2, '0')}`, hours: 8.5,
+    shifts: i < dwieZmiany ? ['6:00–14:30', '18:00–20:00'] : ['6:00–14:30'] }))
+  const godzinowy = (dni: any[]) => sample({ worker_role: 'WORKER_GENERAL', basis: 'hours', work_dates_detail: dni })
+
+  it('miesiąc idzie na szeroki pasek i nie gubi żadnego dnia ani godzin', () => {
+    expect(daysLayout(miesiac(), true)).toBe('wide')
+    const html = buildPaySlipsDocument([godzinowy(miesiac(6))])
+    expect(html).toContain('class="cell wide"')
+    miesiac().forEach(d => expect(html).toContain(d.work_date.slice(8) + '.12'))
+    expect(html.match(/6:00–14:30/g)).toHaveLength(31); expect(html.match(/18:00–20:00/g)).toHaveLength(6)
+  })
+
+  it('dużo zaliczek: nadmiar w jednym wierszu z prawdziwą sumą', () => {
+    const deductions = [...Array.from({ length: 11 }, (_, i) => ({ description: `Z${i}`, amount: 100, kind: 'deduction' })), { description: 'D', amount: 50, kind: 'credit' }]
+    const html = buildPaySlipsDocument([sample({ deductions })])
+    expect(html).toContain('Pozostałe (5)'); expect(html).toContain('− 350,00 zł'); expect(html).toContain('Z6'); expect(html).not.toContain('>Z7<')
+  })
+
+  it('kolumny trzymają kolejność dni', () => {
+    const cols = dayColumns(miesiac(6), true)
+    expect(cols.length).toBeGreaterThan(2); expect(cols.flat().map(d => d.work_date)).toEqual(miesiac().map(d => d.work_date))
+  })
+
+  it('szeroki pasek zajmuje cały rząd: 3 zwykłe i 1 szeroki to 2 kartki, 2 zwykłe i 1 szeroki to jedna', () => {
+    const w = godzinowy(miesiac())
+    expect(pageCount([sample(), w, sample()])).toBe(1); expect(pageCount([w, sample(), sample(), sample()])).toBe(2)
+    const html = buildPaySlipsDocument([w, sample(), sample()])
+    expect(html.match(/class="sheet"/g)).toHaveLength(1); expect(html).not.toContain('cell empty')
   })
 
   it('akord z 12 dniami (bez zmian) dalej dzieli się na dwie kolumny', () => {

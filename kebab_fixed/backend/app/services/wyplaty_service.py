@@ -118,7 +118,8 @@ def tydzien(od: str, do: str) -> Dict[str, Any]:
         if not w["active"] and not (w_okresie or zalegle or potr or gotowe):
             continue
         osoby.append({
-            "id": w["id"], "nazwa": w["name"], "rola": w["role"], "aktywny": bool(w["active"]), **st,
+            "id": w["id"], "nazwa": w["name"], "rola": w["role"], "aktywny": bool(w["active"]),
+            "miesiecznie": w.get("pay_period") == "monthly", **st,
             "dni": w_okresie, "zalegle": zalegle, "rozliczenia": gotowe,
             "potracenia": [p for p in potr if od <= p["deductionDate"] <= do],
             "zaleglePotracenia": [p for p in potr if p["deductionDate"] < od],

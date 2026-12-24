@@ -1064,7 +1064,7 @@ function BatchPrintDialog({ onClose, role }: { onClose: () => void; role?: strin
 
   const allChecked = filtered.length > 0 && selected.size === filtered.length
   const nSel = selected.size
-  const nPages = nSel === 0 ? 0 : pageCount(nSel)
+  const nPages = nSel === 0 ? 0 : pageCount(filtered.filter((s: any) => selected.has(s.id)))
 
   async function handlePrint() {
     const ids = filtered.filter((s: any) => selected.has(s.id)).map((s: any) => s.id)
