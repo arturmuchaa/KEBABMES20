@@ -2,6 +2,7 @@ import { Pencil } from 'lucide-react'
 import { PasekAkcji } from '../../../ui/Akcje'
 import { useApp } from '../../../shell/context'
 import { kg, num, type Order } from '../../../data/model'
+import { WyrobKomorki, WyrobNaglowki } from './WyrobPozycji'
 
 /**
  * Pozycje: wiele wyrobów, receptur i gramatur w jednym zamówieniu — do odczytu.
@@ -25,26 +26,19 @@ export function LinesTab({ order }: { order: Order }) {
       <div className="box">
         <table className="tbl">
           <thead><tr>
-            <th className="num sd" style={{ width: 44 }}>Lp.</th><th>Wyrób</th><th>Receptura</th><th className="num">Ilość</th><th className="num">Gramatura</th><th className="hide-s sd">Opakowanie</th>
-            <th className="num">Masa</th><th className="hide-m">Plan</th><th className="sd">Uwagi</th>
+            <WyrobNaglowki /><th className="num">Razem kg</th><th className="hide-m">Plan</th><th className="sd">Uwagi</th>
           </tr></thead>
           <tbody>
             {order.lines.map((l, i) => (
               <tr key={l.id} className={`row${i % 2 ? ' zebra' : ''}`}>
-                <td className="num muted sd">{l.lp}</td>
-                {/* Panel z boku chowa kolumny .sd — opakowanie i uwaga idą wtedy pod wyrób (.so). */}
-                <td>{l.product}<span className="sub so">{l.packaging}</span>{l.note && <span className="sub so uwaga">Uwagi: {l.note}</span>}</td>
-                <td className="strong">{l.recipe}{l.usluga && <span className="tag info" style={{ marginLeft: 8 }} data-tip="Towar usługobiorcy: osobne HDI „usługa”, bez naszej WZ i faktury">usługa</span>}</td>
-                <td className="num"><b>{num(l.qty)}</b><span className="sub">szt.</span></td>
-                <td className="num">× {l.kgPerUnit} kg</td>
-                <td className="hide-s sd">{l.packaging}</td>
+                <WyrobKomorki l={l} />
                 <td className="num">{kg(l.qty * l.kgPerUnit)}</td>
                 <td className="hide-m muted">{l.planNo ?? '—'}</td>
                 <td className="ell muted sd" style={{ maxWidth: 260 }} title={l.note}>{l.note ?? ''}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td className="sd" /><td colSpan={3}>Razem</td><td className="hide-s sd" /><td className="num">{num(totalQty)} <span className="sub">szt.</span></td><td className="num">{kg(totalKg)}</td><td className="hide-m" /><td className="sd" /></tr></tfoot>
+          <tfoot><tr><td className="sd" /><td>Razem</td><td className="num">{num(totalQty)}</td><td /><td className="sd" /><td className="num">{kg(totalKg)}</td><td className="hide-m" /><td className="sd" /></tr></tfoot>
         </table>
       </div>
     </div>

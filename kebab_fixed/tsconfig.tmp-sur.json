@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.json","compilerOptions":{"noEmit":true,"incremental":false},"include":["src/protrima.tsx","src/vite-env.d.ts","src/protrima/modules/surowce","src/protrima/modules/rozbior","src/protrima/modules/dashboard","src/protrima/modules/orders/wz","src/protrima/modules/sledzenie"]}

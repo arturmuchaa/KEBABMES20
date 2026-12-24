@@ -81,6 +81,6 @@ describe('wysłane palety zakończonego zamówienia', () => {
     lista.mockResolvedValue(P)
     mount()
     const t = (await screen.findByText('000001')).closest('.pal-grid')!
-    expect(within(t).queryAllByRole('button')).toHaveLength(0)
+    expect(within(t as HTMLElement).queryAllByRole('button')).toHaveLength(0)
   })
 })

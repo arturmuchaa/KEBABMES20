@@ -7,6 +7,7 @@ import { computeMetrics, kg, num, pct, lineMissing, type Order } from '../../../
 import { posKg } from '../../../data/stock'
 import { MeasureLegend, poziomPokrycia } from '../../../ui/Meters'
 import { FlagIcon } from '../../../ui/Glyphs'
+import { WyrobKomorki, WyrobNaglowki } from './WyrobPozycji'
 
 /**
  * Pokrycie: co leży na magazynie (przydzielone), co wydano, czego brakuje.
@@ -38,8 +39,8 @@ export function CoverageTab({ order }: { order: Order }) {
       <div className="box">
         <table className="tbl">
           <thead><tr>
-            <th className="num" style={{ width: 44 }}>Lp.</th><th>Pozycja</th><th className="num">Zamówiono</th><th className="num">Wydano</th>
-            <th className="num">W magazynie</th><th className="num">Brak</th><th className="num">Brak kg</th><th style={{ width: '24%' }}>Rozkład ilości</th><th className="num">Pokrycie</th>
+            <WyrobNaglowki /><th className="num">Wydano</th><th className="num">W magazynie</th><th className="num">Brak</th><th className="num">Brak kg</th>
+            <th className="sd" style={{ width: '18%' }}>Rozkład ilości</th><th className="num">Pokrycie</th>
           </tr></thead>
           <tbody>
             {order.lines.map((l, i) => {
@@ -47,14 +48,12 @@ export function CoverageTab({ order }: { order: Order }) {
               const w = (n: number) => `${(n / l.qty) * 100}%`
               return (
                 <tr key={l.id} className={`row${i % 2 ? ' zebra' : ''}`}>
-                  <td className="num muted">{l.lp}</td>
-                  <td><b>{l.recipe}</b> {l.kgPerUnit} kg<span className="sub hide-m">{l.packaging}</span></td>
-                  <td className="num">{num(l.qty)}</td>
+                  <WyrobKomorki l={l} />
                   <td className="num">{l.delivered ? num(l.delivered) : <span className="faint">0</span>}</td>
                   <td className="num">{l.stock ? num(l.stock) : <span className="faint">0</span>}</td>
                   <td className="num">{miss ? <b className="crit-ink">{num(miss)}</b> : <span className="ok-ink">0</span>}</td>
                   <td className="num">{miss ? <span className="crit-ink">{kg(miss * l.kgPerUnit)}</span> : <span className="faint">—</span>}</td>
-                  <td>
+                  <td className="sd">
                     <span className={`cov-bar cov-${poziomPokrycia(((l.qty - miss) / l.qty) * 100)}`} data-tip={`Wydano ${l.delivered} · w magazynie ${l.stock} · brak ${miss} szt.`}>
                       {l.delivered > 0 && <i className="f-ship" style={{ width: w(l.delivered) }} />}
                       {l.stock > 0 && <i className="f-stock" style={{ width: w(Math.min(l.stock, l.qty - l.delivered)) }} />}
@@ -67,11 +66,11 @@ export function CoverageTab({ order }: { order: Order }) {
             })}
           </tbody>
           <tfoot><tr>
-            <td /><td>Razem</td><td className="num">{num(m.orderedQty)}</td>
+            <td className="sd" /><td>Razem</td><td className="num">{num(m.orderedQty)}</td><td /><td className="sd" />
             <td className="num">{num(order.lines.reduce((a, l) => a + l.delivered, 0))}</td>
             <td className="num">{num(order.lines.reduce((a, l) => a + l.stock, 0))}</td>
-            <td className="num crit-ink">{m.missingQty ? num(m.missingQty) : '0'}</td>
-            <td className="num crit-ink">{m.missingKg ? kg(m.missingKg) : '—'}</td><td /><td className="num">{pct(m.coverPct)}</td>
+            <td className={`num ${m.missingQty ? 'crit-ink' : 'ok-ink'}`}>{m.missingQty ? num(m.missingQty) : '0'}</td>
+            <td className={`num ${m.missingKg ? 'crit-ink' : 'faint'}`}>{m.missingKg ? kg(m.missingKg) : '—'}</td><td className="sd" /><td className="num">{pct(m.coverPct)}</td>
           </tr></tfoot>
         </table>
       </div>
