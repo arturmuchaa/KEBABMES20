@@ -114,6 +114,20 @@ describe('WzDocumentView — wzór właściciela 24.12.2026', () => {
       ['Razem', '', '140 szt.', '3 800 kg'],
     ])
   })
+  it('WZ z podziału: kurczak zbiorczo pod nazwą z faktury; inna cena i inne mięso osobno', () => {
+    const k = 'Kebab mrożony kurczak / Frozen kebab chicken', y = 'Kebab mrożony yaprak / Frozen kebab yaprak'
+    const p = (name: string, invoice_name: string, qty: number, kg: number, price: number) => ({ name, invoice_name, qty, unit: 'szt', total_kg: kg, price, value: kg * price })
+    const wiersze = (lines: WzDocData['lines']) => {
+      cleanup()
+      render(<WzDocumentView doc={{ ...DOC, valued: true, lines }} />)
+      return Array.from(screen.getByTestId('wz-pozycje').querySelectorAll('tbody tr')).map(tr => Array.from(tr.children).slice(1, 4).map(c => c.textContent!.replace(/\s/g, ' ')))
+    }
+    expect(wiersze([p('KEBAB UDO BEYAZ', k, 60, 1455, 10), p('KEBAB UDO KIRMIZI', k, 129, 3155, 10), p('KEBAB YAPRAK', y, 2, 40, 12)])).toEqual([
+      ['Kebab mrożony kurczakFrozen kebab chicken', '189 szt.', '4 610 kg'],
+      ['Kebab mrożony yaprakFrozen kebab yaprak', '2 szt.', '40 kg'],
+    ])
+    expect(wiersze([p('KEBAB UDO BEYAZ', k, 60, 1455, 10), p('KEBAB UDO KIRMIZI', k, 129, 3155, 11)])).toHaveLength(2)
+  })
   it('różne jednostki — ilości się nie sumują', () => {
     render(<WzDocumentView doc={{ ...DOC, lines: [...DOC.lines, { name: 'Kości', qty: 50, unit: 'kg', price: null, value: null, total_kg: 50 }] }} />)
     expect(screen.getByTestId('wz-pozycje').querySelector('tfoot')!.textContent!.replace(/\s/g, ' ')).toBe('Razem300 kg')

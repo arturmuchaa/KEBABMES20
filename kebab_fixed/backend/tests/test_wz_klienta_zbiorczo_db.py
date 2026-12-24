@@ -100,3 +100,27 @@ def test_wycena_zbiorczej_pozycji_idzie_ZA_KG():
 
     assert lines[0]["value"] == pytest.approx(420.0 * 12.50)
     assert total == pytest.approx(420.0 * 12.50)
+
+
+def test_pozycja_niesie_nazwe_z_faktury(monkeypatch):
+    """Właściciel 24.12.2026: na WZ klienta „zbiorczo kurczak razem, tak samo
+    jak na fakturze”. Receptury zostają osobno w dokumencie (po nich idą ceny),
+    a wydruk scala je po `invoice_name`."""
+    from app.services import split_documents_service as s
+
+    monkeypatch.setattr(s, "naming_context", lambda *a: ("type_recipe", {}, {}))
+    monkeypatch.setattr(s, "query_all", lambda *a: [
+        {"id": "pt1", "name": "KEBAB UDO", "components": [{"name": "Udo z kurczaka", "pct": 100}]},
+        {"id": "pt2", "name": "KEBAB X", "components": []}])
+    def linia(pt, pt_name, r, r_name, qty, kg):
+        return {"product_type_id": pt, "product_type_name": pt_name, "recipe_id": r, "recipe_name": r_name,
+                "qty": qty, "qty_invoice": 0, "kg_per_unit": kg, "packaging_name": None}
+    items = s._pozycje_niefakturowane({"client_id": "c"}, [
+        linia("pt1", "KEBAB UDO", "r1", "KIRMIZI", 10, 15), linia("pt1", "KEBAB UDO", "r1", "KIRMIZI", 5, 30),
+        linia("pt1", "KEBAB UDO", "r2", "BEYAZ", 4, 20), linia("pt2", "KEBAB X", "r3", "INNA", 1, 20)])
+    lines, _ = build_wz_lines(_scal_pozycje_cennikowe(items), valued=False)
+
+    kurczak = "Kebab mrożony kurczak / Frozen kebab chicken"
+    assert [(l["name"], l.get("invoice_name"), l["qty"], l["total_kg"]) for l in lines] == [
+        ("KEBAB UDO KIRMIZI", kurczak, 15, 300.0), ("KEBAB UDO BEYAZ", kurczak, 4, 80.0),
+        ("KEBAB X INNA", None, 1, 20.0)]

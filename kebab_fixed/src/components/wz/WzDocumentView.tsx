@@ -111,7 +111,9 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
   // Tabela SCALA pozycje o tej samej nazwie/jm/cenie (np. „Kości z kurczaka"
   // z trzech partii = jedna pozycja z sumą kg) — rozbicie na partie daje
   // sekcja HDI pod spodem. Dane dokumentu zostają per partia.
-  const mergedLines: WzLine[] = scalPozycjeWz(doc.lines)
+  // WZ klienta z podziału wysyłki: pozycje jak na fakturze, zbiorczo wg mięsa
+  // (właściciel 24.12.2026); inna cena zostaje osobną pozycją.
+  const mergedLines: WzLine[] = scalPozycjeWz(doc.lines.map(l => (l.invoice_name ? { ...l, name: l.invoice_name } : l)))
 
   const pokazVat = doc.valued && maVat(doc.lines)
   const vat = podsumowanieVat(mergedLines)
@@ -190,7 +192,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
                   {/* Nazwa bez powtórzonego słowa (dokumenty sprzed poprawki mają
                       „KEBAB YAPRAK YAPRAK" w bazie) i bez wagi, która ma swoją kolumnę. */}
                   <td style={{ ...kd, ...lewa, whiteSpace: 'normal', textTransform: 'uppercase', fontWeight: 600, fontSize: '9pt' }}>
-                    {nazwaBezWagi(bezPowtorzonychSlow(l.name), l.kg_per_unit)}</td>
+                    {l.invoice_name ? <NazwaZFaktury n={l.invoice_name} /> : nazwaBezWagi(bezPowtorzonychSlow(l.name), l.kg_per_unit)}</td>
                   {kolumny.map(([k]) => (
                     <td key={k} style={k === 'd_ilosc' || k === 'd_razem_kg' ? { ...kd, fontWeight: 600, fontSize: '9pt' } : kd}>{kom[k]}</td>
                   ))}
@@ -242,6 +244,12 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
       </div>
     </div>
   )
+}
+
+/** „Kebab mrożony kurczak / Frozen kebab chicken” — polski pogrubiony, angielski pod spodem. */
+function NazwaZFaktury({ n }: { n: string }) {
+  const [polska, ...reszta] = n.split('/')
+  return <>{polska.trim()}{reszta.length > 0 && <div style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}>{reszta.join('/').trim()}</div>}</>
 }
 
 const wierszVat: CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 24, padding: '2px 0' }

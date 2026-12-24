@@ -249,6 +249,9 @@ def build_wz_lines(items: List[Dict[str, Any]], valued: bool) -> Tuple[List[Dict
             "price": None,
             "value": None,
         }
+        # Nazwa z faktury (WZ klienta z podziału) — po niej wydruk scala pozycje.
+        if it.get("invoice_name"):
+            line["invoice_name"] = it["invoice_name"]
         # `total_kg` podane WPROST wygrywa: pozycja zbiorcza WZ klienta scala
         # kilka gramatur, więc qty*kg_per_unit nie opisuje jej sumy
         # (10×15 kg + 9×30 kg = 420 kg przy qty 19 — żadna gramatura nie pasuje).

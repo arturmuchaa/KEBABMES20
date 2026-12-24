@@ -3446,6 +3446,8 @@ export const hdiApi = {
 // ─── WZ (Wydanie Zewnętrzne) ────────────────────────────────────
 export interface WzLine {
   name: string; qty: number; unit: string; price: number | null; value: number | null
+  /** Nazwa jak na fakturze („Kebab mrożony kurczak / Frozen kebab chicken”) — wydruk scala po niej pozycje. */
+  invoice_name?: string | null
   batch_no?: string | null
   kg_per_unit?: number | null   // waga 1 szt — pozycje FG wyceniane za kg
   vat_rate?: number | null      // stawka VAT w % — cecha POZYCJI, nie dokumentu
