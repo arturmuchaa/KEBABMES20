@@ -10,9 +10,15 @@ export async function wyslijPliki(pliki: File[]): Promise<void> {
     try { await navigator.share({ files: pliki, title: pliki.length === 1 ? pliki[0].name : 'Dokumenty' }) } catch (e) { if ((e as Error).name !== 'AbortError') throw new Error('Nie udało się wysłać plików') }
     return
   }
-  for (const plik of pliki) {
+  await pobierzPliki(pliki)
+}
+
+/** Każdy plik osobno do Pobranych. Przeglądarka w telefonie gubi pobrania uruchomione naraz, stąd odstęp. */
+export async function pobierzPliki(pliki: File[]): Promise<void> {
+  for (const [i, plik] of pliki.entries()) {
+    if (i) await new Promise(r => setTimeout(r, 500))
     const a = document.createElement('a'), u = URL.createObjectURL(plik)
-    a.href = u; a.download = plik.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10_000)
+    a.href = u; a.download = plik.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 30_000)
   }
 }
 

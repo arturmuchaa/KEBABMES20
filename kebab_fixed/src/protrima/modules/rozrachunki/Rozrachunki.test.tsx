@@ -29,7 +29,11 @@ describe('Rozrachunki — lista kontrahentów', () => {
   const setCmds = vi.fn()
   const mount = () => render(<AppCtx.Provider value={app}><RozrachunkiModule active setCtx={vi.fn()} setCmds={setCmds} /></AppCtx.Provider>)
   /** Tabela klientów — te same nazwy stoją też w „Do zrobienia”. */
-  const tabela = () => screen.findByRole('table', { name: 'Kontrahenci z saldami' })
+  const tabela = async () => {
+    // Szkielet wczytywania ma tę samą nazwę tabeli, więc czekamy na prawdziwe wiersze.
+    await waitFor(() => expect(nazwyWierszy().length).toBeGreaterThan(0))
+    return screen.getByRole('table', { name: 'Kontrahenci z saldami' })
+  }
   const nazwyWierszy = () => screen.getAllByRole('row').map(r => r.getAttribute('data-nazwa')).filter(Boolean)
   const wiersz = (nazwa: string) => screen.getAllByRole('row').find(r => r.getAttribute('data-nazwa') === nazwa) as HTMLElement
   afterEach(cleanup)
@@ -82,7 +86,18 @@ describe('Rozrachunki — lista kontrahentów', () => {
     expect(wiersze[1][0]).toContain('Klienci w złotówkach')
     expect(wiersze[1].slice(1)).toEqual(['17 700,00 złfaktury 15 300,00 zł WZ 2 400,00 zł', '15 300,00 złfaktury 15 300,00 zł WZ nic', 'nic', '900,00 złnadpłaty 350,00 zł'])
     expect(wiersze.length).toBe(2)
-    expect(sumy.textContent).not.toMatch(/≈|NBP/)
+  })
+
+  it('razem w złotówkach po kursie NBP: cały dług i zaległości; bez kursu uczciwa informacja; bez euro wiersza nie ma', async () => {
+    const p = SUROWA_LISTA.podsumowanie
+    api.lista.mockResolvedValue({ ...SUROWA_LISTA, podsumowanie: { ...p, kurs_eur: { kurs: 4.25, tabela: '217/A/NBP/2026', data: '2026-11-06' }, naleznosci_pln: 181102.73, po_terminie_pln: 81980.38 } })
+    mount(); await tabela()
+    const razem = () => screen.getByRole('table', { name: 'Sumy rozrachunków' }).querySelector('tfoot')
+    expect(razem()?.textContent).toBe('Razem w przeliczeniu na złotówki181 102,73 zł81 980,38 złEuro przeliczone na złotówki,kurs NBP 4,2500 z 06.11.2026')
+    cleanup(); api.lista.mockResolvedValue(SUROWA_LISTA); mount(); await tabela()
+    expect(razem()?.textContent).toMatch(/Kurs NBP jest teraz niedostępny/)
+    cleanup(); api.lista.mockResolvedValue({ ...SUROWA_LISTA, podsumowanie: { ...p, EUR: {} } }); mount(); await tabela()
+    expect(razem()).toBeNull()
   })
 
   it('sprzedaż: kg na faktury i na WZ, stosunek, obrót; wiek zaległości', async () => {

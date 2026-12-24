@@ -6,7 +6,7 @@
  * w Excelu biura: minus = klient winien, plus = nadpłata. Księgi WZ i FV
  * zawsze osobno.
  */
-import { kwota } from '@/features/rozliczenia/druk'
+import { dataPl, kwota } from '@/features/rozliczenia/druk'
 
 export type Ksiega = 'wz' | 'fv'
 export type Forma = 'gotowka' | 'przelew'
@@ -66,10 +66,17 @@ export interface Wylaczony { id: string; nazwa: string; nip: string; waluta: str
 
 export interface WzBezKontrahenta { id: string; numer: string; data: string; kwota: number; waluta: string; nabywca: string }
 
+/**
+ * Dług wszystkich klientów w złotówkach: złotówki + euro po średnim kursie NBP (liczy serwer).
+ * `kurs` null — NBP nie odpowiedział albo w euro nic nie ma; kwoty null — nie da się policzyć.
+ */
+export interface RazemPln { naleznosci: number | null; poTerminie: number | null; kurs: { kurs: number; tabela: string; data: string } | null }
+
 export interface ListaRozliczen {
   start: string
   /** Sumy per waluta (klucze: kody walut). */
   podsumowanie: Record<string, SumaWaluty>
+  razemPln: RazemPln
   kontrahenci: Kontrahent[]
   bezKontrahenta: WzBezKontrahenta[]
   /** Liczba dokumentów, wpłat i otwarć w innej walucie niż kontrahent (poza saldami). */
@@ -211,6 +218,16 @@ function mapujKontrahenta(r: Surowy): Kontrahent {
   }
 }
 
+const nNull = (v: unknown): number | null => (v == null || v === '' ? null : n(v))
+
+function mapujRazemPln(p: Surowy): RazemPln {
+  const k = obj(p.kurs_eur)
+  return {
+    naleznosci: nNull(p.naleznosci_pln), poTerminie: nNull(p.po_terminie_pln),
+    kurs: nNull(k.kurs) ? { kurs: n(k.kurs), tabela: s(k.tabela), data: s(k.data) } : null,
+  }
+}
+
 /** Klucz sumy waluty w `podsumowanie` (obok niego serwer kładzie `kurs_eur` i kwoty `*_pln`). */
 const KOD_WALUTY = /^[A-Z]{3}$/
 
@@ -220,6 +237,7 @@ export function mapujListe(raw: unknown): ListaRozliczen {
   return {
     start: s(r.start),
     podsumowanie: Object.fromEntries(Object.entries(p).filter(([w]) => KOD_WALUTY.test(w)).map(([w, v]) => [w, mapujSume(obj(v))])),
+    razemPln: mapujRazemPln(p),
     kontrahenci: tab(r.kontrahenci).map(mapujKontrahenta),
     bezKontrahenta: tab(r.bez_kontrahenta).map(d => ({
       id: s(d.id), numer: s(d.numer), data: s(d.data), kwota: n(d.kwota), waluta: s(d.waluta), nabywca: s(d.nabywca),
@@ -480,6 +498,12 @@ export function walutyPodsumowania(l: ListaRozliczen): string[] {
     .filter(([, v]) => [v.naleznosci, v.poTerminie, v.gotowkaWz, v.nadplaty, v.obrot].some(x => grosze(x) !== 0) || Math.round(v.kg * 1000) !== 0)
     .map(([w]) => w).sort()
 }
+
+/** Czy jest co przeliczać: ktoś jest winien w innej walucie niż złotówki. */
+export const jestDlugWWalucie = (l: ListaRozliczen) => walutyPodsumowania(l).some(w => w !== 'PLN' && znakSalda(l.podsumowanie[w].naleznosci) > 0)
+
+/** `kurs NBP 4,2512 z 23.12.2026` — skąd wzięła się kwota w złotówkach. */
+export const podpisKursu = (k: NonNullable<RazemPln['kurs']>) => `kurs NBP ${k.kurs.toFixed(4).replace('.', ',')}${k.data ? ` z ${dataPl(k.data)}` : ''}`
 
 /** Kontrahenci z kartoteki do dodania („+ Kontrahent”): bez tych, którzy już są na liście, i bez wyłączonych (wracają chipem). */
 export function kandydaciDoDodania<C extends { id: string; active?: boolean }>(klienci: C[], naLiscie: Array<{ id: string }>, wylaczeni: Array<{ id: string }>): C[] {

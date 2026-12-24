@@ -927,6 +927,8 @@ div.pstage { cursor: default; }
 .rr-sumyw :is(th, td) + :is(th, td) { border-left: 1px solid var(--line-soft); }
 .rr-sumyw tbody tr + tr > * { border-top: 1px solid var(--line-soft); }
 .rr-sumyw tbody th { font-weight: 600; font-size: var(--fs-lg); color: var(--ink-1); }
+.rr-sumyw tfoot tr > * { border-top: 2px solid var(--line); vertical-align: middle; }
+.rr-sumyw tfoot th { font-weight: 600; color: var(--ink-1); }
 .rr-sumyw .v { display: block; font-size: var(--fs-fig); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .rr-sumyw .v.rr-nic { font-size: var(--fs-xl); font-weight: 400; color: var(--ink-3); letter-spacing: 0; }
 .rr-sumyw .s { display: block; margin-top: 3px; font-size: var(--fs-sm); font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }

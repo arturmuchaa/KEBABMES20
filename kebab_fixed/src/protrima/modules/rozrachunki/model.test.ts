@@ -34,7 +34,7 @@ describe('mapujListe — nie gubi pól', () => {
       .kontrahenci[0]).toMatchObject({ innaWaluta: 3, stan: 'sprawdz_walute' })
   })
   it('pusta / uszkodzona odpowiedź → puste listy zamiast wyjątku', () => {
-    expect(mapujListe(null)).toEqual({ start: '', podsumowanie: {}, kontrahenci: [], bezKontrahenta: [], innaWaluta: 0, wylaczeni: [] })
+    expect(mapujListe(null)).toEqual({ start: '', podsumowanie: {}, razemPln: { naleznosci: null, poTerminie: null, kurs: null }, kontrahenci: [], bezKontrahenta: [], innaWaluta: 0, wylaczeni: [] })
   })
 })
 

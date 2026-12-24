@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react'
 import { useApp } from '../../shell/context'
 import { fakturySubiektApi } from '@/lib/api'
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
-import { dni, kilogramy, udzialFaktur, walutyPodsumowania, znakSalda, type Filtr, type Kontrahent, type ListaRozliczen, type SumaWaluty } from './model'
+import { dni, jestDlugWWalucie, kilogramy, podpisKursu, udzialFaktur, walutyPodsumowania, znakSalda, type Filtr, type Kontrahent, type ListaRozliczen, type SumaWaluty } from './model'
 import { useZapis } from './wspolne'
 
 /** Data za tydzień jako `31.12` — „powinno wpłynąć do”. */
@@ -50,8 +50,23 @@ export function Najwazniejsze({ l, dzis, okres }: { l: ListaRozliczen; dzis: str
             )
           })}
         </tbody>
+        {jestDlugWWalucie(l) && <tfoot><RazemWZlotowkach l={l} /></tfoot>}
       </table>
     </div>
+  )
+}
+
+/** Wszystko razem w złotówkach po kursie NBP — jedna liczba dla szefa, wyraźnie jako przeliczenie. */
+function RazemWZlotowkach({ l }: { l: ListaRozliczen }) {
+  const { naleznosci, poTerminie, kurs } = l.razemPln
+  return (
+    <tr>
+      <th scope="row">Razem w przeliczeniu na złotówki</th>
+      {naleznosci == null || poTerminie == null || !kurs
+        ? <td colSpan={4}><span className="s">Kurs NBP jest teraz niedostępny, więc nie da się przeliczyć euro.</span></td>
+        : <><td><span className="v">{kwota(naleznosci, 'PLN')}</span></td><td><span className={`v${znakSalda(poTerminie) > 0 ? ' crit-ink' : ''}`}>{kwota(poTerminie, 'PLN')}</span></td>
+          <td colSpan={2}><span className="s">Euro przeliczone na złotówki,<br />{podpisKursu(kurs)}</span></td></>}
+    </tr>
   )
 }
 
