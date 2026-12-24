@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronLeft, FileText, Home, LogOut, Package, ShoppingCart } from 'lucide-react'
+import { ChevronLeft, Home, LogOut, Package, ShoppingCart, Truck } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { Logo } from '../brand/Logo'
 import { OrdersProvider, useOrders } from '../data/store'
@@ -7,21 +7,27 @@ import { Dzis } from './Dzis'
 import { Dokumenty } from './Dokumenty'
 import { Magazyn } from './Magazyn'
 import { ListaZamowien, Zamowienie } from './Zamowienia'
+import { Wyjazd } from './Wyjazd'
+import { Wyjazdy } from './Wyjazdy'
 
 /**
- * PROTRIMA na telefon (właściciel 24.12.2026) — SAM PODGLĄD: żaden ekran niczego nie zapisuje.
+ * PROTRIMA na telefon (właściciel 24.12.2026): podgląd zakładu i przygotowanie dokumentów do wyjazdu.
+ * Zapisuje wyłącznie ekran `Wyjazd`, tą samą logiką co okno w biurze.
  * Ekran wynika z adresu (#/…), więc „wstecz” w telefonie działa jak w każdej aplikacji.
  */
 const ZAKLADKI = [
   { id: 'dzis', nazwa: 'Dziś', Ikona: Home },
   { id: 'zamowienia', nazwa: 'Zamówienia', Ikona: ShoppingCart },
+  { id: 'wyjazdy', nazwa: 'Wyjazdy', Ikona: Truck },
   { id: 'magazyn', nazwa: 'Magazyn', Ikona: Package },
-  { id: 'dokumenty', nazwa: 'Dokumenty', Ikona: FileText },
 ] as const
+/** Ekrany otwierane z innych: zakładka, pod którą leżą, i tytuł. */
+const PODEKRANY: Record<string, { z: string; t: string }> = { zamowienie: { z: 'zamowienia', t: 'Zamówienie' }, wyjazd: { z: 'wyjazdy', t: 'Do wyjazdu' }, dokumenty: { z: 'wyjazdy', t: 'Wystawione dokumenty' } }
 
 export function czytajAdres(hash: string): { ekran: string; id?: string } {
   const [ekran, id] = hash.replace(/^#\/?/, '').split('/')
-  if (ekran === 'zamowienie' && id) return { ekran, id: decodeURIComponent(id) }
+  if ((ekran === 'zamowienie' || ekran === 'wyjazd') && id) return { ekran, id: decodeURIComponent(id) }
+  if (ekran === 'dokumenty') return { ekran }
   return { ekran: ZAKLADKI.some(z => z.id === ekran) ? ekran : 'dzis' }
 }
 
@@ -51,25 +57,27 @@ function Wyloguj() {
 function Ekrany() {
   const { ekran, id } = useAdres()
   const { error, stamp, byId } = useOrders()
-  const zakladka = ekran === 'zamowienie' ? 'zamowienia' : ekran
-  const tytul = ekran === 'zamowienie' ? byId(id!)?.no ?? 'Zamówienie' : ZAKLADKI.find(z => z.id === ekran)!.nazwa
+  const pod = PODEKRANY[ekran], zakladka = pod?.z ?? ekran
+  const tytul = (ekran === 'zamowienie' && byId(id!)?.no) || pod?.t || ZAKLADKI.find(z => z.id === ekran)!.nazwa
   return (
-    <div className="t-app">
+    <div className={`t-app${ekran === 'wyjazd' ? ' bez-zakladek' : ''}`}>
       <header className="t-gora">
-        {ekran === 'zamowienie' && <button type="button" className="t-ikona" aria-label="Wróć" onClick={() => { if (history.length > 1) history.back(); else location.hash = '#/zamowienia' }}><ChevronLeft size={24} /></button>}
-        <h1>{tytul}</h1><Wyloguj />
+        {pod && <button type="button" className="t-ikona" aria-label="Wróć" onClick={() => { if (history.length > 1) history.back(); else location.hash = `#/${pod.z}` }}><ChevronLeft size={24} /></button>}
+        {ekran === 'dzis' ? <h1 className="t-znak"><Logo height={25} mono /></h1> : <h1>{tytul}</h1>}<Wyloguj />
       </header>
       {error && <div className="t-blad" role="alert">Brak połączenia z serwerem.{stamp ? ` Widać stan z ${stamp.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.` : ''}</div>}
       <main>
         {ekran === 'dzis' && <Dzis />}
         {ekran === 'zamowienia' && <ListaZamowien />}
         {ekran === 'zamowienie' && <Zamowienie id={id!} />}
+        {ekran === 'wyjazdy' && <Wyjazdy />}
+        {ekran === 'wyjazd' && <Wyjazd kursId={id!} />}
         {ekran === 'magazyn' && <Magazyn />}
         {ekran === 'dokumenty' && <Dokumenty />}
       </main>
-      <nav className="t-dol" aria-label="Ekrany">
+      {ekran !== 'wyjazd' && <nav className="t-dol" aria-label="Ekrany">
         {ZAKLADKI.map(({ id: z, nazwa, Ikona }) => <a key={z} href={`#/${z}`} aria-current={z === zakladka ? 'page' : undefined}><Ikona size={22} aria-hidden="true" />{nazwa}</a>)}
-      </nav>
+      </nav>}
     </div>
   )
 }
@@ -92,7 +100,7 @@ function Logowanie({ blad: start }: { blad?: string }) {
   }
   return (
     <form className="t-log" onSubmit={wyslij}>
-      <Logo height={34} />
+      <div className="t-log-znak"><Logo height={44} mono /></div>
       <label>Login<input id="login" autoComplete="username" autoCapitalize="none" autoCorrect="off" value={login} onChange={e => setLogin(e.target.value)} /></label>
       <label>Hasło<input id="haslo" type="password" autoComplete="current-password" value={haslo} onChange={e => setHaslo(e.target.value)} /></label>
       {blad && <div className="t-blad" role="alert">{blad}</div>}

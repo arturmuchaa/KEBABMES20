@@ -48,7 +48,7 @@ function Wyrob() {
   const w = useMemo(() => zbierzWyrob(stock), [stock])
   if (!w.length) return <p className="t-czeka">{loading ? 'Wczytuję…' : 'Magazyn wyrobu jest pusty'}</p>
   return <section className="t-p"><h2>Razem<b>{kg(w.reduce((a, x) => a + x.kg, 0))}</b></h2>
-    {w.map(x => <div key={`${x.p.id}`} className="t-poz"><span className="t-l"><b>{num(x.szt)} × {x.p.kgPerUnit.toLocaleString('pl-PL')} kg</b><b className="nw">{kg(x.kg)}</b></span>
-      <span className="t-rec">{x.p.recipe}</span><span className="t-tagi"><Rodzaj p={x.p.product} /><Tuleja n={x.p.packaging} /></span>
+    {w.map(x => <div key={`${x.p.id}`} className="t-poz"><span className="t-l"><b>{x.p.recipe}</b><b className="nw">{kg(x.kg)}</b></span>
+      <span className="t-ile">{num(x.szt)} szt. po {x.p.kgPerUnit.toLocaleString('pl-PL')} kg</span><span className="t-tagi"><Rodzaj p={x.p.product} /><Tuleja n={x.p.packaging} /></span>
       <small>{x.wolne ? `wolne ${ile(x.wolne, 'sztuka', 'sztuki', 'sztuk')}` : 'wszystko dla zamówień'}</small></div>)}</section>
 }

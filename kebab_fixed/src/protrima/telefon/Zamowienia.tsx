@@ -5,6 +5,9 @@ import { useOrders } from '../data/store'
 import { ile } from '../data/tekst'
 import { PozycjePalety, Rodzaj, Tuleja } from '../modules/orders/tabs/KafelPalety'
 import { pctPokrycia, poziomPokrycia } from '../ui/Meters'
+import { useAuth } from '@/features/auth/AuthContext'
+import { kluczPrzed } from '../modules/wysylki/kurs'
+import { adresWyjazdu } from './Wyjazdy'
 
 const KOLEJNOSC: Bucket[] = ['overdue', 'today', 'tomorrow', 'week', 'later', 'nodate', 'closed']
 const FILTRY = [['otwarte', 'Otwarte'], ['braki', 'Z brakami'], ['zamkniete', 'Zakończone']] as const
@@ -51,6 +54,7 @@ function Wiersz({ o, m }: { o: Order; m: Metrics }) {
 
 export function Zamowienie({ id }: { id: string }) {
   const { byId, loading } = useOrders()
+  const { user } = useAuth()
   const o = byId(id)
   if (!o) return <p className="t-czeka">{loading ? 'Wczytuję…' : 'Nie ma takiego zamówienia'}</p>
   const m = computeMetrics(o), e = etapZamowienia(o, m)
@@ -59,7 +63,8 @@ export function Zamowienie({ id }: { id: string }) {
       <p>{e.tekst}{e.szczegol ? `, ${e.szczegol}` : ''}</p>
       {!isClosed(o) && <p className={m.bucket === 'overdue' ? 'zle' : ''}>Wyjazd: {dueText(o)}</p>}
       <dl><div><dt>Zamówiono</dt><dd>{kg(m.orderedKg)}</dd></div><div><dt>Pokrycie</dt><dd className={poziomPokrycia(m.coverPct)}>{pctPokrycia(m.coverPct)}%</dd></div><div><dt>Brakuje</dt><dd>{m.missingKg && !isClosed(o) ? kg(m.missingKg) : '0 kg'}</dd></div></dl>
-      {o.notes && <p className="t-uwagi">{o.notes}</p>}</section>
+      {o.notes && <p className="t-uwagi">{o.notes}</p>}
+      {!isClosed(o) && o.status !== 'draft' && <a className="t-glowny" href={adresWyjazdu(kluczPrzed(o.id))}>{user?.role === 'podglad' ? 'Dokumenty wyjazdu' : 'Przygotuj do wyjazdu'}</a>}</section>
     <section className="t-p" aria-label="Pozycje"><h2>Pozycje<small>{ile(o.lines.length, 'pozycja', 'pozycje', 'pozycji')}, {num(m.orderedQty)} szt.</small></h2>
       {o.lines.map(l => <Pozycja key={l.id} l={l} zamkniete={isClosed(o)} />)}</section>
     <Palety o={o} />
@@ -68,8 +73,8 @@ export function Zamowienie({ id }: { id: string }) {
 
 function Pozycja({ l, zamkniete }: { l: Line; zamkniete: boolean }) {
   const brak = zamkniete ? 0 : lineMissing(l)
-  return <div className="t-poz"><span className="t-l"><b>{num(l.qty)} × {l.kgPerUnit.toLocaleString('pl-PL')} kg</b><b className="nw">{kg(l.qty * l.kgPerUnit)}</b></span>
-    <span className="t-rec">{l.recipe}</span>
+  return <div className="t-poz"><span className="t-l"><b>{l.recipe}</b><b className="nw">{kg(l.qty * l.kgPerUnit)}</b></span>
+    <span className="t-ile">{num(l.qty)} szt. po {l.kgPerUnit.toLocaleString('pl-PL')} kg</span>
     <span className="t-tagi"><Rodzaj p={l.product} /><Tuleja n={l.packaging} />{l.usluga && <span className="tul">usługa</span>}</span>
     {!zamkniete && <small>{brak ? <em>brakuje {num(brak)} z {num(l.qty)} szt.</em> : <span className="dobrze">komplet</span>}</small>}</div>
 }

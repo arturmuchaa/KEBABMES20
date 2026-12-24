@@ -33,7 +33,7 @@ export function useFakturyKursu(kursId: string, active: boolean) {
   }, [active, trwa, odswiez])
   return { lista, stan, odswiez }
 }
-type Faktury = ReturnType<typeof useFakturyKursu>
+export type Faktury = ReturnType<typeof useFakturyKursu>
 
 export function StanSubiektaChip({ stan, onZmiana }: { stan: StanSubiekta | null; onZmiana: () => Promise<void> }) {
   const [okno, setOkno] = useState(false)

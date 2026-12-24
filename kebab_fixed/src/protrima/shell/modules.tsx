@@ -77,7 +77,7 @@ export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
  *  żeby biuro nie dostawało ekranów, które odmówią mu dostępu. */
-export const dostepnyDla = (key: string, rola: 'admin' | 'office' | null | undefined) =>
+export const dostepnyDla = (key: string, rola: 'admin' | 'office' | 'podglad' | null | undefined) =>
   !ALL_MODULES.find(m => m.key === key)?.admin || rola === 'admin'
 
 /** Gdzie część pracy danego modułu da się już zrobić w PROTRIMA — drogowskaz na zaślepce. */

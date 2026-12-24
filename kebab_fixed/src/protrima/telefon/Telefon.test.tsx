@@ -1,17 +1,26 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { mapClientOrder } from '@/lib/api'
 import { mapujZamowienie } from '../data/mapuj'
 
 const st = vi.hoisted(() => ({ orders: [] as unknown[], stock: [] as unknown[] }))
 vi.mock('../data/store', () => ({ OrdersProvider: ({ children }: { children: React.ReactNode }) => children,
-  useOrders: () => ({ orders: st.orders, stock: st.stock, loading: false, error: null, stamp: new Date(), byId: (id: string) => (st.orders as Array<{ id: string }>).find(o => o.id === id) }) }))
+  useOrders: () => ({ orders: st.orders, stock: st.stock, loading: false, error: null, stamp: new Date(), refresh: () => Promise.resolve(), byId: (id: string) => (st.orders as Array<{ id: string }>).find(o => o.id === id) }) }))
+const przed = vi.hoisted(() => ({ get: vi.fn(), wystaw: vi.fn(), rozklad: vi.fn() }))
+vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), przedZaladunkiemApi: przed,
+  zaladunkiApi: { doWydruku: () => Promise.resolve([{ id: 'k1', plate: 'KR 5', klienci: ['AUTO TEST'], doWystawienia: true }]) },
+  hdiApi: { list: () => Promise.resolve([]), pdfUrl: (id: string) => `/hdi/${id}` },
+  carriersApi: { list: () => Promise.resolve([{ id: 'p1', name: 'TRANS TEST', defaultPlate: 'KR 1' }]) },
+  vatUeApi: { sprawdzKlienta: () => Promise.resolve({ clientId: 'c1', status: 'aktywny' }) },
+  fakturySubiektApi: { kurs: () => Promise.resolve([]), stan: () => Promise.resolve({ wlaczone: true, skonfigurowany: true, polaczony: true }), pdfUrl: (id: string) => `/fv/${id}` } }))
+vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => {} }))
 const auth = vi.hoisted(() => ({ user: null as unknown }))
 vi.mock('@/features/auth/AuthContext', () => ({ useAuth: () => ({ user: auth.user, loading: false, loginOffice: vi.fn(), logout: vi.fn() }) }))
 import { czytajAdres, Telefon } from './Telefon'
 import { zbierzWyrob } from './Magazyn'
+import { kompletDlaKlienta } from './Wyjazd'
 
 const zam = (id: string, klient: string, status = 'confirmed') => mapujZamowienie(mapClientOrder({ id, order_no: `T/Z/${id}`, client_name: klient, status, lines: ['a', 'b'].map(l => ({
   id: id + l, qty: 45, kg_per_unit: 10, recipe_id: 'k', recipe_name: 'KIRMIZI', product_type_name: 'KEBAB UDO 100%', packaging_name: 'KARTON 50CM', usluga: l === 'b' })) }),
@@ -39,11 +48,44 @@ describe('PROTRIMA na telefon', () => {
   })
   it('zamówienie: pozycje osobno, na palecie razem 90 × 10 kg', () => {
     location.hash = '#/zamowienie/1'; render(<Telefon />)
-    expect(tekst(screen.getByRole('region', { name: 'Pozycje' })).match(/45 × 10 kg/g)).toHaveLength(2)
+    expect(tekst(screen.getByRole('region', { name: 'Pozycje' })).match(/45 szt\. po 10 kg/g)).toHaveLength(2)
     expect(tekst(screen.getByRole('region', { name: 'Palety' }))).toContain('90 × 10 kg KIRMIZI')
   })
   it('wyrób gotowy zebrany po rodzaju, wolne sztuki osobno', () => {
     const p = { product: 'UDO', recipe: 'R', kgPerUnit: 10, packaging: 'K', status: 'stock' }
     expect(zbierzWyrob([{ ...p, id: '1', qty: 5 }, { ...p, id: '2', qty: 3, orderNo: 'Z/1' }, { ...p, id: '3', qty: 2, status: 'blocked' }] as never).map(x => [x.szt, x.wolne, x.kg])).toEqual([[10, 5, 100]])
+  })
+
+  const POZ = { order_id: '1', order_no: 'T/Z/1', client_id: 'c1', client_name: 'ŁOŚ TEST', wz_status: 'do_wystawienia', kg_zaladowane: 900, kg_usluga: 0, zaladowano: [], wz: [], hdi: [], cmr: [] }
+  const KURS = { id: 'przed:1', plate: '', finished_at: null, printed_at: null, przeszkoda: null, kurs_id: null, transport: null, pozycje: [POZ] }
+  it('wyjazdy: auto po załadunku i zamówienia do przygotowania', async () => {
+    location.hash = '#/wyjazdy'; render(<Telefon />)
+    expect(tekst(await screen.findByRole('region', { name: 'Auta po załadunku' }))).toContain('wystaw dokumenty')
+    expect(screen.getByRole('link', { name: /ŁOŚ TEST/ }).getAttribute('href')).toBe('#/wyjazd/przed%3A1')
+  })
+  it('dokumenty przed wyjazdem: pyta, potem wystawia tak samo jak biuro', async () => {
+    przed.get.mockResolvedValue(KURS); przed.wystaw.mockResolvedValue({}); przed.wystaw.mockClear()
+    location.hash = '#/wyjazd/przed%3A1'; render(<Telefon />)
+    fireEvent.change(await screen.findByLabelText('Nr faktury, ŁOŚ TEST'), { target: { value: 'FS 1' } })
+    await screen.findByRole('option', { name: 'TRANS TEST' }); fireEvent.change(screen.getByLabelText('Przewoźnik', { selector: 'select' }), { target: { value: 'p1' } })
+    await screen.findByRole('button', { name: /Wystaw fakturę w Subiekcie/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Wystaw dokumenty' })); expect(przed.wystaw).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Wystaw' }))
+    await waitFor(() => expect(przed.wystaw).toHaveBeenCalledWith('1', { cel_kg: 900, invoice_no: 'FS 1', hdi_fv: true }, expect.objectContaining({ carrier_id: 'p1', plate: 'KR 1' })))
+  })
+  it('konto „tylko podgląd” widzi dokumenty, ale nie ma czym ich wystawić', async () => {
+    auth.user = { kind: 'office', role: 'podglad' }; przed.get.mockResolvedValue(KURS); location.hash = '#/wyjazd/przed%3A1'; render(<Telefon />)
+    await screen.findByRole('region', { name: 'Odbiorca ŁOŚ TEST' })
+    expect(screen.queryByRole('button', { name: 'Wystaw dokumenty' })).toBeNull(); expect(screen.queryByRole('button', { name: /Subiekcie/ })).toBeNull()
+  })
+  it('komplet do wysłania: tylko ten klient, bez wewnętrznego WM, faktura raz', () => {
+    const k = kompletDlaKlienta({ ...POZ, wz: [{ id: 'm', number: 'WM/1', doc_series: 'WM' }, { id: 'w', number: 'WZ/1', doc_series: 'WZ' }], faktura: { id: 'f', number: 'FS 1' } })
+    expect(k.map(x => [x.numer, x.kopie])).toEqual([['WZ/1', 1], ['FS 1', 1]])
+  })
+  it('kilku klientów na dokumentach: wiersz na klienta, szczegóły po dotknięciu', async () => {
+    przed.get.mockResolvedValue({ ...KURS, pozycje: [POZ, { ...POZ, order_id: '2', client_id: 'c2', client_name: 'INNY TEST' }] }); location.hash = '#/wyjazd/przed%3A1'; render(<Telefon />)
+    const w = await screen.findByRole('region', { name: 'Odbiorca INNY TEST' })
+    expect(tekst(w)).toContain('całość na fakturę, brak numeru'); expect(within(w).queryByRole('textbox')).toBeNull()
+    fireEvent.click(within(w).getByRole('button')); expect(within(w).getByLabelText('Nr faktury, INNY TEST')).toBeTruthy()
   })
 })
