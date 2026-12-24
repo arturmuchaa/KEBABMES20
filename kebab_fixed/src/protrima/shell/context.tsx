@@ -84,7 +84,7 @@ export function relRect(el: Element, app: HTMLElement | null, scale: number) {
 // ─── Menu kontekstowe / rozwijane ─────────────────────────────────────────
 export interface MenuItem { label?: React.ReactNode; icon?: React.ReactNode; kbd?: string; danger?: boolean; /** Dymek — np. powód wyszarzenia. */ tip?: string; onSelect?: () => void; header?: string; sep?: boolean; disabled?: boolean; checked?: boolean }
 
-export function Menu({ anchor, items, onClose, align = 'left', onLeft, onRight }: { anchor: Element; items: MenuItem[]; onClose: () => void; align?: 'left' | 'right'; onLeft?: () => void; onRight?: () => void }) {
+export function Menu({ anchor, items, onClose, align = 'left', onLeft, onRight }: { anchor: Element; items: MenuItem[]; onClose: () => void; align?: 'left' | 'right' | 'bok'; onLeft?: () => void; onRight?: () => void }) {
   const { appRef, scale } = useApp()
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -96,6 +96,8 @@ export function Menu({ anchor, items, onClose, align = 'left', onLeft, onRight }
     left = Math.max(8, Math.min(left, r.appW - w - 8))
     let top = r.bottom + 4
     if (top + h > r.appH - 8) top = Math.max(8, r.top - h - 4)
+    // „bok”: obok zaczepu (zwinięta nawigacja), a nie pod nim — nie zasłania kolejnych pozycji.
+    if (align === 'bok') { left = Math.min(r.right + 6, r.appW - w - 8); top = Math.max(8, Math.min(r.top, r.appH - h - 8)) }
     setPos({ left, top })
     ref.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus()
   }, [anchor, align, appRef, scale])

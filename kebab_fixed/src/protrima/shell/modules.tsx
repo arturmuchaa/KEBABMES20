@@ -27,7 +27,7 @@ export const AREAS: AreaDef[] = [
     { key: 'plan-produkcji', label: 'Plan produkcji', icon: ClipboardList, info: ['Plan dnia z palet w chłodni — końcówki i najdłużej leżące najpierw', 'Kebab mix z palet każdego składnika, pozycje z końcówek (PM)', 'Etykiety sztuk i końcówek, karta dla kierownika, bilans strat'] },
     { key: 'karty-pk', label: 'Karty produkcji (HACCP)', icon: ClipboardCheck },
     { key: 'etykiety', label: 'Etykiety', icon: Tags, info: ['Szablony etykiet kebabów: A4 z PDF i Zebra z ZebraDesigner', 'Pola przeciągane myszą: waga, partia, daty, QR', 'Przypisanie do klienta, rodzaju i receptury'] },
-    { key: 'planowanie', label: 'Planowanie', icon: CalendarDays, info: ['Masowanie i produkcja na kilka dni z zamówień i dat wyjazdu', 'Kalendarz pracy działów, szkice planów, zagrożenia', 'Wykonanie planu za 7 i 30 dni'] },
+    { key: 'planowanie', label: 'Planer', icon: CalendarDays, info: ['Masowanie i produkcja na kilka dni z zamówień i dat wyjazdu', 'Kalendarz pracy działów, szkice planów, zagrożenia', 'Wykonanie planu za 7 i 30 dni'] },
     { key: 'zamkniecie-dnia', label: 'Zamknięcie dnia', icon: MoonStar, info: ['Wieczorem: reszta przyprawionego per partia i ubytek', 'Plany, masowanie, rozbiór i załadunki w toku'] },
     { key: 'bilans-dnia', label: 'Bilans dnia', icon: Scale, info: ['Ile kg przeszło przez rozbiór, masowanie i produkcję', 'Ubytek na każdym etapie i strata receptur z 30 dni'] },
     { key: 'plan-masowania', label: 'Plan masowania', icon: Layers, info: ['Kolejka dnia dla masowni z partiami mięsa (FEFO)', 'Potrzeby z zamówień i braki przypraw', 'Potwierdzanie wykonania, wydruk dla operatora'] },
@@ -98,12 +98,20 @@ export const moduleDef = (key: string) => ALL_MODULES.find(m => m.key === key)
 export const areaOf = (key: string) => AREAS.find(a => a.modules.some(m => m.key === key))
 
 /**
- * Nawigacja boczna: płaska, bez rozwijania — tylko moduły używane codziennie.
- * Pozostałe są w menu „Narzędzia" i w wyszukiwarce (Ctrl+K).
+ * Nawigacja boczna: same działy (właściciel 24.12.2026: „tam taki bałagan, a jeszcze masa działów dojdzie”).
+ * Dział z jednym modułem otwiera go od razu, pozostałe się rozwijają — naraz jeden.
+ * Nowy moduł dopisujemy do działu; nowa pozycja na wierzchu tylko, gdy to naprawdę nowy dział.
  */
-export const NAV_SECTIONS: Array<{ label: string; keys: string[] }> = [
-  { label: 'Sprzedaż', keys: ['zamowienia', 'kontrahenci', 'wysylki', 'dokumenty', 'rozrachunki', 'saldo-palet'] },
-  { label: 'Produkcja', keys: ['planowanie', 'zamkniecie-dnia', 'bilans-dnia', 'plan-produkcji', 'karty-pk', 'plan-masowania', 'rozbior', 'masowanie', 'realizacja', 'receptury', 'etykiety'] },
-  { label: 'Magazyn', keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inwentaryzacja'] },
-  { label: 'Jakość i analiza', keys: ['sledzenie', 'wycofanie', 'haccp', 'raporty'] },
+export interface NavDzial { label: string; icon: LucideIcon; keys: string[] }
+export const NAV_DZIALY: NavDzial[] = [
+  { label: 'Zamówienia', icon: ShoppingCart, keys: ['zamowienia'] },
+  { label: 'Klienci', icon: Building2, keys: ['kontrahenci', 'rozrachunki', 'saldo-palet'] },
+  { label: 'Wysyłka', icon: Truck, keys: ['wysylki', 'dokumenty'] },
+  { label: 'Planowanie', icon: CalendarRange, keys: ['planowanie', 'plan-masowania', 'plan-produkcji'] },
+  { label: 'Produkcja', icon: Factory, keys: ['rozbior', 'masowanie', 'realizacja', 'bilans-dnia', 'zamkniecie-dnia'] },
+  { label: 'Magazyn', icon: Warehouse, keys: ['przyjecia', 'surowce', 'magazyn-wg', 'palety', 'inwentaryzacja'] },
+  { label: 'Receptury i etykiety', icon: BookOpen, keys: ['receptury', 'etykiety'] },
+  { label: 'Jakość', icon: ShieldCheck, keys: ['karty-pk', 'sledzenie', 'wycofanie', 'haccp'] },
+  { label: 'Raporty', icon: FileBarChart, keys: ['raporty'] },
 ]
+export const dzialModulu = (key: string) => NAV_DZIALY.find(d => d.keys.includes(key))

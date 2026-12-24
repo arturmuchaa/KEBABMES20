@@ -52,7 +52,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
 
   return (
     <>
-      <CommandBar title="Planowanie" count="masowanie i produkcja na najbliższe dni — z zamówień i dat wyjazdu" cmds={cmds} />
+      <CommandBar title="Planer" count="masowanie i produkcja na najbliższe dni — z zamówień i dat wyjazdu" cmds={cmds} />
       {widok === 'kalendarz'
         ? <KalendarzMiesiaca onZmiana={wczytaj} />
         : (
