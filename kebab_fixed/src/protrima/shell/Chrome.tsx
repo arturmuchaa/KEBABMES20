@@ -203,7 +203,7 @@ export function Nav({ current, onOpen, badges, collapsed, onToggle }: {
     if (d.keys.length === 1) {
       const k = d.keys[0], jest = wProtrima(k)
       return (
-        <button key={d.label} className={`nav-item${jest ? '' : ' ext'}`} aria-current={current === k ? 'page' : undefined} onClick={() => onOpen(k)}
+        <button key={d.label} className={`nav-item${jest ? '' : ' ext'}`} aria-label={collapsed ? d.label : undefined} aria-current={current === k ? 'page' : undefined} onClick={() => onOpen(k)}
           data-tip={[collapsed && d.label, !jest && stary].filter(Boolean).join('\n') || undefined}>
           <Icon size={17} /><span className="t">{d.label}</span>{licznik(d.keys) ?? (!jest && znakStary)}
         </button>
@@ -212,7 +212,7 @@ export function Nav({ current, onOpen, badges, collapsed, onToggle }: {
     const rozwiniety = !collapsed && otwarty === d.label
     return (
       <div key={d.label} className={`nav-dzial${rozwiniety ? ' otw' : ''}`}>
-        <button className={`nav-item${tu ? ' tu' : ''}`} aria-expanded={collapsed ? wysuwka?.d === d : rozwiniety} aria-haspopup={collapsed ? 'menu' : undefined}
+        <button className={`nav-item${tu ? ' tu' : ''}`} aria-label={collapsed ? d.label : undefined} aria-expanded={collapsed ? wysuwka?.d === d : rozwiniety} aria-haspopup={collapsed ? 'menu' : undefined}
           data-tip={collapsed && !wysuwka ? d.label : undefined}
           onClick={e => { const el = e.currentTarget; if (collapsed) setWysuwka(w => w?.d === d ? null : { d, el }); else setOtwarty(o => o === d.label ? null : d.label) }}>
           <Icon size={17} /><span className="t">{d.label}</span>{!rozwiniety && licznik(d.keys)}<ChevronDown className="nav-strz" size={14} aria-hidden="true" />
@@ -233,7 +233,7 @@ export function Nav({ current, onOpen, badges, collapsed, onToggle }: {
   return (
     <aside className="nav" aria-label="Moduły">
       <div className="nav-scroll">
-        <button className="nav-item" aria-current={current === 'pulpit' ? 'page' : undefined} onClick={() => onOpen('pulpit')} data-tip={collapsed ? 'Pulpit zakładu' : undefined}>
+        <button className="nav-item" aria-label={collapsed ? 'Pulpit zakładu' : undefined} aria-current={current === 'pulpit' ? 'page' : undefined} onClick={() => onOpen('pulpit')} data-tip={collapsed ? 'Pulpit zakładu' : undefined}>
           <LayoutGrid size={17} /><span className="t">Pulpit zakładu</span>
         </button>
         {NAV_DZIALY.map(dzial)}
