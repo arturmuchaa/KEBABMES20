@@ -2359,6 +2359,13 @@ _DDL: list[str] = [
         odpowiedz   BOOLEAN NOT NULL DEFAULT false,
         powod       TEXT NOT NULL DEFAULT ''
     )""",
+    # Roboczy stan klientów na 1.01.2027 — do „Zacznij” nie wchodzi do żadnego salda.
+    """CREATE TABLE IF NOT EXISTS rozl_nowy_rok (
+        client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE,
+        dane      JSONB NOT NULL,
+        zapisano  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        zapisal   TEXT NOT NULL DEFAULT ''
+    )""",
     # Biuro nacisnęło „Pobierz z Subiekta”: program raz otworzy Subiekta, gdy jest zamknięty.
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS kwoty_prosba_at TIMESTAMPTZ",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.

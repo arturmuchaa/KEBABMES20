@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from app.config import settings
+from app.services import rozliczenia_nowy_rok as nowy_rok
 from app.services import rozliczenia_service as svc
 from app.services import rozliczenia_wz as wz
 from app.services.pdf_render import render_url_to_pdf
@@ -108,6 +109,23 @@ def ustaw_ustawienia(body: Dict[str, Any], request: Request):
     # przesunęłaby saldo otwarcia wszystkich klientów. Zmienia ją tylko
     # administrator skryptem (`rozliczenia_wz.ustaw_date_startu`).
     raise HTTPException(403, "Data startu rozliczeń jest zablokowana")
+
+
+@router.get("/nowy-rok")
+def nowy_rok_stan():
+    """Roboczy stan klientów na 1 stycznia 2027 (dokumenty podstawione z programu)."""
+    return nowy_rok.stan()
+
+
+@router.put("/nowy-rok/{client_id}")
+def nowy_rok_zapisz(client_id: str, body: Dict[str, Any], request: Request):
+    """`{odcisk, dokumenty: [{id?, ksiega, numer, data, termin?, zostalo}], nadplata: {wz, fv}}`."""
+    return nowy_rok.zapisz(client_id, body, _kto(request))
+
+
+@router.post("/nowy-rok/zacznij")
+def nowy_rok_zacznij(request: Request):
+    return nowy_rok.zacznij(_kto(request))
 
 
 @router.get("/klient/{client_id}")

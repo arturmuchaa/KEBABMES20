@@ -3584,7 +3584,32 @@ const rozlQuery = (q: Record<string, string | undefined>) => {
   return s ? `?${s}` : ''
 }
 
+/** Dokument w stanie na 1 stycznia; `zostalo` null — trzeba wpisać. */
+export interface DokNowyRok {
+  id: string; ksiega: KsiegaRozliczen; numer: string; data: string; termin: string
+  kwota: number | null; zostalo: number | null
+  /** Dopisany ręcznie (nie ma go w programie). */
+  reczny: boolean
+  /** Doszedł albo zmienił się po zapisaniu klienta. */
+  nowy: boolean
+}
+export interface KlientNowyRok {
+  id: string; nazwa: string; waluta: 'PLN' | 'EUR'; termin_wz: number; termin_fv: number
+  stan: 'czeka' | 'wpisany' | 'sprawdz'; odcisk: string
+  dokumenty: DokNowyRok[]; nadplata: Record<KsiegaRozliczen, number>; inna_waluta: string[]
+}
+export interface StanNowyRok {
+  start: string; rozpoczety: boolean; mozna_zaczac: boolean; bez_kontrahenta: string[]; klienci: KlientNowyRok[]
+}
+
 export const rozliczeniaApi = {
+  /** Stan klientów na 1 stycznia 2027 — roboczy, dopóki biuro nie zacznie nowego roku. */
+  nowyRok: () => get<StanNowyRok>('/rozliczenia/nowy-rok'),
+  zapiszNowyRok: (clientId: string, dto: {
+    odcisk: string; nadplata: Record<KsiegaRozliczen, number>
+    dokumenty: Array<{ id?: string; ksiega: KsiegaRozliczen; numer: string; data: string; termin: string; zostalo: number }>
+  }) => put<KlientNowyRok>(`/rozliczenia/nowy-rok/${encodeURIComponent(clientId)}`, dto),
+  zacznijNowyRok: () => post<{ klienci: number }>('/rozliczenia/nowy-rok/zacznij', {}),
   /** Lista kontrahentów; `od`/`do` (RRRR-MM-DD) — okres obrotu i kg
    *  (puste = od daty startu, bez końca). */
   lista: (od = '', do_ = '') => get<any>(`/rozliczenia${rozlQuery({ od, do: do_ })}`),

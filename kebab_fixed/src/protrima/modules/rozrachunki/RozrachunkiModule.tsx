@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Wallet, RefreshCw, Search, ArrowUp, ArrowDown, BellRing, ChevronDown, ChevronRight, Link2, Plus, UserPlus, Undo2, UserX, Landmark } from 'lucide-react'
+import { Wallet, RefreshCw, Search, ArrowUp, ArrowDown, BellRing, ChevronDown, ChevronRight, Link2, Plus, UserPlus, Undo2, UserX, Landmark, CalendarCheck } from 'lucide-react'
 import { KontaDialog } from './KontaDialog'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
@@ -22,6 +22,7 @@ import { FakturaDialog } from './FakturaDialog'
 import { OtwarcieDialog } from './OtwarcieDialog'
 import { UstawieniaKlientaDialog } from './UstawieniaKlientaDialog'
 import { DrukSaldaDialog } from './DrukSaldaDialog'
+import { NOWY_START, NowyRok } from './NowyRok'
 
 type Sort = { kol: Kolumna; kier: Kierunek } | null
 
@@ -72,6 +73,7 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
   const [nazwaNowego, setNazwaNowego] = useState<string | undefined>(undefined)
   const [nowyZKartoteki, setNowyZKartoteki] = useState(false)
   const [okno, setOkno] = useState<'dodaj' | 'konta' | null>(null)
+  const [nowyRok, setNowyRok] = useState(false)
   const [wylaczeniOn, setWylaczeniOn] = useState(false)
   const [oknoKarty, setOknoKarty] = useState<Okno | null>(null)
   const [wersjaKarty, setWersjaKarty] = useState(0)
@@ -155,6 +157,8 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
     { id: 'dodaj', group: 2, label: 'Kontrahent', icon: <Plus size={17} />, disabled: !l, tip: l ? 'Dodaj kontrahenta z kartoteki — np. z samym saldem otwarcia' : 'najpierw wczytaj rozrachunki',
       run: () => setOkno('dodaj') },
     { id: 'konta', group: 3, label: 'Rachunki do wpłat', icon: <Landmark size={17} />, tip: 'Numery rachunków PLN i EUR drukowane na dokumentach dla klienta', run: () => setOkno('konta') },
+    ...(l && l.start < NOWY_START ? [{ id: 'nowy-rok', group: 4, label: 'Stan na 1 stycznia', icon: <CalendarCheck size={17} />,
+      tip: 'Wpisz, ile każdy klient ma do zapłaty na początek nowego roku', run: () => { setWybrany(null); setNowyRok(true) } }] : []),
   ], [odswiez, l])
   useEffect(() => { if (active) setCmds(cmds) }, [active, cmds, setCmds])
   useEffect(() => {
@@ -184,6 +188,8 @@ export function RozrachunkiModule({ active, setCtx, setCmds }: { active: boolean
       <div><b>Nie udało się wczytać rozrachunków:</b> {res.error} <button type="button" className="btn sm" onClick={odswiez}>Spróbuj ponownie</button></div>
     </div>
   )
+
+  if (nowyRok) return <NowyRok onWroc={() => { setNowyRok(false); odswiez() }} />
 
   return (
     <>
