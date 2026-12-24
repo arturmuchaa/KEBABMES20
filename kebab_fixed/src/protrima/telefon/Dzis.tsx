@@ -1,4 +1,5 @@
 import React from 'react'
+import { ChevronRight } from 'lucide-react'
 import { useApi } from '@/hooks/useApi'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { biuroApi, deboningApi, type StatusyDnia, type ZaladunekAuta } from '@/lib/api'
@@ -6,6 +7,7 @@ import { computeMetrics, isClosed, kg, longDate, num, TODAY } from '../data/mode
 import { useOrders } from '../data/store'
 import { ile } from '../data/tekst'
 import { opisStatusu } from '../modules/dashboard/statusyDnia'
+import { kgC, krotkaData, okresKlucz, wierszeBilansu } from '../modules/rozbior/statystyki/historia'
 import { Liczby } from '../modules/rozbior/statystyki/Tabele'
 import { okres } from '../modules/rozbior/statystyki/model'
 
@@ -15,7 +17,11 @@ export function Dzis() {
   const { orders, loading } = useOrders()
   const statusy = useApi(() => biuroApi.statusyDnia())
   const auta = useApi(() => biuroApi.zaladunekNaZywo())
-  const rozbior = useApi(() => { const { od, do: d } = okres('dzis', new Date()); return deboningApi.historia(od, d) })
+  const rozbior = useApi(async () => {
+    const d = okres('dzis', new Date()).do, h = await deboningApi.historia(d, d), poprz = okresKlucz(h, 'poprzedni')
+    // Rano i w dni bez rozbioru: ostatni dzień pracy zamiast pustego miejsca.
+    return h.okres.kgQuarter === 0 && poprz && poprz.kgQuarter > 0 ? deboningApi.historia(poprz.do, poprz.do) : h
+  })
   useNaZywo(['rozbior', 'przyjecia', 'plan', 'zaladunek', 'wyrob'], () => { void statusy.refetch(); void auta.refetch(); void rozbior.refetch() }, { aktywny: true, minOdstepMs: 3000 })
 
   const otwarte = orders.filter(o => !isClosed(o) && o.status !== 'draft').map(o => ({ o, m: computeMetrics(o) }))
@@ -32,8 +38,10 @@ export function Dzis() {
       {loading && !orders.length ? <p className="t-czeka">Wczytuję…</p> : <div className="t-trzy">{grupy.map(g => (
         <a key={g.f} className={g.n ? '' : 'pusty'} href="#/zamowienia"><span>{g.t}</span><b className={g.zle && g.n ? 'zle' : ''}>{g.n}</b>
           {g.n > 0 && <><small>{kg(g.kg)}</small>{g.brak > 0 ? <em>brakuje {kg(g.brak)}</em> : <small className="dobrze">komplet</small>}</>}</a>))}</div>}</section>
-    <section className="t-p" aria-label="Rozbiór dziś"><h2>Rozbiór dziś</h2>
-      {!h ? <p className="t-czeka">{rozbior.error ? 'Nie udało się pobrać.' : 'Liczę…'}</p> : h.okres.kgQuarter === 0 ? <p className="t-czeka">Dziś jeszcze nic nie zważono</p> : <Liczby h={h} dzis={new Date()} />}</section>
+    <section className="t-p" aria-label="Rozbiór"><h2>{!h || h.od === okres('dzis', new Date()).od ? 'Rozbiór dziś' : `Rozbiór ${krotkaData(h.od)}`}{h && h.okres.kgQuarter > 0 && h.od !== okres('dzis', new Date()).od && <small>dziś nic nie zważono</small>}</h2>
+      {!h ? <p className="t-czeka">{rozbior.error ? 'Nie udało się pobrać.' : 'Liczę…'}</p> : h.okres.kgQuarter === 0 ? <p className="t-czeka">Dziś jeszcze nic nie zważono</p> : <><Liczby h={h} dzis={new Date()} />
+        <dl className="t-uboczne">{wierszeBilansu(h, h.od === okres('dzis', new Date()).od).filter(x => !x.cw && x.k !== 'kgMeat').map(x => <div key={x.k}><dt>{x.nazwa}</dt><dd><b>{x.proc}</b><small>{kgC(x.kg)} kg</small></dd></div>)}</dl></>}
+      <a className="t-w t-wiecej" href={`#/rozbior${h && h.okres.kgQuarter > 0 ? `/${h.od}` : ''}`}><span>Szczegóły rozbioru</span><ChevronRight size={18} aria-hidden="true" /></a></section>
   </>
 }
 

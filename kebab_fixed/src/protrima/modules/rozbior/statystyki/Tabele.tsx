@@ -1,8 +1,7 @@
 import React from 'react'
 import type { RozbiorHistoria } from '@/lib/api'
 import {
-  etykietaOkresu, jedenDzien, kgC, nazwaWybranego, okresKlucz, proc1, procPola, roznicaCeny, rozrzut, zdanieCeny, zl, ocena, miesiacSlownie, krotkaData,
-  type KluczRozrzutu,
+  etykietaOkresu, jedenDzien, kgC, nazwaWybranego, okresKlucz, proc1, procPola, roznicaCeny, rozrzut, zdanieCeny, zl, miesiacSlownie, krotkaData, procBilansu, wierszeBilansu,
 } from './historia'
 
 /** Trójkąt ostrzeżenia — zawsze obok słowa, nigdy sam kolor. */
@@ -61,29 +60,21 @@ export function CenaPulpit({ h, dzis }: { h: RozbiorHistoria; dzis: Date }) {
   )
 }
 
-const WIERSZE: [KluczRozrzutu, string][] = [['kgQuarter', 'Ćwiartka pobrana'], ['kgMeat', 'Mięso'], ['kgBacks', 'Grzbiety'], ['kgBones', 'Kości'], ['nadwyzka', 'Nadwyżka na wadze']]
-
 /** Ćwiartka → mięso, grzbiety, kości: kg, % z ćwiartki, ile bywa zwykle i ocena słowami. */
 export function TabelaBilansu({ h, dzis, pelna = false, wTrakcie = false }: { h: RozbiorHistoria; dzis: Date; pelna?: boolean; wTrakcie?: boolean }) {
-  const jeden = jedenDzien(h), w = h.okres
+  const jeden = jedenDzien(h)
   const poprz = jeden && pelna ? okresKlucz(h, 'poprzedni') : undefined
-  const pr = (v: number | null, k: KluczRozrzutu) => v == null ? '–' : `${k === 'nadwyzka' && v > .05 ? '+' : ''}${proc1(v)}%`
+  const pr = procBilansu
   const uwagaDnia = poprz && Math.round((Date.parse(h.od) - Date.parse(poprz.do)) / 86_400_000) === 1 && nazwaWybranego(h, dzis) === 'Dziś' ? 'wczoraj' : poprz ? krotkaData(poprz.do) : ''
   return (
     <table className={`sr-t duza${pelna ? ' pelna' : ''}`} aria-label="Ile wyszło z ćwiartki">
       <thead><tr><th>{pelna ? nazwaWybranego(h, dzis) : 'Wyszło z ćwiartki'}</th><th className="r">kg</th><th className="r">z ćwiartki</th>{poprz && <th className="r">{uwagaDnia}</th>}<th className="r">zwykle</th>{pelna && <th>wynik</th>}</tr></thead>
-      <tbody>{WIERSZE.filter(([k]) => pelna || k !== 'kgQuarter').map(([k, nazwa]) => {
-        const r = rozrzut(h, k), cw = k === 'kgQuarter'
-        const kg = k === 'nadwyzka' ? -w.missingKg : w[k]
-        const brakuje = k === 'nadwyzka' && kg < -.5
-        const v = cw ? w.kgQuarter : procPola(w, k)
+      <tbody>{wierszeBilansu(h, wTrakcie).filter(x => pelna || !x.cw).map(({ k, cw, r, oc, kg, nazwa, proc }) => {
         const f = (n: number) => cw ? `${kgC(n)} kg` : pr(n, k)
-        // Pobrana ćwiartka z dnia w toku albo z kilku dni nie porównuje się z całym zwykłym dniem.
-        const oc = r && (!cw || (jeden && !wTrakcie)) && !(brakuje && wTrakcie) ? ocena(k, v, r.srednio) : null
         return (
-          <tr key={k}><td>{brakuje ? (wTrakcie ? 'Jeszcze niezważone' : 'Brakuje na wadze') : nazwa}</td>
-            <td className="r duz">{kgC(brakuje ? -kg : kg)}</td>
-            <td className="r duz">{cw ? '' : brakuje ? `${proc1(-(v ?? 0))}%` : pr(v, k)}</td>
+          <tr key={k}><td>{nazwa}</td>
+            <td className="r duz">{kgC(kg)}</td>
+            <td className="r duz">{proc}</td>
             {poprz && <td className="r">{cw ? `${kgC(poprz.kgQuarter)} kg` : pr(procPola(poprz, k), k)}</td>}
             <td className="r slaby" data-tip={r && (jeden || !cw) ? `Z ${r.dni} ${r.dni === 1 ? 'dnia' : 'dni'} pracy: najniżej ${f(r.min)}, najwyżej ${f(r.max)}` : undefined}>{r ? `${f(r.srednio)}${cw && !jeden ? ' /dzień' : ''}` : ''}</td>
             {pelna && <td>{oc && <span className={`sr-ton ${oc.ton}`}>{oc.tekst}</span>}</td>}</tr>

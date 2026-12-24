@@ -8,6 +8,7 @@ import { Kontekst, moznaWyjsc } from './Kontekst'
 import { Masowanie } from './Masowanie'
 import { DzienPlanu, Plan } from './Plan'
 import { Produkcja } from './Produkcja'
+import { OKRES_W_ADRESIE, Rozbior } from './Rozbior'
 import { Dokumenty } from './Dokumenty'
 import { Magazyn } from './Magazyn'
 import { ListaZamowien, Zamowienie } from './Zamowienia'
@@ -27,7 +28,7 @@ const ZAKLADKI = [
   { id: 'magazyn', nazwa: 'Magazyn', Ikona: Package },
 ] as const
 /** Ekrany otwierane z innych: zakładka, pod którą leżą, i tytuł. */
-const PODEKRANY: Record<string, { z: string; t: string }> = { zamowienie: { z: 'zamowienia', t: 'Zamówienie' }, wyjazd: { z: 'wyjazdy', t: 'Do wyjazdu' }, dokumenty: { z: 'wyjazdy', t: 'Wystawione dokumenty' },
+const PODEKRANY: Record<string, { z: string; t: string }> = { rozbior: { z: 'dzis', t: 'Rozbiór' }, zamowienie: { z: 'zamowienia', t: 'Zamówienie' }, wyjazd: { z: 'wyjazdy', t: 'Do wyjazdu' }, dokumenty: { z: 'wyjazdy', t: 'Wystawione dokumenty' },
   dzien: { z: 'plan', t: 'Plan dnia' }, masowanie: { z: 'plan', t: 'Plan masowania' }, produkcja: { z: 'plan', t: 'Plan produkcji' } }
 /** Ekrany z przyciskiem zapisu na dole: bez zakładek, żeby dwa paski się nie dublowały. */
 const BEZ_ZAKLADEK = ['wyjazd', 'masowanie', 'produkcja']
@@ -36,6 +37,7 @@ export function czytajAdres(hash: string): { ekran: string; id?: string } {
   const [ekran, id] = hash.replace(/^#\/?/, '').split('/')
   if ((ekran === 'zamowienie' || ekran === 'wyjazd') && id) return { ekran, id: decodeURIComponent(id) }
   if (ekran === 'dokumenty') return { ekran }
+  if (ekran === 'rozbior') return OKRES_W_ADRESIE.test(id ?? '') ? { ekran, id } : { ekran }
   if (['dzien', 'masowanie', 'produkcja'].includes(ekran)) return /^\d{4}-\d\d-\d\d$/.test(id ?? '') ? { ekran, id } : { ekran: 'plan' }
   return { ekran: ZAKLADKI.some(z => z.id === ekran) ? ekran : 'dzis' }
 }
@@ -85,6 +87,7 @@ function Ekrany() {
         {ekran === 'wyjazdy' && <Wyjazdy />}
         {ekran === 'wyjazd' && <Wyjazd kursId={id!} />}
         {ekran === 'plan' && <Plan />}
+        {ekran === 'rozbior' && <Rozbior id={id} />}
         {ekran === 'dzien' && <DzienPlanu dzien={id!} />}
         {ekran === 'masowanie' && <Masowanie key={id} dzien={id!} />}
         {ekran === 'produkcja' && <Produkcja key={id} dzien={id!} />}

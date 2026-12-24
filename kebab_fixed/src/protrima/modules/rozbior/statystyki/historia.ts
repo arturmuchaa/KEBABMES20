@@ -121,6 +121,23 @@ export function ocena(k: KluczRozrzutu, v: number | null, srednio: number): { te
   return { tekst: `${duzo ? 'dużo' : 'trochę'} ${roz > 0 ? 'więcej' : 'mniej'}`, ton: k === 'kgMeat' ? tonMiesa(roz) : 'zwykle' }
 }
 
+export const WIERSZE_BILANSU: [KluczRozrzutu, string][] = [['kgQuarter', 'Ćwiartka pobrana'], ['kgMeat', 'Mięso'], ['kgBacks', 'Grzbiety'], ['kgBones', 'Kości'], ['nadwyzka', 'Nadwyżka na wadze']]
+export const procBilansu = (v: number | null, k: KluczRozrzutu) => v == null ? '–' : `${k === 'nadwyzka' && v > .05 ? '+' : ''}${proc1(v)}%`
+
+/** Ćwiartka → mięso, grzbiety, kości: jedno liczenie dla tabeli w biurze i listy w telefonie. */
+export function wierszeBilansu(h: RozbiorHistoria, wTrakcie: boolean) {
+  const jeden = jedenDzien(h), w = h.okres
+  return WIERSZE_BILANSU.map(([k, nazwa]) => {
+    const r = rozrzut(h, k), cw = k === 'kgQuarter'
+    const kg = k === 'nadwyzka' ? -w.missingKg : w[k]
+    const brakuje = k === 'nadwyzka' && kg < -.5
+    const v = cw ? w.kgQuarter : procPola(w, k)
+    // Pobrana ćwiartka z dnia w toku albo z kilku dni nie porównuje się z całym zwykłym dniem.
+    const oc = r && (!cw || (jeden && !wTrakcie)) && !(brakuje && wTrakcie) ? ocena(k, v, r.srednio) : null
+    return { k, cw, r, v, oc, brakuje, kg: brakuje ? -kg : kg, nazwa: brakuje ? (wTrakcie ? 'Jeszcze niezważone' : 'Brakuje na wadze') : nazwa, proc: cw ? '' : brakuje ? `${proc1(-(v ?? 0))}%` : procBilansu(v, k) }
+  })
+}
+
 const MIEJSCE = ['', 'drugi ', 'trzeci ']
 export function zdanieMiesa(h: RozbiorHistoria): Zdanie {
   const p = procPola(h.okres, 'kgMeat'), r = rozrzut(h, 'kgMeat')
