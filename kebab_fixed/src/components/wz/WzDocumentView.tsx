@@ -125,7 +125,9 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
   const totalValue = doc.total_value ?? doc.lines.reduce((s, l) => s + lineValue(l), 0)
   // Sumę ilości podajemy tylko przy jednej jednostce — sztuk z kilogramami się nie dodaje.
   const jednostki = new Set(mergedLines.map(l => jm(l.unit)))
-  const sumaIlosci = jednostki.size === 1
+  // Sztuk kebabu nie sumujemy też z towarem bez wagi (jogurt).
+  const bezWagi = mergedLines.filter(l => !((l.total_kg ?? 0) > 0)).length
+  const sumaIlosci = jednostki.size === 1 && (bezWagi === 0 || bezWagi === mergedLines.length)
     ? `${fmtKg3(mergedLines.reduce((s, l) => s + Number(l.qty), 0))}\u00a0${[...jednostki][0]}` : ''
 
   const kolumny: [Klucz, number][] = [
@@ -184,7 +186,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
                 d_waga_szt: (l.kg_per_unit ?? 0) > 0 ? `${fmtKg3(l.kg_per_unit)}\u00a0kg` : '',
                 d_ilosc: `${fmtKg3(l.qty)}\u00a0${jm(l.unit)}`,
                 d_razem_kg: (l.total_kg ?? 0) > 0 ? `${fmtKg3(l.total_kg)}\u00a0kg` : '—',
-                d_cena_kg: zl(l.price), d_cena: zl(l.price),
+                d_cena_kg: (l.total_kg ?? 0) > 0 ? zl(l.price) : `${zl(l.price)}/${jm(l.unit)}`, d_cena: zl(l.price),
                 d_vat: `${Number(l.vat_rate ?? 0)}%`, d_wartosc: zl(lineValue(l)),
               }
               return (

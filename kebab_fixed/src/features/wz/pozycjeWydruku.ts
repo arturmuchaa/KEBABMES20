@@ -48,7 +48,8 @@ export function pozycjeWydruku(lines: readonly WzLine[], wydruk?: WydrukWz | nul
   const wiersze: WierszWydruku[] = scalPozycjeWz(zrodlo).map(l => {
     const klucz = l.zbiorcza ? l.name : nazwaBezWagi(bezPowtorzonychSlow(l.name), l.kg_per_unit)
     return { ...l, klucz, nazwa: wlasne.get(klucz) ?? klucz }
-  })
+    // Towar dopisany z ręki (jogurt) na końcu, nie między kebabami.
+  }).sort((a, b) => Number(a.stock_type === 'reczna') - Number(b.stock_type === 'reczna'))
   return {
     tryb, wiersze,
     mozeZbiorczo: lines.some(l => l.invoice_name || l.nazwa_zbiorcza),
