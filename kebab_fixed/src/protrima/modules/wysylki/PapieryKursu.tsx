@@ -139,7 +139,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                         onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} onZapisuje={t => setBusy(t ? 'saldo' : null)} />}
                       {!papiery.length && <span className="muted">{p.wz_status === 'do_wystawienia' ? 'czeka na wystawienie' : 'brak dokumentów'}</span>}
                       {!przed && p.wz.length > 0 && <button className="btn sm ghost" disabled={!!busy} onClick={() => setDopisz((p.wz.find(w => w.doc_series !== 'WM') ?? p.wz[0]).id)}
-                        data-tip="Towar spoza zamówienia: z ręki (np. jogurt) albo z magazynu surowca (np. łój)" aria-label={`Dopisz pozycję — ${p.client_name || p.order_no}`}><ListPlus size={15} />Dopisz pozycję…</button>}
+                        data-tip="Zbiorczo albo wszystkie pozycje, własne nazwy, dopisanie towaru (np. jogurt)" aria-label={`Pozycje i nazwy — ${p.client_name || p.order_no}`}><ListPlus size={15} />Pozycje i nazwy…</button>}
                     </div></td>
                   </tr>
                 )

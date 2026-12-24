@@ -252,6 +252,8 @@ def build_wz_lines(items: List[Dict[str, Any]], valued: bool) -> Tuple[List[Dict
         # Nazwa z faktury (WZ klienta z podziału) — po niej wydruk scala pozycje.
         if it.get("invoice_name"):
             line["invoice_name"] = it["invoice_name"]
+        if it.get("szczegoly"):
+            line["szczegoly"] = it["szczegoly"]
         # `total_kg` podane WPROST wygrywa: pozycja zbiorcza WZ klienta scala
         # kilka gramatur, więc qty*kg_per_unit nie opisuje jej sumy
         # (10×15 kg + 9×30 kg = 420 kg przy qty 19 — żadna gramatura nie pasuje).
@@ -2075,6 +2077,8 @@ def get_wz(wz_id: str) -> Dict[str, Any]:
     if not row:
         raise HTTPException(404, "Dokument WZ nie istnieje")
     row["ukrywa_czesc_poza_faktura"] = _ukrywa_czesc_poza_faktura(row)
+    from app.services.wz_wydruk import uzupelnij_do_wydruku
+    uzupelnij_do_wydruku(row)
     return row
 
 

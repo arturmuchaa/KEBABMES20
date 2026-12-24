@@ -259,7 +259,7 @@ function PanelDokumentu({ d, wersja, wzZHdi, maxed, onMax, onClose, onOtworz, on
         <button className="btn sm primary" onClick={onOtworz}><Printer size={14} />Drukuj / PDF</button>
         {d.rodzaj === 'wz' && <>
           {przycisk('ceny', 'Ceny i waluta', <Coins size={14} />)}
-          {przycisk('dopisz', 'Dopisz pozycję…', <ListPlus size={14} />)}
+          {przycisk('dopisz', 'Pozycje i nazwy…', <ListPlus size={14} />)}
           {dz.rozjazd.ok && przycisk('rozjazd', 'Raport rozjazdu', <AlertTriangle size={14} />)}
           {przycisk('anuluj', 'Anuluj', <Ban size={14} />, 'Anuluj dokument', true)}
         </>}

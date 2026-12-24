@@ -2359,6 +2359,8 @@ _DDL: list[str] = [
         odpowiedz   BOOLEAN NOT NULL DEFAULT false,
         powod       TEXT NOT NULL DEFAULT ''
     )""",
+    # Wydruk WZ: zbiorczo / wszystkie pozycje + nazwy wpisane przez biuro (24.12.2026).
+    "ALTER TABLE wz_documents ADD COLUMN IF NOT EXISTS wydruk JSONB",
     # Roboczy stan klientów na 1.01.2027 — do „Zacznij” nie wchodzi do żadnego salda.
     """CREATE TABLE IF NOT EXISTS rozl_nowy_rok (
         client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE,

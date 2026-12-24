@@ -3448,6 +3448,10 @@ export interface WzLine {
   name: string; qty: number; unit: string; price: number | null; value: number | null
   /** Nazwa jak na fakturze („Kebab mrożony kurczak / Frozen kebab chicken”) — wydruk scala po niej pozycje. */
   invoice_name?: string | null
+  /** Nazwa zbiorcza wyrobu z magazynu — używana dopiero, gdy biuro wybierze „zbiorczo”. */
+  nazwa_zbiorcza?: string | null
+  /** Rozbicie pozycji zbiorczej na wagi — wydruk „wszystkie pozycje”. */
+  szczegoly?: Array<{ name: string; qty: number; kg_per_unit: number; total_kg: number }>
   batch_no?: string | null
   kg_per_unit?: number | null   // waga 1 szt — pozycje FG wyceniane za kg
   vat_rate?: number | null      // stawka VAT w % — cecha POZYCJI, nie dokumentu
@@ -3462,7 +3466,11 @@ export interface WzLoadingDiff {
   name: string; batch_no: string | null
   doc_qty: number; loaded_qty: number; diff: number
 }
+export type TrybWydruku = 'zbiorczo' | 'wszystkie'
+/** Ustawienie wydruku WZ; brak = jak dotąd (zbiorczo tylko WZ klienta z podziału). */
+export interface WydrukWz { tryb: TrybWydruku; nazwy: Array<{ tryb: TrybWydruku; klucz: string; nazwa: string }> }
 export interface WzDoc {
+  wydruk?: WydrukWz | null
   id: string; number: string; sourceType?: string; sourceId?: string
   source_type?: string; source_id?: string
   /** Seria dokumentu — 'WZ' zwykły albo 'WM' wewnętrzny (podział wysyłki,
@@ -3805,6 +3813,9 @@ export const wzApi = {
   }) => post<WzDoc>(`/wz/${encodeURIComponent(id)}/pozycje`, body),
   /** Dla okna „Dopisz pozycję”: waluta, para WM/WZ klienta i czy wolno dopisać pozycję z ręki. */
   opisPozycji: (id: string) => get<OpisPozycjiWz>(`/wz/${encodeURIComponent(id)}/pozycje`),
+  /** Co pokazać na wydruku i pod jaką nazwą — pozycje, ceny i stany zostają bez zmian. */
+  ustawWydruk: (id: string, tryb: TrybWydruku, nazwy: { klucz: string; nazwa: string }[]) =>
+    patch<WzDoc>(`/wz/${encodeURIComponent(id)}/wydruk`, { tryb, nazwy }),
   usunPozycje: (id: string, lineId: string) =>
     del<WzDoc>(`/wz/${encodeURIComponent(id)}/pozycje/${encodeURIComponent(lineId)}`),
   // Edycja pozycji ręcznego WZ: cena/pojemniki swobodnie; ilość koryguje

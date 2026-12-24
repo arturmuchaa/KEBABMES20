@@ -3,16 +3,17 @@ import { OdcinekWz, useSaldoWz } from '@/features/rozliczenia/OdcinekWz'
 import { DRUK, KROJ_DRUKU, NaglowekDruku } from '@/features/rozliczenia/NaglowekDruku'
 import { Dw, jezykKlienta, obcy, pl, type Klucz } from '@/features/rozliczenia/jezykDruku'
 import { dataPl } from '@/features/rozliczenia/druk'
-import { WzDoc, WzLine } from '@/lib/api'
+import { WzDoc, WzLine, type WydrukWz } from '@/lib/api'
 import { fmtDatePl } from '@/lib/utils'
 import { buildHdiRows } from './hdiRows'
-import { scalPozycjeWz } from '@/features/wz/wzLineMerge'
-import { bezPowtorzonychSlow, nazwaBezWagi } from '@/features/wz/nazwaWyrobu'
+import { pozycjeWydruku } from '@/features/wz/pozycjeWydruku'
 import { maVat, podsumowanieVat } from '@/features/wz/wzVat'
 
 /** Dane dokumentu do renderu — pełny WzDoc z API albo szkic z formularza
  *  (przed wystawieniem; wtedy number/seller mogą być puste). */
 export type WzDocData = {
+  /** Zbiorczo / wszystkie pozycje i nazwy wpisane przez biuro. */
+  wydruk?: WydrukWz | null
   number?: string
   place?: string
   issued_date?: string
@@ -107,14 +108,14 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
   const j = jezykKlienta(saldo?.klient.jezyk, doc.buyer_nip)
 
   const hasKg = doc.lines.some(l => (l.total_kg ?? 0) > 0)
-  const maWageSzt = doc.lines.some(l => (l.kg_per_unit ?? 0) > 0)
   // Tabela SCALA pozycje o tej samej nazwie/jm/cenie (np. „Kości z kurczaka"
   // z trzech partii = jedna pozycja z sumą kg) — rozbicie na partie daje
   // sekcja HDI pod spodem. Dane dokumentu zostają per partia.
-  // WZ klienta z podziału wysyłki: pozycje jak na fakturze, zbiorczo wg mięsa
+  // Zbiorczo wg mięsa czy wszystkie pozycje i pod jaką nazwą — wybiera biuro
   // (właściciel 24.12.2026); inna cena zostaje osobną pozycją.
-  const mergedLines: WzLine[] = scalPozycjeWz(doc.lines.map(l => (l.invoice_name ? { ...l, name: l.invoice_name } : l)))
+  const mergedLines = pozycjeWydruku(doc.lines, doc.wydruk).wiersze
 
+  const maWageSzt = mergedLines.some(l => (l.kg_per_unit ?? 0) > 0)
   const pokazVat = doc.valued && maVat(doc.lines)
   const vat = podsumowanieVat(mergedLines)
   const sym = curSymbol(doc.currency)
@@ -192,7 +193,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
                   {/* Nazwa bez powtórzonego słowa (dokumenty sprzed poprawki mają
                       „KEBAB YAPRAK YAPRAK" w bazie) i bez wagi, która ma swoją kolumnę. */}
                   <td style={{ ...kd, ...lewa, whiteSpace: 'normal', textTransform: 'uppercase', fontWeight: 600, fontSize: '9pt' }}>
-                    {l.invoice_name ? <NazwaZFaktury n={l.invoice_name} /> : nazwaBezWagi(bezPowtorzonychSlow(l.name), l.kg_per_unit)}</td>
+                    <NazwaPozycji n={l.nazwa} dwujezyczna={l.zbiorcza} /></td>
                   {kolumny.map(([k]) => (
                     <td key={k} style={k === 'd_ilosc' || k === 'd_razem_kg' ? { ...kd, fontWeight: 600, fontSize: '9pt' } : kd}>{kom[k]}</td>
                   ))}
@@ -247,7 +248,8 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
 }
 
 /** „Kebab mrożony kurczak / Frozen kebab chicken” — polski pogrubiony, angielski pod spodem („udo/filet” zostaje w polskiej nazwie). */
-function NazwaZFaktury({ n }: { n: string }) {
+function NazwaPozycji({ n, dwujezyczna }: { n: string; dwujezyczna: boolean }) {
+  if (!dwujezyczna) return <>{n}</>
   const [polska, ...reszta] = n.split(/\s*\/\s*(?=[A-Z])/)
   return <>{polska.trim()}{reszta.length > 0 && <div style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}>{reszta.join('/').trim()}</div>}</>
 }

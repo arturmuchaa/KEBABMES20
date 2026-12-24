@@ -63,7 +63,7 @@ describe('Dokumenty przed załadunkiem', () => {
     przed.get.mockResolvedValue(GOTOWE); mount()
     expect(await screen.findByText(/WZ\/1\/12\/26/)).toBeTruthy()
     expect(screen.queryByLabelText('Odbiorca TESTOWY GMBH')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Dopisz pozycję/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Pozycje i nazwy/ })).toBeNull()
     await waitFor(() => expect(ma('popraw')).toBe(true)); run('popraw')
     const karta = await screen.findByLabelText('Odbiorca TESTOWY GMBH')
     expect((within(karta).getByLabelText('kg na fakturę, TESTOWY GMBH') as HTMLInputElement).value).toBe('600')

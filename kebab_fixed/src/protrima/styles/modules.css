@@ -2009,3 +2009,14 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .nr-f { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 13px 24px; border-top: 1px solid var(--line-soft); }
 .nr-sum { margin-right: auto; display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; color: var(--ink-2); }
 .nr-sum b { font-size: 20px; font-weight: 650; color: var(--ink-1); }
+
+/* ── Okno „Pozycje na WZ”: co pokazać na wydruku i pod jaką nazwą ── */
+.wd { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; margin-bottom: 20px; }
+.wd-g { display: flex; align-items: center; gap: 16px; }
+.wd h3, .wd-dopisz { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.wd-dopisz { margin-bottom: 8px; flex-shrink: 0; }
+.wd-lista { border-top: 1px solid var(--line); }
+.wd-w { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); align-items: start; }
+.wd-w .field { width: 100%; }
+.wd-w ul { margin: 0; padding: 5px 0 0; list-style: none; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.55; }
+.wd-przed { display: flex; gap: 10px; padding-top: 4px; font-size: var(--fs-sm); color: var(--ink-3); }

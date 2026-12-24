@@ -156,6 +156,13 @@ def update_prices(wz_id: str, body: dict):
     )
 
 
+@router.patch("/{wz_id}/wydruk")
+def ustaw_wydruk(wz_id: str, body: dict):
+    """Co pokazać na wydruku: zbiorczo wg mięsa albo wszystkie pozycje, z własnymi nazwami."""
+    from app.services.wz_wydruk import ustaw_wydruk as ustaw
+    return ustaw(wz_id, body.get("tryb"), body.get("nazwy") or [])
+
+
 @router.patch("/{wz_id}/lines")
 def update_lines(wz_id: str, body: dict):
     return svc.update_wz_lines(wz_id, body.get("edits") or [])

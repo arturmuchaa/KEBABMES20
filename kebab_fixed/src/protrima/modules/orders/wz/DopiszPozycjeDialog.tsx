@@ -5,6 +5,7 @@ import { FlagIcon } from '../../../ui/Glyphs'
 import { SzkieletBloku } from '../../../ui/Szkielet'
 import { wzApi, type LiniaWz, type OpisPozycjiWz } from '@/lib/api'
 import { stawkaVatDlaNabywcy } from '@/features/wz/wzVat'
+import { WydrukWz } from './WydrukWz'
 import { PozycjaDodatkowaForm } from './PozycjaDodatkowa'
 import { usePodpowiedziNazw } from './WzZamowienia'
 import { type WierszDodatkowy } from './model'
@@ -16,7 +17,7 @@ const SUROWIEC = ['raw', 'meat', 'byproduct']
 const dodatkowa = (l: LiniaWz) => !!l.line_id && (l.stock_type === 'reczna' || SUROWIEC.includes(l.stock_type ?? ''))
 
 /**
- * „Dopisz pozycję…” do wystawionej WZ/WM — także tej z kursu (np. jogurt dla VATAN po załadunku).
+ * „Pozycje i nazwy…”: co WZ pokazuje na wydruku i pod jaką nazwą oraz dopisywanie do wystawionej WZ/WM — także tej z kursu (np. jogurt dla VATAN po załadunku).
  * Serwer rozkłada pozycję wg zasady: WM = wszystko, co wyszło z magazynu; WZ = do zapłaty.
  * Dopisane pozycje można usunąć (surowiec wraca na stan partii).
  */
@@ -68,11 +69,13 @@ export function DopiszPozycjeDialog({ wzId, vatUe, onClose, onZmiana }: { wzId: 
   const dopisane = opis ? [...new Map(opis.dokumenty.flatMap(d => d.lines.filter(dodatkowa).map(l => [l.line_id!, { l, nr: d.number }] as const))).values()] : []
 
   return (
-    <Dialog title={`Dopisz pozycję${numery ? ` — ${numery}` : ''}`} icon={<ListPlus size={20} />} onClose={onClose} xl
+    <Dialog title={`Pozycje na WZ${numery ? ` — ${numery}` : ''}`} icon={<ListPlus size={20} />} onClose={onClose} xl
       footer={<button className="btn" onClick={onClose}>Zamknij</button>}>
       {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{blad}</div></div>}
       {!opis && !blad && <SzkieletBloku linie={4} opis="Wczytywanie dokumentu…" />}
       {opis && <>
+        <WydrukWz wzId={wzId} odswiez={zmian} onZmiana={onZmiana} />
+        <h3 className="wd-dopisz">Dopisz pozycję</h3>
         <div className="pd-naglowek">
           <span>Waluta dokumentu: <b>{cur === 'EUR' ? 'EUR (€)' : 'PLN (zł)'}</b>{cur === 'EUR' && opis.eur_rate ? ` · kurs NBP ${String(opis.eur_rate).replace('.', ',')}` : ''}</span>
           {opis.para === 'wm_wzk' && <span className="sub">Surowiec zejdzie ze stanu na WM; do zapłaty trafia na WZ klienta. Pozycja z ręki — tylko na WZ klienta.</span>}

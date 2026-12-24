@@ -122,7 +122,7 @@ describe('zakładka Dokumenty zamówienia — „Dopisz pozycję…” przy WZ/W
       hdi: [{ id: 'h1', number: 'HDI/1/11/26', scope: 'fv', date: '2026-11-12' }], cmr: [] })
     const order = mapujZamowienie(mapClientOrder({ id: 'o1', order_no: 'T/Z/1', client_name: 'T', status: 'done', lines: [] }), { clients: [], pallets: {}, wz: [], planByLine: {} })
     render(<AppCtx.Provider value={app}><DocumentsTab order={order} /></AppCtx.Provider>)
-    const btns = await screen.findAllByRole('button', { name: /Dopisz pozycję/ })
+    const btns = await screen.findAllByRole('button', { name: /Pozycje i nazwy/ })
     expect(btns).toHaveLength(2)
     fireEvent.click(btns[1])
     await waitFor(() => expect(wz.opisPozycji).toHaveBeenCalledWith('w2'))

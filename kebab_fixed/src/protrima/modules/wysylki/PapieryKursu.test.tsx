@@ -244,7 +244,7 @@ describe('Papiery kursu — dopisanie pozycji po wystawieniu', () => {
   it('„Dopisz pozycję…” przy odbiorcy z dokumentami: celuje w WZ klienta, gdy jest, inaczej w WM', async () => {
     api.get.mockResolvedValue(KURS_SALDO)
     render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><PapieryKursu kursId="k2" active setCmds={() => {}} onDone={() => {}} /></AppCtx.Provider>)
-    const btns = await screen.findAllByRole('button', { name: /Dopisz pozycję/ })
+    const btns = await screen.findAllByRole('button', { name: /Pozycje i nazwy/ })
     expect(btns).toHaveLength(2)          // odbiorcy bez dokumentów nie mają przycisku
     fireEvent.click(btns[1])
     await waitFor(() => expect(wzMock.opisPozycji).toHaveBeenCalledWith('w2'))

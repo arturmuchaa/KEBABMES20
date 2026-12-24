@@ -118,7 +118,7 @@ export function DocumentsTab({ order }: { order: Order }) {
                   <td><PapierChip p={p} z={z} />{drukPalet(p.key) && <span className="muted sm"> {opisDrukuPalet(drukPalet(p.key)!)}</span>}</td>
                   <td className="tnum hide-s muted">{p.key.startsWith('saldo-') ? 'na dziś' : dataPl(p.data)}</td>
                   <td className="num">{p.key.startsWith('wz-') && <button className="btn sm ghost" onClick={() => setDopisz(p.key.slice(3))}
-                    data-tip="Towar spoza zamówienia: z ręki (np. jogurt) albo z magazynu surowca (np. łój)" aria-label={`Dopisz pozycję do ${p.numer}`}><ListPlus size={15} />Dopisz pozycję…</button>}
+                    data-tip="Zbiorczo albo wszystkie pozycje, własne nazwy, dopisanie towaru (np. jogurt)" aria-label={`Pozycje i nazwy — ${p.numer}`}><ListPlus size={15} />Pozycje i nazwy…</button>}
                     {drukPalet(p.key)?.status === 'oczekuje' && <span style={{ display: 'inline-flex', gap: 6, justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
                       <button className="btn sm ghost" onClick={() => setPaletyOkno({ druk: drukPalet(p.key)!, tryb: 'wydane' })}
                         data-tip="Inna liczba palet pojechała niż z ważenia" aria-label={`Popraw wydane na ${p.numer}`}>Popraw wydane…</button>

@@ -331,12 +331,35 @@ def _scal_pozycje_cennikowe(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]
             # kłamałaby na wydruku („19 szt × 15 kg" przy 420 kg).
             scalona.pop("kg_per_unit", None)
             scalona.pop("name_base", None)
+            # Rozbicie na wagi zostaje przy pozycji — biuro może wydrukować
+            # „wszystkie pozycje” zamiast zbiorczych (właściciel 24.12.2026).
+            scalona["szczegoly"] = [_szczegol(it)]
             scalone[klucz] = scalona
             continue
         biezaca["qty"] = int(biezaca.get("qty") or 0) + int(it.get("qty") or 0)
         biezaca["total_kg"] = round(
             float(biezaca.get("total_kg") or 0) + float(it.get("total_kg") or 0), 3)
+        biezaca["szczegoly"].append(_szczegol(it))
     return list(scalone.values())
+
+
+def _szczegol(it: Dict[str, Any]) -> Dict[str, Any]:
+    return {"name": it.get("name") or "", "qty": int(it.get("qty") or 0),
+            "kg_per_unit": float(it.get("kg_per_unit") or 0), "total_kg": float(it.get("total_kg") or 0)}
+
+
+def _zachowaj_wpisane(stare: Any, nowe: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], float]:
+    """Przeliczenie wstępnego WZ klienta nie gubi pracy biura: pozycje dopisane
+    z ręki (jogurt) zostają, a ceny wracają na pozycje o tej samej nazwie."""
+    stare = json.loads(stare) if isinstance(stare, str) else list(stare or [])
+    ceny = {l.get("name"): l["price"] for l in stare if l.get("price") is not None}
+    wynik = [dict(l) for l in nowe]
+    for l in wynik:
+        if l.get("name") in ceny:
+            l["price"] = ceny[l["name"]]
+            l["value"] = round(float(l.get("total_kg") or l["qty"]) * float(l["price"]), 2)
+    wynik += [l for l in stare if l.get("line_id")]
+    return wynik, round(sum(float(l.get("value") or 0) for l in wynik), 2)
 
 
 @shipment.shipment_operation
@@ -393,13 +416,14 @@ def wystaw_wz_klienta(order_id: str) -> Dict[str, Any]:
         # Papiery przed załadunkiem: pierwszy zakończony kurs przejmuje numer
         # wstępnego WZ klienta i przelicza jego pozycje ze skanów (21.12.2026).
         wstepny = cx_query_one(
-            conn, "SELECT id, number FROM wz_documents WHERE doc_series='WZ' AND source_id=%s "
+            conn, "SELECT id, number, lines FROM wz_documents WHERE doc_series='WZ' AND source_id=%s "
                   "AND split_scope=%s AND przed_zaladunkiem AND loading_id IS NULL "
                   "AND COALESCE(status,'')<>'anulowany' "
                   "AND NOT EXISTS (SELECT 1 FROM loading_orders WHERE order_id=%s AND loading_id<>%s) "
                   "ORDER BY created_at LIMIT 1 FOR UPDATE",
             (order_id, _SCOPE_WZ_KLIENTA, order_id, shipment.scope_id())) if shipment.scope_id() else None
         if wstepny:
+            lines, total = _zachowaj_wpisane(wstepny["lines"], lines)
             cx_execute(conn, "UPDATE wz_documents SET lines=%s::jsonb, total_value=%s, loading_id=%s, "
                              "przed_zaladunkiem=false WHERE id=%s",
                        (json.dumps(lines), total, shipment.scope_id(), wstepny["id"]))
@@ -749,11 +773,12 @@ def _wz_klienta_przed_zaladunkiem(order_id: str) -> Dict[str, Any]:
     issued = date.today().isoformat()
     with transaction() as conn:
         jest = cx_query_one(
-            conn, "SELECT id, number FROM wz_documents WHERE doc_series='WZ' AND source_id=%s "
+            conn, "SELECT id, number, lines FROM wz_documents WHERE doc_series='WZ' AND source_id=%s "
                   "AND split_scope=%s AND przed_zaladunkiem AND loading_id IS NULL "
                   "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at LIMIT 1 FOR UPDATE",
             (order_id, _SCOPE_WZ_KLIENTA))
         if jest:
+            lines, total = _zachowaj_wpisane(jest["lines"], lines)
             cx_execute(conn, "UPDATE wz_documents SET lines=%s::jsonb, total_value=%s WHERE id=%s",
                        (json.dumps(lines), total, jest["id"]))
             return {"id": jest["id"], "number": jest["number"], "kg": _kg_z_linii(lines)}
