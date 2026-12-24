@@ -246,9 +246,9 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
   )
 }
 
-/** „Kebab mrożony kurczak / Frozen kebab chicken” — polski pogrubiony, angielski pod spodem. */
+/** „Kebab mrożony kurczak / Frozen kebab chicken” — polski pogrubiony, angielski pod spodem („udo/filet” zostaje w polskiej nazwie). */
 function NazwaZFaktury({ n }: { n: string }) {
-  const [polska, ...reszta] = n.split('/')
+  const [polska, ...reszta] = n.split(/\s*\/\s*(?=[A-Z])/)
   return <>{polska.trim()}{reszta.length > 0 && <div style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}>{reszta.join('/').trim()}</div>}</>
 }
 

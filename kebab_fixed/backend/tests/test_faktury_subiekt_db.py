@@ -173,7 +173,9 @@ def test_trasy_programu_wymagaja_kodu_a_biura_logowania(kurs):
 
 
 @pytest.mark.parametrize("rodzaj,sklad,symbol", [
-    ("KEBAB MIX", [("Mięso z/s", 80), ("Filet z kurczaka", 20)], "KEBAB KURCZAK"),
+    ("KEBAB MIX", [("Mięso z/s", 80), ("Filet z kurczaka", 20)], "KEBAB KURCZAK MIX"),
+    ("KEBAB UDO", [("MIĘSO Z/S", 100)], "KEBAB KURCZAK"),
+    ("KEBAB FILET", [("Filet z kurczaka", 100)], "KEBAB KURCZAK"),
     ("KEBAB TAVUK HINDI", [("Mięso z/s", 90), ("Mięso z indyka", 10)], "KEBAB KURCZAK-INDYK"),
     ("KEBAB HINDI-DANA", [("Mięso z indyka", 95), ("Filet z mostka wołowego", 5)], "KEBAB DANA-HINDI"),
     ("KEBAB HINDI", [("Mięso z indyka", 100)], "KEBAB INDYK"),
@@ -193,10 +195,10 @@ def test_nazwy_mieszcza_sie_w_subiekcie():
 
 
 def test_program_dostaje_nazwe_z_faktury_a_nieznane_mieso_zatrzymuje(kurs):
-    assert svc.propozycja(kurs, "o1", 300)["lines"][0]["invoice_name"] == "Kebab mrożony kurczak / Frozen kebab chicken"
+    assert svc.propozycja(kurs, "o1", 300)["lines"][0]["invoice_name"] == "Kebab mrożony kurczak mix udo/filet / Chicken mix"
     _zlec(kurs)
     [p] = svc.pobierz()["pozycje"]
-    assert (p["symbol"], p["nazwa"]) == ("KEBAB KURCZAK", "Kebab mrożony kurczak / Frozen kebab chicken")
+    assert (p["symbol"], p["nazwa"]) == ("KEBAB KURCZAK MIX", "Kebab mrożony kurczak mix udo/filet / Chicken mix")
     execute("UPDATE product_types SET components='[]'")
     with pytest.raises(HTTPException) as e:
         svc.propozycja(kurs, "o1", 300)

@@ -127,6 +127,7 @@ describe('WzDocumentView — wzór właściciela 24.12.2026', () => {
       ['Kebab mrożony yaprakFrozen kebab yaprak', '2 szt.', '40 kg'],
     ])
     expect(wiersze([p('KEBAB UDO BEYAZ', k, 60, 1455, 10), p('KEBAB UDO KIRMIZI', k, 129, 3155, 11)])).toHaveLength(2)
+    expect(wiersze([p('KEBAB MIX', 'Kebab mrożony kurczak mix udo/filet / Chicken mix', 5, 100, 10)])[0][0]).toBe('Kebab mrożony kurczak mix udo/filetChicken mix')
   })
   it('różne jednostki — ilości się nie sumują', () => {
     render(<WzDocumentView doc={{ ...DOC, lines: [...DOC.lines, { name: 'Kości', qty: 50, unit: 'kg', price: null, value: null, total_kg: 50 }] }} />)

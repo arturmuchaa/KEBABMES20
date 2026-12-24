@@ -423,6 +423,7 @@ function Subiekt-Do-Zlecenia($s) {
 $zz = [char]0x17C; $ll = [char]0x142
 $rodzaje = @(
     @{ symbol = 'KEBAB KURCZAK'; nazwa = "Kebab mro${zz}ony kurczak / Frozen kebab chicken" }
+    @{ symbol = 'KEBAB KURCZAK MIX'; nazwa = "Kebab mro${zz}ony kurczak mix udo/filet / Chicken mix" }
     @{ symbol = 'KEBAB KURCZAK-INDYK'; nazwa = "Kebab mro${zz}ony kurczak-indyk/Frozen chicken-turkey" }
     @{ symbol = 'KEBAB DANA-HINDI'; nazwa = "Kebab mro${zz}ony dana-hindi / Frozen kebab dana-hindi" }
     @{ symbol = 'KEBAB YAPRAK'; nazwa = "Kebab mro${zz}ony yaprak / Frozen kebab yaprak" }
@@ -449,9 +450,9 @@ function Faktura-Reczna($u) {
     for ($i = 0; $i -lt $rodzaje.Count; $i++) { Write-Host "  $($i + 1) = $($rodzaje[$i].nazwa)" }
     $pozycje = @(); $netto = [decimal]0
     while ($true) {
-        $t = (Read-Host $(if ($pozycje.Count) { 'Nastepny rodzaj 1-6 (sam Enter = koniec)' } else { 'Rodzaj 1-6' })).Trim()
+        $t = (Read-Host $(if ($pozycje.Count) { 'Nastepny rodzaj 1-7 (sam Enter = koniec)' } else { 'Rodzaj 1-7' })).Trim()
         if (-not $t -and $pozycje.Count) { break }
-        if ($t -notmatch '^[1-6]$') { Write-Host 'Wpisz numer od 1 do 6'; continue }
+        if ($t -notmatch '^[1-7]$') { Write-Host 'Wpisz numer od 1 do 7'; continue }
         $r = $rodzaje[[int]$t - 1]
         $kg = Pytaj-Liczbe 'Ile kg'; $cena = Pytaj-Liczbe "Cena netto za kg ($waluta)"
         $pozycje += @{ symbol = $r.symbol; nazwa = $r.nazwa; kg = $kg; cena = $cena }

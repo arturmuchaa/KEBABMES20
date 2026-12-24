@@ -10,6 +10,8 @@ from typing import Any, Dict, Optional
 
 NAZWY: Dict[str, Dict[str, str]] = {
     "kurczak": {"symbol": "KEBAB KURCZAK", "nazwa": "Kebab mrożony kurczak / Frozen kebab chicken"},
+    # Udo z filetem (właściciel 24.12.2026); pełny angielski opis nie mieści się w 50 znakach.
+    "kurczak-mix": {"symbol": "KEBAB KURCZAK MIX", "nazwa": "Kebab mrożony kurczak mix udo/filet / Chicken mix"},
     # „Frozen kebab chicken-turkey” nie mieści się w 50 znakach nazwy towaru.
     "kurczak-indyk": {"symbol": "KEBAB KURCZAK-INDYK", "nazwa": "Kebab mrożony kurczak-indyk/Frozen chicken-turkey"},
     "indyk": {"symbol": "KEBAB INDYK", "nazwa": "Kebab mrożony indyk / Frozen kebab turkey"},
@@ -22,20 +24,25 @@ _MIESO = (("indyk", "indyk"), ("wołow", "wolowina"), ("kurcz", "kurczak"), ("z/
 
 
 def nazwa_na_fakturze(nazwa_rodzaju: Any, skladniki: Any) -> Optional[Dict[str, str]]:
-    """Kurczak z indykiem i dana-hindi (indyk z wołowiną) mają własne nazwy; poza tym mięso, którego jest najwięcej. None = nie wiadomo, nie zgadujemy."""
+    """Kurczak z indykiem, udo z filetem z kurczaka i dana-hindi (indyk z wołowiną) mają własne nazwy; poza tym mięso, którego jest najwięcej. None = nie wiadomo, nie zgadujemy."""
     if "yaprak" in str(nazwa_rodzaju or "").lower():
         return NAZWY["yaprak"]
     if isinstance(skladniki, str):
         skladniki = json.loads(skladniki or "[]")
     udzial: Dict[str, float] = {}
+    filet = set()
     for s in skladniki or []:
         n = str(s.get("name") or "").lower()
         mieso = next((m for wzor, m in _MIESO if wzor in n), None)
         if mieso is None:
             return None
         udzial[mieso] = udzial.get(mieso, 0.0) + float(s.get("pct") or 0)
+        if mieso == "kurczak" and float(s.get("pct") or 0) > 0:
+            filet.add("filet" in n)
     if {"kurczak", "indyk"} <= udzial.keys():
         return NAZWY["kurczak-indyk"]
     if udzial.keys() == {"indyk", "wolowina"}:
         return NAZWY["dana-hindi"]
+    if udzial.keys() == {"kurczak"} and filet == {True, False}:
+        return NAZWY["kurczak-mix"]
     return NAZWY[max(udzial, key=lambda m: udzial[m])] if udzial else None
