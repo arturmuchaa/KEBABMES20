@@ -12,51 +12,45 @@ function zaTydzien(dzis: string): string {
   return dataPl(new Date(Date.UTC(r, m - 1, d + 7)).toISOString().slice(0, 10)).slice(0, 5)
 }
 
-/** Kwoty każda w swojej linii — euro i złotówki nigdy się nie sumują. */
-function Kwoty({ l, waluty, pole, klasa = '' }: { l: ListaRozliczen; waluty: string[]; pole: (s: SumaWaluty) => number; klasa?: string }) {
-  const niezerowe = waluty.filter(w => znakSalda(pole(l.podsumowanie[w])) !== 0)
-  if (!niezerowe.length) return <span className="v rr-nic">nic</span>
-  return <>{niezerowe.map(w => <span key={w} className={`v${klasa}`}>{kwota(pole(l.podsumowanie[w]), w)}</span>)}</>
-}
+const WALUTA_SLOWNIE: Record<string, string> = { EUR: 'w euro', PLN: 'w złotówkach' }
+/** „w euro”, „w złotówkach” — dwie kwoty obok siebie mają być dwiema grupami klientów, a nie przeliczeniem jednej. */
+const wWalucie = (w: string) => WALUTA_SLOWNIE[w] ?? `w ${w}`
 
-/** Skąd wzięła się kwota: osobno faktury i WZ, pod sumą. */
-function Rozbicie({ l, waluty, pole }: { l: ListaRozliczen; waluty: string[]; pole: 'doZaplaty' | 'poTerminie' }) {
-  const wiersz = (nazwa: string, ks: 'fv' | 'wz') => {
-    const kw = waluty.filter(w => znakSalda(l.podsumowanie[w][ks][pole]) > 0).map(w => kwota(l.podsumowanie[w][ks][pole], w))
-    return <span className="rr-rozb"><span>{nazwa}</span><b className="tnum">{kw.length ? kw.map(k => <span key={k}>{k}</span>) : 'nic'}</b></span>
-  }
-  return <span className="rr-rozb-w">{wiersz('faktury', 'fv')}{wiersz('WZ', 'wz')}</span>
-}
-
-/** Cztery odpowiedzi dla szefa: ile mi są winni, ile po terminie, ile zaraz wpłynie, ile wpłynęło. */
+/**
+ * Cztery odpowiedzi dla szefa: ile mi są winni, ile po terminie, ile zaraz wpłynie, ile wpłynęło.
+ * Każda waluta to osobny, podpisany wiersz ze swoimi klientami.
+ */
 export function Najwazniejsze({ l, dzis, okres }: { l: ListaRozliczen; dzis: string; okres: string }) {
   const waluty = walutyPodsumowania(l)
   if (!waluty.length) return null
-  const ilu = l.kontrahenci.filter(k => znakSalda(k.poTerminie) > 0).length
-  const nadplaty = waluty.filter(w => znakSalda(l.podsumowanie[w].nadplaty) > 0).map(w => kwota(l.podsumowanie[w].nadplaty, w))
+  const ilu = (w: string) => l.kontrahenci.filter(k => k.waluta === w && k.winien > 0).length
+  const kw = (x: number, w: string, klasa = '') => (znakSalda(x) !== 0 ? <span className={`v${klasa}`}>{kwota(x, w)}</span> : <span className="v rr-nic">nic</span>)
+  const rozbicie = (s: SumaWaluty, pole: 'doZaplaty' | 'poTerminie', w: string) => (
+    <span className="s">faktury <b>{znakSalda(s.fv[pole]) > 0 ? kwota(s.fv[pole], w) : 'nic'}</b><i /> WZ <b>{znakSalda(s.wz[pole]) > 0 ? kwota(s.wz[pole], w) : 'nic'}</b></span>
+  )
   return (
-    <div className="box rr-naj" role="group" aria-label="Sumy rozrachunków">
-      <div className="rr-sum">
-        <span className="k">Klienci są winni</span>
-        <Kwoty l={l} waluty={waluty} pole={s => s.naleznosci} />
-        <Rozbicie l={l} waluty={waluty} pole="doZaplaty" />
-      </div>
-      <div className="rr-sum">
-        <span className="k">Z tego po terminie</span>
-        <Kwoty l={l} waluty={waluty} pole={s => s.poTerminie} klasa=" crit-ink" />
-        {ilu > 0 ? <Rozbicie l={l} waluty={waluty} pole="poTerminie" /> : <span className="s">nikt nie zalega</span>}
-      </div>
-      <div className="rr-sum">
-        <span className="k">Powinno wpłynąć do {zaTydzien(dzis)}</span>
-        <Kwoty l={l} waluty={waluty} pole={s => s.do7dni} />
-        <span className="s">termin w ciągu 7 dni, bez zaległości</span>
-      </div>
-      <div className="rr-sum">
-        <span className="k">Wpłynęło</span>
-        <Kwoty l={l} waluty={waluty} pole={s => s.wplynelo} />
-        <span className="s">{okres}</span>
-        {nadplaty.length > 0 && <span className="s">nadpłaty klientów: <b className="ok-ink tnum">{nadplaty.join(' i ')}</b></span>}
-      </div>
+    <div className="box rr-sumyw">
+      <table aria-label="Sumy rozrachunków">
+        <thead><tr>
+          <td />
+          <th scope="col">Są winni</th><th scope="col">Z tego po terminie</th>
+          <th scope="col">Powinno wpłynąć do {zaTydzien(dzis)}</th><th scope="col">Wpłynęło <span className="rr-okr">{okres}</span></th>
+        </tr></thead>
+        <tbody>
+          {waluty.map(w => {
+            const s = l.podsumowanie[w]
+            return (
+              <tr key={w} data-waluta={w}>
+                <th scope="row">Klienci {wWalucie(w)}<span className="s">z długiem: {ilu(w)}</span></th>
+                <td>{kw(s.naleznosci, w)}{znakSalda(s.naleznosci) > 0 && rozbicie(s, 'doZaplaty', w)}</td>
+                <td>{kw(s.poTerminie, w, ' crit-ink')}{znakSalda(s.poTerminie) > 0 && rozbicie(s, 'poTerminie', w)}</td>
+                <td>{kw(s.do7dni, w)}</td>
+                <td>{kw(s.wplynelo, w)}{znakSalda(s.nadplaty) > 0 && <span className="s">nadpłaty <b className="ok-ink">{kwota(s.nadplaty, w)}</b></span>}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -65,12 +59,13 @@ export function Najwazniejsze({ l, dzis, okres }: { l: ListaRozliczen; dzis: str
 export function FakturyIWz({ l, okres }: { l: ListaRozliczen; okres: React.ReactNode }) {
   const waluty = walutyPodsumowania(l)
   const suma = (ks: 'fv' | 'wz') => waluty.reduce((a, w) => a + l.podsumowanie[w][ks].kg, 0)
-  const obrot = waluty.filter(w => znakSalda(l.podsumowanie[w].obrot) !== 0).map(w => kwota(l.podsumowanie[w].obrot, w))
+  const obrot = waluty.filter(w => znakSalda(l.podsumowanie[w].obrot) !== 0).map(w => [wWalucie(w), kwota(l.podsumowanie[w].obrot, w)])
   return (
     <section className="box rr-pasek" aria-label="Faktury i WZ w okresie">
       <div className="rr-pasek-o"><h3>Sprzedaż</h3>{okres}</div>
       <Podzial fv={suma('fv')} wz={suma('wz')} />
-      <div className="rr-obrot"><span>Obrót brutto</span><b className="tnum">{obrot.length ? obrot.map(o => <span key={o}>{o}</span>) : 'nic'}</b></div>
+      <div className="rr-obrot"><span>Obrót brutto</span>
+        {obrot.length ? obrot.map(([w, o]) => <span key={w} className="rr-obrot-w"><span>{w}</span><b className="tnum">{o}</b></span>) : <b>nic</b>}</div>
     </section>
   )
 }
@@ -97,12 +92,17 @@ export function Wiek({ l }: { l: ListaRozliczen }) {
   return (
     <section className="box rr-panel" aria-label="Jak stare są zaległości">
       <div className="rr-panel-h"><h3>Jak stare są zaległości</h3></div>
-      <dl className="rr-wiek">
-        {['do 7 dni', '8–30 dni', 'ponad 30 dni'].map((nazwa, i) => {
-          const kw = waluty.filter(w => znakSalda(l.podsumowanie[w].wiek[i]) > 0).map(w => kwota(l.podsumowanie[w].wiek[i], w))
-          return <div key={nazwa}><dt>{nazwa}</dt><dd className={`tnum${kw.length ? i === 2 ? ' crit-ink' : '' : ' faint'}`}>{kw.length ? kw.map(k => <span key={k}>{k}</span>) : 'nic'}</dd></div>
-        })}
-      </dl>
+      <table className="rr-wiek">
+        <thead><tr><th scope="col">Po terminie</th>{waluty.map(w => <th key={w} scope="col">{wWalucie(w)}</th>)}</tr></thead>
+        <tbody>
+          {['do 7 dni', '8–30 dni', 'ponad 30 dni'].map((nazwa, i) => (
+            <tr key={nazwa}><th scope="row">{nazwa}</th>{waluty.map(w => {
+              const x = l.podsumowanie[w].wiek[i]
+              return <td key={w} className={`tnum${znakSalda(x) > 0 ? i === 2 ? ' crit-ink' : '' : ' faint'}`}>{znakSalda(x) > 0 ? kwota(x, w) : 'nic'}</td>
+            })}</tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   )
 }

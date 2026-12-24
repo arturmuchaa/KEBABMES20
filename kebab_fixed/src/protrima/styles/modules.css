@@ -917,6 +917,22 @@ div.pstage { cursor: default; }
 .rr-naj > .rr-sum { padding: 14px 20px 16px; background: none; }
 .rr-naj > .rr-sum + .rr-sum { border-left: 1px solid var(--line-soft); }
 .rr-sum .v.rr-nic { color: var(--ink-3); font-weight: 500; }
+/* Sumy: jeden wiersz na walutę, podpisany po lewej. */
+.rr-sumyw table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rr-sumyw thead td { width: 17%; }
+.rr-sumyw th, .rr-sumyw td { text-align: left; vertical-align: top; padding: 10px 20px 12px; }
+.rr-sumyw thead th { padding: 12px 20px 0; font-size: var(--fs-sm); font-weight: 400; color: var(--ink-3); }
+.rr-sumyw .rr-okr { display: block; }
+.rr-sumyw thead th { vertical-align: top; }
+.rr-sumyw :is(th, td) + :is(th, td) { border-left: 1px solid var(--line-soft); }
+.rr-sumyw tbody tr + tr > * { border-top: 1px solid var(--line-soft); }
+.rr-sumyw tbody th { font-weight: 600; font-size: var(--fs-lg); color: var(--ink-1); }
+.rr-sumyw .v { display: block; font-size: var(--fs-fig); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.rr-sumyw .v.rr-nic { font-size: var(--fs-xl); font-weight: 400; color: var(--ink-3); letter-spacing: 0; }
+.rr-sumyw .s { display: block; margin-top: 3px; font-size: var(--fs-sm); font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rr-sumyw .s b { font-weight: 500; color: var(--ink-1); white-space: nowrap; }
+.rr-sumyw .s b.ok-ink { color: var(--ok-ink); }
+.rr-sumyw .s i { display: inline-block; width: 8px; }
 .rr-rozb-w { display: grid; gap: 2px; margin-top: 6px; font-size: var(--fs-md); }
 .rr-rozb { display: grid; grid-template-columns: 58px 1fr; color: var(--ink-3); }
 .rr-rozb b { display: flex; flex-wrap: wrap; gap: 0 14px; font-weight: 500; color: var(--ink-1); }
@@ -931,6 +947,7 @@ div.pstage { cursor: default; }
 .rr-pasek .rr-podz-w.razem { border: 0; margin: 0; padding: 0; grid-template-columns: auto auto; }
 .rr-pasek .rr-podz-w.razem > i, .rr-pasek .rr-podz-w.razem > .rr-podz-p { display: none; }
 .rr-pasek .rr-obrot { display: grid; gap: 2px; border: 0; padding: 0 0 0 28px; border-left: 1px solid var(--line-soft); color: var(--ink-3); }
+.rr-obrot-w { display: flex; justify-content: space-between; gap: 14px; }
 .rr-pasek .rr-obrot b { color: var(--ink-1); }
 .rr-pasek .rr-okres-opis { display: none; }
 .rr-dwa { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; align-items: start; }
@@ -943,12 +960,13 @@ div.pstage { cursor: default; }
 .rr-zad-n .rr-link { color: var(--ink-2); text-decoration-color: var(--line-strong); }
 .rr-zad-pusto { margin: 0; padding: 12px 14px; }
 .rr-zsub { grid-column: 1 / -1; display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
-.rr-wiek { margin: 0; }
-.rr-wiek > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; }
-.rr-wiek > div + div { border-top: 1px solid var(--line-soft); }
-.rr-wiek dt { color: var(--ink-2); }
-.rr-wiek dd { margin: 0; display: grid; text-align: right; font-weight: 600; }
-.rr-wiek dd.faint { font-weight: 400; }
+.rr-wiek { width: 100%; border-collapse: collapse; }
+.rr-wiek th, .rr-wiek td { padding: 9px 14px; text-align: right; font-weight: 600; }
+.rr-wiek th { font-weight: 400; color: var(--ink-2); }
+.rr-wiek thead th { font-size: var(--fs-sm); color: var(--ink-3); }
+.rr-wiek :is(th, td):first-child { text-align: left; }
+.rr-wiek tbody tr > * { border-top: 1px solid var(--line-soft); }
+.rr-wiek td.faint { font-weight: 400; }
 .rr-fvwz .seg { display: grid; grid-template-columns: repeat(3, auto); height: auto; width: 100%; }
 .rr-fvwz .rr-panel-b { padding: 12px 14px 14px; gap: 10px; }
 .rr-podz-pas { display: flex; gap: 2px; height: 8px; margin-bottom: 8px; }

@@ -30,8 +30,6 @@ describe('Rozrachunki — lista kontrahentów', () => {
   const mount = () => render(<AppCtx.Provider value={app}><RozrachunkiModule active setCtx={vi.fn()} setCmds={setCmds} /></AppCtx.Provider>)
   /** Tabela klientów — te same nazwy stoją też w „Do zrobienia”. */
   const tabela = () => screen.findByRole('table', { name: 'Kontrahenci z saldami' })
-  const sumy = () => screen.getByRole('group', { name: 'Sumy rozrachunków' })
-  const kafel = (k: RegExp | string) => within(sumy()).getByText(k, { selector: '.k' }).closest('.rr-sum') as HTMLElement
   const nazwyWierszy = () => screen.getAllByRole('row').map(r => r.getAttribute('data-nazwa')).filter(Boolean)
   const wiersz = (nazwa: string) => screen.getAllByRole('row').find(r => r.getAttribute('data-nazwa') === nazwa) as HTMLElement
   afterEach(cleanup)
@@ -75,18 +73,16 @@ describe('Rozrachunki — lista kontrahentów', () => {
     expect(r.querySelectorAll('.crit-ink, .crit').length).toBe(0)
   })
 
-  it('najważniejsze liczby: euro i złotówki osobno, podział na faktury i WZ, co wpłynie i co wpłynęło', async () => {
+  it('najważniejsze liczby: euro i złotówki w osobnych, podpisanych wierszach — nie jak przeliczenie', async () => {
     mount()
     await tabela()
-    const kwoty = (k: RegExp | string) => [...kafel(k).querySelectorAll('.v')].map(x => x.textContent)
-    expect(kwoty('Klienci są winni')).toEqual(['38 447,70 €', '17 700,00 zł'])
-    expect(kafel('Klienci są winni').textContent).toContain('faktury30 038,20 €15 300,00 złWZ8 409,50 €2 400,00 zł')
-    expect(kwoty('Z tego po terminie')).toEqual(['15 689,50 €', '15 300,00 zł'])
-    expect(kafel('Z tego po terminie').querySelector('.v')?.className).toMatch(/crit-ink/)
-    expect(kwoty(/Powinno wpłynąć do/)).toEqual(['12 342,20 €'])
-    expect(kwoty('Wpłynęło')).toEqual(['24 575,00 €', '900,00 zł'])
-    expect(kafel('Wpłynęło').textContent).toContain('nadpłaty klientów: 350,00 zł')
-    expect(sumy().textContent).not.toMatch(/≈|NBP/)
+    const sumy = screen.getByRole('table', { name: 'Sumy rozrachunków' })
+    const wiersze = [...sumy.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent))
+    expect(wiersze[0]).toEqual(['Klienci w euroz długiem: 1', '38 447,70 €faktury 30 038,20 € WZ 8 409,50 €', '15 689,50 €faktury 7 280,00 € WZ 8 409,50 €', '12 342,20 €', '24 575,00 €'])
+    expect(wiersze[1][0]).toContain('Klienci w złotówkach')
+    expect(wiersze[1].slice(1)).toEqual(['17 700,00 złfaktury 15 300,00 zł WZ 2 400,00 zł', '15 300,00 złfaktury 15 300,00 zł WZ nic', 'nic', '900,00 złnadpłaty 350,00 zł'])
+    expect(wiersze.length).toBe(2)
+    expect(sumy.textContent).not.toMatch(/≈|NBP/)
   })
 
   it('sprzedaż: kg na faktury i na WZ, stosunek, obrót; wiek zaległości', async () => {
@@ -99,7 +95,7 @@ describe('Rozrachunki — lista kontrahentów', () => {
     expect([within(sp).getByText('70%'), within(sp).getByText('30%')].length).toBe(2)
     expect(within(sp).getByText('45 200,40 €')).toBeTruthy()
     const wiek = screen.getByRole('region', { name: 'Jak stare są zaległości' })
-    expect([...wiek.querySelectorAll('dd')].map(d => [...d.querySelectorAll('span')].map(x => x.textContent))).toEqual([['7 280,00 €'], ['8 409,50 €'], ['15 300,00 zł']])
+    expect([...wiek.querySelectorAll('tr')].map(r => [...r.children].map(c => c.textContent))).toEqual([['Po terminie', 'w euro', 'w złotówkach'], ['do 7 dni', '7 280,00 €', 'nic'], ['8–30 dni', '8 409,50 €', 'nic'], ['ponad 30 dni', 'nic', '15 300,00 zł']])
   })
 
   it('do zrobienia: najdłużej zalegający pierwszy, klik otwiera klienta; faktury bez kwoty dociąga Subiekt', async () => {
