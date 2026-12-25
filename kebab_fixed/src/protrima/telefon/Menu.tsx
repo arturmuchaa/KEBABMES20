@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from 'react'
-import { Boxes, Building2, CalendarDays, ClipboardList, FileText, Home, LogOut, Package, Scale, Search, ShoppingCart, Truck, Users, Wallet, Warehouse, X } from 'lucide-react'
+import { BarChart3, Boxes, Building2, CalendarDays, ClipboardList, FileText, Home, LogOut, Package, Scale, Search, ShoppingCart, Truck, Users, Wallet, Warehouse, X } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { Logo } from '../brand/Logo'
 
 /** Menu telefonu (właściciel 25.12.2026): te same działy co po lewej w biurze, wszystko w jednym miejscu. */
 export const MENU = [
-  { dzial: '', poz: [{ ekran: 'dzis', nazwa: 'Pulpit zakładu', Ikona: Home }] },
+  { dzial: '', poz: [{ ekran: 'dzis', nazwa: 'Pulpit zakładu', Ikona: Home }, { ekran: 'sprzedaz', nazwa: 'Produkcja i sprzedaż', Ikona: BarChart3 }] },
   { dzial: 'Sprzedaż', poz: [
     { ekran: 'zamowienia', nazwa: 'Zamówienia', Ikona: ShoppingCart }, { ekran: 'wyjazdy', nazwa: 'Wyjazdy', Ikona: Truck },
     { ekran: 'dokumenty', nazwa: 'Dokumenty', Ikona: FileText }, { ekran: 'klienci', nazwa: 'Klienci', Ikona: Building2 },

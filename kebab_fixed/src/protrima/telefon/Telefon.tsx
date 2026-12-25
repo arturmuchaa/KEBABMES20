@@ -16,6 +16,7 @@ import { EKRANY_MENU, Menu, otworzMenu } from './Menu'
 import { Pracownicy } from './Pracownicy'
 import { Przyjecia } from './Przyjecia'
 import { Rozrachunki } from './Rozrachunki'
+import { Sprzedaz } from './Sprzedaz'
 import { SaldoKlienta } from './SaldoKlienta'
 import { Sledzenie } from './Sledzenie'
 import { ListaZamowien, Zamowienie } from './Zamowienia'
@@ -102,6 +103,7 @@ function Ekrany() {
         {ekran === 'masowanie' && <Masowanie key={id} dzien={id!} />}
         {ekran === 'produkcja' && <Produkcja key={id} dzien={id!} />}
         {(ekran === 'magazyn' || ekran === 'surowiec' || ekran === 'opakowania') && <Magazyn co={ekran as EkranMagazynu} />}
+        {ekran === 'sprzedaz' && <Sprzedaz />}
         {ekran === 'przyjecia' && <Przyjecia />}
         {ekran === 'klienci' && <Klienci />}
         {ekran === 'pracownicy' && <Pracownicy />}

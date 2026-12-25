@@ -57,6 +57,7 @@ export const AREAS: AreaDef[] = [
     { key: 'temperatury', label: 'Rejestr temperatur', icon: Thermometer, info: ['Kontrola temperatury i historia pomiarów'] },
   ] },
   { key: 'analiza', label: 'Analiza', icon: BarChart3, modules: [
+    { key: 'wyrob-ruch', label: 'Produkcja i sprzedaż', icon: BarChart3 },
     { key: 'raporty', label: 'Raporty', icon: FileBarChart, info: ['Raporty produkcji, rozbioru i partii'] },
     { key: 'analityka', label: 'Analityka', icon: BarChart3, info: ['Wydajności, trendy, porównania okresów'] },
     { key: 'koszty', label: 'Kalkulacja kosztów', icon: Calculator, info: ['Kalkulacja cen wyrobów'] },
@@ -74,7 +75,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'inne-towary', 'opakowania', 'godziny', 'wyplaty', 'pracownicy'])
+export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'wyrob-ruch', 'inne-towary', 'opakowania', 'godziny', 'wyplaty', 'pracownicy'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -115,6 +116,6 @@ export const NAV_DZIALY: NavDzial[] = [
   { label: 'Receptury i etykiety', icon: BookOpen, keys: ['receptury', 'etykiety'] },
   { label: 'Jakość', icon: ShieldCheck, keys: ['karty-pk', 'sledzenie', 'wycofanie', 'haccp'] },
   { label: 'Pracownicy', icon: Users, keys: ['godziny', 'wyplaty', 'pracownicy'] },
-  { label: 'Raporty', icon: FileBarChart, keys: ['raporty'] },
+  { label: 'Raporty', icon: FileBarChart, keys: ['wyrob-ruch', 'raporty'] },
 ]
 export const dzialModulu = (key: string) => NAV_DZIALY.find(d => d.keys.includes(key))

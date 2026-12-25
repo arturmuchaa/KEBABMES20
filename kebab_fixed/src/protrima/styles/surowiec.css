@@ -164,3 +164,6 @@
   .print-sheet.pt-druk .pt-razem { break-after: avoid; } .print-sheet.pt-druk .pt-trwa { margin-left: 4px; }
   .print-sheet.sr-druk .gr td, .print-sheet.sr-druk .sum td { font-weight: 700; }
 }
+
+/* Produkcja i sprzedaż: dzień albo miesiąc w tabeli otwiera swój okres. */
+.wr-link { color: var(--accent-ink); text-align: left; } .wr-link:hover { text-decoration: underline; }

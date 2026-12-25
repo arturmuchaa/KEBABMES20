@@ -5981,6 +5981,15 @@ export const bilansDniaApi = {
   pobierz: (dzien?: string) => get<BilansDnia>(`/bilans-dnia${dzien ? `?dzien=${dzien}` : ''}`),
 }
 
+// ── Produkcja i sprzedaż (właściciel 25.12.2026): wyprodukowano, na faktury, na WZ ──
+export type Ilosc = { kg: number; szt: number }
+export type RuchWyrobu = { produkcja: Ilosc; faktury: Ilosc; wz: Ilosc; usluga: Ilosc; bezPodzialu: Ilosc; bezDokumentow: Ilosc }
+export type WyrobRuch = {
+  od: string; do: string; razem: RuchWyrobu; stan: Ilosc; bezFaktury: { kg: number; wysylki: number }
+  dni: Array<RuchWyrobu & { data: string }>; rodzaje: Array<RuchWyrobu & { nazwa: string }>
+}
+export const wyrobRuchApi = { pobierz: (od: string, doDnia: string) => get<WyrobRuch>(`/wyrob-ruch?od=${od}&do=${doDnia}`) }
+
 export const zamkniecieDniaApi = {
   przeglad:        (dzien?: string) => get<PrzegladDnia>(`/zamkniecie-dnia${dzien ? `?dzien=${dzien}` : ''}`),
   zapiszReszte:    (dzien: string, seasonedId: string, skonczona: boolean, kg: number | null) =>

@@ -34,6 +34,7 @@ import { PracownicyModule } from './modules/pracownicy/PracownicyModule'
 import { InwentaryzacjaModule } from './modules/inwentaryzacja/InwentaryzacjaModule'
 import { ZamkniecieDniaModule } from './modules/zamkniecie-dnia/ZamkniecieDniaModule'
 import { BilansDniaModule } from './modules/bilans-dnia/BilansDniaModule'
+import { WyrobRuchModule } from './modules/wyrob-ruch/WyrobRuchModule'
 import { PlanowanieModule } from './modules/planowanie/PlanowanieModule'
 import { OrderEditor } from './modules/orders/edytor/OrderEditor'
 import { ZamowienieDrukDialog } from './modules/orders/druk/ZamowienieDruk'
@@ -510,6 +511,7 @@ function Shell() {
     if (t.key === 'inwentaryzacja') return <InwentaryzacjaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'zamkniecie-dnia') return <ZamkniecieDniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'bilans-dnia') return <BilansDniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'wyrob-ruch') return <WyrobRuchModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'karty-pk') return <KartyPkModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'sledzenie') return <SledzenieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'wycofanie') return <WycofanieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />

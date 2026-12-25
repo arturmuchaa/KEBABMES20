@@ -11,6 +11,7 @@ import { opisStatusu } from '../modules/dashboard/statusyDnia'
 import { kgC, krotkaData, okresKlucz, wierszeBilansu } from '../modules/rozbior/statystyki/historia'
 import { Liczby } from '../modules/rozbior/statystyki/Tabele'
 import { okres } from '../modules/rozbior/statystyki/model'
+import { SprzedazPulpit } from './Sprzedaz'
 import { sprawy } from './sprawy'
 import { wolna } from './wyrobLista'
 
@@ -40,6 +41,7 @@ export function Dzis() {
     <Uwagi lista={sprawy({ orders, kursy: kursy.data, surowiec: surowiec.data, opakowania: opak.data, haccp: haccp.data?.length })} czeka={loading && !orders.length}
       brak={[kursy, surowiec, opak, haccp].some(r => r.error)} />
     <Terminy />
+    <SprzedazPulpit />
     <NaMagazynie s={surowiec.data ?? null} blad={!!surowiec.error} />
     <section className="t-p" aria-label="Rozbiór"><h2>{!h || h.od === dzis ? 'Rozbiór dziś' : `Rozbiór ${krotkaData(h.od)}`}{h && h.okres.kgQuarter > 0 && h.od !== dzis && <small>dziś nic nie zważono</small>}</h2>
       {!h ? <p className="t-czeka">{rozbior.error ? 'Nie udało się pobrać.' : 'Liczę…'}</p> : h.okres.kgQuarter === 0 ? <p className="t-czeka">Dziś jeszcze nic nie zważono</p> : <><Liczby h={h} dzis={new Date()} />

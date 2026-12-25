@@ -176,3 +176,6 @@ main > .sr-p { margin-top: 14px; } .sr-p .sr-ph { padding: 4px 4px 9px; } .sr-p 
 input, select, textarea, .t-form .field, .t-log input, .t-okres-d .field, .t-licznik .field { font-size: 16px; }
 @media (max-width: 350px) { .t-term > * { grid-template-columns: minmax(0, 1fr) 26px 80px 80px; } }
 @media (prefers-reduced-motion: reduce) { .t-menu-tlo, .t-menu { animation: none; } }
+
+.t-ruch > span { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.t-filtry.t-nierowne { grid-auto-columns: auto; }
