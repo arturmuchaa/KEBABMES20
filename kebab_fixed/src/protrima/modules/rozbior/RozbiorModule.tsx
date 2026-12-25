@@ -12,8 +12,11 @@ import {
   type UsunietyWpis, type WpisRozbioru,
 } from './model'
 import { Statystyki } from './statystyki/Statystyki'
+import { Partie } from './partie/Partie'
+import { PasekPartii, useFiltrPartii } from './partie/PasekPartii'
 import { PasekOkresu, useOkresRozbioru } from './statystyki/PasekOkresu'
 
+type Zakladka = 'statystyki' | 'partie' | 'korekty'
 type Widok = 'partie' | 'usuniete'
 type Okno = { rodzaj: 'pracownik' | 'kg' | 'usun'; w: WpisRozbioru } | { rodzaj: 'przywroc'; u: UsunietyWpis } | null
 
@@ -36,10 +39,11 @@ const liczba = (s: string) => { const v = parseFloat(s.replace(/\s/g, '').replac
  * z wagami i przywracaniem (także na innego pracownika). Każda zmiana ma powód
  * i trafia do historii wpisu — rusza wstecz akord pracownika.
  */
-export function RozbiorModule({ active, setCtx, setCmds, poczatek = 'statystyki' }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void; poczatek?: 'statystyki' | 'korekty' }) {
+export function RozbiorModule({ active, setCtx, setCmds, poczatek = 'statystyki' }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void; poczatek?: Zakladka }) {
   const app = useApp()
-  const [zakladka, setZakladka] = useState<'statystyki' | 'korekty'>(poczatek)
+  const [zakladka, setZakladka] = useState<Zakladka>(poczatek)
   const okresSt = useOkresRozbioru()
+  const partieSt = useFiltrPartii()
   const [druk, setDruk] = useState(0)
   const [widok, setWidok] = useState<Widok>('partie')
   const [szukaj, setSzukaj] = useState('')
@@ -95,11 +99,13 @@ export function RozbiorModule({ active, setCtx, setCmds, poczatek = 'statystyki'
       <CommandBar title="Rozbiór" cmds={zakladka === 'korekty' ? cmds : []}
         widoki={<div className="seg" role="group" aria-label="Zakładka rozbioru">
           <button type="button" aria-pressed={zakladka === 'statystyki'} onClick={() => setZakladka('statystyki')}>Statystyki</button>
+          <button type="button" aria-pressed={zakladka === 'partie'} onClick={() => setZakladka('partie')}>Partie</button>
           <button type="button" aria-pressed={zakladka === 'korekty'} onClick={() => setZakladka('korekty')}>Korekty</button>
         </div>}
-        right={zakladka === 'statystyki' ? <PasekOkresu st={okresSt} onDrukuj={() => setDruk(n => n + 1)} /> : undefined} />
+        right={zakladka === 'statystyki' ? <PasekOkresu st={okresSt} onDrukuj={() => setDruk(n => n + 1)} /> : zakladka === 'partie' ? <PasekPartii st={partieSt} onDrukuj={() => setDruk(n => n + 1)} /> : undefined} />
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {zakladka === 'statystyki' && <Statystyki active={active} st={okresSt} setCtx={setCtx} druk={druk} onPartia={no => { setSzukaj(no); setWidok('partie'); setZakladka('korekty') }} />}
+        {zakladka === 'partie' && <Partie active={active} st={partieSt} setCtx={setCtx} druk={druk} onPartia={no => { setSzukaj(no); setWidok('partie'); setZakladka('korekty') }} />}
         {zakladka === 'korekty' && <div className="dock-pad rz">
           <div className="rz-bar">
             <div className="seg" role="group" aria-label="Widok rozbioru">

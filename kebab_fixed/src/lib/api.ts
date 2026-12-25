@@ -764,6 +764,7 @@ export const deboningApi = {
   // Agregaty biura (monitoring rozbioru) — zakres dat po created_at.
   stats: (from: string, to: string, extended = false) =>
     get<DeboningStats>(`/deboning/stats?date_from=${from}&date_to=${to}${extended ? '&extended=true' : ''}`),
+  partie: () => get<PartiaSurowca[]>('/deboning/partie'),
   /** Cena 1 kg mięsa i wydajność na tle poprzednich dni, tygodnia i miesięcy. */
   historia: (from: string, to: string) =>
     get<RozbiorHistoria>(`/deboning/historia?date_from=${from}&date_to=${to}`),
@@ -847,6 +848,14 @@ export interface RozbiorHistoria {
   /** Kg mięsa więcej/mniej, niż dałaby średnia tych samych partii. */
   stanowiska: { workerId: string; okresKg: number; dwaTygodnieKg: number }[]
   stanowiskaOd: string
+}
+/** Partia surowca z listy „Partie” w Rozbiorze; pola rozbioru są null, gdy towar poszedł wprost na magazyn. */
+export interface PartiaSurowca {
+  id: string; partia: string; przyjecieId: string; przyjecie: string; data: string | null; dostawca: string; surowiec: string; usluga: boolean
+  doRozbioru: boolean; wTrakcie: boolean; przyszloKg: number; rozebranoKg: number | null
+  miesoKg: number | null; grzbietyKg: number | null; kosciKg: number | null
+  miesoPct: number | null; grzbietyPct: number | null; kosciPct: number | null
+  zostaloDoRozbioruKg: number | null; magazynKg: number
 }
 export interface PozycjaSurowca {
   id: string; ids: string[]; typ: 'raw' | 'meat' | 'seasoned' | 'byproduct'

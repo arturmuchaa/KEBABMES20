@@ -201,6 +201,13 @@ def rozbior_historia(
     return historia(date_from, date_to)
 
 
+@router.get("/api/deboning/partie")
+def partie_surowca():
+    """Wszystkie partie surowca: przyjęto, mięso, grzbiety, kości i stan magazynu."""
+    from app.services.partie_surowca_service import partie_surowca as pobierz
+    return pobierz()
+
+
 @router.get("/api/deboning/weighings")
 def list_take_weighings(
     date_from: str = Query(..., alias="date_from"),

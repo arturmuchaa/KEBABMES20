@@ -138,6 +138,16 @@
   .mag-karta { grid-template-columns: minmax(0, 1fr) 240px; }
 }
 
+/* Partie: jedna lista, partie z jednej dostawy pod wspólnym numerem przyjęcia */
+.pt { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 14px; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.pt > .sr-p { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } .pt-rodzaj { align-self: flex-start; flex-wrap: wrap; }
+.pt-t td { height: 31px; } .pt-t .l { padding-left: 22px; } .pt-t .pt-pr { width: 52px; color: var(--ink-3); }
+.pt-t tbody tr:last-child td { border-bottom: 1px solid var(--line-soft); }
+.pt-t td.pt-prz, .pt-t td.pt-dost { vertical-align: top; padding-top: 5px; } .sr-t.pt-t td.pt-nr { padding-left: 7px; } .pt-prz b { display: inline-block; min-width: 46px; } .pt-prz .slaby { margin-left: 8px; } .pt-dost { max-width: 0; width: 18%; overflow: hidden; text-overflow: ellipsis; }
+.pt-t tr.pt-razem td:not(.pt-prz):not(.pt-dost) { border-bottom-color: transparent; }
+.pt-t .sr-th.on { color: var(--ink-1); font-weight: 600; } .pt-t .sr-th i { margin-left: 5px; font-size: 9px; font-style: normal; } .pt-trwa { margin-left: 8px; font-weight: 500; }
+.pt-t tfoot td { position: sticky; bottom: 0; height: 36px; background: var(--surface); }
+
 /* Wydruk */
 .sr-druk h2 { font-size: 12pt; margin: 12px 0 5px; }
 .sr-druk p { margin: 0 0 6px; }
