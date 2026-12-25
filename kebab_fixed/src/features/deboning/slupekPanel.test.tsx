@@ -27,10 +27,10 @@ describe('SlupekEkran: słupek bez wybierania pracownika', () => {
     ekran(199.9); expect(guzik(/Dołóż 0,1 kg/).disabled).toBe(true); cleanup()
     ekran(203); expect(guzik(/Zdejmij 3,0 kg/).disabled).toBe(true)
   })
-  it('zaczyna od dziewięciu pojemników i nie pozwala na dziesięć', () => {
-    ekran(200); expect(guzik(/Więcej pojemników/).disabled).toBe(true)
-    fireEvent.click(guzik(/Mniej pojemników/))
-    expect(guzik(/Więcej pojemników/).disabled).toBe(false); expect(guzik(/Zdejmij 2,0 kg/).disabled).toBe(true)
+  it('zaczyna od dziewięciu pojemników, najwyżej dziesięć', () => {
+    ekran(200); expect(guzik(/Drukuj etykietę 200,0 kg/).disabled).toBe(false)
+    fireEvent.click(guzik(/Więcej pojemników/))
+    expect(guzik(/Dołóż 2,0 kg/).disabled).toBe(true); expect(guzik(/Więcej pojemników/).disabled).toBe(true)
   })
   it('bez wybranego wózka nie zgaduje tary', () => {
     ekran(200, { bezWozka: true }); expect(guzik(/^Wybierz wózek/).disabled).toBe(true)
