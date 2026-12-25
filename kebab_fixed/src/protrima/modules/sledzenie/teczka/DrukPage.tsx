@@ -12,6 +12,10 @@ type Tresc = { raport: SledzenieWynik } | { dostawa: KartaDostawy } | { karta: K
 /** Te same tytuły zna serwer (`teczka.py`): bez tytułu strona jest niekompletna i nie wychodzi. */
 const TYTUL = { raport: 'Raport identyfikowalnosci', dostawa: 'Karta dostawy', karta: 'Karta produkcji' }
 
+/** Arkusz jest na ekranie ukryty, więc przeglądarka sama nie pobrałaby czcionek i wydruk wyszedłby zastępczą. */
+const KROJE = /IBM Plex Sans|Fira Sans|Archivo/
+const wczytajCzcionki = () => Promise.allSettled([...(document.fonts ?? [])].filter(f => KROJE.test(f.family)).map(f => f.load()))
+
 /** Strona, z której serwer składa PDF dokumentów śledzenia do kompletu dla weterynarii. */
 export default function DrukPage() {
   const [sp] = useSearchParams()
@@ -23,7 +27,7 @@ export default function DrukPage() {
       if (p('czesc') === 'dostawa') return { dostawa: await kartaDostawyApi.karta(p('przyjecie')) }
       return { karta: await productionCardsApi.card(p('data'), p('receptura')) }
     }
-    Promise.all([dane(), wczytajFirme()]).then(([d]) => setT(d)).catch(e => setBlad(String((e as Error).message || e)))
+    Promise.all([dane(), wczytajFirme(), wczytajCzcionki()]).then(([d]) => setT(d)).catch(e => setBlad(String((e as Error).message || e)))
   }, [sp])
   useEffect(() => { if (t) document.title = TYTUL[Object.keys(t)[0] as keyof typeof TYTUL] }, [t])
   if (!t) return <p>{blad || 'Ładowanie…'}</p>

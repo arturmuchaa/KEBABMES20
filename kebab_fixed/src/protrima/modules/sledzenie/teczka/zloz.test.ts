@@ -21,6 +21,10 @@ describe('Komplet dokumentów w jednym PDF', () => {
     expect(out.getPages().map(p => Math.round(p.getWidth()))).toEqual([595, 100, 101, 100])
     expect(out.getTitle()).toBe('Dokumentacja partii 951/26'); expect(postep).toEqual([1, 2])
   })
+  it('CMR ma cztery te same kopie: wchodzi jedna', async () => {
+    const out = await PDFDocument.load(await zlozTeczke([{ ...dok(1), stron: 1 }, dok(2)], { ...o, pobierz: d => pdf(d.klucz === 'd1' ? 4 : 2) }))
+    expect(out.getPageCount()).toBe(4)
+  })
   it('długa lista dostaje drugą kartkę spisu', async () => {
     const out = await PDFDocument.load(await zlozTeczke(Array.from({ length: 27 }, (_, i) => dok(i)), { ...o, pobierz: () => pdf(1) }))
     expect(out.getPageCount()).toBe(29)

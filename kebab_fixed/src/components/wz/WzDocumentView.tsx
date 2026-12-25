@@ -125,8 +125,8 @@ export function WzDocumentView({ doc: dane, draft, bezCen }: { doc: WzDocData; d
   // (właściciel 24.12.2026); inna cena zostaje osobną pozycją.
   const mergedLines = pozycjeWydruku(doc.lines, doc.wydruk).wiersze
 
-  // WM: pod nazwą partie, a przy kilku — ile sztuk z każdej. Surowiec ma swoją tabelę partii niżej.
-  const partie = mergedLines.map(l => (wm ? partiePozycji(doc.lines, l) : ''))
+  // WM (i wersja dla weterynarii): pod nazwą partie, a przy kilku — ile sztuk z każdej. Surowiec ma swoją tabelę partii niżej.
+  const partie = mergedLines.map(l => (wm || bezCen ? partiePozycji(doc.lines, l) : ''))
   const zPartiami = partie.some(Boolean)
 
   const maWageSzt = mergedLines.some(l => (l.kg_per_unit ?? 0) > 0)

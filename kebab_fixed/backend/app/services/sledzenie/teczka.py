@@ -29,8 +29,9 @@ def _pl(d: Any) -> str:
     return f"{s[8:10]}.{s[5:7]}.{s[:4]}" if len(s) >= 10 else ""
 
 
-def _dok(grupa: str, klucz: str, nazwa: str, opis: str, url: str, tytul: str | None = None, domyslnie: bool = True) -> Dict[str, Any]:
-    return {"grupa": grupa, "klucz": klucz, "nazwa": nazwa, "opis": opis, "url": url, "tytul": tytul, "domyslnie": domyslnie}
+def _dok(grupa: str, klucz: str, nazwa: str, opis: str, url: str, tytul: str | None = None, domyslnie: bool = True,
+         stron: int | None = None) -> Dict[str, Any]:
+    return {"grupa": grupa, "klucz": klucz, "nazwa": nazwa, "opis": opis, "url": url, "tytul": tytul, "domyslnie": domyslnie, "stron": stron}
 
 
 def _wydania(partie: List[str], pominiete: set) -> List[Dict[str, Any]]:
@@ -70,7 +71,8 @@ def _wydania(partie: List[str], pominiete: set) -> List[Dict[str, Any]]:
             glowny = r["scope"] != "fv" or r["order_id"] not in calosc
             opis = ", ".join(x for x in [r["klient"], _pl(r["d"]), "" if glowny else "część do faktury"] if x)
             out.append(((r["klient"] or "").upper(), iso(r["d"]) or "", kolej, r["number"],
-                        _dok(WYDANIE, f"{rodzaj}-{r['id']}", nazwa, opis, url, r["number"], glowny)))
+                        _dok(WYDANIE, f"{rodzaj}-{r['id']}", nazwa, opis, url, r["number"], glowny,
+                             1 if rodzaj == "cmr" else None)))   # CMR drukuje się w 4 takich samych kopiach
     return [x[-1] for x in sorted(out, key=lambda x: x[:4])]
 
 

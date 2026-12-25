@@ -51,7 +51,7 @@
 .kd-mbil { border-bottom: 0 !important; padding-top: 2mm !important; }
 @media print {
   .print-sheet.kd-druk .kd-dok { gap: 0; }
-  .print-sheet.kd-druk .kd-a4 { width: auto; min-height: 0; height: 273mm; padding: 0; break-after: page; overflow: hidden; }
+  .print-sheet.kd-druk .kd-a4 { width: 100%; margin: 0; min-height: 0; height: 273mm; padding: 0; break-after: page; overflow: hidden; }
   .print-sheet.kd-druk .kd-a4:last-child { break-after: auto; }
   .print-sheet.kd-druk .kd-a4 th, .print-sheet.kd-druk .kd-a4 td { border-left: 0; border-right: 0; border-top: 0; }
   .print-sheet.kd-druk .kd-a4 th { border-bottom: 0.75pt solid #1d1412 !important; color: #5d646d !important; }

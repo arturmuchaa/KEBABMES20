@@ -57,6 +57,8 @@ export async function zlozTeczke(dokumenty: DokumentTeczki[], o: OpcjeZlozenia):
   }
   await Promise.all([pracuj(), pracuj(), pracuj()])
 
+  const strony = (i: number) => zrodla[i].getPageIndices().slice(0, dokumenty[i].stron ?? undefined)
+
   const out = await PDFDocument.create()
   out.registerFontkit((await import('@pdf-lib/fontkit')).default)
   const f = o.czcionki ?? await liberation()
@@ -80,9 +82,9 @@ export async function zlozTeczke(dokumenty: DokumentTeczki[], o: OpcjeZlozenia):
     kartka.drawText(zmiesc(d.opis, reg, 8.5, 185), { x: M + 280, y, size: 8.5, font: reg, color: szary })
     kartka.drawText(nr, { x: W - M - reg.widthOfTextAtSize(nr, 9.5), y, size: 9.5, font: reg, color: czarny })
     kartka.drawLine({ start: { x: M, y: y - 7 }, end: { x: W - M, y: y - 7 }, thickness: .5, color: linia })
-    y -= WIERSZ; na++; strona += zrodla[i].getPageCount()
+    y -= WIERSZ; na++; strona += strony(i).length
   })
-  for (const z of zrodla) for (const s of await out.copyPages(z, z.getPageIndices())) out.addPage(s)
+  for (const [i, z] of zrodla.entries()) for (const s of await out.copyPages(z, strony(i))) out.addPage(s)
   out.setTitle(o.tytul)
   return out.save()
 }
