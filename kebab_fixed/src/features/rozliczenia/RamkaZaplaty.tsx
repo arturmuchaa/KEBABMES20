@@ -1,19 +1,17 @@
 /**
- * Ramka „Razem do zapłaty” — ta sama na odcinku pod WZ i na saldzie klienta.
+ * Ramka „Razem do zapłaty” — na saldzie klienta (WZ ma własną, patrz OdcinekWz).
  *
  * WZ klient płaci ZAWSZE gotówką, faktury przelewem (właściciel 24.12.2026:
- * „my wz zawsze mamy gotówką”), więc pod sumą stoją osobno obie kwoty,
- * a rachunek tylko wtedy, gdy jest co przelać.
+ * „my wz zawsze mamy gotówką”), więc pod sumą stoją osobno obie kwoty.
  */
 import type { CSSProperties } from 'react'
 import { kwota, type Zestawienie } from './druk'
 import { DRUK, LICZBOWA } from './NaglowekDruku'
 import { Dw, type Jezyk } from './jezykDruku'
-import { numerRachunku } from './KontoDoWplat'
 
 const wiersz: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1em', padding: '.16em 0' }
 
-export function RamkaZaplaty({ z, j, zRachunkiem = false }: { z: Zestawienie; j: Jezyk; zRachunkiem?: boolean }) {
+export function RamkaZaplaty({ z, j }: { z: Zestawienie; j: Jezyk }) {
   const rozbicie = ([
     ['d_wz_gotowka', z.wz.razem], ['d_fv_przelew', z.fv.razem],
     ['nadplata_wz', z.nadplata_wz], ['nadplata_fv', z.nadplata_fv],
@@ -40,13 +38,6 @@ export function RamkaZaplaty({ z, j, zRachunkiem = false }: { z: Zestawienie; j:
               <span><Dw k={k} j={j} /></span><b style={{ ...LICZBOWA, fontWeight: 600 }}>{kwota(n, z.waluta)}</b>
             </div>
           ))}
-        </div>
-      )}
-      {zRachunkiem && z.fv.razem > 0 && z.konto?.numer && (
-        <div data-testid="konto-do-wplat" style={{ fontSize: '7.5pt', marginTop: '.8em', lineHeight: 1.5 }}>
-          <div><Dw k="d_rachunek" j={j} /> {z.konto.waluta}</div>
-          <b style={{ fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{numerRachunku(z.konto.numer)}</b>
-          <div>{[z.konto.bank, z.konto.swift && `SWIFT ${z.konto.swift}`].filter(Boolean).join(', ')}</div>
         </div>
       )}
     </div>
