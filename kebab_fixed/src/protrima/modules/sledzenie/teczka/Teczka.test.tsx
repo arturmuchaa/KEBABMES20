@@ -14,6 +14,7 @@ import { TeczkaDialog } from './Teczka'
 const start = { typ: 'wsad' as const, klucz: '951/26', opis: '' }
 const d = (grupa: string, klucz: string, nazwa: string, domyslnie = true) => ({ grupa, klucz, nazwa, opis: 'opis', url: `/${klucz}`, tytul: null, domyslnie })
 const LISTA = { start, dokumenty: [d('Podsumowanie', 'raport', 'Raport identyfikowalności'), d('Wydanie do klientów', 'h1', 'HDI 1/12/26'), d('Wydanie do klientów', 'h2', 'HDI 1/12/26/1', false)],
+  cmr: [{ numer: '5/12/26', opis: 'KLIENT TESTOWY' }],
   braki: [{ nazwa: 'Skan HDI dostawcy, przyjęcie 8/12', opis: 'Dołącz skan.' }] }
 const toast = vi.fn()
 const mount = () => render(<AppCtx.Provider value={{ toast, setPanel: vi.fn(), panel: 'dol', appRef: { current: null }, scale: 1, openModule: vi.fn() } as unknown as AppApi}>
@@ -27,10 +28,12 @@ describe('Komplet dla weterynarii — okno', () => {
     mount()
     expect(within(await screen.findByLabelText('Czego brakuje')).getByText('Skan HDI dostawcy, przyjęcie 8/12')).toBeTruthy()
     expect(screen.getByText('Wybrano 2 z 3')).toBeTruthy()
+    expect(within(screen.getByLabelText('CMR')).getByText('CMR 5/12/26')).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: /^HDI 1\/12\/26\/1/ }))
     fireEvent.click(screen.getByRole('button', { name: /Zapisz jeden PDF/ }))
     await waitFor(() => expect(h.zapisz).toHaveBeenCalledWith('Dokumentacja_partii_951_26.pdf', expect.anything()))
     expect(h.zloz.mock.calls[0][0].map((x: { klucz: string }) => x.klucz)).toEqual(['raport', 'h1', 'h2'])
+    expect(h.zloz.mock.calls[0][1].cmr).toEqual(LISTA.cmr)
   })
   it('nieudany dokument: nic nie zapisuje i mówi który', async () => {
     h.zloz.mockRejectedValue(new Error('HDI 1/12/26: błąd serwera'))

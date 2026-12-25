@@ -27,7 +27,7 @@ export function TeczkaDialog({ start, onClose }: { start: SledzenieTrafienie; on
   const zrob = async (co: 'zapisz' | 'drukuj') => {
     setBlad(''); setN(0)
     try {
-      const pdf = await zlozTeczke(wybrane, { tytul, zaklad: firma?.name ?? '', data: new Date().toLocaleDateString('pl-PL'), pobierz: teczkaApi.plik, onPostep: setN })
+      const pdf = await zlozTeczke(wybrane, { tytul, cmr: res.data?.cmr, zaklad: firma?.name ?? '', data: new Date().toLocaleDateString('pl-PL'), pobierz: teczkaApi.plik, onPostep: setN })
       if (co === 'drukuj' && await natywny.dostepny()) { await drukuj({ rodzaj: 'raport-sledzenia', tytul, pdfBase64: doBase64(pdf) }); return }
       const z = await zapiszPdf(`${tytul.replace(/[^\p{L}\p{N}]+/gu, '_')}.pdf`, pdf)
       app.toast({ kind: 'ok', title: 'Zapisano komplet dokumentów', detail: z.sciezka ?? z.nazwa })
@@ -50,6 +50,9 @@ export function TeczkaDialog({ start, onClose }: { start: SledzenieTrafienie; on
               {grupy.map(({ g, l }) => <section key={g} aria-label={g}><h3>{g}</h3>
                 {l.map(d => <label key={d.klucz} className="tk-dok"><input type="checkbox" className="cbx" disabled={zajete} checked={zmiany[d.klucz] ?? d.domyslnie}
                   onChange={e => setZmiany(z => ({ ...z, [d.klucz]: e.target.checked }))} /><b>{d.nazwa}</b><span>{d.opis}</span></label>)}</section>)}
+              {!!res.data.cmr?.length && <section aria-label="CMR"><h3>CMR</h3>
+                {res.data.cmr.map(c => <div key={c.numer} className="tk-dok bez"><b>CMR {c.numer}</b><span>{c.opis}</span></div>)}
+                <p className="tk-uwaga">Do kompletu wchodzi sam numer. Podpisane egzemplarze są w biurze.</p></section>}
               <p className="tk-uwaga">WZ i WM są w wersji bez cen i rozliczeń. Faktury nie wchodzą do kompletu.</p>
             </div>}
     </Dialog>

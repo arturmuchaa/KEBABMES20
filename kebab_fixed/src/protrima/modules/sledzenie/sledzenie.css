@@ -71,3 +71,4 @@
 .tk-uwaga { margin: 0; color: var(--ink-3); font-size: var(--fs-sm); }
 .tk-praca { display: inline-flex; align-items: center; gap: 8px; }
 .tk-braki .ds { margin-top: 6px; }
+.tk-dok.bez { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-left: 30px; cursor: default; }

@@ -5820,12 +5820,12 @@ export interface SledzenieBrak {
   data: string | null; nazwa: string | null; dostawca: string | null; kg: number; szt: number | null
 }
 /** Komplet dokumentów partii dla weterynarii. `tytul` = tytuł PDF-u kompletnej strony (null: nie sprawdzamy). */
-export interface DokumentTeczki { grupa: string; klucz: string; nazwa: string; opis: string; url: string; tytul: string | null; domyslnie: boolean
-  /** Ile pierwszych stron wchodzi (CMR: jedna z czterech kopii); brak = całość. */
-  stron?: number | null }
+export interface DokumentTeczki { grupa: string; klucz: string; nazwa: string; opis: string; url: string; tytul: string | null; domyslnie: boolean }
 /** `receptionId`: brakujący skan HDI tego przyjęcia można dołączyć od razu. */
 export interface BrakTeczki { nazwa: string; opis: string; receptionId?: string; receptionNo?: string }
-export interface TeczkaPartii { start: SledzenieTrafienie; dokumenty: DokumentTeczki[]; braki: BrakTeczki[] }
+export interface TeczkaPartii { start: SledzenieTrafienie; dokumenty: DokumentTeczki[]; braki: BrakTeczki[]
+  /** Tylko numery: podpisane CMR leżą w biurze i nie są drukowane. */
+  cmr: { numer: string; opis: string }[] }
 export const teczkaApi = {
   lista: (typ: TypStartu, klucz: string) =>
     get<any>(`/sledzenie/teczka?typ=${encodeURIComponent(typ)}&klucz=${encodeURIComponent(klucz)}`).then(r => kartyCamel(r) as TeczkaPartii),

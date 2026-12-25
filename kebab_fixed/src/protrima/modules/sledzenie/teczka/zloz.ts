@@ -1,6 +1,6 @@
 /** Składanie kompletu dokumentów partii w jeden PDF ze spisem na początku. */
 import type { PDFFont } from 'pdf-lib'
-import type { DokumentTeczki } from '@/lib/api'
+import type { DokumentTeczki, TeczkaPartii } from '@/lib/api'
 
 const W = 595.28, H = 841.89, M = 48
 const NA_PIERWSZEJ = 26, NA_KOLEJNEJ = 30, WIERSZ = 23
@@ -23,6 +23,8 @@ const zmiesc = (t: string, f: PDFFont, rozmiar: number, szer: number) => {
 export interface OpcjeZlozenia {
   tytul: string; zaklad: string; data: string
   pobierz: (d: DokumentTeczki) => Promise<Blob>
+  /** CMR wchodzi do spisu samym numerem; podpisany egzemplarz jest w biurze. */
+  cmr?: TeczkaPartii['cmr']
   onPostep?: (gotowe: number) => void; czcionki?: Czcionki
 }
 
@@ -57,14 +59,14 @@ export async function zlozTeczke(dokumenty: DokumentTeczki[], o: OpcjeZlozenia):
   }
   await Promise.all([pracuj(), pracuj(), pracuj()])
 
-  const strony = (i: number) => zrodla[i].getPageIndices().slice(0, dokumenty[i].stron ?? undefined)
-
   const out = await PDFDocument.create()
   out.registerFontkit((await import('@pdf-lib/fontkit')).default)
   const f = o.czcionki ?? await liberation()
   const reg = await out.embedFont(f.reg, { subset: true }), bold = await out.embedFont(f.bold, { subset: true })
   const czarny = rgb(0, 0, 0), szary = rgb(.36, .39, .43), linia = rgb(.83, .85, .87)
-  const stronSpisu = 1 + Math.max(0, Math.ceil((dokumenty.length - NA_PIERWSZEJ) / NA_KOLEJNEJ))
+  const wiersze = [...dokumenty.map((d, i) => ({ nazwa: d.nazwa, opis: d.opis, stron: zrodla[i].getPageCount() })),
+    ...(o.cmr ?? []).map(c => ({ nazwa: `CMR ${c.numer}, podpisany egzemplarz w biurze`, opis: c.opis, stron: 0 }))]
+  const stronSpisu = 1 + Math.max(0, Math.ceil((wiersze.length - NA_PIERWSZEJ) / NA_KOLEJNEJ))
   let strona = stronSpisu + 1, kartka = out.addPage([W, H]), y = H - M - 16, na = 0, limit = NA_PIERWSZEJ
   kartka.drawText(zmiesc(o.tytul, bold, 19, W - 2 * M), { x: M, y, size: 19, font: bold, color: czarny })
   kartka.drawText(zmiesc([o.zaklad, `przygotowano ${o.data}`].filter(Boolean).join(', '), reg, 9.5, W - 2 * M), { x: M, y: y - 18, size: 9.5, font: reg, color: szary })
@@ -75,16 +77,16 @@ export async function zlozTeczke(dokumenty: DokumentTeczki[], o: OpcjeZlozenia):
     kartka.drawLine({ start: { x: M, y: y - 6 }, end: { x: W - M, y: y - 6 }, thickness: .8, color: czarny }); y -= 20
   }
   naglowek()
-  dokumenty.forEach((d, i) => {
+  wiersze.forEach(d => {
     if (na === limit) { kartka = out.addPage([W, H]); y = H - M - 10; na = 0; limit = NA_KOLEJNEJ; naglowek() }
-    const nr = String(strona)
+    const nr = d.stron ? String(strona) : ''
     kartka.drawText(zmiesc(d.nazwa, bold, 9.5, 270), { x: M, y, size: 9.5, font: bold, color: czarny })
     kartka.drawText(zmiesc(d.opis, reg, 8.5, 185), { x: M + 280, y, size: 8.5, font: reg, color: szary })
     kartka.drawText(nr, { x: W - M - reg.widthOfTextAtSize(nr, 9.5), y, size: 9.5, font: reg, color: czarny })
     kartka.drawLine({ start: { x: M, y: y - 7 }, end: { x: W - M, y: y - 7 }, thickness: .5, color: linia })
-    y -= WIERSZ; na++; strona += strony(i).length
+    y -= WIERSZ; na++; strona += d.stron
   })
-  for (const [i, z] of zrodla.entries()) for (const s of await out.copyPages(z, strony(i))) out.addPage(s)
+  for (const z of zrodla) for (const s of await out.copyPages(z, z.getPageIndices())) out.addPage(s)
   out.setTitle(o.tytul)
   return out.save()
 }

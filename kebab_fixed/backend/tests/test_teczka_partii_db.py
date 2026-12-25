@@ -47,10 +47,10 @@ def test_komplet_w_kolejnosci_drogi_towaru(baza):
     execute("INSERT INTO cmr_documents (id, number, seq, order_id, client_name, issue_date) VALUES ('m1','7/11/26',7,'o1','Klient Testowy','2026-11-28')")
     w = t.teczka("wsad", "743")
     assert [d["klucz"] for d in w["dokumenty"]] == [
-        "raport", "skan-rec1", "karta111-2026-11", "dostawa-42/11", "pk-c1", "hdi-h1", "hdi-h2", "wz-w1", "cmr-m1"]
+        "raport", "skan-rec1", "karta111-2026-11", "dostawa-42/11", "pk-c1", "hdi-h1", "hdi-h2", "wz-w1"]
     assert [d["klucz"] for d in w["dokumenty"] if not d["domyslnie"]] == ["hdi-h2"]
     assert w["braki"] == []
-    assert [d["klucz"] for d in w["dokumenty"] if d["stron"] == 1] == ["cmr-m1"]
+    assert w["cmr"] == [{"numer": "7/11/26", "opis": "Klient Testowy, 28.11.2026"}]   # sam numer, bez wydruku
     wz = next(d for d in w["dokumenty"] if d["klucz"] == "wz-w1")
     assert wz["url"] == "/sledzenie/teczka/wz/w1/pdf" and wz["tytul"] == "WM/46/11/26"   # wersja bez cen
 

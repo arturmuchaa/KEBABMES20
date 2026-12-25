@@ -29,15 +29,15 @@ def _pl(d: Any) -> str:
     return f"{s[8:10]}.{s[5:7]}.{s[:4]}" if len(s) >= 10 else ""
 
 
-def _dok(grupa: str, klucz: str, nazwa: str, opis: str, url: str, tytul: str | None = None, domyslnie: bool = True,
-         stron: int | None = None) -> Dict[str, Any]:
-    return {"grupa": grupa, "klucz": klucz, "nazwa": nazwa, "opis": opis, "url": url, "tytul": tytul, "domyslnie": domyslnie, "stron": stron}
+def _dok(grupa: str, klucz: str, nazwa: str, opis: str, url: str, tytul: str | None = None, domyslnie: bool = True) -> Dict[str, Any]:
+    return {"grupa": grupa, "klucz": klucz, "nazwa": nazwa, "opis": opis, "url": url, "tytul": tytul, "domyslnie": domyslnie}
 
 
-def _wydania(partie: List[str], pominiete: set) -> List[Dict[str, Any]]:
-    """HDI, WZ/WM i CMR, na których jechał ten towar — klientami, w klientach datami."""
+def _wydania(partie: List[str], pominiete: set) -> tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+    """HDI i WZ/WM, na których jechał ten towar (klientami, w klientach datami), oraz same numery CMR:
+    podpisane egzemplarze leżą w biurze, więc ich nie drukujemy (właściciel 25.12.2026)."""
     if not partie:
-        return []
+        return [], []
     hdi = [h for h in query_all(
         """
         SELECT h.id, h.number, COALESCE(c.name, h.client_name) AS klient, h.issue_date AS d, h.order_id, h.loading_id,
@@ -61,7 +61,7 @@ def _wydania(partie: List[str], pominiete: set) -> List[Dict[str, Any]]:
         "SELECT id, number, issue_date AS d, order_id, loading_id, COALESCE(scope,'calosc') AS scope FROM cmr_documents "
         "WHERE COALESCE(status,'') <> 'anulowany' AND order_id = ANY(%s)", (list(zamowienia),))
         if not c["loading_id"] or not auta or c["loading_id"] in auta]
-    out = []
+    out, numery_cmr = [], []
     for kolej, (rodzaj, wiersze) in enumerate((("hdi", hdi), ("wz", wz), ("cmr", cmr))):
         calosc = {r["order_id"] for r in wiersze if r["scope"] != "fv"}
         for r in wiersze:
@@ -70,10 +70,13 @@ def _wydania(partie: List[str], pominiete: set) -> List[Dict[str, Any]]:
             # Dokument „do faktury” powtarza sztuki z dokumentu na całość: jest na liście, ale domyślnie niezaznaczony.
             glowny = r["scope"] != "fv" or r["order_id"] not in calosc
             opis = ", ".join(x for x in [r["klient"], _pl(r["d"]), "" if glowny else "część do faktury"] if x)
+            if rodzaj == "cmr":
+                if glowny:
+                    numery_cmr.append(((r["klient"] or "").upper(), iso(r["d"]) or "", r["number"], {"numer": r["number"], "opis": opis}))
+                continue
             out.append(((r["klient"] or "").upper(), iso(r["d"]) or "", kolej, r["number"],
-                        _dok(WYDANIE, f"{rodzaj}-{r['id']}", nazwa, opis, url, r["number"], glowny,
-                             1 if rodzaj == "cmr" else None)))   # CMR drukuje się w 4 takich samych kopiach
-    return [x[-1] for x in sorted(out, key=lambda x: x[:4])]
+                        _dok(WYDANIE, f"{rodzaj}-{r['id']}", nazwa, opis, url, r["number"], glowny)))
+    return [x[-1] for x in sorted(out, key=lambda x: x[:4])], [x[-1] for x in sorted(numery_cmr, key=lambda x: x[:3])]
 
 
 def teczka(typ: str, klucz: str) -> Dict[str, Any]:
@@ -140,13 +143,14 @@ def teczka(typ: str, klucz: str) -> Dict[str, Any]:
 
     # ── Wydanie ──
     pominiete = {h["number"] for p in partie_w for h in p["hdi"] if (h["powod"] or "").startswith("zastąpione")}
-    docs += _wydania([p["batch_no"] for p in partie_w], pominiete)
+    wydania, cmr = _wydania([p["batch_no"] for p in partie_w], pominiete)
+    docs += wydania
     for k in w["do_przodu"]["klienci"]:
         if k["bez_hdi"]:
             brak(f"HDI dla: {k['name']}", f"Towar wydano na {', '.join(k['dokumenty'])}, bez HDI.")
     if not partie_w and not partie_ze_startu(typ, klucz):
         brak("Wyrób gotowy", "Nie widać, w jaki wyrób poszła ta partia ani komu ją wydano.")
-    return {"start": w["start"], "dokumenty": docs, "braki": braki}
+    return {"start": w["start"], "dokumenty": docs, "cmr": cmr, "braki": braki}
 
 
 def pdf_strony(sciezka: str, tytul: str) -> bytes:
