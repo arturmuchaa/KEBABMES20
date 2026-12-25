@@ -38,13 +38,13 @@ const DOC: WzDocData = {
 }
 
 describe('WzDocumentView — dopisek dokumentu wewnętrznego (seria WM)', () => {
-  it('WM z wysylki Z PODZIALEM: „Wydanie zewnętrzne”, bez czerwonego paska (właściciel 14.11.2026)', () => {
+  it('WM z wysylki Z PODZIALEM: „Wydanie magazynowe”, bez czerwonego paska (właściciel 14.11.2026)', () => {
     // „WM zawiera wszystko, co wyszło z magazynu; WZ to dokument dla klienta do zapłaty”
     // — WM drukuje się jak zwykłe wydanie zewnętrzne, bez dopisku „nie dla klienta”.
     render(<WzDocumentView doc={{ ...DOC, doc_series: 'WM', number: 'WM/1/09/26',
                                   ukrywa_czesc_poza_faktura: true }} />)
     expect(screen.queryByText(/DOKUMENT WEWNĘTRZNY|NIE WYDAWAĆ/i)).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Wydanie zewnętrzne' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Wydanie magazynowe' })).toBeTruthy()
     expect(screen.getByTestId('druk-numer').textContent).toBe('WM/1/09/26')
     // WM nie jest do zapłaty — bez sposobu zapłaty
     expect(document.body.textContent).not.toContain('Gotówka')

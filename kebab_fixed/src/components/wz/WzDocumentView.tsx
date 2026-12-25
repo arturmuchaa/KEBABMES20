@@ -159,9 +159,9 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
       <div ref={fit.outer}>
       <div ref={fit.inner} style={{ width: PAGE_W_PX, minHeight: PAGE_H_PX, display: 'flex', flexDirection: 'column' }}>
       <div style={{ padding: '24px 40px 18px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-        {/* WM drukuje się jak każde wydanie zewnętrzne — bez czerwonego paska
-            „nie wydawać klientowi” (właściciel 14.11.2026). */}
-        <NaglowekDruku jezyk={j} strona="odbiorca" tytul="d_wz" numer={doc.number || (draft ? '—' : '')}
+        {/* WM ma własny tytuł (właściciel 25.12.2026), ale dalej bez czerwonego paska
+            „nie wydawać klientowi” (14.11.2026). */}
+        <NaglowekDruku jezyk={j} strona="odbiorca" tytul={wm ? 'd_wm' : 'd_wz'} numer={doc.number || (draft ? '—' : '')}
           firma={doc.seller?.name ? { name: doc.seller.name, address: doc.seller.address, nip: doc.seller.nip } : null}
           klient={{ nazwa: doc.buyer_name || (draft ? '—' : ''), adres: doc.buyer_address ?? '', nip: doc.buyer_nip ?? '' }}
           dane={[

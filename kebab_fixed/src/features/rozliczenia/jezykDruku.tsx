@@ -113,6 +113,7 @@ export const TEKSTY = {
   konto_bank: w('Bank', 'Bank', 'Bank', 'Banka', 'Banka', 'Banka', 'Banque'),
   konto_odbiorca: w('Odbiorca przelewu', 'Zahlungsempfänger', 'Beneficiary', 'Príjemca platby', 'Příjemce platby', 'Prejemnik plačila', 'Bénéficiaire'),
   // ── WZ i odcinek do zapłaty (wzór wybrany przez właściciela 24.12.2026) ──
+  d_wm: w('Wydanie magazynowe', 'Warenausgangsschein', 'Goods issue note', 'Skladová výdajka', 'Skladová výdejka', 'Izdajnica', 'Bon de sortie'),
   d_wz: w('Wydanie zewnętrzne', 'Lieferschein', 'Delivery note', 'Dodací list', 'Dodací list', 'Dobavnica', 'Bon de livraison'),
   d_zaplata: w('Sposób zapłaty', 'Zahlungsart', 'Payment method', 'Spôsob platby', 'Způsob platby', 'Način plačila', 'Mode de paiement'),
   d_gotowka: w('Gotówka', 'Barzahlung', 'Cash', 'Hotovosť', 'Hotovost', 'Gotovina', 'Espèces'),
