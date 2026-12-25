@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Save, X, ScanLine, Printer, Pencil, Check, Layers, Download, PackagePlus } from 'lucide-react'
+import { Plus, Save, X, ScanLine, Printer, Pencil, Check, Layers, FileSearch, PackagePlus, Settings2 } from 'lucide-react'
 import { useApp, CommandBar, Dialog, oknoOtwarte, type Cmd } from '../../../shell/context'
 import { kg, num, fmtDate } from '../../../data/model'
 import { dataZApi } from '../../../data/mapuj'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { PROBA } from '../../../proba'
 import { useApi } from '@/hooks/useApi'
-import { rawBatchesApi, receptionsApi, suppliersApi } from '@/lib/api'
+import { openDocumentBlob, rawBatchesApi, receptionsApi, suppliersApi } from '@/lib/api'
 import { CALIBER_OPTIONS, OTHER_CARRIER_KINDS, caliberKg, caliberValue, containersForKg, type CaliberValue } from '@/lib/containers'
 import {
   checkAgainstHdi, normalizeStartNo, parseKg, receptionIssues, receptionTotalKg, renumberAfterRemove, startNoIssue,
@@ -15,6 +15,7 @@ import {
 import { validateReception } from '@/features/raw-batches/hooks/useRawBatches'
 import { STORAGE_STATES, czyCzerwone, etykietaStanu, magazynStanu, progPrzyjecia } from '@/features/raw-batches/storageState'
 import { errorText, isDesktopApp, scanDocument } from '@/lib/desktopScanner'
+import { BladSkanera, opisPostepu, skaner, type UstawieniaSkanera, type Zrodlo } from '@/lib/skaner'
 import type { ReceptionHeader, ValidationWarning } from '@/features/raw-batches/types'
 import {
   SERVICE_MATERIAL_ID, doEdycji, doUtworzenia, dzisIso, grupy, kolejnaPozycja, nowyFormularz, numeryGrup, zamrozona,
@@ -22,6 +23,8 @@ import {
 } from './model'
 import { SzkieletBloku } from '../../../ui/Szkielet'
 import { Wybor, type WyborItem } from '../../../ui/Wybor'
+import { Kolko } from '../../../ui/Praca'
+import { KopiujPrzebieg, OknoSkanera } from './OknoSkanera'
 
 interface Rodzaj { id: string; name: string; requiresDeboning: boolean; receivable: boolean; category: string }
 interface Dostawca { id: string; name: string; displayName?: string }
@@ -154,7 +157,10 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
   // ─── Skan HDI ────────────────────────────────────────────────────────────
   const fileRef = useRef<HTMLInputElement>(null)
   const [scanning, setScanning] = useState(false)
-  const [scanNote, setScanNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [scanNote, setScanNote] = useState<{ ok: boolean; text: string; kod?: string } | null>(null)
+  /** Co robi teraz skaner (własny most) — razem z przyciskiem „Przerwij”. */
+  const [praca, setPraca] = useState<string | null>(null)
+  const [oknoSkanera, setOknoSkanera] = useState<{ u: UstawieniaSkanera; zaraz: boolean } | null>(null)
   const [ostatniSkan, setOstatniSkan] = useState<File | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const supName = (id: string) => { const s = dostawcy.find(x => x.id === id); return s ? (s.displayName || s.name) : '' }
@@ -172,10 +178,35 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
       setScanNote({ ok: false, text: e instanceof Error ? e.message : 'Nie udało się odczytać pliku' })
     } finally { setScanning(false) }
   }, [])
-  const scanFromDevice = async () => {
+  const zNaps = async () => {
     setScanning(true); setScanNote(null)
-    try { await loadHdi(await scanDocument()) } catch (e) { setScanNote({ ok: false, text: errorText(e) }); setScanning(false) }
+    try { await loadHdi(await scanDocument()) } catch (e) { setScanNote({ ok: false, text: errorText(e), kod: 'naps' }); setScanning(false) }
   }
+  const zeSkanera = async (zrodlo: Zrodlo) => {
+    setScanning(true); setScanNote(null); setPraca(opisPostepu({ etap: 'lacze', strona: 0 }))
+    let plik: File
+    try { plik = await skaner.skanuj(zrodlo, p => setPraca(opisPostepu(p))) }
+    catch (e) {
+      const kod = e instanceof BladSkanera ? e.kod : 'inny'
+      setPraca(null); setScanning(false)
+      setScanNote({ ok: kod === 'przerwano', text: errorText(e), kod })
+      return
+    }
+    setPraca(null)
+    await loadHdi(plik)
+  }
+  /** Skaner wybiera się raz na komputerze; potem przycisk od razu skanuje. */
+  const scanFromDevice = async (u?: UstawieniaSkanera, zrodlo: Zrodlo = 'podajnik') => {
+    const ust = u ?? await skaner.ustawienia()
+    if (!ust || ust.sposob === 'naps') return zNaps()
+    if (ust.sposob !== 'siec' || !ust.skaner?.adres) { setOknoSkanera({ u: ust, zaraz: true }); return }
+    return zeSkanera(zrodlo)
+  }
+  const ustawSkaner = async () => setOknoSkanera({ u: await skaner.ustawienia() ?? { sposob: 'naps', skaner: null }, zaraz: false })
+  const trwaSkan = useRef(false)
+  trwaSkan.current = praca !== null
+  // Zamknięta karta nie może zostawić skanera, który dalej ciągnie kartki.
+  useEffect(() => () => { if (trwaSkan.current) void skaner.przerwij() }, [])
   // Skan także ze schowka (Ctrl+V) — tylko gdy w schowku jest PLIK; tekst wkleja się normalnie.
   useEffect(() => {
     if (!active) return
@@ -357,13 +388,26 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
 
           <div className="sect-h"><h3>Pozycje z HDI</h3><span className="sub">kolejność jak na HDI · Enter w masie ostatniej pozycji — nowa pozycja · skan można przeciągnąć albo wkleić (Ctrl+V)</span>
             <div className="tools">
-              {isDesktopApp() && <button className="btn sm" disabled={scanning} onClick={() => void scanFromDevice()}><Printer size={15} />Skanuj HDI</button>}
-              <button className="btn sm" disabled={scanning} onClick={() => fileRef.current?.click()}><ScanLine size={15} />{scanning ? 'Odczytuję…' : 'Wczytaj HDI'}</button>
+              {isDesktopApp() && <><button className="btn sm" disabled={scanning} onClick={() => void scanFromDevice()}><Printer size={15} />Skanuj HDI</button>
+                <button className="btn sm ghost icon" disabled={scanning} onClick={() => void ustawSkaner()} aria-label="Ustaw skaner" data-tip="Ustaw skaner"><Settings2 size={15} /></button></>}
+              <button className="btn sm" disabled={scanning} onClick={() => fileRef.current?.click()}><ScanLine size={15} />Wczytaj HDI</button>
               <button className="btn sm" onClick={addLine}><Plus size={15} />Dodaj pozycję</button>
             </div></div>
+          {scanning && <div className="note sk-praca" role="status"><Kolko maly /><div>{praca ?? 'Odczytuję dane z HDI…'}</div>
+            {praca && <button className="btn sm" onClick={() => { setPraca('Przerywam…'); void skaner.przerwij() }}>Przerwij</button>}</div>}
           {scanNote && <div className={`note ${scanNote.ok ? 'ok' : 'warn'}`}><FlagIcon level={scanNote.ok ? 'info' : 'warn'} size={15} /><div>{scanNote.text}
-            {ostatniSkan && !scanNote.ok && <div><button className="btn sm ghost" style={{ marginTop: 6 }} onClick={() => { const url = URL.createObjectURL(ostatniSkan); const a = document.createElement('a'); a.href = url; a.download = ostatniSkan.name || 'skan-hdi.pdf'; a.click(); URL.revokeObjectURL(url) }}><Download size={14} />Pobierz skan, który odczytywano</button></div>}
-          </div></div>}
+            {scanNote.kod === 'pusty_podajnik' && ' Połóż HDI w podajniku albo na szybie.'}
+            <div className="sk-akcje">
+              {scanNote.kod && scanNote.kod !== 'naps' && <>
+                <button className="btn sm" onClick={() => void scanFromDevice()}><Printer size={14} />Skanuj jeszcze raz</button>
+                {['pusty_podajnik', 'brak_zrodla'].includes(scanNote.kod) && <button className="btn sm" onClick={() => void scanFromDevice(undefined, 'szyba')}><ScanLine size={14} />Skanuj z szyby</button>}
+                {!['pusty_podajnik', 'brak_zrodla', 'przerwano', 'zaciecie', 'klapa', 'trwa'].includes(scanNote.kod) && <>
+                  <button className="btn sm ghost" onClick={() => void ustawSkaner()}><Settings2 size={14} />Ustaw skaner</button>
+                  <button className="btn sm ghost" onClick={() => void zNaps()}>Skanuj przez NAPS2</button>
+                  <KopiujPrzebieg /></>}
+              </>}
+              {ostatniSkan && !scanNote.kod && <button className="btn sm ghost" onClick={() => void openDocumentBlob(ostatniSkan, ostatniSkan.name || 'skan-hdi.pdf')}><FileSearch size={14} />Zobacz skan</button>}
+            </div></div></div>}
           <div className="box">
             <table className="tbl rec-lines">
               <thead><tr><th className="num" style={{ width: 40 }}>Lp.</th><th className="num">Masa netto</th><th>Nr partii dostawcy</th><th>Data uboju</th><th>Data ważności</th>{podzial && <th>Nr przyjęcia zewn.</th>}<th style={{ width: 40 }} /></tr></thead>
@@ -451,6 +495,13 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
         </div>
       </div>
 
+      {oknoSkanera && <OknoSkanera ustawienia={oknoSkanera.u} zaraz={oknoSkanera.zaraz} onClose={() => setOknoSkanera(null)}
+        onWybrano={u => {
+          const { zaraz } = oknoSkanera
+          setOknoSkanera(null)
+          if (zaraz) void scanFromDevice(u)
+          else app.toast({ kind: 'ok', title: 'Zapisano skaner', detail: u.sposob === 'naps' ? 'NAPS2' : u.skaner?.nazwa })
+        }} />}
       {confirm && <Dialog title="Potwierdź przyjęcie dostawy" icon={<PackagePlus size={20} />} onClose={() => { if (!saving) setConfirm(null) }}
         footer={<><button className="btn" onClick={() => setConfirm(null)} disabled={saving} data-autofocus>Wróć</button>
           <button className="btn primary" disabled={saving} onClick={() => void zapisz(confirm.groups)}><Check size={15} />{saving ? 'Zapisywanie…' : 'Potwierdź'}</button></>}>

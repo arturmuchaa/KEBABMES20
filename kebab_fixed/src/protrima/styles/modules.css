@@ -583,6 +583,20 @@ div.pstage { cursor: default; }
 
 /* Formularz przyjęcia surowca */
 .note.ok { background: var(--ok-tint, var(--info-tint)); color: var(--ok-ink, var(--ink-2)); }
+/* Skanowanie HDI: pasek pracy, przyciski przy komunikacie, okno wyboru skanera. */
+.sk-praca { align-items: center; }
+.sk-praca .btn { margin-left: auto; }
+.sk-akcje { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sk-akcje:empty { display: none; }
+.sk-teraz { margin: 0 0 12px; }
+.sk-stan { display: flex; align-items: center; gap: 10px; min-height: 56px; color: var(--ink-2); }
+.sk-lista { list-style: none; margin: 0; padding: 0; }
+.sk-lista li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.sk-lista .sub { display: block; font-variant-numeric: tabular-nums; }
+.sk-wlacz p { margin: 0 0 8px; }
+.sk-wlacz ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.sk-ip { display: flex; align-items: flex-end; gap: 8px; margin-top: 18px; }
+.sk-ip .fld { width: 190px; }
 .rec-form.drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
 .rec-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .rec-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }

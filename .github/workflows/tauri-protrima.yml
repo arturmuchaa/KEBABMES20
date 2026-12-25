@@ -92,8 +92,8 @@ jobs:
           tar -xzf pdfium.tgz -C pdfium
           Copy-Item pdfium/bin/pdfium.dll src-tauri/pdfium.dll
 
-      - name: Testy Rust (okno druku, faktury Subiekta)
-        run: cargo test --manifest-path src-tauri/Cargo.toml --features protrima --lib -- druk subiekt
+      - name: Testy Rust (okno druku, faktury Subiekta, skaner)
+        run: cargo test --manifest-path src-tauri/Cargo.toml --features protrima --lib -- druk subiekt skaner
 
       - name: Build PROTRIMA (NSIS, podpisany pod cichą aktualizację)
         run: npx tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.protrima.conf.json --features protrima

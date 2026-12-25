@@ -20,6 +20,8 @@ mod doser;
 // Kompilowany zawsze: to tylko uruchomienie programu, bez ciężkich zależności
 // sprzętowych, więc gating dawałby szum w kodzie bez zysku.
 mod scanner;
+mod skaner;
+mod skaner_okno;
 
 // Kod serwisowy kiosku (0099 na numpadzie wagi, wpisany szybko) wywołuje to
 // z JS — wylogowuje operatora z Windows (wraca do ekranu logowania Windows),
@@ -76,7 +78,9 @@ fn scale_diagnose(_app: tauri::AppHandle) -> String {
 // z zasady — więc skanuje aplikacja desktopowa, jedyne miejsce we właściwej
 // sieci. Zwraca PDF w base64; frontend robi z tego plik i wysyła do odczytu
 // tą samą drogą, co plik wskazany ręcznie.
-#[tauri::command]
+//
+// `(async)`: zwykłe polecenie biegnie w wątku okna i na czas skanu zamrażało cały program.
+#[tauri::command(async)]
 fn scan_document(app: tauri::AppHandle) -> Result<String, String> {
     scanner::scan(&app)
 }
@@ -195,6 +199,8 @@ pub fn run() {
                                 doser_dose,
                                 apply_update_now, protrima_aktualizacja, protrima_zainstaluj,
                                 scan_document, scanner_diagnose,
+                                skaner_okno::skaner_ustawienia, skaner_okno::skaner_zapisz, skaner_okno::skaner_szukaj,
+                                skaner_okno::skaner_skanuj, skaner_okno::skaner_przerwij, skaner_okno::skaner_dziennik,
                                 open_last_scan, open_document, print_page,
                                 druk::druk_drukarki, druk::druk_mozliwosci, druk::druk_ustaw_opcje,
                                 druk::druk_ustawienia_czytaj, druk::druk_ustawienia_zapisz,
