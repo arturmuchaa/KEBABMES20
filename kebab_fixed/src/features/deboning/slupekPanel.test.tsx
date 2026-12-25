@@ -23,6 +23,13 @@ describe('SlupekPanel', () => {
   })
 })
 
+describe('po wydruku', () => {
+  it('ten sam słupek nie dostanie drugiej etykiety, dopóki stoi na wadze', () => {
+    render(<SlupekPanel netKg={200} stable zjedz partia="901" wolne={wolne} busy={false} onEtykieta={() => {}} />)
+    expect((screen.getByRole('button', { name: /zjedź z wagi/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
 describe('SkladSlupkaOkno', () => {
   it('drukuje skład z dwóch partii z kilogramami', () => {
     const d = okno(); fireEvent.click(screen.getByRole('button', { name: /Zgadza się/ }))

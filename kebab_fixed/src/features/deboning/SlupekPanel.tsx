@@ -24,13 +24,16 @@ export function BezEtykiety({ wolne }: { wolne: readonly LotPick[] }) {
   )
 }
 
-export function SlupekPanel({ netKg, stable, partia, wolne, busy, onEtykieta }: {
+export function SlupekPanel({ netKg, stable, partia, wolne, busy, zjedz = false, onEtykieta }: {
+  /** Ten słupek ma już etykietę: następna dopiero po zjeździe z wagi. */
+  zjedz?: boolean
   netKg: number; stable: boolean; partia: string; wolne: readonly LotPick[]; busy: boolean
   onEtykieta: () => void
 }) {
   const stan = stanSlupka(netKg, partia, wolne)
-  const gotowe = stable && !busy && (stan === 'rowno' || stan === 'koncowka')
+  const gotowe = stable && !busy && !zjedz && (stan === 'rowno' || stan === 'koncowka')
   const napis = busy ? 'Drukuję…'
+    : zjedz ? 'Etykieta gotowa, zjedź z wagi'
     : !partia ? 'Wybierz partię'
     : stan === 'pusto' ? 'Etykieta słupka 200 kg'
     : !stable ? 'Czekam na wagę…'

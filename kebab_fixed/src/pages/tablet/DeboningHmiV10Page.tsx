@@ -1114,10 +1114,13 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   useEffect(() => { if (mustUnload && scale.gross < 1) setMustUnload(false) }, [mustUnload, scale.gross])
   /** Mięso zważone na rozbiorze, które nie ma jeszcze etykiety słupka. */
   const bezEtykietyLoty = useMemo(() => bezEtykiety(meatLots), [meatLots])
+  const [slupekStoi, setSlupekStoi] = useState(false)
+  useEffect(() => { if (slupekStoi && scale.gross < 1) setSlupekStoi(false) }, [slupekStoi, scale.gross])
   const [skladOkno, setSkladOkno] = useState<{ batch: RawBatch; netKg: number; containers: number; cartTare: number | null } | null>(null)
 
   /** Zapisz słupek mięsa (paleta z lotu partii) i wydrukuj jego etykietę. Zwraca true po wydruku. */
   async function printMeatPalletLabel(o: { batch: RawBatch; lotNo?: string; netKg: number; containers: number; cartTare: number | null; targetKg?: number; lots?: LotPick[] }) {
+    let zapisany = ''
     try {
       // Termin z lotu mięsa tej partii; gdy lotu nie ma (świeże pobranie
       // jeszcze niezapisane) — termin ćwiartki, żeby etykieta nie wyszła pusta.
@@ -1148,6 +1151,9 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
       const jedna = draft.lots.length === 1
 
       const zapisana = await meatPalletsApi.create(draft)
+      zapisany = zapisana.palletNo
+      if (o.lots?.length) setSlupekStoi(true)
+      meatStockData.refetch()
       const { default: def, list } = await getDevices()
       const dev = def ?? list[0]
       if (!dev) throw new Error(`Słupek ${zapisana.palletNo} zapisany, ale nie znaleziono drukarki etykiet`)
@@ -1162,11 +1168,15 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
         receivedDate:  jedna ? o.batch.receivedDate : undefined,
         lots: draft.lots,
       }))
-      meatStockData.refetch()
       showToast(`Etykieta ${zapisana.palletNo} — ${draft.lots.map(l => `${l.lotNo}: ${fmtKg(l.kg, 1)} kg`).join(' + ')}`)
       return true
     } catch (e: any) {
       const probe = await probeBrowserPrint()
+      if (zapisany) {
+        // Słupek JEST w programie — ponowne „Etykieta” zapisałoby go drugi raz.
+        showToast(`Słupek ${zapisany} zapisany, ale etykieta się nie wydrukowała. Wydrukuj ją: Ważenie zbiorcze, Zważone dziś.`, 'err')
+        return false
+      }
       showToast(probe.ok ? (e?.message || 'Nie udało się wydrukować etykiety')
         : (probe.reason ?? 'Brak połączenia z drukarką'), 'err')
       return false
@@ -1176,7 +1186,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   /** Słupek z jednej partii drukujemy od razu; gdy bez etykiety leżą dwie, operator
    *  potwierdza, co naprawdę jest w słupku. Waga zapamiętana z chwili dotknięcia. */
   async function handleSlupek() {
-    if (!selBatch || quickBusy) return
+    if (!selBatch || quickBusy || slupekStoi) return
     const o = { batch: selBatch, netKg: weighing.netKg, containers: e2Count, cartTare: cartTareTotal }
     const s = ulozSlupek(o.netKg, selBatch.internalBatchNo, bezEtykietyLoty)
     if (!s) return
@@ -3402,7 +3412,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
 
                 {/* Słupek mięsa: równo 200 kg, skład partii liczony z ważeń pracowników. */}
                 <SlupekPanel netKg={weighing.netKg} stable={scale.stable} partia={selBatch?.internalBatchNo ?? ''}
-                  wolne={bezEtykietyLoty} busy={quickBusy} onEtykieta={() => void handleSlupek()} />
+                  wolne={bezEtykietyLoty} busy={quickBusy} zjedz={slupekStoi} onEtykieta={() => void handleSlupek()} />
                 </>)}
               </div>
             </div>
