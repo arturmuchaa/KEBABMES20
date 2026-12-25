@@ -29,6 +29,7 @@ import { KopiujPrzebieg, OknoSkanera } from './OknoSkanera'
 interface Rodzaj { id: string; name: string; requiresDeboning: boolean; receivable: boolean; category: string }
 interface Dostawca { id: string; name: string; displayName?: string }
 
+const ilePozycji = (n: number) => `${n} ${n === 1 ? 'pozycję' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'pozycje' : 'pozycji'}`
 const pln = (v: number) => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
 
 /**
@@ -172,8 +173,8 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
       setF(x => zSkanu(x, scan)); setDirty(true)
       const s = scan.lines.reduce((a, l) => a + l.kgReceived, 0)
       setScanNote(scan.sumOk === false
-        ? { ok: false, text: `Odczytano ${scan.lines.length} pozycji na ${kg(s)}, ale stopka HDI mówi ${kg(scan.totalKg ?? 0)} — brakuje pozycji albo któraś waga została źle odczytana. Popraw ręcznie.` }
-        : { ok: true, text: `Odczytano ${scan.lines.length} pozycji na ${kg(s)}${scan.sumOk ? ' — zgodne ze stopką HDI' : ''}. ${scan.supplier ? `Dostawca: ${scan.supplier.name} (rozpoznany po ${scan.supplier.matchedBy}).` : 'Dostawcy nie rozpoznano — wybierz go z listy.'} Sprawdź numery partii: literówki w nich nie rozjeżdżają żadnej sumy.` })
+        ? { ok: false, text: `Odczytano ${ilePozycji(scan.lines.length)} na ${kg(s)}, ale stopka HDI mówi ${kg(scan.totalKg ?? 0)} — brakuje pozycji albo któraś waga została źle odczytana. Popraw ręcznie.` }
+        : { ok: true, text: `Odczytano ${ilePozycji(scan.lines.length)} na ${kg(s)}${scan.sumOk ? ' — zgodne ze stopką HDI' : ''}. ${scan.supplier ? `Dostawca: ${scan.supplier.name} (rozpoznany po ${scan.supplier.matchedBy}).` : 'Dostawcy nie rozpoznano — wybierz go z listy.'} Sprawdź numery partii: literówki w nich nie rozjeżdżają żadnej sumy.` })
     } catch (e) {
       setScanNote({ ok: false, text: e instanceof Error ? e.message : 'Nie udało się odczytać pliku' })
     } finally { setScanning(false) }

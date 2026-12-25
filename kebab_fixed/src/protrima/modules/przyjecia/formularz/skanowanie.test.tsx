@@ -44,7 +44,7 @@ const otworz = async () => {
 describe('skanowanie HDI własnym mostem', () => {
   it('wybrany skaner: jedno kliknięcie skanuje z podajnika i wypełnia pozycje', async () => {
     fireEvent.click(await otworz())
-    await screen.findByText(/Odczytano 1 pozycji/)
+    await screen.findByText(/Odczytano 1 pozycję/)
     expect(wolania('skaner_skanuj')[0][1].zrodlo).toBe('podajnik')
     expect(wolania('scan_document')).toHaveLength(0)
     expect((most.scanHdi.mock.calls[0][0] as File).type).toBe('application/pdf')
@@ -68,7 +68,7 @@ describe('skanowanie HDI własnym mostem', () => {
     skan = async a => { if (a.zrodlo === 'podajnik') throw { kod: 'pusty_podajnik', message: 'W podajniku nie ma kartki.' }; return btoa('%PDF-1.4') }
     fireEvent.click(await otworz())
     fireEvent.click(await screen.findByRole('button', { name: 'Skanuj z szyby' }))
-    await screen.findByText(/Odczytano 1 pozycji/)
+    await screen.findByText(/Odczytano 1 pozycję/)
     expect(wolania('skaner_skanuj').map(c => c[1].zrodlo)).toEqual(['podajnik', 'szyba'])
   })
 
@@ -76,7 +76,7 @@ describe('skanowanie HDI własnym mostem', () => {
     ustawienia = { sposob: '', skaner: null }
     fireEvent.click(await otworz())
     fireEvent.click(await screen.findByRole('button', { name: 'Wybierz i skanuj' }))
-    await screen.findByText(/Odczytano 1 pozycji/)
+    await screen.findByText(/Odczytano 1 pozycję/)
     expect(wolania('skaner_zapisz')[0][1]).toEqual({ ustawienia: { sposob: 'siec', skaner: BIURO } })
     expect(wolania('skaner_przerwij')).toHaveLength(0)
   })
@@ -92,7 +92,7 @@ describe('skanowanie HDI własnym mostem', () => {
     ustawienia = { sposob: '', skaner: null }
     fireEvent.click(await otworz())
     fireEvent.click(await screen.findByRole('button', { name: 'Skanuj przez NAPS2' }))
-    await screen.findByText(/Odczytano 1 pozycji/)
+    await screen.findByText(/Odczytano 1 pozycję/)
     expect(wolania('scan_document')).toHaveLength(1)
     expect(wolania('skaner_skanuj')).toHaveLength(0)
   })
@@ -103,6 +103,6 @@ describe('skanowanie HDI własnym mostem', () => {
     await screen.findByText(/Nie mogę połączyć się/)
     expect(screen.getByRole('button', { name: 'Kopiuj opis błędu' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Skanuj przez NAPS2' }))
-    await screen.findByText(/Odczytano 1 pozycji/)
+    await screen.findByText(/Odczytano 1 pozycję/)
   })
 })
