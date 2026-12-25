@@ -13,9 +13,9 @@ export function Sledzenie() {
   const l = res.data?.pytanie === pytanie ? res.data.l : null
   return <>
     <input className="t-szukaj" type="search" placeholder="Partia, numer dostawy albo HDI" aria-label="Szukaj partii" value={q} onChange={e => { setQ(e.target.value); setWybor(null) }} />
-    {wybor ? <Wynik key={wybor.typ + wybor.klucz} t={wybor} /> : pytanie.length < 2 ? <p className="t-czeka">Wpisz numer z etykiety, dostawy albo dokumentu.</p>
-      : !l ? <p className="t-czeka">{res.error ? 'Nie udało się wyszukać' : 'Szukam…'}</p> : !l.length ? <p className="t-czeka">Nic nie znaleziono</p>
-        : <section className="t-p t-pod" aria-label="Znalezione">{l.map(t => <button type="button" key={t.typ + t.klucz} className="t-w" onClick={() => setWybor(t)}><span><b>{t.klucz}</b><small>{t.opis}</small></span><ChevronRight size={16} aria-hidden="true" /></button>)}</section>}
+    {wybor ? <Wynik key={wybor.typ + wybor.klucz} t={wybor} /> : pytanie.length < 2 ? <p className="t-czeka">Wpisz cały numer z etykiety, dostawy albo dokumentu.</p>
+      : !l ? <p className="t-czeka">{res.error ? 'Nie udało się wyszukać' : 'Szukam…'}</p> : !l.length ? <p className="t-czeka">Nie ma takiego numeru. Wpisz go w całości, tak jak na etykiecie albo dokumencie.</p>
+        : <section className="t-p t-pod" aria-label="Znalezione">{l.map(t => <button type="button" key={t.typ + t.klucz} className="t-w" onClick={() => setWybor(t)}><span><b>{t.klucz}</b><small>{t.opis.split(' · ').filter(Boolean).join(', ')}</small></span><ChevronRight size={16} aria-hidden="true" /></button>)}</section>}
   </>
 }
 
@@ -24,7 +24,7 @@ function Wynik({ t }: { t: SledzenieTrafienie }) {
   if (!w) return <p className="t-czeka">{res.error ? 'Nie udało się prześledzić partii' : 'Sprawdzam drogę partii…'}</p>
   const b = w.doPrzodu.bilans
   return <>
-    <section className="t-p" aria-label="Bilans"><h2>{t.klucz}<small>{t.opis}</small></h2><div className="t-pola">{([['Wyprodukowano', b.wyprodukowanoSzt], ['Wysłano', b.wyslanoSzt], ['W mroźni', b.wMrozniSzt], ['Bez HDI', b.wydanoBezHdiSzt]] as const).map(([n, v]) => <div key={n}><span>{n}</span><b className={n === 'Bez HDI' && v > 0 ? 'zle' : ''}>{num(v)} szt.</b></div>)}</div></section>
+    <section className="t-p" aria-label="Bilans"><h2>{t.opis.split(' · ')[0]}</h2><div className="t-pola">{([['Wyprodukowano', b.wyprodukowanoSzt], ['Wysłano', b.wyslanoSzt], ['W mroźni', b.wMrozniSzt], ['Bez HDI', b.wydanoBezHdiSzt]] as const).map(([n, v]) => <div key={n}><span>{n}</span><b className={n === 'Bez HDI' && v > 0 ? 'zle' : ''}>{num(v)} szt.</b></div>)}</div></section>
     {w.wstecz.surowiec.length > 0 && <section className="t-p" aria-label="Skąd mięso"><h2>Skąd mięso</h2>{w.wstecz.surowiec.map(s => <div key={s.wsad} className="t-w"><span><b>Partia {s.wsad}</b><small>{s.znaleziona ? [s.supplier, s.material].filter(Boolean).join(', ') : 'nie ma jej w przyjęciach'}</small></span>
       <span className="r"><b>{s.receivedDate ? dataPl(s.receivedDate) : ''}</b><small>{s.documentNo ?? ''}</small></span></div>)}</section>}
     {w.doPrzodu.partie.length > 0 && <section className="t-p" aria-label="Wyrób"><h2>Wyrób</h2>{w.doPrzodu.partie.map(p => <div key={p.batchNo} className="t-w"><span><b>{p.batchNo}</b><small>{[p.recipe, p.producedDate && dataPl(p.producedDate)].filter(Boolean).join(', ')}</small></span><span className="r"><b>{num(p.szt)} szt.</b><small>{kg(p.kg)}</small></span></div>)}</section>}
