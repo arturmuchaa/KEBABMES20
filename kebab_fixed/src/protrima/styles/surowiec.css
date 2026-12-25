@@ -159,5 +159,8 @@
   .print-sheet.sr-druk .sr-przew { max-height: none; overflow: visible; }
   .print-sheet.sr-druk .sr-odch i, .print-sheet.sr-druk .sr-odch::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-sheet.sr-druk .r { text-align: right; }
+  .print-sheet.pt-druk .pt-t th, .print-sheet.pt-druk .pt-t td { padding: 1.5px 4px; font-size: 7.8pt; height: auto; } .print-sheet.pt-druk .pt-t .pt-pr { width: auto; }
+  .print-sheet.pt-druk .pt-t td.pt-dost { max-width: none; width: auto; overflow: visible; } .print-sheet.pt-druk .pt-prz b { min-width: 0; } .print-sheet.pt-druk .pt-prz .slaby { margin-left: 5px; }
+  .print-sheet.pt-druk .pt-razem { break-after: avoid; } .print-sheet.pt-druk .pt-trwa { margin-left: 4px; }
   .print-sheet.sr-druk .gr td, .print-sheet.sr-druk .sum td { font-weight: 700; }
 }
