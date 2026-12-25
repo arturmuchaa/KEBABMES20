@@ -5,7 +5,7 @@ import { Logo } from '../brand/Logo'
 
 /** Menu telefonu (właściciel 25.12.2026): te same działy co po lewej w biurze, wszystko w jednym miejscu. */
 export const MENU = [
-  { dzial: '', poz: [{ ekran: 'dzis', nazwa: 'Pulpit zakładu', Ikona: Home }, { ekran: 'sprzedaz', nazwa: 'Produkcja i sprzedaż', Ikona: BarChart3 }] },
+  { dzial: '', poz: [{ ekran: 'dzis', nazwa: 'Pulpit zakładu', Ikona: Home }] },
   { dzial: 'Sprzedaż', poz: [
     { ekran: 'zamowienia', nazwa: 'Zamówienia', Ikona: ShoppingCart }, { ekran: 'wyjazdy', nazwa: 'Wyjazdy', Ikona: Truck },
     { ekran: 'dokumenty', nazwa: 'Dokumenty', Ikona: FileText }, { ekran: 'klienci', nazwa: 'Klienci', Ikona: Building2 },
@@ -15,6 +15,7 @@ export const MENU = [
     { ekran: 'magazyn', nazwa: 'Wyrób gotowy', Ikona: Package }, { ekran: 'surowiec', nazwa: 'Surowiec', Ikona: Warehouse },
     { ekran: 'opakowania', nazwa: 'Opakowania i przyprawy', Ikona: Boxes }, { ekran: 'przyjecia', nazwa: 'Przyjęcia dostaw', Ikona: ClipboardList }] },
   { dzial: 'Zakład', poz: [{ ekran: 'pracownicy', nazwa: 'Pracownicy', Ikona: Users }, { ekran: 'sledzenie', nazwa: 'Śledzenie partii', Ikona: Search }] },
+  { dzial: 'Raporty', poz: [{ ekran: 'sprzedaz', nazwa: 'Produkcja i sprzedaż', Ikona: BarChart3 }] },
 ] as const
 export const EKRANY_MENU: Record<string, string> = Object.fromEntries(MENU.flatMap(d => d.poz.map(p => [p.ekran, p.nazwa])))
 

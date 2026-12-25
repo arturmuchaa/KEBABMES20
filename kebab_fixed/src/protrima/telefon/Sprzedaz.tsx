@@ -6,7 +6,7 @@ import { wyrobRuchApi, type RuchWyrobu, type WyrobRuch } from '@/lib/api'
 import { Liczby } from '../modules/wyrob-ruch/Liczby'
 import { NAZWA_SKROTU, SKROTY, kgT, liczba, naBiezaco, okresSkrotu, okresStartowy, opis, przesunOkres, tenSam, uwagi, wiersze, type OkresRuchu } from '../modules/wyrob-ruch/model'
 
-export function useRuch(o: OkresRuchu) {
+function useRuch(o: OkresRuchu) {
   const klucz = `${o.od}|${o.do}`
   const res = useApi(() => wyrobRuchApi.pobierz(o.od, o.do).then(d => ({ klucz, d })), [klucz])
   useNaZywo(['wyrob', 'zaladunek', 'zamowienia'], res.refetch, { aktywny: naBiezaco(o, new Date()), minOdstepMs: 3000 })
@@ -45,12 +45,4 @@ function Tresc({ d, teraz, onOkres }: { d: WyrobRuch; teraz: Date; onOkres: (o: 
 
 function Wiersz({ nazwa, r }: { nazwa: string; r: RuchWyrobu }) {
   return <span className="t-ruch"><b>{nazwa}</b><span>{([['wyprodukowano', r.produkcja.kg], ['na faktury', r.faktury.kg], ['na WZ', r.wz.kg]] as const).map(([n, v]) => <span key={n}><small>{n}</small>{v ? liczba(v) : '–'}</span>)}</span></span>
-}
-
-/** Pulpit: dzisiejsze i narastające liczby bez wchodzenia głębiej. */
-export function SprzedazPulpit() {
-  const [o] = useState(() => okresStartowy(new Date())), { d, blad } = useRuch(o)
-  return <section className="t-p" aria-label="Produkcja i sprzedaż"><h2>Produkcja i sprzedaż<small>{o.krok === 'rok' ? 'od 1 stycznia' : 'w tym miesiącu'}</small></h2>
-    {d ? <Liczby d={d} /> : <p className="t-czeka">{blad ? 'Nie udało się pobrać.' : 'Liczę…'}</p>}
-    <a className="t-w t-wiecej" href="#/sprzedaz"><span>Dni, miesiące i rodzaje</span><ChevronRight size={16} aria-hidden="true" /></a></section>
 }
