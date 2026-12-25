@@ -85,3 +85,12 @@
 .empty p { margin: 0 auto; max-width: 52ch; line-height: 1.5; }
 .empty-act { margin-top: 14px; display: inline-flex; gap: 8px; }
 .tbl tbody tr.row.click { cursor: pointer; }
+
+/* Lista zamówień na węższym ekranie (laptop, Windows 125%): ciaśniejsze kolumny,
+   żeby „Dalej” z następnym krokiem mieściło się bez przewijania w bok. */
+@media (max-width: 1700px) {
+  .workarea .list-pane .tbl[aria-rowcount] :is(th, td):not(.cb, .al) { padding-left: 6px; padding-right: 6px; }
+  .workarea .list-pane .tbl[aria-rowcount] td.tnum { font-size: var(--fs-sm); }
+  .workarea .list-pane .tbl[aria-rowcount] .meter .track { width: 36px; min-width: 0; }
+  .workarea .list-pane .tbl[aria-rowcount] .krok .kd { display: none; }
+}
