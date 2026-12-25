@@ -57,11 +57,14 @@ describe('skanowanie HDI własnym mostem', () => {
     skan = a => new Promise((_, r) => { koniec = r; a.postep.onmessage({ etap: 'skanuje', strona: 2 }) })
     fireEvent.click(await otworz())
     await screen.findByText('Skanuję stronę 2…')
+    expect(screen.getByText('Skanuję stronę 2…').closest('.praca-nakladka')!.querySelector('.praca-kolko.skaner')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Przerwij' }))
+    await screen.findByText('Przerywam…')
     await waitFor(() => expect(wolania('skaner_przerwij')).toHaveLength(1))
     koniec({ kod: 'przerwano', message: 'Skanowanie przerwane.' })
     await screen.findByText(/Skanowanie przerwane/)
     expect(most.scanHdi).not.toHaveBeenCalled()
+    expect(document.querySelector('.praca-nakladka')).toBeNull()
   })
 
   it('pusty podajnik: skan z szyby jednym kliknięciem', async () => {
@@ -95,6 +98,22 @@ describe('skanowanie HDI własnym mostem', () => {
     await screen.findByText(/Odczytano 1 pozycję/)
     expect(wolania('scan_document')).toHaveLength(1)
     expect(wolania('skaner_skanuj')).toHaveLength(0)
+  })
+
+  it('kółko widać przez cały czas: skan przez NAPS2, potem odczyt', async () => {
+    ustawienia = { sposob: 'naps', skaner: null }
+    let gotowy: (v: string) => void = () => {}, odczytany: (v: unknown) => void = () => {}
+    const stare = most.invoke.getMockImplementation()!
+    most.invoke.mockImplementation((c: string, a: never) => c === 'scan_document' ? new Promise(r => { gotowy = r }) : stare(c, a))
+    most.scanHdi.mockReturnValue(new Promise(r => { odczytany = r }))
+    fireEvent.click(await otworz())
+    await screen.findByText('Skanuję przez NAPS2…')
+    gotowy(btoa('%PDF-1.4'))
+    await screen.findByText('Odczytuję dane z HDI…')
+    expect(document.querySelector('.praca-nakladka .praca-kolko')).toBeTruthy()
+    odczytany(ODCZYT)
+    await screen.findByText(/Odczytano 1 pozycję/)
+    expect(document.querySelector('.praca-nakladka')).toBeNull()
   })
 
   it('awaria skanera: NAPS2 i opis błędu pod ręką', async () => {

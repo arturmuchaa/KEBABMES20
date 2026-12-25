@@ -23,12 +23,13 @@ import {
 } from './model'
 import { SzkieletBloku } from '../../../ui/Szkielet'
 import { Wybor, type WyborItem } from '../../../ui/Wybor'
-import { Kolko } from '../../../ui/Praca'
+import { KolkoSkanera, Praca } from '../../../ui/Praca'
 import { KopiujPrzebieg, OknoSkanera } from './OknoSkanera'
 
 interface Rodzaj { id: string; name: string; requiresDeboning: boolean; receivable: boolean; category: string }
 interface Dostawca { id: string; name: string; displayName?: string }
 
+const PRZERYWAM = 'Przerywam…'
 const ilePozycji = (n: number) => `${n} ${n === 1 ? 'pozycję' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'pozycje' : 'pozycji'}`
 const pln = (v: number) => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
 
@@ -161,6 +162,7 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
   const [scanNote, setScanNote] = useState<{ ok: boolean; text: string; kod?: string } | null>(null)
   /** Co robi teraz skaner (własny most) — razem z przyciskiem „Przerwij”. */
   const [praca, setPraca] = useState<string | null>(null)
+  const [naps, setNaps] = useState(false)
   const [oknoSkanera, setOknoSkanera] = useState<{ u: UstawieniaSkanera; zaraz: boolean } | null>(null)
   const [ostatniSkan, setOstatniSkan] = useState<File | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -180,13 +182,16 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
     } finally { setScanning(false) }
   }, [])
   const zNaps = async () => {
-    setScanning(true); setScanNote(null)
-    try { await loadHdi(await scanDocument()) } catch (e) { setScanNote({ ok: false, text: errorText(e), kod: 'naps' }); setScanning(false) }
+    setScanning(true); setScanNote(null); setNaps(true)
+    let plik: File
+    try { plik = await scanDocument() } catch (e) { setNaps(false); setScanNote({ ok: false, text: errorText(e), kod: 'naps' }); setScanning(false); return }
+    setNaps(false)
+    await loadHdi(plik)
   }
   const zeSkanera = async (zrodlo: Zrodlo) => {
     setScanning(true); setScanNote(null); setPraca(opisPostepu({ etap: 'lacze', strona: 0 }))
     let plik: File
-    try { plik = await skaner.skanuj(zrodlo, p => setPraca(opisPostepu(p))) }
+    try { plik = await skaner.skanuj(zrodlo, p => setPraca(x => (x === PRZERYWAM ? x : opisPostepu(p)))) }
     catch (e) {
       const kod = e instanceof BladSkanera ? e.kod : 'inny'
       setPraca(null); setScanning(false)
@@ -307,6 +312,7 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
     <>
       <CommandBar title={title} showKbd count={edycja ? (dirty ? 'niezapisane zmiany' : 'bez zmian') : `${kg(totalKg)} · ${f.groupCount === 1 ? `nr ${nos[0] ?? '—'}` : `nr ${nos.join(', ')}`}`} cmds={cmds} />
       <input ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg" hidden onChange={e => { const fl = e.target.files?.[0]; if (fl) void loadHdi(fl); e.target.value = '' }} />
+      <div className="praca-okno">
       <div className={`rec-form${dragOver ? ' drop' : ''}`} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}
         onDragOver={e => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)}
         onDrop={e => { e.preventDefault(); setDragOver(false); const fl = e.dataTransfer.files?.[0]; if (fl) void loadHdi(fl) }}>
@@ -394,8 +400,6 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
               <button className="btn sm" disabled={scanning} onClick={() => fileRef.current?.click()}><ScanLine size={15} />Wczytaj HDI</button>
               <button className="btn sm" onClick={addLine}><Plus size={15} />Dodaj pozycję</button>
             </div></div>
-          {scanning && <div className="note sk-praca" role="status"><Kolko maly /><div>{praca ?? 'Odczytuję dane z HDI…'}</div>
-            {praca && <button className="btn sm" onClick={() => { setPraca('Przerywam…'); void skaner.przerwij() }}>Przerwij</button>}</div>}
           {scanNote && <div className={`note ${scanNote.ok ? 'ok' : 'warn'}`}><FlagIcon level={scanNote.ok ? 'info' : 'warn'} size={15} /><div>{scanNote.text}
             {scanNote.kod === 'pusty_podajnik' && ' Połóż HDI w podajniku albo na szybie.'}
             <div className="sk-akcje">
@@ -494,6 +498,13 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
           </div>
           <div className="note info"><FlagIcon level="info" size={15} /><div>{PROBA ? 'W wersji próbnej zapis trafia do kopii bazy. ' : ''}Po zapisie otworzą się zawieszki na palety.</div></div>
         </div>
+      </div>
+      {/* key: przy każdej stronie sekundy liczą się od nowa — „12 s” ma mówić o tej kartce. */}
+      {scanning && (praca || naps
+        ? <Praca key={praca ?? 'naps'} nakladka tytul={praca ?? 'Skanuję przez NAPS2…'} kolko={<KolkoSkanera />}
+            opis={praca === PRZERYWAM ? 'Skaner kończy rozpoczętą kartkę.' : 'Nie wyjmuj kartek. Pozycje wypełnią się same.'}
+            akcja={praca && <button className="btn" disabled={praca === PRZERYWAM} onClick={() => { setPraca(PRZERYWAM); void skaner.przerwij() }}>Przerwij</button>} />
+        : <Praca key="odczyt" nakladka tytul="Odczytuję dane z HDI…" opis="Kartki możesz już zabrać." />)}
       </div>
 
       {oknoSkanera && <OknoSkanera ustawienia={oknoSkanera.u} zaraz={oknoSkanera.zaraz} onClose={() => setOknoSkanera(null)}

@@ -583,9 +583,7 @@ div.pstage { cursor: default; }
 
 /* Formularz przyjęcia surowca */
 .note.ok { background: var(--ok-tint, var(--info-tint)); color: var(--ok-ink, var(--ink-2)); }
-/* Skanowanie HDI: pasek pracy, przyciski przy komunikacie, okno wyboru skanera. */
-.sk-praca { align-items: center; }
-.sk-praca .btn { margin-left: auto; }
+/* Skanowanie HDI: przyciski przy komunikacie, okno wyboru skanera. */
 .sk-akcje { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sk-akcje:empty { display: none; }
 .sk-teraz { margin: 0 0 12px; }
@@ -1276,6 +1274,11 @@ div.pstage { cursor: default; }
 .praca-kolko .linia { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 10; animation: pisanie 2.2s ease-in-out infinite; }
 .praca-kolko .l2 { animation-delay: .25s; }
 .praca-kolko .l3 { animation-delay: .5s; }
+.praca-kolko.skaner { width: 84px; height: 84px; }
+.praca-kolko.skaner .kartka { width: 34px; height: 41px; }
+.praca-kolko .tekst { fill: none; stroke: var(--line); stroke-width: 1.6; stroke-linecap: round; }
+.praca-kolko .swiatlo { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; animation: swiatlo 1.8s ease-in-out infinite alternate; }
+@keyframes swiatlo { to { transform: translateY(18px); } }
 @keyframes pisanie { 0% { stroke-dashoffset: 10; opacity: 0; } 8% { opacity: 1; } 30%, 78% { stroke-dashoffset: 0; opacity: 1; } 92%, 100% { stroke-dashoffset: 0; opacity: 0; } }
 
 /* Rachunki do wpłat — dwie sekcje (PLN, EUR) w jednym oknie. */
