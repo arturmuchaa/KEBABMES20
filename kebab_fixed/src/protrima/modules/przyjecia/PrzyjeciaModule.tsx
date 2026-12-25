@@ -10,7 +10,7 @@ import { kg, num, fmtDate } from '../../data/model'
 import { ile } from '../../data/tekst'
 import { dataZApi } from '../../data/mapuj'
 import {
-  getSurowe, mapaMiesa, mapujPrzyjecie, mapujRodzaje, roznicaKg, stanHaccp, dniDo,
+  getSurowe, mapaMiesa, roznicePoliczone, mapujPrzyjecie, mapujRodzaje, roznicaKg, stanHaccp, dniDo,
   type Przyjecie, type StanHaccp,
 } from '../../data/przyjecia'
 import { FlagIcon } from '../../ui/Glyphs'
@@ -80,7 +80,11 @@ export function PrzyjeciaModule({ cmd, active, setCtx, setCmds }: { cmd?: { n: n
     else if (p.stan === 'w_obiegu' && dd !== null && dd <= 2) { flags.push(`Termin ${dd === 0 ? 'dziś' : `za ${dd} ${dd === 1 ? 'dzień' : 'dni'}`}`); level = 'warn' }
     if (h?.ponadProg) { flags.push('Temperatura ponad próg'); level = 'crit' }
     if (h?.niezgodnosc) { flags.push('Niezgodność w kontroli HACCP'); level = level ?? 'warn' }
-    if (!p.cancelled && h && h.status !== 'komplet') { flags.push(h.status === 'brak' ? 'Brak kontroli HACCP' : 'Kontrola HACCP niepełna'); level = level ?? 'warn' }
+    if (p.hala?.verdict === 'N' && !p.cancelled) { flags.push('Magazyn odmówił przyjęcia tej dostawy'); level = 'crit' }
+    if (p.hala && roznicePoliczone(p.hala).length) { flags.push(...roznicePoliczone(p.hala)); level = level ?? 'warn' }
+    if (p.czekaNaMagazyn) { flags.push('Czeka na przyjęcie na magazynie'); level = level ?? 'info' }
+    // Dopóki dostawa czeka na magazyn, brak pomiarów nie jest zaniedbaniem.
+    else if (!p.cancelled && h && h.status !== 'komplet') { flags.push(h.status === 'brak' ? 'Brak kontroli HACCP' : 'Kontrola HACCP niepełna'); level = level ?? 'warn' }
     const rk = roznicaKg(p)
     if (rk !== null && Math.abs(rk) >= 1) { flags.push(`Różnica z HDI: ${rk > 0 ? '+' : ''}${num(rk)} kg`); level = level ?? 'info' }
     return { p, h, supplier: supName.get(p.supplierId) || p.supplierName || '—', level, flags }
@@ -479,6 +483,11 @@ function PrzyjecieDetail({ r, tab, onTab, maxed, onMax, onClose, onHaccpSaved, o
                   <dt>Próg</dt><dd>{progi.join(', ')}</dd>
                   <dt>Kwalifikacja</dt><dd>{c.verdict === 'K' ? 'przyjęta' : c.verdict === 'N' ? 'odmowa' : '—'}</dd>
                 </dl> : <p className="muted">{h ? 'Brak wpisu kontroli HACCP dla tej dostawy.' : `Brak kontroli w systemie dla tej dostawy (sprzed wdrożenia kontroli albo starsza niż ${DNI_HACCP} dni) — obowiązuje karta papierowa 1.1.1.`}</p>}
+                {p.hala && <dl className="kv" style={{ marginTop: 8 }}>
+                  <dt>Przyjął</dt><dd>{p.hala.acceptedBy || 'magazyn'}, {new Date(p.hala.acceptedAt).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</dd>
+                  <dt>Policzono</dt><dd>{num(p.hala.cntE2)} poj., {num(p.hala.cntH1)} palet H1{p.hala.docOther || p.hala.cntOther ? `, ${num(p.hala.cntOther)} innych` : ''}</dd>
+                  <dt>Oddano pustych</dt><dd>{num(p.hala.retE2)} poj., {num(p.hala.retH1)} palet H1</dd>
+                </dl>}
                 {p.notes && <p style={{ marginTop: 8 }}>{p.notes}</p>}
               </div>
             </div>

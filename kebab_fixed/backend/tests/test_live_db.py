@@ -40,7 +40,7 @@ def _odbierz(c, timeout=1.0):
     ("finished_goods", {"wyrob"}), ("cold_storage_positions", {"wyrob"}),
     ("production_plans", {"plan"}), ("production_plan_lines", {"plan"}), ("mixing_sessions", {"plan"}),
     ("seasoned_meat", {"plan"}), ("production_sessions", {"plan"}),
-    ("receptions", {"przyjecia"}), ("reception_checks", {"przyjecia"}),
+    ("receptions", {"przyjecia"}), ("reception_hall", {"przyjecia"}), ("reception_checks", {"przyjecia"}),
     ("raw_batches", {"przyjecia", "rozbior"}), ("meat_stock", {"plan", "przyjecia", "rozbior"}),
 ])
 def test_trigger_wysyla_tematy(db, tabela, tematy):

@@ -1,0 +1,10 @@
+/* Nowa dostawa: czerwień miga co 0,6 s — widać ją z drugiego końca magazynu, a tekst zostaje czytelny.
+   Animacja wygrywa ze stylem wpisanym w elemencie, więc kafel nie potrzebuje wyjątków. */
+.hmi-mruga { animation: hmi-mruga 1.2s ease-in-out infinite; }
+@keyframes hmi-mruga {
+  0%, 100% { background-color: #FEF2F2; }
+  50% { background-color: #F87171; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hmi-mruga { animation: none; background-color: #FCA5A5; }
+}

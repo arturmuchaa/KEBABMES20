@@ -7,9 +7,9 @@
  * na sztywno.
  *
  * KARTONY i WYDANIE stoją w górnym rzędzie, bo to dwie roboty dnia (decyzja
- * 25.09.2026: najpierw pakowanie i wydanie na samochód). PRZYJĘCIE jest
- * widoczne, ale wyłączone — kafel prowadzący donikąd jest gorszy niż kafel,
- * który uczciwie mówi „jeszcze nie".
+ * 25.09.2026: najpierw pakowanie i wydanie na samochód). PRZYJĘCIE mruga na
+ * czerwono, gdy biuro zapisało dostawę, a magazyn jej jeszcze nie przyjął
+ * (właściciel 25.12.2026); gong i pasek działają na każdym ekranie.
  *
  * CZEGO TU NIE MA: wołania „auto stoi na rampie". Nikt tej informacji nie
  * wprowadza. Kafel WYDANIE liczy z terminów dostawy zamówień — dane, które
@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HMI_FONT, HMI_VARS } from '@/features/hmi-theme/vars'
 import '@/features/hmi-theme/hmi-font.css'
+import '@/features/magazyn/przyjecie/przyjecie.css'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useServiceHold, ServiceMenuModal, serviceSections } from '@/features/deboning/ServiceMenu'
 import { isOfflineError, magazynApi, palletsApi, type KartonDoWazenia, type PaletaMrozni, type PodsumowanieMagazynu } from '@/lib/api'
@@ -32,6 +33,9 @@ import { EkranWydaniaSztuk } from '@/features/magazyn/EkranWydaniaSztuk'
 import { EkranWyboruAuta } from '@/features/magazyn/EkranWyboruAuta'
 import { EkranZaladunku } from '@/features/magazyn/EkranZaladunku'
 import { EkranMrozni } from '@/features/magazyn/EkranMrozni'
+import { EkranPrzyjecia } from '@/features/magazyn/przyjecie/EkranPrzyjecia'
+import { opisNosnikow } from '@/features/magazyn/przyjecie/model'
+import { usePrzyjecia } from '@/features/magazyn/przyjecie/usePrzyjecia'
 import { WazenieKartonu } from '@/features/magazyn/WazenieKartonu'
 import { useNowaKartka } from '@/features/magazyn/useNowaKartka'
 import { KartaKartonu } from '@/features/magazyn/KartaKartonu'
@@ -57,6 +61,7 @@ const TYTULY: Record<EkranMagazynu, { t: string; p: string; back: EkranMagazynu 
   'wydanie-praca': { t: 'Wydanie',  p: 'Załadunek palet',              back: 'wydanie-auta' },
   'wydanie-sztuk': { t: 'Wydanie',  p: 'Pojedyncze sztuki',            back: 'wydanie-auta' },
   'mroznia':       { t: 'Mroźnia',  p: 'Wstawianie palet',             back: 'kafle' },
+  'przyjecie':     { t: 'Przyjęcie', p: 'Dostawa z rampy',             back: 'kafle' },
 }
 
 /** Jak długo alarm zasłania ekran. Znika sam — magazynier wraca do roboty,
@@ -310,6 +315,9 @@ export function MagazynHmiPage() {
     return () => { zywy = false; clearInterval(t) }
   }, [ekran, sygnalStanu])
 
+  const przyjecia = usePrzyjecia(ekran === 'przyjecie')
+  const czekaja = przyjecia.czekaja
+
   const meta = TYTULY[ekran]
   const k = stan?.kartony
   const w = stan?.wydanie
@@ -359,6 +367,16 @@ export function MagazynHmiPage() {
           onClick={() => { setOstatniBlad(null); setNieprzeczytaneBledy(0) }}>Przeczytane</button>
       </div> : null}
 
+      {czekaja.length && ekran !== 'kafle' && ekran !== 'przyjecie' ? (
+        <button type="button" data-testid="pasek-dostawy" onClick={() => { setKarta(null); przejdz('przyjecie') }}
+          className="hmi-mruga flex min-h-14 shrink-0 items-center gap-4 px-6 py-2 text-left"
+          style={{ borderBottom: '2px solid var(--red)', color: 'var(--ink)' }}>
+          <b className="shrink-0 text-[18px] font-extrabold uppercase" style={{ color: '#991B1B' }}>Nowa dostawa</b>
+          <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{czekaja[0].supplier}: {Math.round(czekaja[0].kg).toLocaleString('pl-PL')} kg, {opisNosnikow(czekaja[0])}{czekaja.length > 1 ? ` (czeka ich ${czekaja.length})` : ''}</span>
+          <span className="shrink-0 rounded-lg px-4 py-2 text-[15px] font-bold text-white" style={{ background: 'var(--red)' }}>Przejdź do przyjęcia</span>
+        </button>
+      ) : null}
+
       {/* Właściciel 30.09.2026: stała instrukcja „zeskanuj kartkę — otworzę
           pakowanie" niepotrzebna. Pasek zostaje tylko na czas szukania
           kartonu po skanie, żeby było widać, że skan dotarł. */}
@@ -400,8 +418,14 @@ export function MagazynHmiPage() {
             podglad={(stan?.mroznia.lista ?? []).map(m => ({
               lewo: m.klient, prawo: `${m.palet} pal.` }))}
             onClick={() => przejdz('mroznia')} />
-          <Kafel nazwa="Przyjęcie" czynnosc="Przyjmij dostawę z rampy" glif="⤓"
-            licznik="—" stan="w kolejnym wydaniu panelu" disabled onClick={() => {}} />
+          <Kafel nazwa="Przyjęcie" glif="⤓"
+            czynnosc={czekaja.length ? 'Nowa dostawa, sprawdź i przyjmij towar' : 'Przyjmij dostawę z rampy'}
+            licznik={przyjecia.wczytane ? String(czekaja.length) : '—'}
+            jednostka={czekaja.length === 1 ? 'dostawa czeka' : czekaja.length % 10 >= 2 && czekaja.length % 10 <= 4 && (czekaja.length < 12 || czekaja.length > 14) ? 'dostawy czekają' : 'dostaw czeka'}
+            stan={przyjecia.wczytane ? `przyjęte dzisiaj: ${przyjecia.przyjete.length}` : 'wczytuję stan…'}
+            podglad={czekaja.map(d => ({ lewo: d.supplier, prawo: `${Math.round(d.kg).toLocaleString('pl-PL')} kg` }))}
+            wariant={czekaja.length ? 'alarm' : 'zwykly'}
+            onClick={() => przejdz('przyjecie')} />
         </main>
       ) : null}
 
@@ -432,6 +456,11 @@ export function MagazynHmiPage() {
       {ekran === 'mroznia' ? <EkranMrozni onAlarm={pokazAlarm} zablokowany={!!karta}
         onKartaKartonu={pokazKarte}
         onOtworzKarton={id => { setAktywnyKarton(id); przejdz('kartony-praca') }} /> : null}
+
+      {ekran === 'przyjecie' ? (
+        <EkranPrzyjecia czekaja={czekaja} przyjete={przyjecia.przyjete} wczytane={przyjecia.wczytane} blad={przyjecia.blad}
+          onZmiana={przyjecia.odswiez} />
+      ) : null}
 
       {karta ? (
         <KartaKartonu karton={karta} onZamknij={() => setKarta(null)}

@@ -6,7 +6,7 @@ może czekać na kierownika).
 """
 from typing import Any, Dict, Optional
 
-from app.db import execute, query_all, query_one
+from app.db import cx_execute, query_all, query_one, transaction
 from app.models.reception_checks import ReceptionCheckIn
 from app.utils.ids import now_iso
 
@@ -96,10 +96,11 @@ def get_check(reception_id: str) -> Dict[str, Any]:
     return out
 
 
-def save_check(reception_id: str, dto: ReceptionCheckIn) -> Dict[str, Any]:
-    """Zapis wpisu. UPSERT po kluczu głównym — jedna dostawa, jeden wpis."""
+def zapisz_cx(conn, reception_id: str, dto: ReceptionCheckIn) -> None:
+    """UPSERT po kluczu głównym — jedna dostawa, jeden wpis."""
     teraz = now_iso()
-    execute(
+    cx_execute(
+        conn,
         """INSERT INTO reception_checks
              (reception_id, visual, temp_chamber, temp_meat, kg_match, notes,
               verdict, nc_description, nc_action, nc_at, created_at, updated_at)
@@ -114,6 +115,16 @@ def save_check(reception_id: str, dto: ReceptionCheckIn) -> Dict[str, Any]:
          dto.notes, dto.verdict, dto.nc_description, dto.nc_action, dto.nc_at,
          teraz, teraz),
     )
+
+
+def save_check(reception_id: str, dto: ReceptionCheckIn) -> Dict[str, Any]:
+    """Zapis wpisu z biura."""
+    with transaction() as conn:
+        zapisz_cx(conn, reception_id, dto)
+    return po_zapisie(reception_id)
+
+
+def po_zapisie(reception_id: str) -> Dict[str, Any]:
     # Zmiana danych po podpisaniu UNIEWAŻNIA podpis. Wiersze zostają
     # (historia), ale karta ich nie drukuje, a ekran żąda podpisania od nowa.
     # Import LOKALNY: signatures_service sięga tutaj po `current_hash`,

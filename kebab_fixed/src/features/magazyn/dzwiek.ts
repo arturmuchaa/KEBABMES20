@@ -5,7 +5,7 @@
  * odczytał kod — to nie jest werdykt. Magazynier bierze, skanuje, wkłada,
  * bierze następną; zatrzymuje się dopiero, gdy usłyszy ostry dźwięk.
  *
- * Dwa sygnały i ani jednego więcej:
+ * Dwa sygnały skanera (nowa dostawa ma osobny gong, niżej):
  *   - `inny`  — krótki, łagodny: przeszło, ale zerknij (sztuka poszła do
  *               INNEGO kartonu, paleta poza kolejnością),
  *   - `blad`  — dwa ostre, opadające tony prostokątne: nie przeszło, stój.
@@ -54,4 +54,9 @@ export function grajBlad(skaner: Skaner = 'L') {
   const [[a, am], [b, bm]] = TONY[skaner].blad
   ton(a, am, 0.2, 'square')
   setTimeout(() => ton(b, bm, 0.2, 'square'), 200)
+}
+
+/** Nowa dostawa — trzy rosnące, długie tony. Nie do pomylenia ze skanerem i słyszalne z rampy. */
+export function grajDostawa() {
+  [523, 659, 784].forEach((hz, i) => setTimeout(() => ton(hz, 600, 0.35, 'triangle'), i * 260))
 }

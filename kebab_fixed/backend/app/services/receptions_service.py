@@ -762,4 +762,6 @@ def list_receptions(*, date_from: str = "", date_to: str = "", limit: int = 200)
         params.append(date_to[:10])
     sql += " ORDER BY received_date DESC, reception_seq DESC LIMIT %s"
     params.append(max(1, min(int(limit), 1000)))
-    return [_attach_details(r) for r in query_all(sql, params)]
+    out = [_attach_details(r) for r in query_all(sql, params)]
+    from app.services.przyjecie_hala_service import dolacz_hale
+    return dolacz_hale(out)

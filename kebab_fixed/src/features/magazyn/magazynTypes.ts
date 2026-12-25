@@ -6,7 +6,7 @@
  * wygląda jak awaria MES.
  */
 
-/** Ekrany kiosku. PRZYJĘCIE dochodzi w kolejnym plastrze. */
+/** Ekrany kiosku. */
 export type EkranMagazynu =
   | 'kafle'
   | 'kartony'
@@ -15,6 +15,7 @@ export type EkranMagazynu =
   | 'wydanie-praca'
   | 'wydanie-sztuk'
   | 'mroznia'
+  | 'przyjecie'
 
 /** Błąd pokazywany na CAŁYM ekranie.
  *

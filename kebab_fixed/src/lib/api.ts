@@ -5194,7 +5194,27 @@ export interface PodsumowanieMagazynu {
   mroznia: { palet: number; lista?: { klient: string; palet: number }[] }
 }
 
+/** Wynik przyjęcia na magazynie: co policzono (`cnt`), co było w dokumentach (`doc`), ile pustych oddano (`ret`). */
+export interface PrzyjecieHala {
+  acceptedAt: string; acceptedBy: string; verdict: 'K' | 'N'; otherKind: string | null; docKg: number
+  docE2: number; docH1: number; docOther: number; cntE2: number; cntH1: number; cntOther: number; retE2: number; retH1: number
+}
+export interface DostawaHala {
+  id: string; no: string; supplier: string; hdiNo: string; documentNo: string; notes: string; receivedDate: string; createdAt: string
+  kg: number; containers: number; palletsH1: number; palletsOther: number; otherKind: string | null
+  batches: Array<{
+    id: string; no: string; material: string; category: string | null; storageState: string; kg: number; containers: number
+    palletsH1: number; palletsOther: number; otherKind: string | null; expiryDate: string
+    supplierBatches: Array<{ no: string; kg: number | null; expiryDate: string }>
+  }>
+  hall?: PrzyjecieHala | null
+}
+
 export const magazynApi = {
+  /** Dostawy z biura, które czekają na magazyn, i przyjęte dzisiaj. */
+  przyjecia: () => get<{ czekaja: DostawaHala[]; przyjete: DostawaHala[] }>('/magazyn/przyjecia'),
+  przyjmij: (id: string, dto: Record<string, unknown>) =>
+    post<DostawaHala>(`/magazyn/przyjecia/${encodeURIComponent(id)}`, dto),
   mrozniaPlan: () => get<PlanMrozniDane>('/magazyn/mroznia/plan'),
   mrozniaZamiana: (body: { first: KartonDoZamiany; second: KartonDoZamiany }) =>
     post<{ first: MiejsceMrozni; second: MiejsceMrozni }>('/magazyn/mroznia/zamiana', body),

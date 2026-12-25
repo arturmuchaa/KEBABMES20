@@ -6,6 +6,7 @@
  * filet i mięso z/s — w meat_stock pod numerem partii), status HACCP —
  * `checkStatus` z receptionCheck.ts, próg temperatury — `progPrzyjecia`.
  */
+import type { PrzyjecieHala } from '@/lib/api'
 import { BASE } from '@/lib/api'
 import { tokenStore } from '@/features/auth/storage'
 import { resolveDelivery, type MeatStockMap } from '@/features/raw-batches/deliveryView'
@@ -89,6 +90,9 @@ export interface Przyjecie {
   isService: boolean
   notes: string
   createdAt: string
+  /** Wynik przyjęcia na HMI magazynu (null = jeszcze nie albo dostawa sprzed panelu). */
+  hala: PrzyjecieHala | null
+  czekaNaMagazyn: boolean
   numery: NumerPorzadkowy[]
   // — wyliczone —
   kgReceived: number
@@ -99,6 +103,12 @@ export interface Przyjecie {
   nearestExpiry: string
   cancelled: boolean
   stan: 'w_obiegu' | 'rozliczona' | 'anulowana'
+}
+
+/** Czym to, co policzył magazyn, różni się od dokumentów (z chwili przyjęcia). */
+export function roznicePoliczone(h: PrzyjecieHala): string[] {
+  return ([['Pojemniki', h.cntE2, h.docE2], ['Palety H1', h.cntH1, h.docH1], ['Inne palety', h.cntOther, h.docOther]] as const)
+    .filter(([, jest, wg]) => jest !== wg).map(([n, jest, wg]) => `${n}: magazyn policzył ${jest}, w dokumentach ${wg}`)
 }
 
 /** Materiały z /raw-batches/material-types (kategoria do progu temperatury). */
@@ -162,6 +172,7 @@ export function mapujPrzyjecie(r: Record<string, unknown>, rodzaje: Rodzaj[], me
     supplierId: s(r.supplier_id), supplierName: s(r.supplier_name), documentNo: s(r.document_no), hdiNo: s(r.hdi_no), hdiScan: s(r.hdi_scan),
     docKg: r.doc_kg == null ? null : n(r.doc_kg), docContainers: r.doc_containers == null ? null : n(r.doc_containers),
     isService: !!r.is_service, notes: s(r.notes), createdAt: s(r.created_at),
+    hala: (r.hall as PrzyjecieHala | null | undefined) ?? null, czekaNaMagazyn: !!r.hallPending,
     numery,
     kgReceived: numery.filter(x => x.stan !== 'cancelled').reduce((a, x) => a + x.kgReceived, 0),
     kgLeft: zywe.reduce((a, x) => a + x.kgLeft, 0),

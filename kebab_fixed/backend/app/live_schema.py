@@ -47,7 +47,7 @@ TEMATY: dict[str, tuple[str, ...]] = {
         "ingredient_reception_packaging", "document_signatures",
     ),
     "przyjecia": (
-        "receptions", "reception_checks", "reception_supplier_batches", "raw_batches",
+        "receptions", "reception_checks", "reception_hall", "reception_supplier_batches", "raw_batches",
         "meat_stock", "meat_pallets",
     ),
 }

@@ -28,3 +28,24 @@ class ReceptionCheckIn(BaseModel):
     nc_description: str = Field("", alias="ncDescription")
     nc_action: str = Field("", alias="ncAction")
     nc_at: Optional[str] = Field(None, alias="ncAt")
+
+
+class PrzyjecieHalaIn(ReceptionCheckIn):
+    """Przyjęcie dostawy na magazynie: kontrola HACCP i policzone nośniki.
+
+    Na rampie wszystko jest wymagane — magazynier stoi przy aucie, a biuro
+    uzupełniałoby dziury z pamięci.
+    """
+
+    visual: Literal["bz", "N"]
+    temp_chamber: float = Field(..., alias="tempChamber", ge=-60, le=60)
+    temp_meat: float = Field(..., alias="tempMeat", ge=-60, le=60)
+    kg_match: Literal["bz", "N"] = Field(..., alias="kgMatch")
+    verdict: Literal["K", "N"]
+    #: policzone na rampie
+    cnt_e2: int = Field(..., alias="cntE2", ge=0, le=9999)
+    cnt_h1: int = Field(..., alias="cntH1", ge=0, le=999)
+    cnt_other: int = Field(0, alias="cntOther", ge=0, le=9999)
+    #: puste oddane kierowcy
+    ret_e2: int = Field(0, alias="retE2", ge=0, le=9999)
+    ret_h1: int = Field(0, alias="retH1", ge=0, le=999)

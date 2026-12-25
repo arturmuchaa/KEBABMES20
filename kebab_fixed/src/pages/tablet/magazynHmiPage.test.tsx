@@ -18,10 +18,15 @@ const stan = vi.hoisted(() => ({
   wyjazd: null as any,
   otworzSerwis: null as null | (() => void),
   buildLabel: '' as string,
+  czekaja: [] as any[],
+  przyjmij: null as any,
+  gong: null as any,
 }))
 
 vi.mock('@/lib/api', () => ({
   magazynApi: {
+    przyjecia: () => Promise.resolve({ czekaja: stan.czekaja, przyjete: [] }),
+    przyjmij: (...a: unknown[]) => stan.przyjmij(...a),
     podsumowanie: () => Promise.resolve(stan.podsumowanie),
     pakowanie: async () => {
       if (stan.wstrzymaj) await stan.wstrzymaj
@@ -46,6 +51,7 @@ vi.mock('@/lib/api', () => ({
   errCode: () => '',
   isOfflineError: (e: unknown) => e instanceof Error && e.message === 'offline',
 }))
+vi.mock('@/features/magazyn/dzwiek', () => ({ grajBlad: vi.fn(), grajInny: vi.fn(), grajDostawa: () => stan.gong() }))
 vi.mock('@/features/auth/AuthContext', () => ({
   useAuth: () => ({ user: { name: 'Vlad M.' }, logout: vi.fn() }),
 }))
@@ -66,6 +72,9 @@ const K = (id: string, nr: string, klient: string, packed = 28, target = 60) => 
             kgPerUnit: 15, targetQty: target, packedQty: packed }] })
 
 beforeEach(() => {
+  stan.czekaja = []
+  stan.gong = vi.fn()
+  stan.przyjmij = vi.fn(async () => ({}))
   stan.kontenery = []
   stan.spakowane = []
   stan.wstrzymaj = null
@@ -91,6 +100,10 @@ async function skanWPolu(kod: string) {
   fireEvent.change(pole, { target: { value: kod } })
   fireEvent.keyDown(pole, { key: 'Enter' })
 }
+const DOSTAWA = { id: 'r1', no: '38/12', supplier: 'DROBEX TEST', hdiNo: '33656', documentNo: '', notes: '', receivedDate: '2026-12-25',
+  createdAt: '2026-12-25T06:00:00Z', kg: 6000, containers: 400, palletsH1: 10, palletsOther: 0, otherKind: null,
+  batches: [{ id: 'b1', no: '209', material: 'Ćwiartka z kurczaka', category: 'drob', storageState: 'chlodzony', kg: 6000, containers: 400,
+    palletsH1: 10, palletsOther: 0, otherKind: null, expiryDate: '2027-01-01', supplierBatches: [{ no: '112819', kg: 6000, expiryDate: '2027-01-01' }] }] }
 const naPakowaniu = () => screen.findByText('Pakowanie')
 
 describe('kiosk magazynu — menu czynności', () => {
@@ -112,10 +125,58 @@ describe('kiosk magazynu — menu czynności', () => {
     expect(container.querySelector('[data-wariant="pilne"]')).toBeTruthy()
   })
 
-  it('PRZYJĘCIE jest wyłączone i nie prowadzi donikąd', async () => {
+  it('bez dostaw PRZYJĘCIE nie mruga i milczy', async () => {
     render(<MagazynHmiPage />)
+    expect(await screen.findByText('przyjęte dzisiaj: 0')).toBeTruthy()
+    expect(screen.getByText('Przyjęcie').closest('button')!.className).not.toContain('hmi-mruga')
+    expect(stan.gong).not.toHaveBeenCalled()
+  })
+
+  it('nowa dostawa: kafel mruga, gra gong, a na innym ekranie jest pasek', async () => {
+    stan.czekaja = [DOSTAWA]
+    render(<MagazynHmiPage />)
+    expect(await screen.findByText('dostawa czeka')).toBeTruthy()
+    expect(screen.getByText('Przyjęcie').closest('button')!.className).toContain('hmi-mruga')
+    expect(stan.gong).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText('Wydanie').closest('button')!)
+    fireEvent.click(await screen.findByTestId('pasek-dostawy'))
+    expect(await screen.findByText('Policz, co przyjechało')).toBeTruthy()
+    expect(screen.queryByTestId('pasek-dostawy')).toBeNull()
+  })
+
+  it('przyjęcie: bez pomiarów nie da się zatwierdzić, potem idzie komplet do HACCP', async () => {
+    stan.czekaja = [DOSTAWA]
+    render(<MagazynHmiPage />)
+    await screen.findByText('dostawa czeka')
     fireEvent.click(screen.getByText('Przyjęcie').closest('button')!)
-    expect(screen.getByText('Stanowisko magazynowe')).toBeTruthy()
+    expect(await screen.findByText('112819')).toBeTruthy()
+    const klik = (n: string) => fireEvent.click(screen.getByRole('button', { name: n }))
+    expect((screen.getByRole('button', { name: 'Wpisz, ile przyjechało pojemników' }) as HTMLButtonElement).disabled).toBe(true)
+    for (const c of '398') klik(c)
+    expect(screen.getByText('W dokumentach 400, brakuje 2')).toBeTruthy()
+    klik('Następne pole'); klik('1'); klik('0')
+    klik('Następne pole'); klik('0')                                   // zero stopni to pomiar
+    klik('Następne pole'); klik('2'); klik(','); klik('5')
+    klik('Następne pole'); klik('3')
+    klik('W porządku'); klik('Zgodny')
+    klik('Przyjmij dostawę')
+    await waitFor(() => expect(stan.przyjmij).toHaveBeenCalled())
+    expect(stan.przyjmij.mock.calls[0]).toMatchObject(['r1', { cntE2: 398, cntH1: 10, tempMeat: 0, tempChamber: 2.5, retE2: 3, retH1: 0, visual: 'bz', kgMatch: 'bz', verdict: 'K', ncAction: '' }])
+  })
+
+  it('za ciepłe mięso i odmowa wymagają opisu', async () => {
+    stan.czekaja = [{ ...DOSTAWA, id: 'r2' }]
+    render(<MagazynHmiPage />)
+    await screen.findByText('dostawa czeka')
+    fireEvent.click(screen.getByText('Przyjęcie').closest('button')!)
+    await screen.findByText('Policz, co przyjechało')
+    const klik = (n: string) => fireEvent.click(screen.getByRole('button', { name: n }))
+    klik('1'); klik('Następne pole'); klik('1'); klik('Następne pole'); klik('7'); klik('Następne pole'); klik('2')
+    klik('W porządku'); klik('Zgodny')
+    expect(screen.getByText('Za ciepło, norma ≤ +4 °C')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Przyjmij dostawę' })).toBeNull()
+    klik('Odmów przyjęcia')
+    expect(screen.getByText('Wpisz powód odmowy')).toBeTruthy()
   })
 
   it('WYDANIE prowadzi do wyboru auta, Wstecz wraca do menu', async () => {

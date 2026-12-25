@@ -11,7 +11,8 @@ from app.services.packing_correction_service import undo_pack
 from pydantic import BaseModel, Field
 
 from app.services import magazyn_pakowanie_service as svc
-from app.services import mroznia_wazenie_service, settings_service, ujecie_kartonu_service
+from app.models.reception_checks import PrzyjecieHalaIn
+from app.services import mroznia_wazenie_service, przyjecie_hala_service, settings_service, ujecie_kartonu_service
 from app.services import mroznia_lokalizacje_service as lokalizacje
 from app.logging_config import get_logger
 
@@ -121,6 +122,19 @@ def mroznia_zajete(body: ZajeteMiejsce, request: Request):
 @router.post('/mroznia/zajete/zwolnij')
 def mroznia_zwolnij(body: ZwolnienieMiejsca):
     return lokalizacje.unblock(body.slot, body.expected_revision)
+
+
+# ── Przyjęcie dostawy z rampy (25.12.2026) ──────────────────────────────────
+
+@router.get("/przyjecia")
+def przyjecia():
+    """Dostawy zapisane przez biuro, które czekają na magazyn, i dzisiaj przyjęte."""
+    return przyjecie_hala_service.lista()
+
+
+@router.post("/przyjecia/{reception_id}")
+def przyjmij_dostawe(reception_id: str, body: PrzyjecieHalaIn, request: Request):
+    return przyjecie_hala_service.przyjmij(reception_id, body, _operator(request))
 
 
 # ── Ważenie pełnego kartonu przy wjeździe do mroźni (29.09.2026) ───────────
