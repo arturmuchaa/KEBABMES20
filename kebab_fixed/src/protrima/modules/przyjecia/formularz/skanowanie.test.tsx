@@ -56,6 +56,7 @@ describe('skanowanie HDI własnym mostem', () => {
   const wpiszIZapisz = async () => {
     fireEvent.change(screen.getByLabelText('Masa netto, pozycja 1'), { target: { value: '500' } })
     fireEvent.change(screen.getByLabelText('Nr partii, pozycja 1'), { target: { value: 'R-1' } })
+    fireEvent.change(screen.getByLabelText(/^Cena \/ kg/), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Data uboju, pozycja 1'), { target: { value: '2026-12-24' } })
     fireEvent.change(screen.getByLabelText('Data ważności, pozycja 1'), { target: { value: '2027-01-02' } })
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })

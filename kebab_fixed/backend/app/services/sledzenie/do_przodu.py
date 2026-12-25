@@ -53,7 +53,13 @@ def _klient(klienci: "OrderedDict[str, Dict[str, Any]]", r: Dict[str, Any], nazw
     adres = ", ".join(x for x in [r.get("address"), " ".join(y for y in [r.get("postal_code"), r.get("city")] if y)] if x) or adres_awaryjny or None
     return klienci.setdefault(klucz, {
         "client_id": r["client_id"], "name": nazwa, "address": adres, "phone": r.get("phone"), "email": r.get("email"),
-        "contact": r.get("contact_name"), "szt": 0, "kg": 0.0, "dokumenty": [], "bez_hdi": False})
+        "contact": r.get("contact_name"), "szt": 0, "kg": 0.0, "dokumenty": [], "papiery": [], "bez_hdi": False})
+
+
+def _papier(k: Dict[str, Any], rodzaj: str, r: Dict[str, Any], d: Any) -> None:
+    """Dokument do podglądu: w odróżnieniu od samych numerów mówi, czym jest, i da się go otworzyć."""
+    if not any(p["rodzaj"] == rodzaj and p["id"] == r["id"] for p in k["papiery"]):
+        k["papiery"].append({"rodzaj": rodzaj, "id": r["id"], "numer": r["number"], "data": iso(d)})
 
 
 def do_przodu(partie: List[str]) -> Dict[str, Any]:
@@ -71,7 +77,7 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
         """, (partie,))
     hdi_rows = query_all(
         """
-        SELECT h.number, h.client_name, h.issue_date, o.client_id, h.order_id, COALESCE(h.scope, 'calosc') AS scope, h.created_at AS utworzono, h.loading_id,
+        SELECT h.id, h.number, h.client_name, h.issue_date, o.client_id, h.order_id, COALESCE(h.scope, 'calosc') AS scope, h.created_at AS utworzono, h.loading_id,
                b->>'partia' AS partia, (b->>'qty')::numeric AS szt,
                NULLIF((it->>'qty')::numeric, 0) AS it_szt, (it->>'kg')::numeric AS it_kg,
                c.name AS c_name, c.address, c.postal_code, c.city, c.phone, c.email, c.contact_name
@@ -84,7 +90,7 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
         """, (partie,))
     wm_rows = query_all(
         """
-        SELECT w.number, w.issued_date, w.source_type, w.source_id, w.buyer_name, w.buyer_address,
+        SELECT w.id, w.number, w.issued_date, w.source_type, w.source_id, w.buyer_name, w.buyer_address,
                ln->>'batch_no' AS partia, SUM((ln->>'qty')::numeric) AS szt,
                SUM(COALESCE((ln->>'total_kg')::numeric, 0)) AS kg,
                o.client_id, c.name AS c_name, c.address, c.postal_code, c.city, c.phone, c.email, c.contact_name
@@ -92,7 +98,7 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
           LEFT JOIN client_orders o ON w.source_type = 'order' AND o.id = w.source_id
           LEFT JOIN clients c ON c.id = o.client_id
          WHERE w.status <> 'anulowany' AND ln->>'batch_no' = ANY(%s)
-         GROUP BY w.number, w.issued_date, w.source_type, w.source_id, w.buyer_name, w.buyer_address, ln->>'batch_no',
+         GROUP BY w.id, w.number, w.issued_date, w.source_type, w.source_id, w.buyer_name, w.buyer_address, ln->>'batch_no',
                   o.client_id, c.name, c.address, c.postal_code, c.city, c.phone, c.email, c.contact_name
         """, (partie,))
 
@@ -139,6 +145,7 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
         doc["szt"] += szt
         doc["kg"] = round(doc["kg"] + kg, 1)
         k = _klient(klienci, r, r["c_name"] or r["client_name"])
+        _papier(k, "hdi", r, r["issue_date"])
         if not wariant:
             k["szt"] += szt
             k["kg"] = round(k["kg"] + kg, 1)
@@ -155,9 +162,13 @@ def do_przodu(partie: List[str]) -> Dict[str, Any]:
         wm_po_partii.setdefault(r["partia"], []).append({"number": r["number"], "date": iso(r["issued_date"]), "szt": szt})
         zam = r["source_id"] if r["source_type"] == "order" else None
         if zam and (zam, r["partia"]) in pokryte:
+            # Sztuki policzyło już HDI; samo wydanie dopinamy do tego samego odbiorcy tylko do podglądu.
+            if r["client_id"] in klienci:
+                _papier(klienci[r["client_id"]], "wz", r, r["issued_date"])
             continue
         k = _klient(klienci, r, r["c_name"] or r["buyer_name"], adres_awaryjny=r["buyer_address"])
         k["bez_hdi"] = True
+        _papier(k, "wz", r, r["issued_date"])
         bez_po_partii.setdefault(r["partia"], []).append({"number": r["number"], "client": k["name"], "date": iso(r["issued_date"]),
                                                         "szt": szt, "kg": round(float(r["kg"] or 0), 1)})
         k["szt"] += szt

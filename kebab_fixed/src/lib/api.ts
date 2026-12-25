@@ -5805,6 +5805,8 @@ export interface SledzeniePartia {
 export interface SledzenieKlient {
   clientId: string | null; name: string; address: string | null; phone: string | null; email: string | null; contact: string | null
   szt: number; kg: number; dokumenty: string[]; bezHdi: boolean
+  /** Te same dokumenty z rodzajem i identyfikatorem do podglądu. */
+  papiery?: { rodzaj: 'hdi' | 'wz'; id: string; numer: string; data: string | null }[]
 }
 export interface SledzenieBilans {
   wyprodukowanoSzt: number; wyprodukowanoKg: number; wyslanoSzt: number; wMrozniSzt: number; naHdiSzt: number; naHdiKg: number

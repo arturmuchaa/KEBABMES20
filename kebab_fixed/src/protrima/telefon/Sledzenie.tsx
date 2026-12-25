@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { ChevronRight, Phone } from 'lucide-react'
 import { useApi } from '@/hooks/useApi'
-import { sledzenieApi, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
+import { hdiApi, sledzenieApi, wzApi, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
 import { kg, num } from '../data/model'
 import { dataPl } from '../modules/opakowania/model'
+import { PodgladPdf } from './PodgladPdf'
 
 /** Skąd jest mięso i do kogo pojechało: to samo śledzenie co w biurze, na czas kontroli albo telefonu od klienta. */
 export function Sledzenie() {
@@ -21,6 +22,7 @@ export function Sledzenie() {
 
 function Wynik({ t }: { t: SledzenieTrafienie }) {
   const res = useApi<SledzenieWynik>(() => sledzenieApi.wynik(t.typ, t.klucz)), w = res.data
+  const [otwarty, setOtwarty] = useState<Papier | null>(null)
   if (!w) return <p className="t-czeka">{res.error ? 'Nie udało się prześledzić partii' : 'Sprawdzam drogę partii…'}</p>
   const b = w.doPrzodu.bilans
   return <>
@@ -28,7 +30,17 @@ function Wynik({ t }: { t: SledzenieTrafienie }) {
     {w.wstecz.surowiec.length > 0 && <section className="t-p" aria-label="Skąd mięso"><h2>Skąd mięso</h2>{w.wstecz.surowiec.map(s => <div key={s.wsad} className="t-w"><span><b>Partia {s.wsad}</b><small>{s.znaleziona ? [s.supplier, s.material].filter(Boolean).join(', ') : 'nie ma jej w przyjęciach'}</small></span>
       <span className="r"><b>{s.receivedDate ? dataPl(s.receivedDate) : ''}</b><small>{s.documentNo ?? ''}</small></span></div>)}</section>}
     {w.doPrzodu.partie.length > 0 && <section className="t-p" aria-label="Wyrób"><h2>Wyrób</h2>{w.doPrzodu.partie.map(p => <div key={p.batchNo} className="t-w"><span><b>{p.batchNo}</b><small>{[p.recipe, p.producedDate && dataPl(p.producedDate)].filter(Boolean).join(', ')}</small></span><span className="r"><b>{num(p.szt)} szt.</b><small>{kg(p.kg)}</small></span></div>)}</section>}
-    <section className="t-p" aria-label="Do kogo pojechało"><h2>Do kogo pojechało</h2>{!w.doPrzodu.klienci.length ? <p className="t-czeka">Jeszcze do nikogo</p> : w.doPrzodu.klienci.map((k, i) => <div key={k.clientId ?? i} className="t-w"><span><b>{k.name}</b><small>{k.bezHdi ? <em>bez HDI</em> : k.dokumenty.join(', ')}</small></span>
-      <span className="r"><b>{num(k.szt)} szt.</b><small>{kg(k.kg)}</small></span>{k.phone && <a className="t-ikona" href={`tel:${k.phone.replace(/[^\d+]/g, '')}`} aria-label={`Zadzwoń, ${k.name}`}><Phone size={18} aria-hidden="true" /></a>}</div>)}</section>
+    <section className="t-p" aria-label="Do kogo pojechało"><h2>Do kogo pojechało</h2>{!w.doPrzodu.klienci.length ? <p className="t-czeka">Jeszcze do nikogo</p> : w.doPrzodu.klienci.map((k, i) => <div key={k.clientId ?? i} className="t-odb">
+      <div className="t-w"><span><b>{k.name}</b>{k.bezHdi && <small><em>bez HDI</em></small>}</span>
+        <span className="r"><b>{num(k.szt)} szt.</b><small>{kg(k.kg)}</small></span>{k.phone && <a className="t-ikona" href={`tel:${k.phone.replace(/[^\d+]/g, '')}`} aria-label={`Zadzwoń, ${k.name}`}><Phone size={18} aria-hidden="true" /></a>}</div>
+      {(k.papiery ?? []).map(d => <button type="button" key={d.rodzaj + d.id} className="t-w t-dok-odb" aria-label={`Otwórz ${nazwaPapieru(d)}`} onClick={() => setOtwarty(d)}>
+        <span><b>{nazwaPapieru(d)}</b><small>{[RODZAJ(d), d.data && dataPl(d.data)].filter(Boolean).join(', ')}</small></span><ChevronRight size={16} aria-hidden="true" /></button>)}</div>)}</section>
+    {otwarty && <PodgladPdf tytul={nazwaPapieru(otwarty)} url={otwarty.rodzaj === 'hdi' ? hdiApi.pdfUrl(otwarty.id) : wzApi.pdfUrl(otwarty.id)}
+      plik={`${nazwaPapieru(otwarty).replace(/[^\p{L}\p{N}]+/gu, '_')}.pdf`} onClose={() => setOtwarty(null)} />}
   </>
 }
+
+type Papier = NonNullable<SledzenieWynik['doPrzodu']['klienci'][number]['papiery']>[number]
+/** Numery WZ i WM mają rodzaj w sobie, HDI nie. */
+const nazwaPapieru = (d: Papier) => d.rodzaj === 'hdi' ? `HDI ${d.numer}` : d.numer
+const RODZAJ = (d: Papier) => d.rodzaj === 'hdi' ? 'Handlowy dokument identyfikacyjny' : d.numer.startsWith('WM') ? 'Wydanie magazynowe' : 'Wydanie zewnętrzne'

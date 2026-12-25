@@ -179,3 +179,4 @@ input, select, textarea, .t-form .field, .t-log input, .t-okres-d .field, .t-lic
 
 .t-ruch > span { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .t-filtry.t-nierowne { grid-auto-columns: auto; }
+.t-odb > .t-dok-odb { width: auto; margin: 0 var(--bok) 0 calc(var(--bok) + 12px); padding-inline: 0; min-height: 48px; align-self: stretch; } .t-odb { display: flex; flex-direction: column; } .t-dok-odb b { color: var(--accent-ink); }

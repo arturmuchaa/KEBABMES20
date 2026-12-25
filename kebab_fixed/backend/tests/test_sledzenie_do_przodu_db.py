@@ -46,6 +46,7 @@ def test_hdi_klienci_bilans(baza):
     [k] = w["klienci"]
     assert k["name"] == "Klient Testowy" and k["szt"] == 36 and k["phone"] == "+48 600 000 000" and k["email"] == "zamowienia@example.com"
     assert sorted(k["dokumenty"]) == ["52/11/26", "53/11/26"]
+    assert {p["numer"] for p in k["papiery"] if p["rodzaj"] == "hdi" and p["id"]} == {"52/11/26", "53/11/26"}
     assert w["bilans"] == {"wyprodukowano_szt": 40, "wyprodukowano_kg": 800.0, "wyslano_szt": 36, "w_mrozni_szt": 4,
                            "na_hdi_szt": 36, "na_hdi_kg": 720.0, "roznica_szt": 0, "hdi_minus_wyslane_szt": 0, "wydano_bez_hdi_szt": 0}
 
@@ -143,6 +144,7 @@ def test_odbiorcy_bez_hdi_z_wydan(baza):
     assert kl["Klient Testowy"]["szt"] == 20 and kl["Klient Testowy"]["bez_hdi"] is False
     assert kl["Odbiorca Bez HDI"]["szt"] == 7 and kl["Odbiorca Bez HDI"]["bez_hdi"] is True
     assert kl["Odbiorca Bez HDI"]["phone"] == "+48 700 000 000" and kl["Odbiorca Bez HDI"]["dokumenty"] == ["WM/2/11/26"]
+    assert [(p["rodzaj"], p["numer"]) for p in kl["Odbiorca Bez HDI"]["papiery"]] == [("wz", "WM/2/11/26")]
     assert kl["Osoba Prywatna"]["szt"] == 3 and kl["Osoba Prywatna"]["bez_hdi"] is True
     assert w["bilans"]["wydano_bez_hdi_szt"] == 10
 
