@@ -145,9 +145,9 @@ describe('WzDocumentView — wzór właściciela 24.12.2026', () => {
     render(<WzDocumentView doc={{ ...DOC, lines: [{ name: 'Kości', qty: 50, unit: 'kg', price: null, value: null, total_kg: 50 }] }} />)
     expect(screen.queryByText('Razem kg')).toBeNull()
   })
-  it('klient zagraniczny: drugi język obok polskiego', () => {
+  it('klient zagraniczny: drugi język przy polskim, tytuł pod spodem', () => {
     render(<WzDocumentView doc={{ ...DOC, buyer_nip: 'DE000000000' }} />)
-    expect(screen.getByRole('heading').textContent).toBe('Wydanie zewnętrzne Lieferschein')
+    expect(screen.getByRole('heading').textContent).toBe('Wydanie zewnętrzneLieferschein')
     expect(document.body.textContent).toContain('Gotówka / Barzahlung')
   })
 })

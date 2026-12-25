@@ -135,7 +135,7 @@ export const TEKSTY = {
   d_co_do_zaplaty: w('Do zapłaty na {d}', 'Offene Posten zum {d}', 'Open items as of {d}', 'Na úhradu k {d}', 'K úhradě k {d}', 'Za plačilo na dan {d}', 'À payer au {d}'),
   d_wz_gotowka: w('WZ gotówką', 'Lieferscheine bar', 'Delivery notes, cash', 'Dodacie listy v hotovosti', 'Dodací listy hotově', 'Dobavnice, gotovina', 'Bons de livraison, espèces'),
   d_fv_przelew: w('Faktury przelewem', 'Rechnungen per Überweisung', 'Invoices, bank transfer', 'Faktúry prevodom', 'Faktury převodem', 'Računi, nakazilo', 'Factures, virement'),
-  d_ta_wz: w('Aktualna WZ', 'Aktueller Lieferschein', 'Current delivery note', 'Aktuálny dodací list', 'Aktuální dodací list', 'Trenutna dobavnica', 'Bon de livraison actuel'),
+  d_ta_wz: w('Bieżąca WZ', 'Aktueller Lieferschein', 'Current delivery note', 'Aktuálny dodací list', 'Aktuální dodací list', 'Trenutna dobavnica', 'Bon de livraison actuel'),
   d_zalegle_wz: w('Zaległe WZ', 'Offene Lieferscheine', 'Earlier unpaid delivery notes', 'Neuhradené dodacie listy', 'Neuhrazené dodací listy', 'Neplačane dobavnice', 'Bons de livraison impayés'),
   d_razem_gotowka: w('Razem do zapłaty gotówką', 'Gesamt bar zu zahlen', 'Total due in cash', 'Spolu na úhradu v hotovosti', 'Celkem k úhradě hotově', 'Skupaj za plačilo v gotovini', 'Total à payer en espèces'),
   d_zalegle_fv: w('Zaległe faktury, płatne przelewem', 'Überfällige Rechnungen, per Überweisung', 'Overdue invoices, payable by bank transfer', 'Faktúry po splatnosti, úhrada prevodom', 'Faktury po splatnosti, úhrada převodem', 'Zapadli računi, plačilo z nakazilom', 'Factures échues, à régler par virement'),

@@ -1,6 +1,6 @@
 /**
  * Odcinek „do zapłaty” na dole WZ wychodzącej do klienta. Właściciel
- * 25.12.2026: najważniejsza jest kwota aktualnej WZ, obok zaległe WZ i ich suma
+ * 25.12.2026: najważniejsza jest kwota bieżącej WZ, obok zaległe WZ i ich suma
  * (WZ płaci się gotówką). Faktury nie wchodzą do sumy — zaległe, jeżeli są,
  * stoją osobno pod spodem z rachunkiem do przelewu.
  */

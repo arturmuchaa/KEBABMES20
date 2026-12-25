@@ -110,7 +110,7 @@ export type FirmaNaglowka = Pick<CompanySettings, 'name'> & Partial<CompanySetti
 export function NaglowekDruku({ firma, klient, tytul, numer, dane, jezyk = 'pl', strona = 'nabywca' }: {
   firma: FirmaNaglowka | null
   klient: KlientWydruku
-  /** Klucz tytułu — drukuje się po polsku, a obok w języku klienta. */
+  /** Klucz tytułu — drukuje się po polsku, a pod spodem w języku klienta. */
   tytul: Klucz
   /** Numer dokumentu pod tytułem (WZ). */
   numer?: string
@@ -150,7 +150,7 @@ export function NaglowekDruku({ firma, klient, tytul, numer, dane, jezyk = 'pl',
         <div>
           <h1 style={{ margin: 0, fontSize: '14.25pt', fontWeight: 600, letterSpacing: '-.005em', lineHeight: 1.2 }}>
             {pl(tytul)}
-            {jezyk !== 'pl' && <span data-drugi-jezyk={jezyk} style={{ ...DRUGI_JEZYK, fontSize: '9.75pt' }}>{` ${obcy(tytul, jezyk)}`}</span>}
+            {jezyk !== 'pl' && <span data-drugi-jezyk={jezyk} style={{ ...DRUGI_JEZYK, display: 'block', fontSize: '9.75pt' }}>{obcy(tytul, jezyk)}</span>}
           </h1>
           {numer && <div data-testid="druk-numer" style={{ fontWeight: 600, fontSize: '10.5pt', marginTop: '.5mm' }}>{numer}</div>}
           <dl data-testid="druk-dane" style={{ margin: '2.6mm 0 0', fontSize: '8.25pt' }}>
