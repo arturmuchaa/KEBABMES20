@@ -28,15 +28,15 @@ export function DolaczSkan({ receptionId, nr, onDone }: { receptionId: string; n
     } catch (e) { setBlad({ t: errorText(e), kod: e instanceof BladSkanera ? e.kod : 'inny' }) } finally { setPraca(null) }
   }
   return (
-    <span className="ds">
+    <span className="dolacz-skan">
       <input ref={plikRef} type="file" accept=".pdf,.png,.jpg,.jpeg" hidden aria-label={`Plik ze skanem HDI, przyjęcie ${nr}`}
         onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void dolacz(f) }} />
-      <span className="ds-akcje">
+      <span className="dolacz-skan-akcje">
         {isDesktopApp() && <button type="button" className="btn sm" disabled={!!praca} onClick={() => void skanuj()}><Printer size={14} />Skanuj</button>}
         {blad?.kod === 'pusty_podajnik' && <button type="button" className="btn sm" onClick={() => void skanuj('szyba')}><ScanLine size={14} />Skanuj z szyby</button>}
         <button type="button" className="btn sm" disabled={!!praca} onClick={() => plikRef.current?.click()}><ScanLine size={14} />Dołącz z pliku</button>
       </span>
-      {blad && <span className="ds-blad" role="alert">{blad.t}</span>}
+      {blad && <span className="dolacz-skan-blad" role="alert">{blad.t}</span>}
       {praca && <Praca nakladka tytul={praca} kolko={<KolkoSkanera />} />}
     </span>
   )
