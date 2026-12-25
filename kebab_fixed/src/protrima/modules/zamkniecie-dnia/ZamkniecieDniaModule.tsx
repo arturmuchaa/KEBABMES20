@@ -61,7 +61,7 @@ export function ZamkniecieDniaModule({ active, setCtx, setCmds }: Props) {
           <button className="btn sm" aria-label="Poprzedni dzień" disabled={!p} onClick={() => p && setDzien(przesunDzien(p.dzien, -1))}><ChevronLeft size={16} /></button>
           <input type="date" className="input sm" aria-label="Dzień" value={p?.dzien ?? ''} onChange={e => e.target.value && setDzien(e.target.value)} />
           <button className="btn sm" aria-label="Następny dzień" disabled={!p} onClick={() => p && setDzien(przesunDzien(p.dzien, 1))}><ChevronRight size={16} /></button>
-          <b style={{ fontSize: 16 }}>{p ? dataPl(p.dzien) : ''}</b>
+          <b style={{ fontSize: 'var(--fs-lg)' }}>{p ? dataPl(p.dzien) : ''}</b>
           {p?.zamkniety
             ? <span className="tag ok">Zamknięty przez {p.zamkniety.kto} o {godzina(p.zamkniety.kiedy)} · {p.zamkniety.otwarte} otwarte</span>
             : p && <span className="tag">Do zrobienia: {p.doZrobienia}</span>}
@@ -146,7 +146,7 @@ function Sekcja({ tytul, ile, pusta, opis, akcja, children, bezLicznika }: {
   return (
     <section style={{ padding: '6px 16px 14px' }} aria-label={tytul}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '6px 0' }}>
-        <h3 style={{ margin: 0, fontSize: 15 }}>{tytul}</h3>
+        <h3 style={{ margin: 0, fontSize: 'var(--fs-lg)' }}>{tytul}</h3>
         {!bezLicznika && !pusta && <span className={`tag${ile ? ' warn' : ' ok'}`}>{ile ? `do zrobienia: ${ile}` : 'zrobione'}</span>}
         <span style={{ flex: 1 }} />
         {akcja}

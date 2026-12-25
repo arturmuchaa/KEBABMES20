@@ -44,7 +44,7 @@ export function BilansDniaModule({ active, setCtx, setCmds }: Props) {
           <button className="btn sm" aria-label="Poprzedni dzień" disabled={!b} onClick={() => b && setDzien(przesunDzien(b.dzien, -1))}><ChevronLeft size={16} /></button>
           <input type="date" className="input sm" aria-label="Dzień" value={b?.dzien ?? ''} onChange={e => e.target.value && setDzien(e.target.value)} />
           <button className="btn sm" aria-label="Następny dzień" disabled={!b} onClick={() => b && setDzien(przesunDzien(b.dzien, 1))}><ChevronRight size={16} /></button>
-          <b style={{ fontSize: 16 }}>{b ? dataPl(b.dzien) : ''}</b>
+          <b style={{ fontSize: 'var(--fs-lg)' }}>{b ? dataPl(b.dzien) : ''}</b>
         </div>
 
         {err && <Pusto ikona={<Scale size={20} />} tytul="Nie udało się pobrać bilansu" akcja={<button className="btn sm" onClick={wczytaj}>Spróbuj ponownie</button>}>{err}</Pusto>}
@@ -59,7 +59,7 @@ export function BilansDniaModule({ active, setCtx, setCmds }: Props) {
           <Etap e={p} otwarty={otwarty === 'produkcja'} onToggle={() => setOtwarty(o => (o === 'produkcja' ? null : 'produkcja'))} />
 
           <section aria-label="Strata receptur" style={{ marginTop: 12 }}>
-            <h3 style={{ margin: '6px 0', fontSize: 15 }}>Strata receptur (30 dni)</h3>
+            <h3 style={{ margin: '6px 0', fontSize: 'var(--fs-lg)' }}>Strata receptur (30 dni)</h3>
             {b.stratyReceptur.length === 0
               ? <div style={{ color: 'var(--muted, #64748b)' }}>Brak wieczornych wpisów z ostatnich 30 dni.</div>
               : <table className="tbl"><thead><tr><th>Receptura</th><th className="num">Strata</th><th className="num">Dni z wpisami</th></tr></thead>

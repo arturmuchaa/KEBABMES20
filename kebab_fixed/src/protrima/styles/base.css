@@ -20,7 +20,10 @@ input, select, textarea { font: inherit; color: inherit; }
 ::selection { background: var(--accent-tint); }
 
 .num { font-variant-numeric: tabular-nums; }
-.code { font-family: var(--font-code); font-size: .94em; letter-spacing: -.01em; }
+/* Numery partii i dokumentów tym samym krojem co reszta; równe cyfry. Na wydrukach po staremu. */
+.code { font-variant-numeric: tabular-nums; }
+.print-sheet .code { font-family: var(--font-code); font-size: .94em; letter-spacing: -.01em; }
+.print-sheet { --fs-xs: 12px; --fs-sm: 12.5px; --fs-md: 13.5px; --fs-lg: 15px; --fs-xl: 18px; --fs-id: 13.5px; --ink-3: #5B6676; --ink-4: #6B7583; }
 .muted { color: var(--ink-3); }
 .faint { color: var(--ink-4); }
 .strong { font-weight: 600; }
@@ -75,7 +78,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .kbd {
   display: inline-flex; align-items: center; height: 18px; padding: 0 5px;
   border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px;
-  font: 500 11px/1 var(--font-ui); color: var(--ink-3); background: var(--surface);
+  font: 500 12px/1 var(--font-ui); color: var(--ink-3); background: var(--surface);
 }
 .btn.primary .kbd { color: var(--on-accent); border-color: color-mix(in srgb, var(--on-accent) 45%, transparent); background: transparent; }
 
@@ -216,7 +219,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .kv dt { color: var(--ink-3); font-size: var(--fs-sm); }
 .kv dd { margin: 0; min-width: 0; }
 /* Numer porządkowy jako etykieta wiersza — identyfikator, po którym się szuka (≥ 13,5 px, pełny kolor). */
-.kv dt.nr-dt { font-family: var(--font-code); font-size: var(--fs-id); font-weight: 600; color: var(--ink-1); }
+.kv dt.nr-dt { font-variant-numeric: tabular-nums; font-size: var(--fs-id); font-weight: 600; color: var(--ink-1); }
 
 /* ─── Komunikaty ───────────────────────────────────────────────────────── */
 .note {
@@ -254,7 +257,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .status.etap .etap-sub { color: var(--ink-3); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .status.etap.zaladunek { color: var(--ink-1); font-weight: 600; }
 .status.etap.zaladowane, .status.etap.gotowe { color: var(--ok-ink); font-weight: 600; }
-.status.etap.zaladowane .etap-sub { color: var(--ok-ink); font-family: var(--font-code); letter-spacing: .02em; }
+.status.etap.zaladowane .etap-sub { color: var(--ok-ink); font-variant-numeric: tabular-nums; }
 
 /* Ikona w linii tekstu (np. ✓ przy „komplet”) — wyrównana optycznie do tekstu. */
 .ico-inl { display: inline-block; vertical-align: -2px; }

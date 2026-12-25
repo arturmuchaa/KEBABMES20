@@ -21,7 +21,7 @@
 .tb-brand { flex: none; display: flex; align-items: center; gap: 10px; height: 100%; padding-right: 6px; }
 .tb-brand .logo { display: block; }
 :root[data-density="compact"] .tb-brand .logo { height: 22px; width: auto; }
-.tb-brand .mes { font-size: 12.5px; font-weight: 500; letter-spacing: .08em; color: var(--bar-ink-2); padding-left: 12px; border-left: 1px solid var(--line-strong); line-height: 20px; }
+.tb-brand .mes { font-size: var(--fs-sm); font-weight: 500; letter-spacing: .08em; color: var(--bar-ink-2); padding-left: 12px; border-left: 1px solid var(--line-strong); line-height: 20px; }
 .tb-center { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 12px; }
 .tb-right { margin-left: auto; display: flex; align-items: center; gap: 4px; height: 100%; min-width: 0; flex: none; }
 .mb-plant {
@@ -40,15 +40,15 @@
 .search-trigger .kbd { margin-left: auto; flex: none; white-space: nowrap; }
 .tb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; min-width: 32px; padding: 0 8px 0 4px; border-radius: var(--r-sm); color: var(--bar-ink-2); font-size: var(--fs-sm); position: relative; transition: background-color .12s; }
 .tb-btn:hover { background: var(--bar-2); color: var(--bar-ink); }
-.tb-btn .dot { position: absolute; top: 3px; right: 3px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--crit-solid); color: #fff; font-size: 10px; font-weight: 600; line-height: 15px; box-shadow: 0 0 0 2px var(--chrome-1); }
+.tb-btn .dot { position: absolute; top: 3px; right: 3px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--crit-solid); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 15px; box-shadow: 0 0 0 2px var(--chrome-1); }
 .avatar {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--logo-type); color: var(--logo-on); font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  background: var(--logo-type); color: var(--logo-on); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .02em;
   box-shadow: 0 0 0 2px var(--chrome-1), 0 0 0 3px color-mix(in srgb, var(--logo-mark) 45%, transparent);
 }
 .who { display: flex; flex-direction: column; line-height: 1.15; text-align: left; white-space: nowrap; }
 .who b { font-weight: 600; color: var(--bar-ink); font-size: var(--fs-sm); }
-.who small { font-size: 11px; color: var(--bar-ink-2); }
+.who small { font-size: var(--fs-xs); color: var(--bar-ink-2); }
 .win { display: flex; height: 100%; margin-left: 8px; }
 .win button { width: 46px; height: 100%; display: inline-flex; align-items: center; justify-content: center; color: var(--bar-ink-2); }
 .win button:hover { background: var(--bar-2); color: var(--bar-ink); }
@@ -209,7 +209,7 @@
 :root[data-nav="collapsed"] .nav-toggle { justify-content: center; padding: 0; margin: 0 6px 8px; }
 :root[data-nav="collapsed"] .nav-toggle .t { display: none; }
 .nav-foot { padding: 8px 14px 10px; font-size: var(--fs-xs); color: var(--ink-3); line-height: 1.35; }
-.nav-foot b { display: block; color: var(--ink-2); font-weight: 600; letter-spacing: .12em; font-size: 11px; }
+.nav-foot b { display: block; color: var(--ink-2); font-weight: 600; letter-spacing: .12em; font-size: var(--fs-xs); }
 :root[data-nav="collapsed"] .nav-scroll { padding: 8px 6px; }
 :root[data-nav="collapsed"] .nav-item { justify-content: center; padding: 0; height: 32px; position: relative; }
 :root[data-nav="collapsed"] .nav-item .t, :root[data-nav="collapsed"] .nav-foot, :root[data-nav="collapsed"] .nav-plant .l2 { display: none; }
@@ -247,7 +247,7 @@
 .statusbar .ctx b { font-weight: 600; color: var(--ink-1); }
 .statusbar .right { margin-left: auto; display: flex; gap: 14px; align-items: center; color: var(--ink-3); }
 .statusbar .hint { display: inline-flex; gap: 5px; align-items: center; }
-.statusbar .hint .kbd { height: 16px; font-size: 10.5px; }
+.statusbar .hint .kbd { height: 16px; font-size: var(--fs-xs); }
 /* Nowa wersja na serwerze — kobalt (akcja), bez migania: sygnał, nie alarm. */
 .statusbar .sb-nowa { color: var(--accent-ink); font-weight: 500; }
 .statusbar .sb-nowa b { font-weight: 600; }
@@ -261,7 +261,7 @@
   border-radius: var(--r-lg); box-shadow: var(--e3); overflow: hidden; animation: lift-in .18s var(--ease);
 }
 .palette .pin { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line); }
-.palette .pin input { flex: 1; height: 48px; border: 0; background: transparent; font-size: 15px; outline: none; }
+.palette .pin input { flex: 1; height: 48px; border: 0; background: transparent; font-size: var(--fs-lg); outline: none; }
 .palette .res { max-height: 420px; overflow: auto; padding: 6px; }
 .palette .grp { padding: 8px 10px 4px; font-size: var(--fs-xs); color: var(--ink-3); font-weight: 600; }
 /* Wynik jako siatka: ikona · numer i nazwa · (stan · termin · masa) — masy stoją w jednej kolumnie. */
@@ -342,7 +342,7 @@
 :root.is-scaled body { overflow: auto; }
 :root.is-scaled .scaled-note {
   display: flex; gap: 8px; align-items: center; padding: 10px max(16px, env(safe-area-inset-left, 0px)) 10px max(16px, env(safe-area-inset-right, 0px));
-  background: var(--warn-tint); color: var(--warn-ink); font-size: 13px; line-height: 1.35;
+  background: var(--warn-tint); color: var(--warn-ink); font-size: var(--fs-sm); line-height: 1.35;
 }
 .stage-host { height: 100%; }
 :root.is-scaled .stage-host { position: relative; overflow: hidden; }
@@ -351,7 +351,7 @@
 /* ─── PRÓBA: znacznik wersji na kopii bazy (każdy ekran) ─────────────────── */
 .proba-tag {
   display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 3px; flex: none;
-  background: var(--warn-tint); color: var(--warn-ink); font-weight: 700; font-size: 11.5px; letter-spacing: .04em; white-space: nowrap;
+  background: var(--warn-tint); color: var(--warn-ink); font-weight: 700; font-size: var(--fs-xs); letter-spacing: .04em; white-space: nowrap;
   box-shadow: inset 0 0 0 1px var(--warn);
 }
 .statusbar .conn.ok i { background: var(--ok); }

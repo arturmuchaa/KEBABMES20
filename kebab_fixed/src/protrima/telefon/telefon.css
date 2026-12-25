@@ -1,7 +1,7 @@
 /* PROTRIMA na telefon: te same tokeny i układ co na komputerze. Szare tło, białe panele z cienką linią,
    nagłówek panelu nad linią, kolor tylko przy głównym przycisku, zaznaczeniu i ostrzeżeniach. Gęściej od 25.12.2026 (właściciel: mniejsze czcionki, więcej naraz).
    Wiersze listy od 42 px; pola do pisania mają zawsze 16 px, bo inaczej iPhone przybliża ekran. */
-:root { --fs-xs: 12.5px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 14.5px; --ctl-h: 44px; --bok: 12px; }
+:root { --fs-xs: 12.5px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 14.5px; --fs-xl: 18px; --fs-id: 13.5px; --ink-3: #5B6676; --ink-4: #6B7583; --ctl-h: 44px; --bok: 12px; }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--canvas); color: var(--ink-1); font: 400 14px/1.35 var(--font-ui); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }

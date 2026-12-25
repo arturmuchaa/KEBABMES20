@@ -24,8 +24,8 @@
 
   --ink-1:         #17202B;   /* tekst podstawowy */
   --ink-2:         #414C5A;   /* tekst drugorzędny */
-  --ink-3:         #5B6676;   /* etykiety, opisy (≥ 4.5:1 na --surface) */
-  --ink-4:         #6B7583;   /* wskazówki, „bez terminu”, podpisy drugiego planu (≥ 4,5:1 na --surface) */
+  --ink-3:         #4F5A69;   /* etykiety, opisy (≥ 4.5:1 na --surface) */
+  --ink-4:         #606A78;   /* wskazówki, „bez terminu”, podpisy drugiego planu (≥ 4,5:1 także na --canvas) */
   --ink-dis:       #8D97A6;   /* wyłączone kontrolki i podpowiedzi w pustych polach */
 
   /* — Chrom okna (pasek menu, karty, nawigacja, pasek stanu) — jasny jak Windows 11 — */
@@ -94,14 +94,15 @@
   --font-code: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
 
   /* — Gęstość: komfortowa (≥ 1440 × 820) — */
-  --fs-xs:   12px;
-  --fs-sm:   12.5px;
-  --fs-md:   13.5px;
-  --fs-lg:   15px;
+  /* Właściciel 25.12.2026: pismo o 1 px większe; na ekranie nic poniżej 12 px. */
+  --fs-xs:   12.5px;
+  --fs-sm:   13.5px;
+  --fs-md:   14.5px;
+  --fs-lg:   16px;
   --fs-xl:   18px;
   --fs-fig:  24px;
   --fs-hero: 30px;   /* jedna największa liczba panelu */
-  --fs-id:   13.5px; /* identyfikator, po którym się szuka (numer zamówienia/partii) — nie maleje w gęstości zwartej */
+  --fs-id:   14.5px; /* identyfikator, po którym się szuka (numer zamówienia/partii) */
   --row-h:   34px;
   --ctl-h:   32px;
   --pad:     16px;
@@ -142,10 +143,11 @@
 
 :root[data-density="compact"] {
   --fs-xs:   12px;
-  --fs-sm:   12px;
-  --fs-md:   13px;
-  --fs-lg:   14px;
-  --fs-xl:   16px;
+  --fs-sm:   13px;
+  --fs-md:   14px;
+  --fs-lg:   15px;
+  --fs-xl:   17px;
+  --fs-id:   14px;
   --fs-fig:  20px;
   --fs-hero: 24px;
   --row-h:   30px;
@@ -167,7 +169,7 @@
     --canvas: #0F1216; --surface: #1A1F26; --surface-alt: #1F252D; --surface-sunk: #232A33; --field: #151A20;
     --line: #333C48; --line-soft: #29303A; --line-strong: #5D6876; --line-field: #5D6876;
     --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2396A1AE' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    --ink-1: #E2E6EB; --ink-2: #BCC4CE; --ink-3: #96A1AE; --ink-4: #7F8A97; --ink-dis: #5F6A77;
+    --ink-1: #E2E6EB; --ink-2: #BCC4CE; --ink-3: #96A1AE; --ink-4: #8A95A2; --ink-dis: #5F6A77;
     --bar: #0F1318; --bar-2: #1E252E; --bar-ink: #E2E6EB; --bar-ink-2: #98A3B0; --win-close: #C42B1C; --chrome-1: #0D1014; --chrome-2: #141920; --logo-type: #E2E6EB; --logo-mark: #8AACF4; --logo-on: #0D1424;
     --nav: #161B21; --nav-hover: #212831; --status: #161B21;
     --accent: #6F97F0; --accent-hover: #8AACF4; --accent-ink: #92B1F5; --accent-tint: #22355A; --accent-tint-2: #1E2A40; --on-accent: #0D1424; --row-hover: #212831;
@@ -187,7 +189,7 @@
   --canvas: #0F1216; --surface: #1A1F26; --surface-alt: #1F252D; --surface-sunk: #232A33; --field: #151A20;
   --line: #333C48; --line-soft: #29303A; --line-strong: #5D6876; --line-field: #5D6876;
     --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2396A1AE' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --ink-1: #E2E6EB; --ink-2: #BCC4CE; --ink-3: #96A1AE; --ink-4: #7F8A97; --ink-dis: #5F6A77;
+  --ink-1: #E2E6EB; --ink-2: #BCC4CE; --ink-3: #96A1AE; --ink-4: #8A95A2; --ink-dis: #5F6A77;
   --bar: #0F1318; --bar-2: #1E252E; --bar-ink: #E2E6EB; --bar-ink-2: #98A3B0; --win-close: #C42B1C; --chrome-1: #0D1014; --chrome-2: #141920; --logo-type: #E2E6EB; --logo-mark: #8AACF4; --logo-on: #0D1424;
   --nav: #161B21; --nav-hover: #212831; --status: #161B21;
   --accent: #6F97F0; --accent-hover: #8AACF4; --accent-ink: #92B1F5; --accent-tint: #22355A; --accent-tint-2: #1E2A40; --on-accent: #0D1424; --row-hover: #212831;
