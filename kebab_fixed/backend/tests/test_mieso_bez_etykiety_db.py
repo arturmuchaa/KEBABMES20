@@ -9,14 +9,14 @@ from app.services import raw_batches_service as svc
 from app.services.take_settlement_service import _manager_code
 
 
-def _partia(nr, dala, stan, rozbior=True):
+def _partia(nr, dala, stan, rozbior=True, kiedy="2026-12-28"):
     execute("INSERT INTO raw_batches (id, internal_batch_no, internal_batch_seq, kg_received, kg_available, status) "
             "VALUES (%s,%s,%s,1000,0,'used')", (f"b{nr}", nr, int(nr)))
     execute("INSERT INTO meat_stock (id, lot_no, raw_batch_id, kg_initial, kg_available) VALUES (%s,%s,%s,%s,%s)",
             (f"m{nr}", nr, f"b{nr}", dala, stan))
     if rozbior:
-        execute("INSERT INTO deboning_entries (id, raw_batch_id, kg_quarter, kg_meat) VALUES (%s,%s,1000,%s)",
-                (f"e{nr}", f"b{nr}", dala))
+        execute("INSERT INTO deboning_entries (id, raw_batch_id, kg_quarter, kg_meat, created_at) VALUES (%s,%s,1000,%s,%s)",
+                (f"e{nr}", f"b{nr}", dala, kiedy))
 
 
 def _slupek(*lots):
@@ -63,3 +63,8 @@ def test_brak_reszty_wymaga_kodu_serwisowego(db):
     with pytest.raises(HTTPException):
         zglos_brak_reszty(BrakReszty(serviceCode="1", lotNos=["900"]))
     assert zglos_brak_reszty(BrakReszty(serviceCode=_manager_code(), lotNos=["900"])) == {"ok": True}
+
+
+def test_mieso_rozebrane_przed_startem_nie_zatrzymuje_hali(db):
+    _partia("903", 3000, 3000, kiedy="2026-12-23")
+    assert _bez("903") is None

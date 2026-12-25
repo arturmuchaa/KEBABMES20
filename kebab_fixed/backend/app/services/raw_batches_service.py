@@ -946,6 +946,11 @@ def update_batch(batch_id: str, dto: RawBatchUpdate) -> Dict:
     return row
 
 
+#: Od kiedy rozbiór pilnuje słupków. Mięso rozebrane wcześniej leży już ułożone,
+#: w części bez etykiet — żądanie słupka łączonego z nim zatrzymałoby halę.
+SLUPKI_OD = "2026-12-26"
+
+
 def list_meat_stock(include_reserved: bool = False) -> Dict[str, Any]:
     # include_reserved: planer dnia masowania potrzebuje TAKŻE partii w całości
     # zarezerwowanych (kg_free=0) — edycja planu oddaje własne rezerwacje do
@@ -971,7 +976,8 @@ def list_meat_stock(include_reserved: bool = False) -> Dict[str, Any]:
                    -- mięso zdjęte korektą nie wisiało jako końcówka. NULL = nie
                    -- pochodzi z rozbioru (filet, indyk) i etykiety nie potrzebuje.
                    CASE WHEN EXISTS (SELECT 1 FROM deboning_entries de
-                                     WHERE de.raw_batch_id = m.raw_batch_id)
+                                     WHERE de.raw_batch_id = m.raw_batch_id
+                                       AND de.created_at >= '{SLUPKI_OD}')
                         THEN GREATEST(0, LEAST(m.kg_initial - COALESCE(pal.kg, 0),
                                                m.kg_available - COALESCE(pal.kg_lezy, 0)))
                    END AS kg_bez_etykiety,
