@@ -12,6 +12,7 @@ import { Kolko } from '../../../ui/Praca'
 import { SzkieletBloku } from '../../../ui/Szkielet'
 import { useFirma } from '../../../zaklad/firma'
 import { ile } from '../../../data/tekst'
+import { DolaczSkan } from '../../przyjecia/DolaczSkan'
 import { zlozTeczke } from './zloz'
 
 /** Komplet dokumentów partii w jednym PDF: co wchodzi, czego brakuje, zapis albo wydruk. */
@@ -45,7 +46,7 @@ export function TeczkaDialog({ start, onClose }: { start: SledzenieTrafienie; on
           : <div className="tk">
               {braki.length > 0 && <section className="tk-braki" aria-label="Czego brakuje">
                 <h3><FlagIcon level="warn" size={15} />Brakuje: {ile(braki.length, 'pozycja', 'pozycje', 'pozycji')}</h3>
-                <ul>{braki.map((b, i) => <li key={i}><b>{b.nazwa}</b><span>{b.opis}</span></li>)}</ul></section>}
+                <ul>{braki.map((b, i) => <li key={i}><b>{b.nazwa}</b><span>{b.opis}{b.receptionId && <DolaczSkan receptionId={b.receptionId} nr={b.receptionNo ?? ''} onDone={() => void res.refetch()} />}</span></li>)}</ul></section>}
               {grupy.map(({ g, l }) => <section key={g} aria-label={g}><h3>{g}</h3>
                 {l.map(d => <label key={d.klucz} className="tk-dok"><input type="checkbox" className="cbx" disabled={zajete} checked={zmiany[d.klucz] ?? d.domyslnie}
                   onChange={e => setZmiany(z => ({ ...z, [d.klucz]: e.target.checked }))} /><b>{d.nazwa}</b><span>{d.opis}</span></label>)}</section>)}

@@ -2112,3 +2112,4 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .op-podpisy { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .op-podpisy > div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; } .op-podpisy img { height: 40px; max-width: 100%; object-fit: contain; }
 .tbl td.op-co { height: auto; white-space: normal; padding-top: 6px; padding-bottom: 6px; }
 .op-cofnieta td { color: var(--ink-3); text-decoration: line-through; } .op-cofnieta td:last-child { text-decoration: none; }
+.ds { display: block; } .ds-akcje { display: flex; flex-wrap: wrap; gap: 6px; } .ds-blad { display: block; margin-top: 4px; color: var(--crit-ink); }

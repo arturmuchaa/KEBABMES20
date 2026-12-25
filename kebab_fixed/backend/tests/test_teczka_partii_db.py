@@ -59,6 +59,7 @@ def test_braki_sa_nazwane(baza):
     w = t.teczka("wsad", "744")
     assert [b["nazwa"] for b in w["braki"]] == [
         "Skan HDI dostawcy, przyjęcie 43/11", "Numer partii dostawcy, partia 744", "Zatwierdzona karta PK/3/11/26", "HDI dla: Klient Testowy"]
+    assert w["braki"][0]["reception_id"] == "rec2" and w["braki"][0]["reception_no"] == "43/11"   # skan można dołączyć od razu
     karta = next(d for d in w["dokumenty"] if d["klucz"] == "pk-c2")
     assert karta["domyslnie"] is False and "niezatwierdzona" in karta["opis"]
     assert not any(d["klucz"].startswith("skan-") for d in w["dokumenty"])

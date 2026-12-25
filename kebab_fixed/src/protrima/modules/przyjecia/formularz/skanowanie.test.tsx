@@ -5,13 +5,13 @@ import React from 'react'
 import { AppCtx, type AppApi } from '../../../shell/context'
 
 /** Skanowanie HDI własnym mostem — polecenia Windows udaje `invoke` (dane zmyślone). */
-const most = vi.hoisted(() => ({ invoke: vi.fn(), scanHdi: vi.fn() }))
+const most = vi.hoisted(() => ({ invoke: vi.fn(), scanHdi: vi.fn(), attach: vi.fn(), create: vi.fn() }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: most.invoke, Channel: class { onmessage: (p: unknown) => void = () => {} } }))
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig() as object),
   suppliersApi: { list: async () => [{ id: 's1', name: 'DOSTAWCA TESTOWY', displayName: '' }] },
   rawBatchesApi: { materialTypes: async () => [{ id: 'mat-cwiartka', name: 'Ćwiartka z kurczaka', requiresDeboning: true, receivable: true, category: 'drob' }], nextNumber: async () => ({ suggestedBatchNo: '680' }) },
-  receptionsApi: { nextNumber: async () => ({ suggestedReceptionNo: '10' }), scanHdi: most.scanHdi },
+  receptionsApi: { nextNumber: async () => ({ suggestedReceptionNo: '10' }), scanHdi: most.scanHdi, attachHdiScan: most.attach, create: most.create },
 }))
 import { PrzyjecieEditor } from './PrzyjecieEditor'
 
@@ -50,6 +50,36 @@ describe('skanowanie HDI własnym mostem', () => {
     expect((most.scanHdi.mock.calls[0][0] as File).type).toBe('application/pdf')
     expect((screen.getByLabelText('Nr partii, pozycja 1') as HTMLInputElement).value).toBe('T-1')
     expect(screen.getByRole('button', { name: 'Zobacz skan' })).toBeTruthy()
+  })
+
+  /** Pozycja wpisana ręcznie i zapis z potwierdzeniem. */
+  const wpiszIZapisz = async () => {
+    fireEvent.change(screen.getByLabelText('Masa netto, pozycja 1'), { target: { value: '500' } })
+    fireEvent.change(screen.getByLabelText('Nr partii, pozycja 1'), { target: { value: 'R-1' } })
+    fireEvent.change(screen.getByLabelText('Data uboju, pozycja 1'), { target: { value: '2026-12-24' } })
+    fireEvent.change(screen.getByLabelText('Data ważności, pozycja 1'), { target: { value: '2027-01-02' } })
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+    fireEvent.click(await screen.findByRole('button', { name: 'Potwierdź' }))
+    await waitFor(() => expect(most.create).toHaveBeenCalled())
+  }
+  it('nieznany wzór HDI: skan zostaje przy przyjęciu, pozycje wpisuje się ręcznie', async () => {
+    most.scanHdi.mockResolvedValue({ ...ODCZYT, lines: [], scanId: 'skan-7', supplier: { id: 's1', name: 'DOSTAWCA TESTOWY', matchedBy: 'NIP' } })
+    most.create.mockReset().mockResolvedValue({ reception: { id: 'r9', reception_no: '10/12' }, batches: [] }); most.attach.mockReset()
+    fireEvent.click(await otworz())
+    await screen.findByText(/Skan będzie dołączony do przyjęcia/)
+    await wpiszIZapisz()
+    expect(JSON.stringify(most.create.mock.calls[0][0])).toContain('skan-7')
+    expect(most.attach).not.toHaveBeenCalled()
+  })
+
+  it('błąd odczytu: skan dołącza się po zapisie', async () => {
+    most.scanHdi.mockResolvedValueOnce({ ...ODCZYT, lines: [], scanId: 'stary', supplier: { id: 's1', name: 'DOSTAWCA TESTOWY', matchedBy: 'NIP' } }).mockRejectedValueOnce(new Error('Odczyt dokumentu trwał zbyt długo'))
+    most.create.mockReset().mockResolvedValue({ reception: { id: 'r9', reception_no: '10/12' }, batches: [] }); most.attach.mockReset().mockResolvedValue(undefined)
+    fireEvent.click(await otworz()); await screen.findByText(/Skan będzie dołączony/)
+    fireEvent.click(screen.getByRole('button', { name: 'Skanuj HDI' })); await screen.findByText(/dołączy się do przyjęcia przy zapisie/)
+    await wpiszIZapisz()
+    await waitFor(() => expect(most.attach).toHaveBeenCalledWith('r9', expect.any(File)))
+    expect(JSON.stringify(most.create.mock.calls[0][0])).not.toContain('stary')
   })
 
   it('pokazuje stronę i pozwala przerwać', async () => {

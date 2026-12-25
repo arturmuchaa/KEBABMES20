@@ -30,6 +30,8 @@ interface Rodzaj { id: string; name: string; requiresDeboning: boolean; receivab
 interface Dostawca { id: string; name: string; displayName?: string }
 
 const PRZERYWAM = 'Przerywam…'
+/** Plik, który serwer przyjmie jako załącznik (te same granice co odczyt skanu). */
+const mozeBycSkanem = (p: File) => /\.(pdf|png|jpe?g)$/i.test(p.name) && p.size > 0 && p.size <= 25 * 1024 * 1024
 const ilePozycji = (n: number) => `${n} ${n === 1 ? 'pozycję' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'pozycje' : 'pozycji'}`
 const pln = (v: number) => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
 
@@ -171,14 +173,21 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
     setScanning(true); setScanNote(null); setOstatniSkan(file)
     try {
       const scan = await receptionsApi.scanHdi(file) as SkanHdi & { sumOk: boolean | null }
-      if (scan.lines.length === 0) { setScanNote({ ok: false, text: 'Nie rozpoznano żadnej pozycji. Sprawdź, czy to skan HDI i czy jest czytelny — pozycje można wpisać ręcznie.' }); return }
+      if (scan.lines.length === 0) {
+        // Program zna wzór HDI tylko niektórych dostawców. Skan i tak jest dokumentem dostawy, więc zostaje.
+        setF(x => ({ ...x, header: { ...x.header, hdiScanId: scan.scanId, supplierId: x.header.supplierId || (scan.supplier?.id ?? '') } })); setDirty(true)
+        setScanNote({ ok: true, text: 'Skan będzie dołączony do przyjęcia. Program nie odczytuje pozycji z tego wzoru HDI, dlatego wpisz je ręcznie.' })
+        return
+      }
       setF(x => zSkanu(x, scan)); setDirty(true)
       const s = scan.lines.reduce((a, l) => a + l.kgReceived, 0)
       setScanNote(scan.sumOk === false
         ? { ok: false, text: `Odczytano ${ilePozycji(scan.lines.length)} na ${kg(s)}, ale stopka HDI mówi ${kg(scan.totalKg ?? 0)} — brakuje pozycji albo któraś waga została źle odczytana. Popraw ręcznie.` }
         : { ok: true, text: `Odczytano ${ilePozycji(scan.lines.length)} na ${kg(s)}${scan.sumOk ? ' — zgodne ze stopką HDI' : ''}. ${scan.supplier ? `Dostawca: ${scan.supplier.name} (rozpoznany po ${scan.supplier.matchedBy}).` : 'Dostawcy nie rozpoznano — wybierz go z listy.'} Sprawdź numery partii: literówki w nich nie rozjeżdżają żadnej sumy.` })
     } catch (e) {
-      setScanNote({ ok: false, text: e instanceof Error ? e.message : 'Nie udało się odczytać pliku' })
+      const tresc = e instanceof Error ? e.message : 'Nie udało się odczytać pliku'
+      if (mozeBycSkanem(file)) { setF(x => ({ ...x, header: { ...x.header, hdiScanId: '' } })); setDirty(true) }
+      setScanNote({ ok: false, text: mozeBycSkanem(file) ? `${tresc.replace(/[.\s]*$/, '')}. Skan dołączy się do przyjęcia przy zapisie, a pozycje wpisz ręcznie.` : tresc })
     } finally { setScanning(false) }
   }, [])
   const zNaps = async () => {
@@ -244,13 +253,21 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
   const zapisz = useCallback(async (groups: ReceptionGroup[]) => {
     if (lock.current) return
     lock.current = true; setSaving(true); setBlad(null)
+    // Skan, którego serwer nie ma jeszcze w poczekalni (błąd odczytu) albo z edycji: osobno, po zapisie.
+    const dolaczSkan = async (id: string | undefined) => {
+      if (!id || !ostatniSkan || !mozeBycSkanem(ostatniSkan) || (!edycja && h.hdiScanId)) return
+      try { await receptionsApi.attachHdiScan(id, ostatniSkan) }
+      catch { app.toast({ kind: 'warn', title: 'Przyjęcie zapisane, ale bez skanu HDI', detail: 'Dołącz skan w szczegółach przyjęcia.' }) }
+    }
     try {
       if (edycja && receptionId) {
         await receptionsApi.update(receptionId, doEdycji(h, groups))
+        await dolaczSkan(receptionId)
         app.toast({ kind: 'ok', title: `Zapisano przyjęcie ${h.receptionNo}`, detail: `${kg(groups.reduce((a, g) => a + g.kg, 0))} · ${groups.length} ${groups.length === 1 ? 'numer' : 'numery'}` })
         setDirty(false); onDone(receptionId)
       } else {
         const out = await receptionsApi.create(doUtworzenia(h, groups))
+        await dolaczSkan(out.reception?.id)
         const nr = out.batches.map((b: { internalBatchNo: string }) => b.internalBatchNo)
         app.toast({ kind: 'ok', title: `Przyjęcie ${out.reception?.reception_no ?? ''} — ${kg(out.batches.reduce((a: number, b: { kgReceived: number }) => a + Number(b.kgReceived), 0))}`,
           detail: `Nr przyjęcia zewnętrznego: ${nr.join(', ')}.` })
@@ -260,7 +277,7 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
       setConfirm(null)
       setBlad(e instanceof Error ? e.message : 'Nie udało się zapisać przyjęcia')
     } finally { lock.current = false; setSaving(false) }
-  }, [edycja, receptionId, h, app, onDone])
+  }, [edycja, receptionId, h, app, onDone, ostatniSkan])
 
   const przyjmij = useCallback(() => {
     if (!mozna || saving) return

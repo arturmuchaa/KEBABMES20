@@ -81,10 +81,10 @@ def teczka(typ: str, klucz: str) -> Dict[str, Any]:
     ws = set(wsady_ze_startu(typ, klucz))
     docs: List[Dict[str, Any]] = [_dok(RAPORT, "raport", "Raport identyfikowalności", "pochodzenie, bilans ilości, odbiorcy z adresami",
                                        "/sledzenie/teczka/raport/pdf?" + urlencode({"typ": typ, "klucz": klucz}), TYTUL_RAPORTU)]
-    braki: List[Dict[str, str]] = []
+    braki: List[Dict[str, Any]] = []
 
-    def brak(nazwa: str, opis: str) -> None:
-        braki.append({"nazwa": nazwa, "opis": opis})
+    def brak(nazwa: str, opis: str, **pola: Any) -> None:
+        braki.append({"nazwa": nazwa, "opis": opis, **pola})
 
     # ── Przyjęcie mięsa ──
     dostawy = dostawy_dla(typ, klucz)
@@ -99,7 +99,7 @@ def teczka(typ: str, klucz: str) -> Dict[str, Any]:
         if r["hdi_scan"] and find_attached(r["hdi_scan"]):
             docs.append(_dok(MIESO, f"skan-{r['id']}", f"HDI dostawcy, przyjęcie {nr}", opis, f"/receptions/{r['id']}/hdi-skan"))
         else:
-            brak(f"Skan HDI dostawcy, przyjęcie {nr}", f"{opis}. Dołącz skan w Przyjęciach surowca.")
+            brak(f"Skan HDI dostawcy, przyjęcie {nr}", opis, reception_id=r["id"], reception_no=nr)
         m = (iso(r["received_date"]) or "")[:7]
         if m and m not in miesiace:
             miesiace.append(m)

@@ -15,12 +15,13 @@ import {
 } from '../../data/przyjecia'
 import { FlagIcon } from '../../ui/Glyphs'
 import { AnulujPrzyjecie } from './AnulujPrzyjecie'
+import { DolaczSkan } from './DolaczSkan'
 import { KartyHaccpDialog, kartaBiezaca, pobierzKarte } from './KartyHaccp'
 import { KontrolaHaccp } from './KontrolaHaccp'
 import { ZawieszkiDialog } from './zawieszki/ZawieszkiDialog'
 import { useApi } from '@/hooks/useApi'
 import { useNaZywo } from '@/hooks/useNaZywo'
-import { receptionChecksApi, suppliersApi, wzApi } from '@/lib/api'
+import { openDocumentBlob, receptionChecksApi, receptionsApi, suppliersApi, wzApi } from '@/lib/api'
 import type { ReceptionCheck } from '@/features/raw-batches/receptionCheck'
 import { progPrzyjecia } from '@/features/raw-batches/storageState'
 import { SzkieletWierszy } from '../../ui/Szkielet'
@@ -331,7 +332,7 @@ export function PrzyjeciaModule({ cmd, active, setCtx, setCmds }: { cmd?: { n: n
             onMouseDown={e => { setMaxed(false); dock.startDrag(e) }} onDoubleClick={() => { dock.reset(); setMaxed(false) }} data-tip="Przeciągnij, aby zmienić rozmiar. Dwuklik — domyślnie." />
           <div className="dock" aria-label="Szczegóły przyjęcia">
             <PrzyjecieDetail r={selRow} tab={tab} onTab={setTab} maxed={maxed} onMax={() => setMaxed(m => !m)} onClose={() => setSel(null)}
-              onHaccpSaved={() => { void checksRes.refetch(); void pendingRes.refetch() }} onCancel={() => setAnuluj(selRow.p.id)} />
+              onHaccpSaved={() => { void checksRes.refetch(); void pendingRes.refetch() }} onCancel={() => setAnuluj(selRow.p.id)} onSkan={() => void recRes.refetch()} />
           </div>
         </>}
       </div>
@@ -426,9 +427,13 @@ const PrzyjecieRow = React.memo(function PrzyjecieRow({ r, zebra, sel, onClick, 
 
 const STAN_NUMERU: Record<string, string> = { awaiting: 'Czeka', in_progress: 'W toku', processed: 'Zużyta', cancelled: 'Anulowana' }
 
-function PrzyjecieDetail({ r, tab, onTab, maxed, onMax, onClose, onHaccpSaved, onCancel }: { r: Row; tab: Tab; onTab: (t: Tab) => void; maxed: boolean; onMax: () => void; onClose: () => void; onHaccpSaved: () => void; onCancel: () => void }) {
+function PrzyjecieDetail({ r, tab, onTab, maxed, onMax, onClose, onHaccpSaved, onCancel, onSkan }: { r: Row; tab: Tab; onTab: (t: Tab) => void; maxed: boolean; onMax: () => void; onClose: () => void; onHaccpSaved: () => void; onCancel: () => void; onSkan: () => void }) {
   const app = useApp()
   const { p, h } = r
+  const zobaczSkan = async () => {
+    try { const b = await receptionsApi.hdiScanBlob(p.id); await openDocumentBlob(b, `HDI ${p.no.replace(/\//g, '-')}${p.hdiScan.slice(p.hdiScan.lastIndexOf('.'))}`) }
+    catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się otworzyć skanu', detail: e instanceof Error ? e.message : '' }) }
+  }
   const rk = roznicaKg(p)
   const c = h?.check
   const progi = [...new Set(p.numery.map(x => progPrzyjecia(x.category, x.storage).opis))]
@@ -472,6 +477,8 @@ function PrzyjecieDetail({ r, tab, onTab, maxed, onMax, onClose, onHaccpSaved, o
                 <dt>Dostawca</dt><dd>{p.supplierName}</dd>
                 <dt>HDI</dt><dd className="num">{p.hdiNo || '—'}{p.docKg ? ` · ${kg(p.docKg)}` : ''}{p.docContainers ? ` · ${num(p.docContainers)} poj.` : ''}</dd>
                 <dt>Dokument</dt><dd>{p.documentNo || '—'}</dd>
+                <dt>Skan HDI</dt><dd>{p.hdiScan ? <button type="button" className="btn sm" onClick={() => void zobaczSkan()}><FileText size={14} />Zobacz skan</button>
+                  : p.cancelled ? '—' : <DolaczSkan key={p.id} receptionId={p.id} nr={p.no} onDone={onSkan} />}</dd>
               </dl></div>
               <div className="box ov-card"><h4><Layers size={16} />Surowiec</h4><dl className="kv">
                 {p.numery.map(x => <React.Fragment key={x.id}><dt className="nr-dt">Nr {x.no}</dt><dd>{x.material} · {kg(x.kgReceived)} · {STAN_NUMERU[x.stan] ?? x.stan}</dd></React.Fragment>)}
