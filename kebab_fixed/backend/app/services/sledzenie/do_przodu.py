@@ -12,8 +12,18 @@ from collections import OrderedDict
 from typing import Any, Dict, List
 
 from app.db import query_all
+from app.services.archiwum_partii import dostawy_df, numer_bazowy, numer_df, wsady_wyrobow
 from app.services.sledzenie.wspolne import SQL_WSADY, iso
 from app.services.sledzenie.wstecz import partie_ze_startu, wsady_ze_startu
+
+
+def partie_z_wsadow(ws: List[str]) -> List[str]:
+    """Partie wyrobu z tych partii surowca; ten sam numer z innego roku się nie liczy."""
+    kandydaci = [r["batch_no"] for r in query_all(
+        f"SELECT DISTINCT fg.batch_no FROM finished_goods fg WHERE {SQL_WSADY} && %s::text[] "
+        "AND COALESCE(fg.qty,0) > 0 ORDER BY fg.batch_no", ([numer_bazowy(w) for w in ws],))]
+    mapa = wsady_wyrobow(kandydaci)
+    return [p for p in kandydaci if set(mapa[p].values()) & set(ws)]
 
 
 def partie_w_przod(typ: str, klucz: str) -> List[str]:
@@ -21,10 +31,9 @@ def partie_w_przod(typ: str, klucz: str) -> List[str]:
         ws = wsady_ze_startu(typ, klucz)
         if not ws:
             return []
-        return [r["batch_no"] for r in query_all(
-            f"SELECT DISTINCT fg.batch_no FROM finished_goods fg WHERE {SQL_WSADY} && %s::text[] "
-            "AND COALESCE(fg.qty,0) > 0 ORDER BY fg.batch_no", (ws,))]
+        return partie_z_wsadow(ws)
     if typ == "dostawa_df":
+        d = next(iter(dostawy_df(klucz)), {})
         return [r["batch_no"] for r in query_all(
             """
             SELECT DISTINCT fg.batch_no
@@ -33,8 +42,9 @@ def partie_w_przod(typ: str, klucz: str) -> List[str]:
               JOIN production_cards pc ON pc.id = it.card_id
               JOIN finished_goods fg ON fg.produced_date = pc.plan_date AND fg.recipe_id = pc.recipe_id
              WHERE a.status = 'zatwierdzona' AND a.df_no = %s AND COALESCE(fg.qty,0) > 0
+               AND (NOT %s OR pc.plan_date >= %s::date) AND (%s::date IS NULL OR pc.plan_date < %s::date)
              ORDER BY fg.batch_no
-            """, (klucz,))]
+            """, (numer_df(klucz), d.get("klucz", klucz) != numer_df(klucz), d.get("received_date"), d.get("do"), d.get("do")))]
     return partie_ze_startu(typ, klucz)
 
 

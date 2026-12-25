@@ -8,6 +8,7 @@ from app.logging_config import get_logger
 from app.models.raw_batches import (
     MeatLotAdjust, RawBatchAdjust, RawBatchCreate, RawBatchUpdate,
 )
+from app.services.archiwum_partii import mozna_odlozyc, odloz_cx
 from app.services.container_ledger_service import book_assets
 from app.services.container_partners_service import resolve_partner
 from app.utils.batch_numbers import (
@@ -150,7 +151,8 @@ def next_batch_number(is_service: bool = False, dzien: Optional[str] = None) -> 
     else:
         row = query_one("SELECT value FROM sequences WHERE key=%s", (klucz,))
         next_val = int(row["value"]) + 1 if row else pierwszy
-        while query_one(_SQL_ZAJETY, (fmt(next_val), fmt(next_val))):
+        while (query_one(_SQL_ZAJETY, (fmt(next_val), fmt(next_val)))
+               and not mozna_odlozyc(fmt(next_val), dzien)):
             next_val += 1
     no = fmt(next_val)
     return {
@@ -265,7 +267,7 @@ def create_batch_cx(
             "SELECT 1 FROM raw_batches WHERE internal_batch_no=%s",
             (custom_no,),
         )
-        if existing:
+        if existing and not odloz_cx(conn, custom_no, dto.received_date):
             raise HTTPException(409, f"Partia {custom_no} już istnieje")
         seq = custom_seq
         internal_no = custom_no
@@ -301,8 +303,9 @@ def create_batch_cx(
             seq = int(odzyskany["seq"])
             internal_no = fmt(seq)
         else:
-            # Numer zajęty przez partię z poprzedniego roku omijamy: przyjęcie przy
-            # rampie nie może stanąć na „numer już istnieje".
+            # Zużyta partia z poprzedniego roku oddaje numer i idzie do archiwum
+            # („750/26”). Gdy coś z niej jeszcze leży, numer omijamy: przyjęcie
+            # przy rampie nie może stanąć na „numer już istnieje”.
             while True:
                 row = cx_query_one(
                     conn,
@@ -315,7 +318,8 @@ def create_batch_cx(
                 )
                 seq = int(row["value"])
                 internal_no = fmt(seq)
-                if not cx_query_one(conn, _SQL_ZAJETY, (internal_no, internal_no)):
+                if (not cx_query_one(conn, _SQL_ZAJETY, (internal_no, internal_no))
+                        or odloz_cx(conn, internal_no, dto.received_date)):
                     break
 
     sup = cx_query_one(

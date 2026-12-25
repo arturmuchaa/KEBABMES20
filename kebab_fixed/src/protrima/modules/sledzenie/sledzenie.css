@@ -38,3 +38,22 @@
 .sl-tbl td { vertical-align: top; }
 .sl-bez { margin-left: 6px; }
 @media (max-width: 1000px) { .sl-kolumny { grid-template-columns: 1fr; } }
+
+/* Partie bez pełnego śladu */
+.sl-braki { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 1180px; }
+.sl-braki > header { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--sp-4); flex-wrap: wrap; }
+.sl-braki h2 { margin: 0; font-size: var(--fs-xl); }
+.sl-braki p { margin: 2px 0 0; color: var(--ink-3); font-size: var(--fs-sm); }
+.sl-grupa { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-4) 0 0; overflow: hidden; }
+.sl-grupa > h3, .sl-grupa > p { padding: 0 var(--sp-4); margin-top: 0; }
+.sl-grupa > h3 { margin: 0; font-size: var(--fs-lg); }
+.sl-grupa > h3 span { color: var(--ink-3); font-weight: 500; }
+.sl-grupa .tbl { width: 100%; margin-top: var(--sp-3); table-layout: fixed; }
+.sl-grupa .tbl tbody tr { cursor: pointer; }
+.sl-grupa .tbl th:nth-child(1) { width: 170px; } .sl-grupa .tbl th:nth-child(2) { width: 110px; } .sl-grupa .tbl th:nth-child(3) { width: 22%; }
+.sl-grupa .tbl th:nth-child(5) { width: 190px; } .sl-grupa .tbl th:nth-child(6) { width: 48px; }
+.sl-grupa .tbl th:first-child, .sl-grupa .tbl td:first-child { padding-left: var(--sp-4); }
+.sl-dostawca { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-otworz button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-3); cursor: pointer; border-radius: var(--r-xs); }
+.sl-otworz button:focus-visible { outline: 2px solid var(--accent); }
+.sl-braki p.sl-komplet { display: flex; align-items: center; gap: 8px; color: var(--ok-ink); font-size: var(--fs-md); }

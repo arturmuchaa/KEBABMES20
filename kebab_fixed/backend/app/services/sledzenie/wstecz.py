@@ -5,6 +5,7 @@ from collections import OrderedDict
 from typing import Any, Dict, List
 
 from app.db import query_all, query_one
+from app.services.archiwum_partii import przyjecia
 from app.services.sledzenie.wspolne import iso, js, wsady
 
 
@@ -43,8 +44,8 @@ def wsady_ze_startu(typ: str, klucz: str) -> List[str]:
         return [klucz]
     if typ == "przyjecie":
         return [r["internal_batch_no"] for r in query_all(
-            "SELECT rb.internal_batch_no FROM raw_batches rb JOIN receptions r ON r.id = rb.reception_id "
-            "WHERE r.reception_no = %s ORDER BY rb.internal_batch_no", (klucz,))]
+            "SELECT internal_batch_no FROM raw_batches WHERE reception_id = ANY(%s) ORDER BY internal_batch_no",
+            ([p["id"] for p in przyjecia(klucz)],))]
     if typ == "partia_dostawcy":
         return [r["internal_batch_no"] for r in query_all(
             "SELECT DISTINCT rb.internal_batch_no FROM reception_supplier_batches s JOIN raw_batches rb ON rb.id = s.raw_batch_id "

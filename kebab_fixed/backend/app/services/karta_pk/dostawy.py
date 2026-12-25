@@ -251,7 +251,7 @@ def podpowiedz_rozpis(karta: Dict[str, Any]) -> Dict[str, Any]:
     wczesniejsze = [] if reczny else _wczesniejsze(dzien, karta["recipe"]["id"], karta.get("card_no"), start)
     cache: Dict = {}
     blokuja: List[str] = []
-    z_wazenia = rozpis_z_wazenia(karta["recipe"]["id"], [m.get("wsad") for m in karta.get("mieso") or []])
+    z_wazenia = rozpis_z_wazenia(karta["recipe"]["id"], [m.get("partia") or m.get("wsad") for m in karta.get("mieso") or []])
     for w in karta["skladniki"] + karta["opakowania"]:
         w.setdefault("brak", 0.0)
         if w.get("bez_dostawy"):

@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 
 from app.db import query_all, query_one
+from app.services.archiwum_partii import wsady_wyrobow
 from app.services.karta_pk.obliczenia import podzial_po_rowno, udzial_miesa, wsady_z_partii
 from app.services.production_report_service import card_no_for
 from app.utils.unit_codes import best_before
@@ -124,17 +125,18 @@ def _mieso(wyroby: List[Dict[str, Any]], udzial: float, meat_split: Dict[str, Di
     for w in wyroby:
         grupy[w["batch_no"]] = grupy.get(w["batch_no"], 0.0) + float(w["kg"] or 0)
     wiersze, ostrz = [], []
+    w_bazie = wsady_wyrobow(grupy)
     for batch_no, kg_wyrobu in grupy.items():
         wsady = wsady_z_partii(batch_no)
         kg_grupy = round(kg_wyrobu * udzial, 1)
         zapisany = meat_split.get(batch_no) or {}
         podzial = podzial_po_rowno(kg_grupy, wsady)
         for wsad in wsady:
-            rb = _partia_surowca(wsad)
+            rb = _partia_surowca(w_bazie[batch_no].get(wsad, wsad))
             if not rb:
                 ostrz.append(f"partia {wsad} nie istnieje w przyjęciach")
             wiersze.append({
-                "grupa": batch_no, "wsad": wsad, "kg_grupy": kg_grupy,
+                "grupa": batch_no, "wsad": wsad, "partia": w_bazie[batch_no].get(wsad, wsad), "kg_grupy": kg_grupy,
                 "kg": _f(zapisany.get(wsad, podzial.get(wsad, 0)), 1),
                 "znaleziona": bool(rb),
                 "material_name": (rb or {}).get("material_name"),

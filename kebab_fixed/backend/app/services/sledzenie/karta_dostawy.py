@@ -20,7 +20,8 @@ from fastapi import HTTPException
 from app.db import query_all, query_one
 from app.services.karta_pk.obliczenia import podzial_po_rowno, udzial_miesa, wsady_z_partii
 from app.services.sledzenie.do_przodu import do_przodu
-from app.services.sledzenie.wspolne import SQL_WSADY, iso, js
+from app.services.archiwum_partii import historia, klucze_przyjec, numer_bazowy, partia_z_dnia, przyjecia, wsady_wyrobow
+from app.services.sledzenie.wspolne import SQL_WSADY, iso, js, wsady as wsady_partii
 from app.services.sledzenie.wstecz import partie_ze_startu, wsady_ze_startu
 from app.utils.unit_codes import best_before
 
@@ -34,18 +35,14 @@ def _f(x: Any, nd: int = 1) -> float:
 def dostawy_dla(typ: str, klucz: str) -> List[str]:
     """Numery dostaw (przyjęć), z których pochodzi to, od czego zaczęto śledzenie."""
     if typ == "przyjecie":
-        return [klucz] if query_one("SELECT 1 AS x FROM receptions WHERE reception_no=%s", (klucz,)) else []
+        return [p["klucz"] for p in przyjecia(klucz)]
     ws = wsady_ze_startu(typ, klucz) if typ in ("wsad", "partia_dostawcy") else []
     if not ws:
-        for p in partie_ze_startu(typ, klucz):
-            for w in wsady_z_partii(p):
-                if w not in ws:
-                    ws.append(w)
+        ws = wsady_partii(partie_ze_startu(typ, klucz))
     if not ws:
         return []
-    return [r["reception_no"] for r in query_all(
-        "SELECT DISTINCT r.reception_no, r.received_date FROM raw_batches rb JOIN receptions r ON r.id = rb.reception_id "
-        "WHERE rb.internal_batch_no = ANY(%s) ORDER BY r.received_date, r.reception_no", (ws,))]
+    return klucze_przyjec(r["reception_id"] for r in query_all(
+        "SELECT DISTINCT reception_id FROM raw_batches WHERE internal_batch_no = ANY(%s) AND reception_id IS NOT NULL", (ws,)))
 
 
 # ── Dostawa ────────────────────────────────────────────────────────────
@@ -56,8 +53,8 @@ def _dostawa(nr: str) -> Dict[str, Any]:
         SELECT r.id, r.reception_no, r.received_date, r.document_no, r.hdi_no, r.doc_kg,
                COALESCE(s.name, r.supplier_name) AS dostawca, s.vet_number, s.address, s.postal_code, s.city
           FROM receptions r LEFT JOIN suppliers s ON s.id = r.supplier_id
-         WHERE r.reception_no = %s
-        """, (nr,))
+         WHERE r.id = %s
+        """, (next((p["id"] for p in przyjecia(nr)), None),))
     if not r:
         raise HTTPException(404, f"Nie ma przyjęcia {nr}")
     k = query_one("SELECT * FROM reception_checks WHERE reception_id=%s", (r["id"],))
@@ -107,14 +104,18 @@ def _palety_miesa(nr: str) -> List[Dict[str, Any]]:
 
 def _uboczne(nr: str) -> List[Dict[str, Any]]:
     out = []
+    bazowy = numer_bazowy(nr)
+    hist = historia([bazowy])
     for r in query_all(
         """
         SELECT w.number, w.issued_date, w.buyer_name, ln->>'name' AS nazwa, SUM((ln->>'qty')::numeric) AS kg
           FROM wz_documents w CROSS JOIN LATERAL jsonb_array_elements(w.lines::jsonb) ln
-         WHERE w.status <> 'anulowany' AND ln->>'stock_type' = 'byproduct' AND ln->>'batch_no' = %s
+         WHERE w.status <> 'anulowany' AND ln->>'stock_type' = 'byproduct' AND ln->>'batch_no' IN (%s, %s)
          GROUP BY w.number, w.issued_date, w.buyer_name, ln->>'name'
          ORDER BY w.issued_date, w.number
-        """, (nr,)):
+        """, (nr, bazowy)):
+        if partia_z_dnia(hist, bazowy, r["issued_date"]) != nr:
+            continue
         n = (r["nazwa"] or "").lower()
         rodzaj = "Grzbiety" if "grzbiet" in n else "Kości" if "ko" in n and "ci" in n else (r["nazwa"] or "Produkt uboczny")
         out.append({"rodzaj": rodzaj, "kg": _f(r["kg"]), "dokument": r["number"], "data": iso(r["issued_date"]), "odbiorca": r["buyer_name"]})
@@ -216,7 +217,7 @@ def _masowanie(nr: str, dni_produkcji_rec: Dict[str, List[str]]) -> List[Dict[st
 
 
 def _wyroby(nr: str) -> List[Dict[str, Any]]:
-    return query_all(
+    wiersze = query_all(
         f"""
         SELECT fg.produced_date, fg.recipe_id, COALESCE(r.name, fg.recipe_name) AS recipe_name, fg.product_type_name,
                fg.batch_no, SUM(fg.qty) AS szt, SUM(fg.total_kg) AS kg, MAX(r.shelf_life_days) AS shelf,
@@ -225,7 +226,9 @@ def _wyroby(nr: str) -> List[Dict[str, Any]]:
          WHERE {SQL_WSADY} @> ARRAY[%s]::text[] AND COALESCE(fg.qty, 0) > 0
          GROUP BY fg.produced_date, fg.recipe_id, COALESCE(r.name, fg.recipe_name), fg.product_type_name, fg.batch_no
          ORDER BY fg.produced_date, recipe_name, fg.batch_no
-        """, (nr,))
+        """, (numer_bazowy(nr),))
+    mapa = wsady_wyrobow({w["batch_no"] for w in wiersze})
+    return [w for w in wiersze if nr in mapa[w["batch_no"]].values()]
 
 
 def _udzial(recipe_id: Optional[str]) -> float:
@@ -237,6 +240,7 @@ def _udzial(recipe_id: Optional[str]) -> float:
 
 def _partia(rb: Dict[str, Any]) -> Dict[str, Any]:
     nr = rb["internal_batch_no"]
+    na_etykiecie = numer_bazowy(nr)              # wyrób i masowanie noszą numer bez roku
     kg = _f(rb["kg_received"])
     dostawcy = [{"nr": s["supplier_batch_no"], "uboj": iso(s["slaughter_date"]), "tps": iso(s["expiry_date"]), "kg": _f(s["kg"])} for s in query_all(
         "SELECT supplier_batch_no, slaughter_date, expiry_date, kg FROM reception_supplier_batches WHERE raw_batch_id=%s ORDER BY seq NULLS LAST, id",
@@ -254,16 +258,16 @@ def _partia(rb: Dict[str, Any]) -> Dict[str, Any]:
     kg_z_m: Dict[str, float] = {}
     for w in wyroby_db:
         wsady = wsady_z_partii(w["batch_no"])
-        inne = [x for x in wsady if x != nr]
-        z_mas = zlecenie_dla.get((nr, w["recipe_name"])) if w["batch_no"].split(" ")[-1] == nr or nr in wsady else None
+        inne = [x for x in wsady if x != na_etykiecie]
+        z_mas = zlecenie_dla.get((na_etykiecie, w["recipe_name"])) if na_etykiecie in wsady else None
         if z_mas and inne:
             z_mas = None                       # wyrób z kilku partii — masowanie innej partii nieznane
         udz = _udzial(w["recipe_id"])
         mieso_w = float(w["kg"] or 0) * udz
         if z_mas:
-            kg_z_m[nr] = kg_z_m.get(nr, 0.0) + float(w["kg"] or 0)
+            kg_z_m[na_etykiecie] = kg_z_m.get(na_etykiecie, 0.0) + float(w["kg"] or 0)
         elif inne:
-            wspolne += podzial_po_rowno(round(mieso_w, 1), wsady).get(nr, 0.0)
+            wspolne += podzial_po_rowno(round(mieso_w, 1), wsady).get(na_etykiecie, 0.0)
         else:
             bez_mas += mieso_w
         produkcja.append({

@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { FileText, GitBranch, Printer, Search, ShieldAlert, Timer, Truck } from 'lucide-react'
+import { FileText, Printer, Search, ShieldAlert, Timer, Truck } from 'lucide-react'
 import { useApp, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletBloku } from '../../ui/Szkielet'
 import { FlagIcon } from '../../ui/Glyphs'
 import { kartaDostawyApi, sledzenieApi, wycofanieApi, type KartaDostawy, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
 import { KartaDostawyDialog } from './karta-dostawy/KartaDostawy'
+import { Braki } from './Braki'
 import { Wynik } from './Wynik'
 import { RaportDialog } from './Raport'
 import './sledzenie.css'
@@ -99,11 +100,10 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
         {!laduje && trafienia && trafienia.length === 0 && <Pusto ikona={<Search size={20} />} tytul={`Nic nie znaleziono dla „${szukane}”`}>
           Sprawdzono partie wyrobu i surowca, przyjęcia, partie dostawców, dostawy DF, karty PK, HDI i dokumenty wydania.</Pusto>}
         {!laduje && trafienia && trafienia.length > 1 && (
-          <div className="sl-wybor"><p>Ten numer pasuje do kilku rzeczy — wybierz:</p>
+          <div className="sl-wybor"><p>Ten numer pasuje do kilku pozycji. Sprawdź datę i wybierz właściwą:</p>
             {trafienia.map(t => <button key={`${t.typ}-${t.klucz}`} type="button" className="sl-trafienie" onClick={() => { void otworz(t) }}>{t.opis}</button>)}
           </div>)}
-        {!laduje && !trafienia && !wynik && !blad && <Pusto ikona={<GitBranch size={20} />} tytul="Śledzenie partii od A do Z">
-          Wpisz numer z dowolnego dokumentu. Program pokaże, skąd pochodzi surowiec (dostawca, przyjęcie, partie dostawcy, przyprawy i opakowania z karty PK) i dokąd poszedł wyrób (HDI, wydania, odbiorcy z kontaktem), z bilansem ilości.</Pusto>}
+        {!laduje && !trafienia && !wynik && !blad && active && <Braki onOtworz={t => { setQ(t.klucz); setSzukane(t.klucz); void otworz(t) }} />}
         {!laduje && wynik && <Wynik w={wynik} />}
       </div>
       {raport && wynik && <RaportDialog w={wynik} onClose={() => setRaport(false)} />}

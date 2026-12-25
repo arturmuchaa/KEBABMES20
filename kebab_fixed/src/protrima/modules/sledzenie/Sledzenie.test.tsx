@@ -6,7 +6,7 @@ import { AppCtx, type AppApi } from '../../shell/context'
 import { WYNIK } from './daneTestowe.fixture'
 import { KARTA } from './karta-dostawy/dane.fixture'
 
-const sl = vi.hoisted(() => ({ szukaj: vi.fn(), wynik: vi.fn() }))
+const sl = vi.hoisted(() => ({ szukaj: vi.fn(), wynik: vi.fn(), braki: vi.fn() }))
 const wy = vi.hoisted(() => ({ zaloz: vi.fn() }))
 const kd = vi.hoisted(() => ({ dostawy: vi.fn(), karta: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), sledzenieApi: sl, wycofanieApi: wy, kartaDostawyApi: kd }))
@@ -19,7 +19,7 @@ const wpisz = (t: string) => { const p = screen.getByLabelText('Szukaj partii lu
 
 describe('Śledzenie partii — ekran', () => {
   afterEach(cleanup)
-  beforeEach(() => { sl.szukaj.mockReset(); sl.wynik.mockReset() })
+  beforeEach(() => { sl.szukaj.mockReset(); sl.wynik.mockReset(); sl.braki.mockReset(); sl.braki.mockResolvedValue([]) })
 
   it('partia przekazana ze Stanu surowca otwiera się sama', async () => {
     sl.wynik.mockResolvedValue(WYNIK); sessionStorage.setItem('sledzenie:partia', '901')
@@ -118,5 +118,26 @@ describe('Śledzenie partii — ekran', () => {
     await waitFor(() => expect(wy.zaloz).toHaveBeenCalledWith('partia_wyrobu', '051126 683', 'test'))
     expect(sessionStorage.getItem('wycofanie:otworz')).toBe('s9')
     expect(app.openModule).toHaveBeenCalledWith('wycofanie')
+  })
+
+  it('na starcie pokazuje partie bez pełnego śladu i otwiera wybraną', async () => {
+    sl.braki.mockResolvedValue([
+      { rodzaj: 'mieso_bez_wyrobu', typ: 'wsad', numer: '901', data: '2026-12-01', nazwa: 'Mięso z/s', dostawca: 'Hurtownia Testowa', kg: 500, szt: null },
+      { rodzaj: 'wyrob_bez_miesa', typ: 'partia_wyrobu', numer: '051226 9010', data: '2026-12-05', nazwa: 'TEST', dostawca: null, kg: 60, szt: 3 }])
+    sl.wynik.mockResolvedValue(WYNIK)
+    mount()
+    const g = await screen.findByLabelText('Mięso bez wyrobu')
+    expect(within(g).getByText('Hurtownia Testowa')).toBeTruthy()
+    expect(screen.queryByLabelText('Brak numeru partii dostawcy')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Śledź partię 051226 9010' }))
+    await waitFor(() => expect(sl.wynik).toHaveBeenCalledWith('partia_wyrobu', '051226 9010'))
+    expect(sl.wynik).toHaveBeenCalledTimes(1)
+  })
+
+  it('bez luk mówi wprost, że ślad jest pełny, a okres można zmienić', async () => {
+    mount()
+    expect(await screen.findByText(/mają pełny ślad/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Rok' }))
+    await waitFor(() => expect(sl.braki).toHaveBeenCalledTimes(2))
   })
 })

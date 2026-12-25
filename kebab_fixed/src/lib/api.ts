@@ -5815,7 +5815,12 @@ export interface SledzenieWynik {
   wstecz: { surowiec: SledzenieSurowiec[]; karty: SledzenieKarta[] }
   doPrzodu: { partie: SledzeniePartia[]; klienci: SledzenieKlient[]; bilans: SledzenieBilans }
 }
+export interface SledzenieBrak {
+  rodzaj: 'wyrob_bez_miesa' | 'mieso_bez_wyrobu' | 'bez_nr_dostawcy'; typ: TypStartu; numer: string
+  data: string | null; nazwa: string | null; dostawca: string | null; kg: number; szt: number | null
+}
 export const sledzenieApi = {
+  braki: (od: string, doDnia: string) => get<any>(`/sledzenie/braki?od=${od}&do=${doDnia}`).then(r => kartyCamel(r) as SledzenieBrak[]),
   szukaj: (q: string) => get<any>(`/sledzenie/szukaj?q=${encodeURIComponent(q)}`).then(r => kartyCamel(r) as SledzenieTrafienie[]),
   wynik: (typ: TypStartu, klucz: string) =>
     get<any>(`/sledzenie/wynik?typ=${encodeURIComponent(typ)}&klucz=${encodeURIComponent(klucz)}`).then(r => kartyCamel(r) as SledzenieWynik),

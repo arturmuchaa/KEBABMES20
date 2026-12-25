@@ -1,4 +1,6 @@
 """Śledzenie partii wstecz i do przodu — API dla PROTRIMA (tylko odczyt)."""
+from datetime import date
+
 from fastapi import APIRouter, Query
 
 from app.services.sledzenie.szukaj import szukaj as _szukaj
@@ -15,6 +17,12 @@ def szukaj(q: str = Query("")):
 @router.get("/wynik")
 def wynik(typ: str, klucz: str):
     return policz(typ, klucz)
+
+
+@router.get("/braki")
+def braki(od: date, do: date):
+    from app.services.sledzenie.braki import braki as _braki
+    return _braki(od.isoformat(), do.isoformat())
 
 
 @router.get("/dostawy")

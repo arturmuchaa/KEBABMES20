@@ -20,6 +20,12 @@ def policz(typ: str, klucz: str) -> Dict[str, Any]:
     trafienia = [t for t in szukaj(klucz) if t["typ"] == typ]
     if not trafienia:
         raise HTTPException(404, "Nie znaleziono — wpisz numer jeszcze raz")
+    if len({t["klucz"] for t in trafienia}) > 1:
+        # Ten sam numer w kilku latach: bierzemy dokładnie wskazany, nigdy nie zgadujemy.
+        trafienia = [t for t in trafienia if t["klucz"] == klucz]
+        if not trafienia:
+            raise HTTPException(409, "Ten numer jest w kilku latach — wyszukaj go i wybierz właściwy")
+    klucz = trafienia[0]["klucz"]
     w_przod = partie_w_przod(typ, klucz)
     w_tyl = partie_ze_startu(typ, klucz) or w_przod
     return {

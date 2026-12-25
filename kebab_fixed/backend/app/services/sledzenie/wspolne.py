@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime
 from typing import Any, List, Optional
 
-from app.services.karta_pk.obliczenia import wsady_z_partii
+from app.services.archiwum_partii import wsady_wyrobow
 
 #: Wsady partii wyrobu w SQL — porównanie dokładne (743 ≠ 1743).
 SQL_WSADY = "string_to_array(split_part(fg.batch_no, ' ', 2), '/')"
@@ -27,9 +27,6 @@ def js(v: Any) -> Any:
 
 
 def wsady(partie: List[str]) -> List[str]:
-    out: List[str] = []
-    for p in partie:
-        for w in wsady_z_partii(p):
-            if w not in out:
-                out.append(w)
-    return out
+    """Partie surowca (numery w bazie, stare z rokiem) dla partii wyrobu."""
+    mapa = wsady_wyrobow(partie)
+    return list(dict.fromkeys(w for p in partie for w in mapa[p].values()))
