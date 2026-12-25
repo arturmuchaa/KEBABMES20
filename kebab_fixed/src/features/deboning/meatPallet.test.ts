@@ -27,22 +27,22 @@ describe('PALLET_TARGETS — kafelki celu', () => {
   })
 })
 
-describe('withinTolerance — ±0,5 kg', () => {
+describe('withinTolerance — równo do celu, bez luzu', () => {
   it('100,4 kg mieści się w normie', () => {
-    expect(withinTolerance(100.4, 100)).toBe(true)
+    expect(withinTolerance(100, 100)).toBe(true)
   })
 
   it('100,6 kg już nie', () => {
-    expect(withinTolerance(100.6, 100)).toBe(false)
+    expect(withinTolerance(100.1, 100)).toBe(false)
   })
 
   it('granica 0,5 kg należy do normy', () => {
-    expect(withinTolerance(99.5, 100)).toBe(true)
-    expect(withinTolerance(100.5, 100)).toBe(true)
+    expect(withinTolerance(99.9, 100)).toBe(false)
+    expect(withinTolerance(199.5, 200)).toBe(false)
   })
 
-  it('tolerancja to pół kilograma', () => {
-    expect(TOLERANCE_KG).toBe(0.5)
+  it('tolerancja wagi słupka jest wyłączona', () => {
+    expect(TOLERANCE_KG).toBe(0)
   })
 })
 
@@ -328,7 +328,7 @@ describe('targetGate — kiedy wolno łączyć partie', () => {
 describe('diagnoseOverage — dlaczego wyszło za dużo', () => {
   it('waga w normie nie jest problemem', () => {
     expect(diagnoseOverage(200, 200, 9)).toBeNull()
-    expect(diagnoseOverage(200.4, 200, 9)).toBeNull()
+    expect(diagnoseOverage(200.1, 200, 9)!.overKg).toBe(0.1)
   })
 
   it('niedowaga nie jest problemem — operator jeszcze dokłada', () => {

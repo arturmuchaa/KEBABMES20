@@ -40,11 +40,12 @@ def test_dokladnie_tyle_ile_zostalo_przechodzi():
     assert validate_bulk_lots([("478", 118.5)], {"478": 118.5}) is None
 
 
-def test_zaokraglenie_wagi_nie_wywraca_zapisu():
-    """Waga podaje 0,1 kg, składy liczą się po kilku dodawaniach — 5 dag
-    ponad limit to zaokrąglenie, nie nadużycie."""
-    assert validate_bulk_lots([("478", 118.53)], {"478": 118.5}) is None
-    assert validate_bulk_lots([("478", 119.0)], {"478": 118.5}) is not None
+def test_luz_2_kg_na_partii_nie_blokuje_rozbioru():
+    """Suma ważeń pracowników różni się od wagi słupka. Luz jest łączny na
+    partię: gdy raz wykorzystany (zostało -2 kg), drugi raz nie przejdzie."""
+    assert validate_bulk_lots([("478", 120.5)], {"478": 118.5}) is None
+    assert validate_bulk_lots([("478", 120.6)], {"478": 118.5}) is not None
+    assert validate_bulk_lots([("478", 1.0)], {"478": -2.0}) is not None
 
 
 def test_partia_juz_przekroczona_pokazuje_zero_a_nie_ujemne():

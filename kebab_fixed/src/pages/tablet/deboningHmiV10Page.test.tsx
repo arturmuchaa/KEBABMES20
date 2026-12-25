@@ -121,7 +121,7 @@ const partia = (nr: string, over: any = {}) => ({
   createdAt: `${DZIS}T06:00:00Z`, ...over,
 })
 const lot = (nr: string, kgInitial: number, kgBulkFree: number) => ({
-  id: `ms-${nr}`, lotNo: nr, kgInitial, kgAvailable: kgInitial, kgBulkFree,
+  id: `ms-${nr}`, lotNo: nr, kgInitial, kgAvailable: kgInitial, kgBulkFree, kgBezEtykiety: kgBulkFree,
   expiryDate: TERMIN, productionDate: DZIS, recipeId: '', status: 'AVAILABLE',
 })
 
@@ -160,12 +160,12 @@ describe('okablowanie ekranu rozbioru', () => {
   it('licznik partii ODŚWIEŻA się, gdy rozbiór doważy mięso', async () => {
     await pokazEkran()
     fireEvent.click(screen.getByText('504'))
-    expect((await screen.findByTestId('bulk-progress')).textContent).toContain('167')
+    expect((await screen.findByTestId('bez-etykiety')).textContent).toContain('167')
 
     // Hala doważa: lot rośnie z 1185 do 1585, zostało 567.
     stan.lots = [lot('504', 1585, 567)]
     await waitFor(
-      () => expect(screen.getByTestId('bulk-progress').textContent).toContain('567'),
+      () => expect(screen.getByTestId('bez-etykiety').textContent).toContain('567'),
       { timeout: 8000 },
     )
   }, 12000)

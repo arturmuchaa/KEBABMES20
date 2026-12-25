@@ -1172,6 +1172,7 @@ function mapMeatStock(raw: any): MeatStock {
     kgUsed:             Number(raw.kg_used      ?? raw.kgUsed            ?? 0),
     // Limit ważenia zbiorczego. Backend liczy go tylko na liście magazynu;
     // gdzie go nie ma, zostaje undefined i ekran nie udaje, że zna limit.
+    kgBezEtykiety:      raw.kg_bez_etykiety != null ? Number(raw.kg_bez_etykiety) : undefined,
     kgBulkFree:         raw.kg_bulk_free != null || raw.kgBulkFree != null
                           ? Number(raw.kg_bulk_free ?? raw.kgBulkFree)
                           : undefined,

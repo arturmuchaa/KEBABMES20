@@ -966,6 +966,15 @@ def list_meat_stock(include_reserved: bool = False) -> Dict[str, Any]:
                    -- zeszło. NIE kg_available — ono spada przy masowaniu,
                    -- a mięso zmasowane pojechało tam właśnie na palecie.
                    GREATEST(0, m.kg_initial - COALESCE(pal.kg, 0)) AS kg_bulk_free,
+                   -- Mięso z rozbioru, które leży na stanie BEZ etykiety słupka.
+                   -- Drugi człon: stan minus słupki jeszcze niezmasowane, żeby
+                   -- mięso zdjęte korektą nie wisiało jako końcówka. NULL = nie
+                   -- pochodzi z rozbioru (filet, indyk) i etykiety nie potrzebuje.
+                   CASE WHEN EXISTS (SELECT 1 FROM deboning_entries de
+                                     WHERE de.raw_batch_id = m.raw_batch_id)
+                        THEN GREATEST(0, LEAST(m.kg_initial - COALESCE(pal.kg, 0),
+                                               m.kg_available - COALESCE(pal.kg_lezy, 0)))
+                   END AS kg_bez_etykiety,
                    b.internal_batch_no, b.supplier_name,
                    s.display_name AS supplier_display_name,
                    -- Ubój i przyjęcie ćwiartki jadą na etykietę palety
@@ -976,7 +985,8 @@ def list_meat_stock(include_reserved: bool = False) -> Dict[str, Any]:
             LEFT JOIN (
                 -- Palety ZDJĘTE nie zajmują kilogramów partii: pomyłkowa
                 -- paleta blokowałaby mięso, które fizycznie leży w chłodni.
-                SELECT l.lot_no, SUM(l.kg) AS kg
+                SELECT l.lot_no, SUM(l.kg) AS kg,
+                       SUM(l.kg) FILTER (WHERE p.consumed_at IS NULL) AS kg_lezy
                 FROM meat_pallet_lots l
                 JOIN meat_pallets p ON p.id = l.pallet_id AND p.deleted_at IS NULL
                 GROUP BY l.lot_no

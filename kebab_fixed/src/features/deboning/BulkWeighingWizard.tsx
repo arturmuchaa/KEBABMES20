@@ -22,7 +22,7 @@ import { getDevices, sendZpl, probeBrowserPrint } from '@/lib/zebra'
 import { byproductTareOptions, E2_TARE_KG } from '@/features/deboning/utils/weighing'
 import { getProductionDate } from '@/features/deboning/utils'
 import {
-  PALLET_TARGETS, TOLERANCE_KG, overBudgetLots, proposeLotsFromActive, stackNetKg,
+  PALLET_TARGETS, overBudgetLots, proposeLotsFromActive, stackNetKg,
   lotProgress, targetGate, diagnoseOverage,
   withinTolerance, type LotPick, type PalletTarget,
 } from '@/features/deboning/meatPallet'
@@ -150,7 +150,10 @@ export function BulkWeighingWizard({ scale, cartTares, operator, activeBatchNo, 
   // 24.08.2026 — 218 kg przy zerze pojemników). Do 1.0.90 ekran przepuszczał
   // to bez słowa, zmieniał tylko kolor liczby.
   const nadwyzka = diagnoseOverage(netto, celSlupka, containers)
-  const canAdd = scale.connected && scale.stable && netto > 0 && !nadwyzka
+  // Słupek z celem musi ważyć równo tyle, ile cel; paleta bez podziału (600)
+  // rośnie kolejnymi dokładkami, więc niedowaga jest tam zwykłym krokiem.
+  const zaMalo = target?.stackKg != null && netto > 0 && !nadwyzka && !wNormie
+  const canAdd = scale.connected && scale.stable && netto > 0 && !nadwyzka && !zaMalo
 
   const kgLotu = useMemo(() => {
     const m = new Map<string, number>()
@@ -523,17 +526,11 @@ export function BulkWeighingWizard({ scale, cartTares, operator, activeBatchNo, 
                   color: canAdd ? '#fff' : 'var(--mut)', border: `1px solid ${canAdd ? 'transparent' : 'var(--line)'}`,
                 }}>
                 {canAdd ? <><Check size={22} /> Dodaj słupek</>
-                  : nadwyzka ? 'Ponad cel — popraw pojemniki'
+                  : nadwyzka ? 'Ponad cel — zdejmij mięso'
+                  : zaMalo ? `Brakuje ${fmtKg(celSlupka - netto, 1)} kg`
                   : !scale.stable ? 'Czekam na wagę…'
                   : 'Wjedź na wagę'}
               </button>
-
-              {!wNormie && canAdd && (
-                <div className="flex items-center gap-2 px-3 py-2 text-[11px] font-bold"
-                  style={{ borderRadius: 8, background: '#FEF3C7', color: '#B45309' }}>
-                  <AlertTriangle size={14} /> Poza tolerancją ±{TOLERANCE_KG} kg — możesz dodać, ale sprawdź
-                </div>
-              )}
 
               {/* Tarowanie robi się PRZYCISKIEM NA MIERNIKU. Przycisk w aplikacji
                   był tu wcześniej, ale most RS232 nie tarował wagi (hala,

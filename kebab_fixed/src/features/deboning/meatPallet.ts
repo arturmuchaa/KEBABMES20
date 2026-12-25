@@ -15,8 +15,9 @@
  */
 import { E2_TARE_KG } from '@/features/deboning/utils/weighing'
 
-/** Dopuszczalne odchylenie od celu — słupka i łącznego. */
-export const TOLERANCE_KG = 0.5
+/** Słupek ma ważyć RÓWNO tyle, ile cel (właściciel 25.12.2026: „twarde 200 kg”).
+ *  Waga pokazuje 0,1 kg, więc zero oznacza zgodność co do wyświetlanej cyfry. */
+export const TOLERANCE_KG = 0
 
 export interface PalletTarget {
   key: string
@@ -38,7 +39,7 @@ export const PALLET_TARGETS: PalletTarget[] = [
 ]
 
 export function withinTolerance(kg: number, target: number): boolean {
-  return Math.abs(kg - target) <= TOLERANCE_KG + 1e-9
+  return Math.abs(kg - target) <= TOLERANCE_KG + 1e-6
 }
 
 /**

@@ -59,6 +59,8 @@ export interface MeatStock {
    *  kgAvailable — ono spada przy masowaniu, a mięso zmasowane pojechało
    *  na masownię właśnie na palecie. */
   kgBulkFree?:  number
+  /** Mięso z rozbioru leżące bez etykiety słupka; brak = nie z rozbioru. */
+  kgBezEtykiety?: number
   productionDate: string
   expiryDate: string; expiryStatus: ExpiryStatus
   /** Ubój ćwiartki źródłowej — na etykietę palety ważenia zbiorczego. */

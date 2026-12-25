@@ -26,8 +26,10 @@ logger = get_logger(__name__)
 
 #: Dopuszczalna różnica sumy składu i wagi palety — zaokrąglenia po 0,1 kg.
 SKLAD_TOL_KG = 0.05
-#: Ten sam luz przy limicie partii — waga podaje 0,1 kg, składy się dodają.
-BULK_TOL_KG = 0.05
+#: Luz na łączeniu partii (właściciel 25.12.2026), łącznie na partię: suma ważeń
+#: pracowników różni się od wagi słupka i nie może zatrzymać rozbioru.
+#: Waga słupka pozostaje twarda (200,0 kg) — pilnuje jej ekran rozbioru.
+BULK_TOL_KG = 2.0
 
 
 def validate_bulk_lots(lots, pozostalo_by_lot, tol: float = BULK_TOL_KG):
