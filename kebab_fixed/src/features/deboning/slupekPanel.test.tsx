@@ -5,10 +5,10 @@ import { NajpierwLaczony, SlupekEkran } from './SlupekPanel'
 
 afterEach(cleanup)
 const wolne = [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 296 }]
-/** Wózek 6 kg i dziesięć pojemników: mięso = brutto − 26 kg. */
+/** Wózek 6 kg i dziewięć pojemników: mięso = brutto − 24 kg. */
 function ekran(mieso: number, o: any = {}) {
   const onDrukuj = vi.fn(), onDodruk = vi.fn()
-  render(<SlupekEkran scale={{ gross: mieso + 26, stable: true, connected: true, available: true, tare: () => {} }} cartTares={[6, 7]}
+  render(<SlupekEkran scale={{ gross: mieso + 24, stable: true, connected: true, available: true, tare: () => {} }} cartTares={[6, 7]}
     wolne={wolne} reszty={[]} wRozbiorze={['901']} partiaStart="901" busy={false} zjedz={false} slupki={[]}
     onDrukuj={onDrukuj} onDodruk={onDodruk} onZamknij={() => {}} {...o} />)
   if (!o.bezWozka) fireEvent.click(screen.getByRole('button', { name: /wózek 6,0/ }))
@@ -20,12 +20,17 @@ const skladWydruku = (f: any) => f.mock.calls[0][0].sklad.lots
 describe('SlupekEkran: słupek bez wybierania pracownika', () => {
   it('równo 200 kg: jedno dotknięcie drukuje skład, wózek i pojemniki', () => {
     const { onDrukuj } = ekran(200); fireEvent.click(guzik(/Drukuj etykietę 200,0 kg/))
-    expect(onDrukuj.mock.calls[0][0]).toMatchObject({ partia: '901', containers: 10, tareKg: 6, sklad: { kg: 200, lots: [{ lotNo: '901', kg: 200 }] } })
+    expect(onDrukuj.mock.calls[0][0]).toMatchObject({ partia: '901', containers: 9, tareKg: 6, sklad: { kg: 200, lots: [{ lotNo: '901', kg: 200 }] } })
   })
   it('mówi, ile dołożyć albo zdjąć, i nie drukuje', () => {
     ekran(156.5); expect(guzik(/Dołóż 43,5 kg/).disabled).toBe(true); cleanup()
     ekran(199.9); expect(guzik(/Dołóż 0,1 kg/).disabled).toBe(true); cleanup()
     ekran(203); expect(guzik(/Zdejmij 3,0 kg/).disabled).toBe(true)
+  })
+  it('zaczyna od dziewięciu pojemników i nie pozwala na dziesięć', () => {
+    ekran(200); expect(guzik(/Więcej pojemników/).disabled).toBe(true)
+    fireEvent.click(guzik(/Mniej pojemników/))
+    expect(guzik(/Więcej pojemników/).disabled).toBe(false); expect(guzik(/Zdejmij 2,0 kg/).disabled).toBe(true)
   })
   it('bez wybranego wózka nie zgaduje tary', () => {
     ekran(200, { bezWozka: true }); expect(guzik(/^Wybierz wózek/).disabled).toBe(true)

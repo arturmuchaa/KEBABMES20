@@ -12,8 +12,8 @@ import { CEL_SLUPKA_KG, stanSlupka, ulozSlupek, zmienKg, type SkladSlupka } from
 
 const suma = (l: readonly LotPick[]) => l.reduce((s, x) => s + x.kg, 0)
 const bs = (nr: string) => /-BS$/i.test(nr)
-/** 200 kg to zwykle dziesięć pojemników po 20 kg. */
-const E2_NA_SLUPKU = 10
+/** Hala układa najwyżej dziewięć pojemników na słupku, dziesięciu nigdy. */
+const E2_NA_SLUPKU = 9
 
 export function BezEtykiety({ wolne }: { wolne: readonly LotPick[] }) {
   if (!wolne.length) return null
@@ -217,7 +217,7 @@ export function SlupekEkran({ scale, cartTares, wolne, reszty, wRozbiorze, parti
                 <span className="text-lg font-bold flex-1">Pojemniki E2</span>
                 <button type="button" aria-label="Mniej pojemników" onClick={() => setE2(n => Math.max(0, n - 1))} className="w-20 h-16 flex items-center justify-center" style={{ borderRadius: 12, border: '1.5px solid var(--line)' }}><Minus size={26} /></button>
                 <span className="hmi-v10-mono font-extrabold text-4xl text-center" style={{ minWidth: 70 }}>{e2}</span>
-                <button type="button" aria-label="Więcej pojemników" onClick={() => setE2(n => Math.min(40, n + 1))} className="w-20 h-16 flex items-center justify-center" style={{ borderRadius: 12, border: '1.5px solid var(--line)' }}><Plus size={26} /></button>
+                <button type="button" aria-label="Więcej pojemników" disabled={e2 >= E2_NA_SLUPKU} onClick={() => setE2(n => Math.min(E2_NA_SLUPKU, n + 1))} className="w-20 h-16 disabled:opacity-30 flex items-center justify-center" style={{ borderRadius: 12, border: '1.5px solid var(--line)' }}><Plus size={26} /></button>
               </div>
             </div>
             <button type="button" disabled={!gotowe} onClick={() => onDrukuj({ partia, sklad: s!, containers: e2, tareLabel: tara!.tareLabel, tareKg: tara!.kg })}
