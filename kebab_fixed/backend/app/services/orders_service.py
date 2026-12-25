@@ -724,7 +724,10 @@ def update_order_status(order_id: str, status: str) -> Dict:
     with transaction() as conn:
         if status == "done":
             from app.services.dispatch_completeness import dispatch_contents_cx
-            _, checked = dispatch_contents_cx(conn, order_id, shipped_only=True)
+            wyjechalo, checked = dispatch_contents_cx(conn, order_id, shipped_only=True)
+            if not wyjechalo and not checked["complete"]:
+                raise HTTPException(409, "Towar z tego zamówienia nie ma zapisanego wyjazdu. Użyj „Załaduj na auto z biura” w zamówieniu "
+                                         "albo zakończ załadunek na HMI, a potem oznacz je jako zrealizowane.")
             if not checked["complete"]:
                 raise HTTPException(409, "Wydanie częściowe — zamówienie pozostaje niezrealizowane w całości. Brakujące sztuki nie zostały wysłane.")
         if status == "cancelled":

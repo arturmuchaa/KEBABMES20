@@ -730,10 +730,15 @@ def generate_hdi(order_id: str, scope: str = ZAKRES_CALOSC, *,
         # dokument wstępny wolno wówczas przeliczyć, nigdy wydany wcześniej HDI.
         finalize_preliminary = (zamowienie.get("status") == "done" and was_preliminary
                                 and actual and actual.get("loading_id"))
-        if not existing:
+        # Biuro oznaczyło zamówienie jako zrealizowane zaraz po wyjeździe, a papiery kursu
+        # wystawia dopiero teraz (25.12.2026): treść i tak idzie z zapisu tego kursu.
+        papiery_kursu = (zamowienie.get("status") == "done" and actual and actual.get("loading_id") and query_one(
+            "SELECT 1 AS x FROM loading_orders WHERE order_id=%s AND loading_id=%s AND wz_status='do_wystawienia'",
+            (order_id, actual["loading_id"])))
+        if not existing and not papiery_kursu:
             raise HTTPException(
                 400, "Zamówienie jest już zamknięte — nowego HDI nie wystawiamy")
-        if not finalize_preliminary:
+        if existing and not finalize_preliminary:
             return {"id": existing["id"], "number": existing["number"],
                     "status": existing["status"], "frozen": True, "scope": scope,
                     "incomplete": bool(existing.get("incomplete")),

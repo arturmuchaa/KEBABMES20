@@ -167,3 +167,38 @@ def test_faktura_blokuje_zmiane_zamowienia(zam):
         odmow_edycji_gdy_dokumenty_wystawione("o1")
     fv.odlacz(f["id"])
     odmow_edycji_gdy_dokumenty_wystawione("o1")
+
+
+@pytest.mark.parametrize("z_hdi_fv, hdi_po_wyjezdzie", [(True, False), (True, True), (False, True)])
+def test_zamowienie_zamkniete_przed_papierami_kursu_dostaje_komplet(zam, z_hdi_fv, hdi_po_wyjezdzie):
+    """25.12.2026: wyjazd z biura, zaraz „Oznacz jako zrealizowane”, papiery kursu dopiero potem — też z nowym HDI do faktury."""
+    from app.services.hdi_service import generate_hdi
+    from app.services.orders_service import update_order_status
+    _faktura(3200)
+    okno.wystaw("o1", 3200, "FS 1/12/2026", False, FORMA)
+    przed = {h["number"] for h in query_all("SELECT number FROM hdi_documents WHERE order_id='o1'")}
+    kurs = _kurs()
+    if hdi_po_wyjezdzie:                            # biuro otworzyło HDI z zamówienia, więc ma już numer kursu
+        generate_hdi("o1")
+        assert query_one("SELECT loading_id FROM hdi_documents WHERE order_id='o1'")["loading_id"] == kurs
+    assert update_order_status("o1", "done")["status"] == "done"
+    decyzje = [{"order_id": "o1", "cel_kg": 3200, "invoice_no": "FS 1/12/2026", "hdi_fv": z_hdi_fv}]
+    wystaw_z_kursu(kurs, decyzje, FORMA)
+    hdi = query_all("SELECT number, scope, totals FROM hdi_documents WHERE order_id='o1' ORDER BY scope")
+    assert [h["scope"] for h in hdi] == ["calosc", "fv"][:1 + z_hdi_fv] and przed == {hdi[0]["number"]}
+    assert [float(h["totals"]["kg"]) for h in hdi] == [3200.0] * len(hdi)
+    lo = query_one("SELECT wz_status FROM loading_orders WHERE loading_id=%s", (kurs,))
+    assert lo["wz_status"] == "wystawiony"
+    assert query_one("SELECT status FROM client_orders WHERE id='o1'")["status"] == "done"
+    assert query_one("SELECT count(*) AS n FROM rozl_dokumenty WHERE client_id='c1' AND numer='FS 1/12/2026'")["n"] == 1
+    # Po wystawieniu papierów zamknięte zamówienie dalej nie dostaje kolejnych HDI.
+    execute("UPDATE hdi_documents SET status='anulowany' WHERE order_id='o1' AND scope='fv'")
+    with pytest.raises(HTTPException):
+        generate_hdi("o1", scope="fv")
+
+
+def test_zrealizowane_bez_wyjazdu_mowi_co_zrobic(zam):
+    from app.services.orders_service import update_order_status
+    with pytest.raises(HTTPException) as e:
+        update_order_status("o1", "done")
+    assert e.value.status_code == 409 and "Załaduj na auto z biura" in e.value.detail
