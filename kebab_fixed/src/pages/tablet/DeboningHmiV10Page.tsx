@@ -51,12 +51,11 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { useServiceHold, ServiceMenuModal } from '@/features/deboning/ServiceMenu'
 import { ByproductsWizard } from '@/features/deboning/ByproductsWizard'
 import { batchForLabel } from '@/features/deboning/batchForLabel'
-import { BezEtykiety, NajpierwLaczony, SkladSlupkaOkno, SlupekPanel } from '@/features/deboning/SlupekPanel'
-import { CEL_SLUPKA_KG, bezEtykiety, czasNaLaczony, resztyStarych, ulozSlupek, type SkladSlupka } from '@/features/deboning/slupek'
+import { BezEtykiety, NajpierwLaczony, SlupekEkran, type SlupekDoDruku } from '@/features/deboning/SlupekPanel'
+import { CEL_SLUPKA_KG, bezEtykiety, czasNaLaczony, resztyStarych } from '@/features/deboning/slupek'
 import { BatchMeatPanel } from '@/features/deboning/BatchMeatPanel'
 import { buildBatchMeatSummary } from '@/features/deboning/batchMeatSummary'
 import type { MeatStock } from '@/types'
-import { BulkWeighingWizard } from '@/features/deboning/BulkWeighingWizard'
 import { SETTLEMENT_AUTO_LABEL_KG, isSettlementAutoLabel, quickPalletDraft, type LotPick } from '@/features/deboning/meatPallet'
 import { meatPalletLabelZpl } from '@/features/deboning/meatPalletLabelZpl'
 import { getDevices, sendZpl, probeBrowserPrint } from '@/lib/zebra'
@@ -90,9 +89,6 @@ type StatsSort = 'taken' | 'meat' | 'yield' | 'count'
 
 /** Paleta stanowisk hali — jedno źródło w features/hmi-theme. */
 const VARS = HMI_VARS
-
-/** Słupek zapamiętany w chwili dotknięcia „Etykieta”. */
-interface SlupekNaWadze { batch: RawBatch; partia: string; netKg: number; containers: number; cartTare: number | null }
 
 // Progi wydajności (decyzja operatora 2026-07-07): >=66% dobra/super (zielona),
 // 65% „w miarę" (bursztyn), poniżej 65% słaba (czerwona).
@@ -795,7 +791,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   const [statsModal,  setStatsModal]  = useState(false)
   const [operatorModal, setOperatorModal] = useState(false)
   // Ważenie zbiorcze mięsa: kompletowanie równych palet dla masowni.
-  const [bulkOpen, setBulkOpen] = useState(false)
+  const [slupekOpen, setSlupekOpen] = useState(false)
   // Paleta grzbietów/kości z wielu pobrań — ważenie informacyjne, stan bez zmian.
   const [palletCheckOpen, setPalletCheckOpen] = useState(false)
   const [palletBatchId, setPalletBatchId] = useState<string | null>(null)
@@ -808,7 +804,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   const [panelMiesa, setPanelMiesa] = useState<string | null>(null)
   // Partia, z której waży kreator palet. Domyślnie ta zaznaczona na ekranie,
   // ale z panelu mięsa wskazujemy końcówkę partii już zamkniętej.
-  const [bulkBatchNo, setBulkBatchNo] = useState<string | null>(null)
+  const [slupekPartia, setSlupekPartia] = useState<string | null>(null)
   // Loty mięsa — dla licznika „ile z tej partii zostało do rozważenia".
   // Do 1.0.88 ta wiedza żyła TYLKO w kreatorze palet, więc szybka etykieta
   // z panelu głównego drukowała się w ciemno.
@@ -1128,15 +1124,14 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
     [batchData.data, bezEtykietyLoty, allActiveBatches, zwolnione])
   const [koniecZmiany, setKoniecZmiany] = useState(false)
   const najpierwLaczony = czasNaLaczony(bezEtykietyLoty, reszty)
-  /** Partia słupka z rodzajem mięsa; na koniec zmiany także z partii zakończonej. */
-  const partiaSlupka = selBatch ? `${selBatch.internalBatchNo}${meatType === 'bs' ? '-BS' : ''}`
-    : koniecZmiany ? bezEtykietyLoty[bezEtykietyLoty.length - 1]?.lotNo ?? '' : ''
+  const partiaSwieza = selBatch?.internalBatchNo
+    ?? [...bezEtykietyLoty].filter(l => !reszty.some(r => r.lotNo === l.lotNo)).sort((a, b) => b.kg - a.kg)[0]?.lotNo ?? ''
   const [slupekStoi, setSlupekStoi] = useState(false)
   useEffect(() => { if (slupekStoi && scale.gross < 1) setSlupekStoi(false) }, [slupekStoi, scale.gross])
-  const [skladOkno, setSkladOkno] = useState<SlupekNaWadze | null>(null)
+
 
   /** Zapisz słupek mięsa (paleta z lotu partii) i wydrukuj jego etykietę. Zwraca true po wydruku. */
-  async function printMeatPalletLabel(o: { batch: RawBatch; lotNo?: string; netKg: number; containers: number; cartTare: number | null; targetKg?: number; lots?: LotPick[] }) {
+  async function printMeatPalletLabel(o: { batch: RawBatch; lotNo?: string; netKg: number; containers: number; cartTare: number | null; targetKg?: number; tareLabel?: string; lots?: LotPick[] }) {
     let zapisany = ''
     try {
       // Termin z lotu mięsa tej partii; gdy lotu nie ma (świeże pobranie
@@ -1156,7 +1151,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
         batchNo: o.batch.internalBatchNo,
         lotNo: o.lotNo,
         targetKg: o.targetKg,
-        carrierLabel: o.cartTare ? `wózek ${fmtKg(o.cartTare, 1)}` : 'bez wózka',
+        carrierLabel: o.tareLabel ?? (o.cartTare ? `wózek ${fmtKg(o.cartTare, 1)}` : 'bez wózka'),
         carrierKg: o.cartTare ?? 0,
         operator: loggedInUser?.name ?? '',
         productionDate: getProductionDate(),
@@ -1169,8 +1164,8 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
 
       const zapisana = await meatPalletsApi.create(draft)
       zapisany = zapisana.palletNo
-      if (o.lots?.length) setSlupekStoi(true)
-      meatStockData.refetch()
+      if (o.lots?.length) { setSlupekStoi(true); setKoniecZmiany(false) }
+      meatStockData.refetch(); palletData.refetch()
       const { default: def, list } = await getDevices()
       const dev = def ?? list[0]
       if (!dev) throw new Error(`Słupek ${zapisana.palletNo} zapisany, ale nie znaleziono drukarki etykiet`)
@@ -1191,7 +1186,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
       const probe = await probeBrowserPrint()
       if (zapisany) {
         // Słupek JEST w programie — ponowne „Etykieta” zapisałoby go drugi raz.
-        showToast(`Słupek ${zapisany} zapisany, ale etykieta się nie wydrukowała. Wydrukuj ją: Ważenie zbiorcze, Zważone dziś.`, 'err')
+        showToast(`Słupek ${zapisany} zapisany, ale etykieta się nie wydrukowała. Wydrukuj ją: Zważ słupek, Dzisiejsze słupki.`, 'err')
         return false
       }
       showToast(probe.ok ? (e?.message || 'Nie udało się wydrukować etykiety')
@@ -1200,24 +1195,28 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
     }
   }
 
-  /** Słupek z jednej partii drukujemy od razu; gdy bez etykiety leżą dwie, operator
-   *  potwierdza, co naprawdę jest w słupku. Waga zapamiętana z chwili dotknięcia. */
-  async function handleSlupek() {
-    if (!partiaSlupka || quickBusy || slupekStoi) return
-    const batch = selBatch ?? ({ internalBatchNo: partiaSlupka, expiryDate: '' } as RawBatch)
-    const o = { batch, partia: partiaSlupka, netKg: weighing.netKg, containers: e2Count, cartTare: cartTareTotal }
-    const s = ulozSlupek(o.netKg, partiaSlupka, bezEtykietyLoty, reszty)
-    if (!s) return
-    // Druga partia leży obok bez etykiety: pytamy, zanim cokolwiek się wydrukuje.
-    if (s.brakKg > 0 || bezEtykietyLoty.some(l => l.lotNo !== partiaSlupka && /-BS$/.test(l.lotNo) === /-BS$/.test(partiaSlupka))) { setSkladOkno(o); return }
-    await drukujSlupek(o, s)
+  async function drukujSlupek(o: SlupekDoDruku) {
+    if (quickBusy || slupekStoi) return
+    // Partia zakończona nie jest już na liście: do etykiety wystarczy jej numer.
+    const nr = o.partia.replace(/-BS$/, '')
+    const batch = ((batchData.data?.data ?? []) as RawBatch[]).find(b => b.internalBatchNo === nr)
+      ?? ({ internalBatchNo: nr, expiryDate: '' } as RawBatch)
+    setQuickBusy(true)
+    try {
+      await printMeatPalletLabel({ batch, lotNo: o.partia, netKg: o.sklad.kg, containers: o.containers, cartTare: o.tareKg, tareLabel: o.tareLabel, targetKg: CEL_SLUPKA_KG, lots: o.sklad.lots })
+    } finally { setQuickBusy(false) }
   }
 
-  async function drukujSlupek(o: SlupekNaWadze, s: SkladSlupka) {
-    setSkladOkno(null)
-    setKoniecZmiany(false)
+  /** Dodruk z ZAPISU słupka, nie z ekranu: etykieta musi być taka sama. */
+  async function dodrukujSlupek(p: MeatPallet) {
     setQuickBusy(true)
-    try { await printMeatPalletLabel({ ...o, targetKg: CEL_SLUPKA_KG, lots: s.lots }) } finally { setQuickBusy(false) }
+    try {
+      const { default: def, list } = await getDevices()
+      const dev = def ?? list[0]
+      if (!dev) throw new Error('Nie znaleziono drukarki etykiet')
+      await sendZpl(dev, meatPalletLabelZpl({ palletNo: p.palletNo, netKg: p.kgNet, containers: p.containers, productionDate: p.productionDate, expiryDate: p.expiryDate, lots: p.lots }))
+      showToast(`Etykieta ${p.palletNo} wydrukowana ponownie`)
+    } catch (e: any) { showToast(e?.message || 'Nie udało się wydrukować etykiety', 'err') } finally { setQuickBusy(false) }
   }
 
   /** Pracownik przywiózł równo 200 kg nowej partii, a reszta starej jeszcze czeka. */
@@ -2240,13 +2239,14 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
       {children}
       <ServiceMenuModal open={serviceModal} onClose={() => setServiceModal(false)} buildLabel={buildLabel} />
 
-      {/* Ważenie zbiorcze mięsa — równe palety i wózki dla masowni. */}
-      {bulkOpen && (
-        <BulkWeighingWizard scale={scale} cartTares={cartTares}
-          operator={loggedInUser?.name ?? ''}
-          activeBatchNo={bulkBatchNo ?? selBatch?.internalBatchNo}
-          reszta={reszty.map(l => `partia ${l.lotNo}, ${fmtKg(l.kg, 1)} kg`).join('; ') || undefined}
-          onClose={() => { setBulkOpen(false); setBulkBatchNo(null); palletData.refetch() }} />
+      {/* Słupek mięsa: osobny ekran, bez wybierania pracownika. */}
+      {slupekOpen && (
+        <SlupekEkran scale={scale} cartTares={cartTares} wolne={bezEtykietyLoty} reszty={reszty}
+          wRozbiorze={allActiveBatches.map(b => b.internalBatchNo)} partiaStart={slupekPartia ?? selBatch?.internalBatchNo ?? ''}
+          koniec={koniecZmiany} busy={quickBusy} zjedz={slupekStoi}
+          slupki={((palletData.data ?? []) as MeatPallet[]).filter(p => p.productionDate === getProductionDate())}
+          onDrukuj={o => void drukujSlupek(o)} onDodruk={p => void dodrukujSlupek(p)}
+          onZamknij={() => { setSlupekOpen(false); setSlupekPartia(null); setKoniecZmiany(false) }} />
       )}
 
       {/* Klik w zakończoną partię: uboczne czy mięso. */}
@@ -2301,7 +2301,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
                 meatLots.find(m => m.lotNo === panelMiesa) ?? null,
                 (palletData.data ?? []) as any[],
               )}
-              onWeighRest={() => { setBulkBatchNo(panelMiesa); setPanelMiesa(null); setBulkOpen(true) }}
+              onWeighRest={() => { setSlupekPartia(panelMiesa); setPanelMiesa(null); setSlupekOpen(true) }}
             />
             <button type="button" onClick={() => setPanelMiesa(null)}
               className="h-12 font-bold" style={{ borderRadius: 10, border: '1px solid var(--line)', color: 'var(--mut)' }}>
@@ -2312,11 +2312,6 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
       )}
 
       {/* Prompt po zakończeniu partii — zważyć uboczne teraz czy później. */}
-      {skladOkno && (
-        <SkladSlupkaOkno netKg={skladOkno.netKg} partia={skladOkno.partia} wolne={bezEtykietyLoty} reszty={reszty}
-          onZamknij={() => setSkladOkno(null)} onDrukuj={s => void drukujSlupek(skladOkno, s)} />
-      )}
-
       {finishPrompt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="w-[440px] p-8 flex flex-col gap-6" style={{ borderRadius: 14, background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)', boxShadow: '0 20px 60px -20px rgba(0,0,0,.3)' }}>
@@ -2838,10 +2833,10 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
           style={{ border: '1px solid var(--line)', color: 'var(--mut)', borderRadius: 8, background: 'var(--panel)' }}>
           <LogOut size={15} /> Zakończ zmianę
         </button>
-        <button type="button" onClick={() => setBulkOpen(true)}
+        <button type="button" onClick={() => setSlupekOpen(true)}
           className="h-9 px-4 text-[13px] font-bold flex items-center gap-2 flex-shrink-0"
           style={{ border: '1px solid var(--line)', color: 'var(--ink)', borderRadius: 8, background: 'var(--panel)' }}>
-          <Layers size={15} /> Ważenie zbiorcze
+          <Layers size={15} /> Zważ słupek
         </button>
         <button type="button" onClick={() => { setPalletBatchId(null); setPalletCheckOpen(true) }}
           className="h-9 px-3 text-[13px] font-bold flex items-center gap-1.5 flex-shrink-0"
@@ -2932,7 +2927,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
             </div>
           )}
           {najpierwLaczony && !tileSt && !resumeId && !selWorker
-            ? <NajpierwLaczony partia={partiaSlupka} wolne={bezEtykietyLoty} reszty={reszty} onBrakReszty={zglosBrakReszty} />
+            ? <NajpierwLaczony partia={partiaSwieza} onZwaz={() => setSlupekOpen(true)} wolne={bezEtykietyLoty} reszty={reszty} onBrakReszty={zglosBrakReszty} />
             : workerData.loading
             ? <div className="flex items-center justify-center h-full"><Spinner size={32} /></div>
             : (
@@ -2996,7 +2991,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
                   {laczenieTeraz ? 'Zważ słupek łączony' : bnTitle}
                 </div>
                 <div className="text-[12px] font-semibold uppercase truncate mt-0.5" style={{ color: 'var(--mut)', letterSpacing: '.04em' }}>
-                  {laczenieTeraz ? 'wózek, pojemniki, etykieta po prawej' : bnHref}
+                  {laczenieTeraz ? 'przycisk po lewej' : bnHref}
                 </div>
               </div>
             </div>
@@ -3160,10 +3155,10 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
           )}
 
           {scale.available && !(tileSt && !weighKind) && !(fix && !autoMode) && (
-            <div className={cn('flex-shrink-0 p-3 flex flex-col gap-2.5', guided && !selBatch && !tileSt && !koniecZmiany && 'opacity-40 pointer-events-none')}
+            <div className={cn('flex-shrink-0 p-3 flex flex-col gap-2.5', guided && taken <= 0 && !tileSt && 'opacity-40 pointer-events-none')}
               style={{ borderRadius: 12, background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span className="text-[10px] font-bold uppercase" style={{ color: 'var(--mut)', letterSpacing: '.1em' }}>
-                {guided && !selBatch && !tileSt ? 'Tara — najpierw wybierz partię' : 'Wózek'}
+                {guided && taken <= 0 && !tileSt ? 'Wózek i pojemniki po podaniu ćwiartki' : 'Wózek'}
               </span>
               <div className="flex flex-wrap gap-2">
                 {/* Tara 0 = ważenie bez wózka (same pojemniki E2 na wadze) */}
@@ -3454,9 +3449,12 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
                   </div>
                 )}
 
-                {/* Słupek mięsa: równo 200 kg, skład partii liczony z ważeń pracowników. */}
-                <SlupekPanel netKg={weighing.netKg} stable={scale.stable} partia={partiaSlupka} koniec={koniecZmiany}
-                  wolne={bezEtykietyLoty} busy={quickBusy} zjedz={slupekStoi} onEtykieta={() => void handleSlupek()} />
+                {/* Mięso bez etykiety i jedno wejście do ważenia słupka. */}
+                <div className="flex flex-col gap-3 px-3 py-3 mt-1" style={{ borderRadius: 10, border: '1px solid var(--line)' }}>
+                  <BezEtykiety wolne={bezEtykietyLoty} />
+                  <button type="button" onClick={() => setSlupekOpen(true)} className="h-14 font-extrabold text-base flex items-center justify-center gap-2"
+                    style={{ borderRadius: 10, border: '1.5px solid var(--accent)', color: 'var(--accent)', background: 'var(--panel)' }}><Layers size={18} /> Zważ słupek</button>
+                </div>
                 </>)}
               </div>
             </div>
@@ -3719,7 +3717,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
               <div role="alert" className="flex flex-col gap-3 px-4 py-4" style={{ borderRadius: 10, border: '1.5px solid var(--red)' }}>
                 <p className="text-base font-bold" style={{ color: 'var(--red)' }}>To mięso nie ma etykiety. Zważ je i wydrukuj etykietę przed końcem zmiany.</p>
                 <BezEtykiety wolne={bezEtykietyLoty} />
-                <button type="button" onClick={() => { setKoniecZmiany(true); setShiftModal(false) }}
+                <button type="button" onClick={() => { setKoniecZmiany(true); setShiftModal(false); setSlupekOpen(true) }}
                   className="h-14 text-base font-bold" style={{ borderRadius: 10, background: 'var(--accent)', color: '#fff' }}>Zważ i wydrukuj etykietę</button>
               </div>
             )}

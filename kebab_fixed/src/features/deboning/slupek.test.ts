@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bezEtykiety, czasNaLaczony, resztyStarych, stanSlupka, tylkoZPartii, ulozSlupek, zmienKg } from './slupek'
+import { bezEtykiety, czasNaLaczony, resztyStarych, stanSlupka, ulozSlupek, zmienKg } from './slupek'
 
 const L = (lotNo: string, kgBezEtykiety?: number, expiryDate = '2026-12-30') => ({ lotNo, kgBezEtykiety, expiryDate })
 const R = [{ lotNo: '900', kg: 50 }]
@@ -40,10 +40,6 @@ describe('ulozSlupek', () => {
 })
 
 describe('poprawka składu', () => {
-  it('słupek tylko z partii z ekranu', () => {
-    expect(tylkoZPartii(200, '901', wolne)).toEqual({ lots: [{ lotNo: '901', kg: 200 }], brakKg: 0, kg: 200 })
-    expect(tylkoZPartii(200, '900', wolne)?.brakKg).toBe(150)
-  })
   it('zmiana kilogramów końcówki przelicza partię z ekranu, suma stoi', () => {
     const s = ulozSlupek(200, '901', wolne, R)!
     expect(zmienKg(s, '900', -20, '901', wolne)?.lots).toEqual([{ lotNo: '900', kg: 30 }, { lotNo: '901', kg: 170 }])

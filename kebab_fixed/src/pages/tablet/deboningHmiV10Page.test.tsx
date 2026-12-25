@@ -88,8 +88,9 @@ vi.mock('@/features/deboning/hooks', () => ({
 }))
 // Kreatory zastępujemy atrapą, która ZAPISUJE swoje propsy — to jest sedno:
 // sprawdzamy, CO strona im podaje, bo tam mieszkały dzisiejsze błędy.
-vi.mock('@/features/deboning/BulkWeighingWizard', () => ({
-  BulkWeighingWizard: (p: any) => { zlapane.bulk = p; return <div data-testid="kreator-palet" /> },
+vi.mock('@/features/deboning/SlupekPanel', async org => ({
+  ...(await org<typeof import('@/features/deboning/SlupekPanel')>()),
+  SlupekEkran: (p: any) => { zlapane.bulk = p; return <div data-testid="kreator-palet" /> },
 }))
 vi.mock('@/features/deboning/ByproductsWizard', () => ({
   ByproductsWizard: (p: any) => { zlapane.uboczne = p; return <div data-testid="kreator-ubocznych" /> },
@@ -152,9 +153,9 @@ describe('okablowanie ekranu rozbioru', () => {
   it('kreator palet dostaje partię ZAZNACZONĄ na ekranie', async () => {
     await pokazEkran()
     fireEvent.click(screen.getByText('504'))
-    fireEvent.click(await screen.findByText(/Ważenie zbiorcze/i))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Zważ słupek' }))[0])
     await screen.findByTestId('kreator-palet')
-    expect(zlapane.bulk.activeBatchNo).toBe('504')
+    expect(zlapane.bulk.partiaStart).toBe('504')
   })
 
   it('licznik partii ODŚWIEŻA się, gdy rozbiór doważy mięso', async () => {
@@ -178,9 +179,9 @@ describe('okablowanie ekranu rozbioru', () => {
     expect(t).toContain('Partia 503reszta, całość50,0 kg')
     expect(t).toContain('150,0 kg')
     expect(screen.queryByText('DAWID')).toBeNull()
-    fireEvent.click(await screen.findByText(/Ważenie zbiorcze/i))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Zważ słupek' }))[0])
     await screen.findByTestId('kreator-palet')
-    expect(zlapane.bulk.reszta).toBe('partia 503, 50,0 kg')
+    expect(zlapane.bulk.reszty).toEqual([{ lotNo: '503', kg: 50 }])
   })
 
   it('kreator ubocznych dostaje partię Z DATĄ WAŻNOŚCI, nie sklejkę', async () => {
@@ -232,7 +233,7 @@ describe('okablowanie ekranu rozbioru', () => {
     fireEvent.click(await screen.findByTestId('bmp-zwaz-reszte'))
 
     await screen.findByTestId('kreator-palet')
-    expect(zlapane.bulk.activeBatchNo).toBe('503')
+    expect(zlapane.bulk.partiaStart).toBe('503')
   })
 })
 

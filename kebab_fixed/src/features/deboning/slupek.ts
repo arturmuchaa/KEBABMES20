@@ -96,10 +96,6 @@ export function stanSlupka(netKg: number, partia: string, wolne: readonly LotPic
   return razem > 0 && Math.abs(razem - net) <= LUZ_PARTII_KG + 1e-6 ? 'koncowka' : 'za-malo'
 }
 
-export function tylkoZPartii(netKg: number, partia: string, wolne: readonly LotPick[]): SkladSlupka | null {
-  if (!partia || !(netKg > 0)) return null
-  return zlicz(netKg, partia, wolne.filter(l => l.lotNo === partia))
-}
 
 /** Popraw kilogramy końcówki; różnicę bierze partia z ekranu. Null = nie ma z czego. */
 export function zmienKg(s: SkladSlupka, lotNo: string, o: number, partia: string, wolne: readonly LotPick[]): SkladSlupka | null {
