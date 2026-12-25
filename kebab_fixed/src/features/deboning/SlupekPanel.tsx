@@ -24,13 +24,15 @@ export function BezEtykiety({ wolne }: { wolne: readonly LotPick[] }) {
   )
 }
 
-export function SlupekPanel({ netKg, stable, partia, wolne, busy, zjedz = false, onEtykieta }: {
+export function SlupekPanel({ netKg, stable, partia, wolne, busy, zjedz = false, koniec = false, onEtykieta }: {
   /** Ten słupek ma już etykietę: następna dopiero po zjeździe z wagi. */
   zjedz?: boolean
+  /** Koniec zmiany: wolno wydrukować etykietę na niepełny słupek. */
+  koniec?: boolean
   netKg: number; stable: boolean; partia: string; wolne: readonly LotPick[]; busy: boolean
   onEtykieta: () => void
 }) {
-  const stan = stanSlupka(netKg, partia, wolne)
+  const stan = stanSlupka(netKg, partia, wolne, koniec)
   const gotowe = stable && !busy && !zjedz && (stan === 'rowno' || stan === 'koncowka')
   const napis = busy ? 'Drukuję…'
     : zjedz ? 'Etykieta gotowa, zjedź z wagi'
@@ -55,16 +57,53 @@ export function SlupekPanel({ netKg, stable, partia, wolne, busy, zjedz = false,
   )
 }
 
-export function SkladSlupkaOkno({ netKg, partia, wolne, onDrukuj, onZamknij }: {
+/** Zajmuje miejsce kafli pracowników: kolejne mięso zważymy dopiero po słupku
+ *  z resztą starej partii. */
+export function NajpierwLaczony({ partia, wolne, reszty, onBrakReszty }: {
+  partia: string; wolne: readonly LotPick[]; reszty: readonly LotPick[]; onBrakReszty: () => void
+}) {
+  const s = partia ? ulozSlupek(CEL_SLUPKA_KG, partia, wolne, reszty) : null
+  return (
+    <div role="alert" aria-label="Najpierw słupek łączony" className="flex flex-col gap-5 p-6"
+      style={{ borderRadius: 14, background: 'var(--panel)', border: '2px solid var(--amb)', color: 'var(--ink)' }}>
+      <div className="flex items-center gap-3 font-extrabold text-2xl leading-tight">
+        <AlertTriangle size={28} className="flex-shrink-0" style={{ color: 'var(--amb)' }} /> Najpierw słupek łączony
+      </div>
+      <p className="text-base font-semibold">Została reszta starej partii. Dołóż do niej świeże mięso, zważ razem i wydrukuj etykietę.</p>
+      {s ? (
+        <div className="flex flex-col">
+          {s.lots.map(l => (
+            <div key={l.lotNo} className="flex items-baseline justify-between gap-3 py-3" style={{ borderTop: '1px solid var(--line)' }}>
+              <span className="font-extrabold text-xl">Partia {l.lotNo}
+                <span className="block text-sm font-semibold" style={{ color: 'var(--mut)' }}>{reszty.some(r => r.lotNo === l.lotNo) ? 'reszta, całość' : 'świeże mięso'}</span></span>
+              <span className="hmi-v10-mono font-extrabold text-2xl whitespace-nowrap">{fmtKg(l.kg, 1)} kg</span>
+            </div>
+          ))}
+          <div className="flex items-baseline justify-between py-3 font-extrabold text-xl" style={{ borderTop: '2px solid var(--ink)' }}>
+            <span>Słupek</span><span className="hmi-v10-mono text-2xl">{fmtKg(CEL_SLUPKA_KG, 1)} kg</span>
+          </div>
+        </div>
+      ) : <p className="text-lg font-extrabold">Wybierz na górze partię ze świeżym mięsem.</p>}
+      <p className="text-sm font-semibold" style={{ color: 'var(--mut)' }}>Pracownicy wrócą na ekran po wydruku etykiety.</p>
+      <button type="button" onClick={onBrakReszty} className="h-12 text-sm font-bold"
+        style={{ borderRadius: 10, border: '1px solid var(--line)', color: 'var(--mut)' }}>Nie ma tej reszty (kod serwisowy)</button>
+    </div>
+  )
+}
+
+export function SkladSlupkaOkno({ netKg, partia, wolne, reszty = [], onDrukuj, onZamknij }: {
   netKg: number; partia: string; wolne: readonly LotPick[]
+  /** Reszty zakończonych partii: wchodzą w całości, bez zmiany kilogramów. */
+  reszty?: readonly LotPick[]
   onDrukuj: (s: SkladSlupka) => void; onZamknij: () => void
 }) {
-  const [s, setS] = useState(() => ulozSlupek(netKg, partia, wolne)!)
+  const [s, setS] = useState(() => ulozSlupek(netKg, partia, wolne, reszty)!)
   const sam = tylkoZPartii(netKg, partia, wolne)
-  const mozeSam = !!sam && sam.brakKg === 0 && s.lots.length > 1
+  const mozeSam = !!sam && sam.brakKg === 0 && s.lots.length > 1 && !reszty.length
+  const stala = (nr: string) => reszty.some(r => r.lotNo === nr)
   const krok = (nr: string, o: number) => zmienKg(s, nr, o, partia, wolne)
   // Końcówka zdjęta do zera zostaje na liście, żeby dało się ją przywrócić.
-  const wiersze = wolne.filter(l => l.lotNo === partia || s.lots.some(x => x.lotNo === l.lotNo) || !!krok(l.lotNo, 1))
+  const wiersze = wolne.filter(l => l.lotNo === partia || s.lots.some(x => x.lotNo === l.lotNo) || (!stala(l.lotNo) && !!krok(l.lotNo, 1)))
     .sort((a, b) => Number(a.lotNo === partia) - Number(b.lotNo === partia))
   return (
     <div className="fixed inset-0 z-[57] flex items-center justify-center bg-black/50">
@@ -86,9 +125,9 @@ export function SkladSlupkaOkno({ netKg, partia, wolne, onDrukuj, onZamknij }: {
                     Bez etykiety {fmtKg(l.kg, 1)} kg, po druku zostanie {fmtKg(Math.max(0, l.kg - kg), 1)} kg
                   </div>
                 </div>
-                {l.lotNo !== partia && [-10, -1].map(o => <Krok key={o} o={o} nr={l.lotNo} wolno={!!krok(l.lotNo, o)} onClick={() => setS(krok(l.lotNo, o)!)} />)}
+                {l.lotNo !== partia && !stala(l.lotNo) && [-10, -1].map(o => <Krok key={o} o={o} nr={l.lotNo} wolno={!!krok(l.lotNo, o)} onClick={() => setS(krok(l.lotNo, o)!)} />)}
                 <span className="hmi-v10-mono font-extrabold text-3xl text-right" style={{ minWidth: 130 }}>{fmtKg(kg, 1)} kg</span>
-                {l.lotNo !== partia && [1, 10].map(o => <Krok key={o} o={o} nr={l.lotNo} wolno={!!krok(l.lotNo, o)} onClick={() => setS(krok(l.lotNo, o)!)} />)}
+                {l.lotNo !== partia && !stala(l.lotNo) && [1, 10].map(o => <Krok key={o} o={o} nr={l.lotNo} wolno={!!krok(l.lotNo, o)} onClick={() => setS(krok(l.lotNo, o)!)} />)}
               </div>
             )
           })}

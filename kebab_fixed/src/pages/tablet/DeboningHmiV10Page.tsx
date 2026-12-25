@@ -51,8 +51,8 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { useServiceHold, ServiceMenuModal } from '@/features/deboning/ServiceMenu'
 import { ByproductsWizard } from '@/features/deboning/ByproductsWizard'
 import { batchForLabel } from '@/features/deboning/batchForLabel'
-import { BezEtykiety, SkladSlupkaOkno, SlupekPanel } from '@/features/deboning/SlupekPanel'
-import { CEL_SLUPKA_KG, bezEtykiety, ulozSlupek, type SkladSlupka } from '@/features/deboning/slupek'
+import { BezEtykiety, NajpierwLaczony, SkladSlupkaOkno, SlupekPanel } from '@/features/deboning/SlupekPanel'
+import { CEL_SLUPKA_KG, bezEtykiety, czasNaLaczony, resztyStarych, ulozSlupek, type SkladSlupka } from '@/features/deboning/slupek'
 import { BatchMeatPanel } from '@/features/deboning/BatchMeatPanel'
 import { buildBatchMeatSummary } from '@/features/deboning/batchMeatSummary'
 import type { MeatStock } from '@/types'
@@ -90,6 +90,9 @@ type StatsSort = 'taken' | 'meat' | 'yield' | 'count'
 
 /** Paleta stanowisk hali — jedno źródło w features/hmi-theme. */
 const VARS = HMI_VARS
+
+/** Słupek zapamiętany w chwili dotknięcia „Etykieta”. */
+interface SlupekNaWadze { batch: RawBatch; partia: string; netKg: number; containers: number; cartTare: number | null }
 
 // Progi wydajności (decyzja operatora 2026-07-07): >=66% dobra/super (zielona),
 // 65% „w miarę" (bursztyn), poniżej 65% słaba (czerwona).
@@ -1114,9 +1117,23 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   useEffect(() => { if (mustUnload && scale.gross < 1) setMustUnload(false) }, [mustUnload, scale.gross])
   /** Mięso zważone na rozbiorze, które nie ma jeszcze etykiety słupka. */
   const bezEtykietyLoty = useMemo(() => bezEtykiety(meatLots), [meatLots])
+  // Reszta partii już rozebranej musi wejść do najbliższego słupka (właściciel
+  // 25.12.2026: odkładana na bok wchodziła po trochu w nową partię). Wyjątek
+  // z kodem serwisowym dotyczy konkretnej partii i dnia.
+  const [zwolnione, setZwolnione] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(`rozbior_bez_reszty_${getProductionDate()}`) || '[]') } catch { return [] }
+  })
+  const reszty = useMemo(
+    () => batchData.data ? resztyStarych(bezEtykietyLoty, allActiveBatches.map(b => b.internalBatchNo), zwolnione) : [],
+    [batchData.data, bezEtykietyLoty, allActiveBatches, zwolnione])
+  const [koniecZmiany, setKoniecZmiany] = useState(false)
+  const najpierwLaczony = czasNaLaczony(bezEtykietyLoty, reszty)
+  /** Partia słupka z rodzajem mięsa; na koniec zmiany także z partii zakończonej. */
+  const partiaSlupka = selBatch ? `${selBatch.internalBatchNo}${meatType === 'bs' ? '-BS' : ''}`
+    : koniecZmiany ? bezEtykietyLoty[bezEtykietyLoty.length - 1]?.lotNo ?? '' : ''
   const [slupekStoi, setSlupekStoi] = useState(false)
   useEffect(() => { if (slupekStoi && scale.gross < 1) setSlupekStoi(false) }, [slupekStoi, scale.gross])
-  const [skladOkno, setSkladOkno] = useState<{ batch: RawBatch; netKg: number; containers: number; cartTare: number | null } | null>(null)
+  const [skladOkno, setSkladOkno] = useState<SlupekNaWadze | null>(null)
 
   /** Zapisz słupek mięsa (paleta z lotu partii) i wydrukuj jego etykietę. Zwraca true po wydruku. */
   async function printMeatPalletLabel(o: { batch: RawBatch; lotNo?: string; netKg: number; containers: number; cartTare: number | null; targetKg?: number; lots?: LotPick[] }) {
@@ -1186,18 +1203,41 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   /** Słupek z jednej partii drukujemy od razu; gdy bez etykiety leżą dwie, operator
    *  potwierdza, co naprawdę jest w słupku. Waga zapamiętana z chwili dotknięcia. */
   async function handleSlupek() {
-    if (!selBatch || quickBusy || slupekStoi) return
-    const o = { batch: selBatch, netKg: weighing.netKg, containers: e2Count, cartTare: cartTareTotal }
-    const s = ulozSlupek(o.netKg, selBatch.internalBatchNo, bezEtykietyLoty)
+    if (!partiaSlupka || quickBusy || slupekStoi) return
+    const batch = selBatch ?? ({ internalBatchNo: partiaSlupka, expiryDate: '' } as RawBatch)
+    const o = { batch, partia: partiaSlupka, netKg: weighing.netKg, containers: e2Count, cartTare: cartTareTotal }
+    const s = ulozSlupek(o.netKg, partiaSlupka, bezEtykietyLoty, reszty)
     if (!s) return
-    if (s.lots.length !== 1 || s.brakKg > 0 || s.lots[0].lotNo !== selBatch.internalBatchNo) { setSkladOkno(o); return }
+    // Druga partia leży obok bez etykiety: pytamy, zanim cokolwiek się wydrukuje.
+    if (s.brakKg > 0 || bezEtykietyLoty.some(l => l.lotNo !== partiaSlupka && /-BS$/.test(l.lotNo) === /-BS$/.test(partiaSlupka))) { setSkladOkno(o); return }
     await drukujSlupek(o, s)
   }
 
-  async function drukujSlupek(o: { batch: RawBatch; netKg: number; containers: number; cartTare: number | null }, s: SkladSlupka) {
+  async function drukujSlupek(o: SlupekNaWadze, s: SkladSlupka) {
     setSkladOkno(null)
+    setKoniecZmiany(false)
     setQuickBusy(true)
     try { await printMeatPalletLabel({ ...o, targetKg: CEL_SLUPKA_KG, lots: s.lots }) } finally { setQuickBusy(false) }
+  }
+
+  /** Pracownik przywiózł równo 200 kg nowej partii, a reszta starej jeszcze czeka. */
+  function resztaNajpierw(bs: boolean): boolean {
+    const r = reszty.filter(l => /-BS$/.test(l.lotNo) === bs)
+    if (!r.length) return false
+    showToast(`Najpierw słupek łączony z resztą: ${r.map(l => `${l.lotNo}, ${fmtKg(l.kg, 1)} kg`).join('; ')}`, 'err')
+    return true
+  }
+
+  function zglosBrakReszty() {
+    const lotNos = reszty.map(l => l.lotNo)
+    setCodeAsk({ title: 'Nie ma tej reszty', detail: reszty.map(l => `Partia ${l.lotNo}: ${fmtKg(l.kg, 1)} kg`).join(', '), confirmLabel: 'Pracuj dalej bez reszty',
+      run: async code => {
+        try { await meatPalletsApi.brakReszty(code, lotNos) } catch (e: any) { return e?.message || 'Nie udało się zapisać' }
+        const nowe = [...new Set([...zwolnione, ...lotNos])]
+        localStorage.setItem(`rozbior_bez_reszty_${getProductionDate()}`, JSON.stringify(nowe))
+        setZwolnione(nowe); setCodeAsk(null)
+        return null
+      } })
   }
 
   const autoMode = scale.available && !meatManual
@@ -1282,7 +1322,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
     // Mięso równe 200 kg = gotowy słupek: etykieta od razu (mięso jest już na locie partii),
     // operator nie wjeżdża drugi raz po zważeniu grzbietów i kości. Druk w tle — nie blokuje dalej.
     const batch = label.s ? ((batchData.data?.data ?? []) as RawBatch[]).find(b => b.id === label.s!.rawBatchId) : undefined
-    if (kind === 'meat' && autoMode && batch && isSettlementAutoLabel(kg)) {
+    if (kind === 'meat' && autoMode && batch && isSettlementAutoLabel(kg) && !resztaNajpierw(label.s!.meatType === 'bs')) {
       void printMeatPalletLabel({ batch, netKg: kg, containers: label.containers, cartTare: label.cartTare,
         lotNo: label.s!.meatType === 'bs' ? `${batch.internalBatchNo}-BS` : undefined, targetKg: SETTLEMENT_AUTO_LABEL_KG })
     }
@@ -1294,7 +1334,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
     showToast(`Zapisano mięso: ${fmtKg(m.kgNet, 1)} kg — zjedź z wagi, potem grzbiety`)
     const s = tile.latest()
     const batch = s ? ((batchData.data?.data ?? []) as RawBatch[]).find(b => b.id === s.rawBatchId) : undefined
-    if (s && batch && m.weighMode === 'auto' && isSettlementAutoLabel(m.kgNet)) {
+    if (s && batch && m.weighMode === 'auto' && isSettlementAutoLabel(m.kgNet) && !resztaNajpierw(s.meatType === 'bs')) {
       void printMeatPalletLabel({ batch, netKg: m.kgNet, containers: m.e2Count ?? 0, cartTare: m.tareCartKg ?? null,
         lotNo: s.meatType === 'bs' ? `${batch.internalBatchNo}-BS` : undefined, targetKg: SETTLEMENT_AUTO_LABEL_KG })
     }
@@ -1468,6 +1508,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
   // Prowadzenie w trakcie rozliczenia pobrania w kafelku.
   const bnStep = tileSt ? (weighKind === 'meat' ? 1 : weighKind === 'backs' ? 2 : weighKind === 'bones' ? 3 : 4) : stepNo
   const bnTotal = tileSt ? 4 : totalSteps
+  const laczenieTeraz = najpierwLaczony && !tileSt && !resumeId && !selWorker && !!selBatch
   const bnReady = tileSt ? (weighKind ? canSaveTile || tileOnlyAdvance : tileSt.withinTolerance) : guideReady
   const bnError = tileSt ? (tileMeatTooBig || (!weighKind && !tileSt.withinTolerance)) : meatTooBig
   const bnTitle = !tileSt ? guideTitle
@@ -2204,6 +2245,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
         <BulkWeighingWizard scale={scale} cartTares={cartTares}
           operator={loggedInUser?.name ?? ''}
           activeBatchNo={bulkBatchNo ?? selBatch?.internalBatchNo}
+          reszta={reszty.map(l => `partia ${l.lotNo}, ${fmtKg(l.kg, 1)} kg`).join('; ') || undefined}
           onClose={() => { setBulkOpen(false); setBulkBatchNo(null); palletData.refetch() }} />
       )}
 
@@ -2271,7 +2313,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
 
       {/* Prompt po zakończeniu partii — zważyć uboczne teraz czy później. */}
       {skladOkno && (
-        <SkladSlupkaOkno netKg={skladOkno.netKg} partia={skladOkno.batch.internalBatchNo} wolne={bezEtykietyLoty}
+        <SkladSlupkaOkno netKg={skladOkno.netKg} partia={skladOkno.partia} wolne={bezEtykietyLoty} reszty={reszty}
           onZamknij={() => setSkladOkno(null)} onDrukuj={s => void drukujSlupek(skladOkno, s)} />
       )}
 
@@ -2291,7 +2333,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
               const zostalo = bezEtykietyLoty.find(l => l.lotNo === finishPrompt.batch.internalBatchNo)
               return zostalo && (
                 <p role="alert" className="px-4 py-3 text-base font-bold" style={{ borderRadius: 10, background: 'var(--ambSoft)', border: '1px solid var(--ambLine)', color: 'var(--amb)' }}>
-                  Zostało {fmtKg(zostalo.kg, 1)} kg mięsa bez etykiety. Dołóż je do pierwszego słupka z następnej partii.
+                  Zostało {fmtKg(zostalo.kg, 1)} kg mięsa bez etykiety. Muszą wejść do pierwszego słupka z następnej partii.
                 </p>
               )
             })()}
@@ -2889,7 +2931,9 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
               Tryb B/S — kafelki pokazują pobrania bez skóry
             </div>
           )}
-          {workerData.loading
+          {najpierwLaczony && !tileSt && !resumeId && !selWorker
+            ? <NajpierwLaczony partia={partiaSlupka} wolne={bezEtykietyLoty} reszty={reszty} onBrakReszty={zglosBrakReszty} />
+            : workerData.loading
             ? <div className="flex items-center justify-center h-full"><Spinner size={32} /></div>
             : (
               <div className={cn('flex-1 min-h-0 overflow-y-auto', guided && !selBatch && 'opacity-40 pointer-events-none')}
@@ -2949,10 +2993,10 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
               </div>
               <div className="min-w-0 flex-1">
                 <div className="font-extrabold leading-tight" style={{ fontSize: 'clamp(18px,1.7vw,24px)', color: bnReady ? 'var(--success)' : bnError ? 'var(--red)' : 'var(--ink)' }}>
-                  {bnTitle}
+                  {laczenieTeraz ? 'Zważ słupek łączony' : bnTitle}
                 </div>
                 <div className="text-[12px] font-semibold uppercase truncate mt-0.5" style={{ color: 'var(--mut)', letterSpacing: '.04em' }}>
-                  {bnHref}
+                  {laczenieTeraz ? 'wózek, pojemniki, etykieta po prawej' : bnHref}
                 </div>
               </div>
             </div>
@@ -3116,7 +3160,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
           )}
 
           {scale.available && !(tileSt && !weighKind) && !(fix && !autoMode) && (
-            <div className={cn('flex-shrink-0 p-3 flex flex-col gap-2.5', guided && !selBatch && !tileSt && 'opacity-40 pointer-events-none')}
+            <div className={cn('flex-shrink-0 p-3 flex flex-col gap-2.5', guided && !selBatch && !tileSt && !koniecZmiany && 'opacity-40 pointer-events-none')}
               style={{ borderRadius: 12, background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <span className="text-[10px] font-bold uppercase" style={{ color: 'var(--mut)', letterSpacing: '.1em' }}>
                 {guided && !selBatch && !tileSt ? 'Tara — najpierw wybierz partię' : 'Wózek'}
@@ -3411,7 +3455,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
                 )}
 
                 {/* Słupek mięsa: równo 200 kg, skład partii liczony z ważeń pracowników. */}
-                <SlupekPanel netKg={weighing.netKg} stable={scale.stable} partia={selBatch?.internalBatchNo ?? ''}
+                <SlupekPanel netKg={weighing.netKg} stable={scale.stable} partia={partiaSlupka} koniec={koniecZmiany}
                   wolne={bezEtykietyLoty} busy={quickBusy} zjedz={slupekStoi} onEtykieta={() => void handleSlupek()} />
                 </>)}
               </div>
@@ -3675,6 +3719,8 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
               <div role="alert" className="flex flex-col gap-3 px-4 py-4" style={{ borderRadius: 10, border: '1.5px solid var(--red)' }}>
                 <p className="text-base font-bold" style={{ color: 'var(--red)' }}>To mięso nie ma etykiety. Zważ je i wydrukuj etykietę przed końcem zmiany.</p>
                 <BezEtykiety wolne={bezEtykietyLoty} />
+                <button type="button" onClick={() => { setKoniecZmiany(true); setShiftModal(false) }}
+                  className="h-14 text-base font-bold" style={{ borderRadius: 10, background: 'var(--accent)', color: '#fff' }}>Zważ i wydrukuj etykietę</button>
               </div>
             )}
             <div className="flex gap-3">

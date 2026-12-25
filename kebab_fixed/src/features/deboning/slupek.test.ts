@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bezEtykiety, stanSlupka, tylkoZPartii, ulozSlupek, zmienKg } from './slupek'
+import { bezEtykiety, czasNaLaczony, resztyStarych, stanSlupka, tylkoZPartii, ulozSlupek, zmienKg } from './slupek'
 
 const L = (lotNo: string, kgBezEtykiety?: number, expiryDate = '2026-12-30') => ({ lotNo, kgBezEtykiety, expiryDate })
+const R = [{ lotNo: '900', kg: 50 }]
 const wolne = [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 296 }]
 
 describe('bezEtykiety', () => {
@@ -15,10 +16,10 @@ describe('bezEtykiety', () => {
 
 describe('ulozSlupek', () => {
   it('końcówka poprzedniej partii wchodzi pierwsza, resztę daje partia z ekranu', () => {
-    expect(ulozSlupek(200, '901', wolne)).toEqual({ lots: [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 150 }], brakKg: 0, kg: 200 })
+    expect(ulozSlupek(200, '901', wolne, R)).toEqual({ lots: [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 150 }], brakKg: 0, kg: 200 })
   })
   it('trzecia partia też wchodzi do składu', () => {
-    expect(ulozSlupek(200, '902', [...wolne.slice(0, 1), { lotNo: '901', kg: 100 }, { lotNo: '902', kg: 90 }])?.lots)
+    expect(ulozSlupek(200, '902', [...wolne.slice(0, 1), { lotNo: '901', kg: 100 }, { lotNo: '902', kg: 90 }], [...R, { lotNo: '901', kg: 100 }])?.lots)
       .toEqual([{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 100 }, { lotNo: '902', kg: 50 }])
   })
   it('nie miesza mięsa ze skórą i bez skóry', () => {
@@ -28,9 +29,9 @@ describe('ulozSlupek', () => {
     expect(ulozSlupek(200, '900', [{ lotNo: '900', kg: 182 }])?.brakKg).toBe(18)
   })
   it('do 2 kg różnicy między ważeniami a słupkiem nie blokuje: słupek dalej ma 200 kg', () => {
-    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 148 }]))
+    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 148 }], R))
       .toEqual({ lots: [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 150 }], brakKg: 0, kg: 200 })
-    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 147.9 }])?.brakKg).toBe(2.1)
+    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 147.9 }], R)?.brakKg).toBe(2.1)
   })
   it('bez partii albo wagi nie ma słupka', () => {
     expect(ulozSlupek(0, '901', wolne)).toBeNull()
@@ -44,11 +45,11 @@ describe('poprawka składu', () => {
     expect(tylkoZPartii(200, '900', wolne)?.brakKg).toBe(150)
   })
   it('zmiana kilogramów końcówki przelicza partię z ekranu, suma stoi', () => {
-    const s = ulozSlupek(200, '901', wolne)!
+    const s = ulozSlupek(200, '901', wolne, R)!
     expect(zmienKg(s, '900', -20, '901', wolne)?.lots).toEqual([{ lotNo: '900', kg: 30 }, { lotNo: '901', kg: 170 }])
   })
   it('nie da się wziąć więcej, niż zostało, ani mniej niż zero', () => {
-    const s = ulozSlupek(200, '901', wolne)!
+    const s = ulozSlupek(200, '901', wolne, R)!
     expect(zmienKg(s, '900', 10, '901', wolne)).toBeNull()
     expect(zmienKg(s, '900', -60, '901', wolne)).toBeNull()
   })
@@ -60,12 +61,32 @@ describe('stanSlupka: twarde 200 kg', () => {
     expect(stanSlupka(199.9, '901', wolne)).toBe('za-malo')
     expect(stanSlupka(200.1, '901', wolne)).toBe('za-duzo')
   })
-  it('mniej niż 200 kg wolno tylko wtedy, gdy to całe mięso bez etykiety', () => {
-    expect(stanSlupka(86, '901', [{ lotNo: '900', kg: 36 }, { lotNo: '901', kg: 50 }])).toBe('koncowka')
-    expect(stanSlupka(84.5, '901', [{ lotNo: '900', kg: 36 }, { lotNo: '901', kg: 50 }])).toBe('koncowka')
-    expect(stanSlupka(50, '901', [{ lotNo: '900', kg: 36 }, { lotNo: '901', kg: 50 }])).toBe('za-malo')
+  it('mniej niż 200 kg wolno tylko na koniec zmiany i tylko jako całe mięso', () => {
+    expect(stanSlupka(86, '901', [{ lotNo: '901', kg: 86 }])).toBe('za-malo')
+    expect(stanSlupka(86, '901', [{ lotNo: '900', kg: 36 }, { lotNo: '901', kg: 50 }], true)).toBe('koncowka')
+    expect(stanSlupka(84.5, '901', [{ lotNo: '900', kg: 36 }, { lotNo: '901', kg: 50 }], true)).toBe('koncowka')
+    expect(stanSlupka(50, '901', [{ lotNo: '900', kg: 36 }, { lotNo: '901', kg: 50 }], true)).toBe('za-malo')
   })
   it('bez partii albo z pustą wagą nie ma stanu', () => {
     expect(stanSlupka(200, '', wolne)).toBe('pusto'); expect(stanSlupka(0, '901', wolne)).toBe('pusto')
+  })
+})
+
+describe('reszta zakończonej partii musi wejść do następnego słupka', () => {
+  it('resztą jest mięso z partii, której nikt już nie rozbiera', () => {
+    expect(resztyStarych(wolne, ['901', '902'])).toEqual(R)
+    expect(resztyStarych(wolne, ['900', '901'])).toEqual([])
+    expect(resztyStarych([{ lotNo: '901-BS', kg: 30 }], ['901'])).toEqual([])
+    expect(resztyStarych(wolne, ['901'], ['900'])).toEqual([])
+  })
+  it('wymusza słupek, gdy z resztą starcza mięsa na 200 kg', () => {
+    expect(czasNaLaczony([R[0], { lotNo: '901', kg: 149 }], R)).toBe(false)
+    expect(czasNaLaczony([R[0], { lotNo: '901', kg: 150 }], R)).toBe(true)
+    expect(czasNaLaczony(wolne, [])).toBe(false)
+    expect(czasNaLaczony([{ lotNo: '900-BS', kg: 50 }, { lotNo: '901', kg: 296 }], [{ lotNo: '900-BS', kg: 50 }])).toBe(false)
+  })
+  it('partie rozbierane równolegle nie wchodzą do siebie same', () => {
+    expect(ulozSlupek(200, '901', wolne)?.lots).toEqual([{ lotNo: '901', kg: 200 }])
+    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 80 }, { lotNo: '901', kg: 120 }])?.lots).toEqual([{ lotNo: '901', kg: 120 }, { lotNo: '900', kg: 80 }])
   })
 })

@@ -188,6 +188,15 @@ def create_pallet(dto: MeatPalletCreate) -> Dict[str, Any]:
     return out
 
 
+def zglos_brak_reszty(dto, subject: str = "") -> Dict[str, Any]:
+    """Sprawdza kod serwisowy i zostawia ślad w dzienniku serwera."""
+    from app.services.take_settlement_service import require_service_code
+
+    require_service_code(dto.service_code)
+    logger.warning("meat_pallet.brak_reszty", extra={"lots": ", ".join(dto.lot_nos), "by": subject})
+    return {"ok": True}
+
+
 def get_pallet(pallet_no: str) -> Dict[str, Any]:
     """Paleta po numerze — do dodruku zgubionej etykiety i kontroli na masowni.
 

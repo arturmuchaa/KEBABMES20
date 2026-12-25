@@ -1,8 +1,12 @@
 """Ile mięsa z rozbioru leży bez etykiety słupka — także z partii zakończonej."""
-from app.db import execute, query_one
-from app.models.meat_pallets import MeatPalletCreate
-from app.services.meat_pallets_service import create_pallet
+import pytest
+from fastapi import HTTPException
+
+from app.db import execute
+from app.models.meat_pallets import BrakReszty, MeatPalletCreate
+from app.services.meat_pallets_service import create_pallet, zglos_brak_reszty
 from app.services import raw_batches_service as svc
+from app.services.take_settlement_service import _manager_code
 
 
 def _partia(nr, dala, stan, rozbior=True):
@@ -53,3 +57,9 @@ def test_slupek_zmasowany_zszedl_juz_ze_stanu(db):
 def test_mieso_spoza_rozbioru_nie_potrzebuje_etykiety(db):
     _partia("902", 300, 300, rozbior=False)
     assert _bez("902") is None
+
+
+def test_brak_reszty_wymaga_kodu_serwisowego(db):
+    with pytest.raises(HTTPException):
+        zglos_brak_reszty(BrakReszty(serviceCode="1", lotNos=["900"]))
+    assert zglos_brak_reszty(BrakReszty(serviceCode=_manager_code(), lotNos=["900"])) == {"ok": True}

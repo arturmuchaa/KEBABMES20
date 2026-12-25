@@ -1274,6 +1274,9 @@ export const meatPalletsApi = {
     lots: { lotNo: string; kg: number }[]
   }) =>
     patch<any>(`/meat-pallets/${encodeURIComponent(palletNo)}`, dto).then(mapMeatPallet),
+  /** Reszty starej partii nie ma na hali — wyjątek z kodem serwisowym. */
+  brakReszty: (serviceCode: string, lotNos: string[]) =>
+    post<{ ok: boolean }>('/meat-pallets/brak-reszty', { serviceCode, lotNos }),
   /** Zdejmij paletę zapisaną przez pomyłkę. MIĘKKO — ślad zostaje w bazie.
    *  Powód OBOWIĄZKOWY: paleta znika masowni z oczu. */
   usun: (palletNo: string, reason: string) =>

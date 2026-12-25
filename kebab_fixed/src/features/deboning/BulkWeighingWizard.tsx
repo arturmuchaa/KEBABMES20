@@ -57,7 +57,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10
 const wolneNaPalety = (m: MeatStock): number =>
   Number(m.kgBulkFree ?? m.kgAvailable ?? 0)
 
-export function BulkWeighingWizard({ scale, cartTares, operator, activeBatchNo, onClose }: {
+export function BulkWeighingWizard({ scale, cartTares, operator, activeBatchNo, reszta, onClose }: {
   scale: ScaleState
   /** Tary wózków z ustawień firmy — ta sama lista co przy rozbiorze. */
   cartTares: number[]
@@ -69,6 +69,9 @@ export function BulkWeighingWizard({ scale, cartTares, operator, activeBatchNo, 
    *  palecie. 24.08.2026 pojechała tak na masownię paleta z etykietą „485",
    *  choć ważono 503. */
   activeBatchNo?: string
+  /** Czeka reszta zakończonej partii: nowej palety nie zważymy, dopóki nie
+   *  wejdzie do słupka z ekranu głównego. Dodruk działa. */
+  reszta?: string
   onClose: () => void
 }) {
   const [phase, setPhase] = useState<Phase>('target')
@@ -353,8 +356,10 @@ export function BulkWeighingWizard({ scale, cartTares, operator, activeBatchNo, 
                 </div>
               </div>
             )}
+            {reszta && <div role="alert" className="px-5 py-4 text-lg font-bold" style={{ borderRadius: 12, background: '#FFFBF3', border: '1.5px solid #B45309', color: '#B45309' }}>
+              Najpierw słupek łączony z resztą: {reszta}. Zważ go na ekranie głównym.</div>}
             <div className="text-center font-extrabold text-2xl">Ile ma ważyć?</div>
-            <div className="grid grid-cols-3 gap-4">
+            <div className={`grid grid-cols-3 gap-4${reszta ? ' opacity-40' : ''}`}>
               {PALLET_TARGETS.map(t => {
                 // Partię wyczerpuje się CAŁYMI paletami; dopiero końcówkę wolno
                 // dobić z następnej. Stąd trzy stany kafelka, nie dwa.
@@ -363,7 +368,7 @@ export function BulkWeighingWizard({ scale, cartTares, operator, activeBatchNo, 
                 // cała mniejsza paleta, więc pytamy, czy na pewno łączymy.
                 const zablokowany = gate === 'blocked'
                 return (
-                  <button key={t.key} type="button"
+                  <button key={t.key} type="button" disabled={!!reszta}
                     data-testid={`bw-cel-${t.key}`}
                     data-gate={gate}
                     onClick={() => (zablokowany ? setPytanieOCel(t) : wybierzCel(t))}

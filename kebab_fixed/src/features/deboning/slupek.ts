@@ -58,23 +58,41 @@ function zlicz(netKg: number, partia: string, pula: LotPick[]): SkladSlupka {
   return { lots, brakKg: brak, kg: net }
 }
 
-/** Najpierw końcówki innych partii, na końcu partia z ekranu. */
-export function ulozSlupek(netKg: number, partia: string, wolne: readonly LotPick[]): SkladSlupka | null {
+const tenSamRodzaj = (l: LotPick, partia: string) => bezSkory(l.lotNo) === bezSkory(partia)
+
+/** Reszty partii, których ćwiartka jest już rozebrana. To one po cichu wchodziły
+ *  w nową partię, więc muszą wejść w całości do najbliższego słupka. */
+export function resztyStarych(wolne: readonly LotPick[], wRozbiorze: readonly string[], zwolnione: readonly string[] = []): LotPick[] {
+  return wolne.filter(l => !wRozbiorze.includes(l.lotNo.replace(/-BS$/i, '')) && !zwolnione.includes(l.lotNo))
+}
+
+/** Reszta czeka, a mięsa starcza już na pełny słupek: pora go zrobić, zanim
+ *  kolejny pracownik zważy mięso. */
+export function czasNaLaczony(wolne: readonly LotPick[], reszty: readonly LotPick[]): boolean {
+  return reszty.some(r => r1(wolne.filter(l => tenSamRodzaj(l, r.lotNo)).reduce((s, l) => s + l.kg, 0)) >= CEL_SLUPKA_KG)
+}
+
+/** Kolejność: reszty zakończonych partii, partia z ekranu, dopiero potem inne
+ *  partie rozbierane równolegle (tylko gdy z ekranowej nie starcza). */
+export function ulozSlupek(netKg: number, partia: string, wolne: readonly LotPick[], reszty: readonly LotPick[] = []): SkladSlupka | null {
   if (!partia || !(netKg > 0)) return null
-  const inne = wolne.filter(l => l.lotNo !== partia && bezSkory(l.lotNo) === bezSkory(partia))
-  return zlicz(netKg, partia, [...inne, ...wolne.filter(l => l.lotNo === partia)])
+  const jestReszta = (l: LotPick) => l.lotNo !== partia && reszty.some(r => r.lotNo === l.lotNo)
+  const pula = wolne.filter(l => tenSamRodzaj(l, partia))
+  return zlicz(netKg, partia, [...pula.filter(jestReszta), ...pula.filter(l => l.lotNo === partia),
+    ...pula.filter(l => l.lotNo !== partia && !jestReszta(l))])
 }
 
 export type StanSlupka = 'pusto' | 'za-malo' | 'rowno' | 'za-duzo' | 'koncowka'
 
-/** Co stoi na wadze wobec pełnego słupka. Mniej niż 200 kg dostaje etykietę
- *  tylko wtedy, gdy nie ma już mięsa, którym dałoby się słupek dopełnić. */
-export function stanSlupka(netKg: number, partia: string, wolne: readonly LotPick[]): StanSlupka {
+/** Co stoi na wadze wobec pełnego słupka. Mniej niż 200 kg dostaje etykietę tylko
+ *  na koniec zmiany i tylko jako całe mięso, które zostało. */
+export function stanSlupka(netKg: number, partia: string, wolne: readonly LotPick[], koniec = false): StanSlupka {
   const net = r1(netKg)
   if (!partia || net <= 0) return 'pusto'
   if (net === CEL_SLUPKA_KG) return 'rowno'
   if (net > CEL_SLUPKA_KG) return 'za-duzo'
-  const razem = r1(wolne.filter(l => bezSkory(l.lotNo) === bezSkory(partia)).reduce((s, l) => s + l.kg, 0))
+  if (!koniec) return 'za-malo'
+  const razem = r1(wolne.filter(l => tenSamRodzaj(l, partia)).reduce((s, l) => s + l.kg, 0))
   return razem > 0 && Math.abs(razem - net) <= LUZ_PARTII_KG + 1e-6 ? 'koncowka' : 'za-malo'
 }
 

@@ -53,3 +53,12 @@ class MeatPalletUpdate(BaseModel):
     containers: int = Field(0, ge=0)
     reason: str = Field(..., min_length=3)
     lots: List[MeatPalletLotIn] = Field(..., min_length=1)
+
+
+class BrakReszty(BaseModel):
+    """POST /api/meat-pallets/brak-reszty — wyjątek od słupka łączonego."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    service_code: str = Field("", alias="serviceCode", max_length=20)
+    lot_nos: List[str] = Field(..., alias="lotNos", min_length=1, max_length=20)

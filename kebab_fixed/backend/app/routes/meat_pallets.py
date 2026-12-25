@@ -4,7 +4,7 @@ Zapis NIE rusza stanu magazynowego: mięso jest na stanie od rozbioru.
 """
 from fastapi import APIRouter, Query, Request
 
-from app.models.meat_pallets import MeatPalletCreate, MeatPalletUpdate
+from app.models.meat_pallets import BrakReszty, MeatPalletCreate, MeatPalletUpdate
 from app.services import meat_pallets_service as svc
 
 router = APIRouter(prefix="/api/meat-pallets", tags=["meat-pallets"])
@@ -14,6 +14,13 @@ router = APIRouter(prefix="/api/meat-pallets", tags=["meat-pallets"])
 def create_pallet(dto: MeatPalletCreate):
     """Zapisz skompletowaną paletę / wózek i zwróć ją z nadanym numerem."""
     return svc.create_pallet(dto)
+
+
+@router.post("/brak-reszty")
+def brak_reszty(dto: BrakReszty, request: Request):
+    """Reszty starej partii nie ma na hali: rozbiór pracuje dalej bez słupka
+    łączonego. Wymaga kodu serwisowego; mięso zostaje widoczne jako bez etykiety."""
+    return svc.zglos_brak_reszty(dto, _subject_of(request))
 
 
 @router.get("")

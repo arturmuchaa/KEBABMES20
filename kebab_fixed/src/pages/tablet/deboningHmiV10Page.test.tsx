@@ -170,6 +170,19 @@ describe('okablowanie ekranu rozbioru', () => {
     )
   }, 12000)
 
+  it('reszta zakończonej partii: najpierw słupek łączony, dopiero potem pracownicy', async () => {
+    stan.lots = [lot('503', 650, 50), lot('504', 1185, 167)]
+    await pokazEkran()
+    fireEvent.click(screen.getByText('504'))
+    const t = (await screen.findByRole('alert', { name: 'Najpierw słupek łączony' })).textContent
+    expect(t).toContain('Partia 503reszta, całość50,0 kg')
+    expect(t).toContain('150,0 kg')
+    expect(screen.queryByText('DAWID')).toBeNull()
+    fireEvent.click(await screen.findByText(/Ważenie zbiorcze/i))
+    await screen.findByTestId('kreator-palet')
+    expect(zlapane.bulk.reszta).toBe('partia 503, 50,0 kg')
+  })
+
   it('kreator ubocznych dostaje partię Z DATĄ WAŻNOŚCI, nie sklejkę', async () => {
     stan.pending = [{
       rawBatchId: 'b-503', rawBatchNo: '503', backsDone: true, bonesDone: true,
