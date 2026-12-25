@@ -32,8 +32,8 @@ export function PodpisPrzyjecia({ odmowa, onPodpis, onZamknij }: {
     <div role="dialog" aria-modal="true" aria-label="Podpis przyjmującego" className="fixed inset-0 z-40 grid place-items-center p-6" style={{ background: 'rgba(15,23,42,.45)' }}>
       <div className="flex max-h-full w-full max-w-[860px] flex-col gap-5 overflow-y-auto rounded-2xl p-7" style={{ background: 'var(--bg)' }}>
         <div>
-          <h2 className="text-[28px] font-extrabold">{odmowa ? 'Kto odmawia przyjęcia?' : 'Kto przyjmuje towar?'}</h2>
-          <p className="text-[16px]" style={{ color: 'var(--mut)' }}>Wybierz siebie i wpisz swój PIN. Podpis trafi na kartę przyjęcia 1.1.1.</p>
+          <h2 className="text-[28px] font-extrabold leading-tight">{odmowa ? 'Kto odmawia przyjęcia?' : 'Kto przyjmuje towar?'}</h2>
+          <p className="mt-1.5 text-[16px]" style={{ color: 'var(--mut)' }}>Wybierz siebie i wpisz swój PIN. Podpis trafi na kartę przyjęcia 1.1.1.</p>
         </div>
         <div className="flex gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-3" role="group" aria-label="Osoby">
