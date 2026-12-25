@@ -18,5 +18,5 @@ export function DokumentyZamowienia({ o }: { o: Order }) {
   return <section className="t-p" aria-label="Dokumenty"><h2>Dokumenty{papiery.length > 0 && <small>{papiery.length}</small>}</h2>
     {papiery.length ? <Paczka papiery={papiery} nazwa={`${o.client.name} ${o.no}`} onOtworz={setOtwarty} />
       : <p className="t-czeka">{res.data ? 'Do tego zamówienia nie wystawiono dokumentów w PROTRIMIE' : res.error ? 'Nie udało się pobrać dokumentów' : 'Wczytuję dokumenty…'}</p>}
-    {otwarty && <PodgladPdf tytul={`${otwarty.etykieta} ${otwarty.numer}`} url={otwarty.url} plik={otwarty.plik} onClose={() => setOtwarty(null)} />}</section>
+    {otwarty && <PodgladPdf tytul={otwarty.numer.startsWith('W') ? otwarty.numer : `${otwarty.etykieta} ${otwarty.numer}`} url={otwarty.url} plik={otwarty.plik} onClose={() => setOtwarty(null)} />}</section>
 }

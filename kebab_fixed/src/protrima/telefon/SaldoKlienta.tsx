@@ -53,7 +53,7 @@ export function SaldoKlienta({ id }: { id: string }) {
 
 function Dokument({ d, ks, w, wszystkie, onOtworz }: { d: Dok; ks: Ksiega; w: string; wszystkie: boolean; onOtworz: (p: Papier) => void }) {
   const st = etykietaStanu(d.stan), nr = d.otwarcie ? 'Saldo otwarcia' : numerZSeria(d.numer, ks)
-  const tresc = <><span><b>{nr}</b><small>{wszystkie ? `${dataPl(d.data)}, ` : d.termin ? `termin ${dataPl(d.termin)}, ` : ''}<span className={st.ton === 'late' ? 'zle' : ''}>{st.tekst.replace(' · ', ', ')}</span></small></span>
+  const tresc = <><span><b>{nr}</b><small>{wszystkie ? `${dataPl(d.data)}, ${/^(za |dziś|jutro)/.test(st.tekst) ? 'termin ' : ''}` : d.termin ? `termin ${dataPl(d.termin)}, ` : ''}<span className={st.ton === 'late' ? 'zle' : ''}>{st.tekst.replace(' · ', ', ')}</span></small></span>
     <span className="r"><b>{d.bezKwoty ? 'bez kwoty' : wszystkie ? kwota(d.kwota, w) : kwotaDlugu(d.zostalo, w)}</b>{!wszystkie && d.zaplacono > 0.004 && <small>z {kwota(d.kwota, w)}</small>}{wszystkie && d.zostalo > 0.004 && d.zaplacono > 0.004 && <small>zostało {kwota(d.zostalo, w)}</small>}</span></>
   const p = d.pdf
   if (!p) return <div className="t-w">{tresc}</div>
