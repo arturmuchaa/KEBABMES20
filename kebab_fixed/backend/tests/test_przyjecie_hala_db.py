@@ -11,14 +11,22 @@ from app.models.reception_checks import PrzyjecieHalaIn, ReceptionCheckIn
 from app.services import przyjecie_hala_service as svc
 from app.services.reception_checks_service import get_check, save_check
 from app.services.receptions_service import list_receptions
+from app.services.signatures_service import sign, signatures_for
 from app.utils.ids import now_iso
+from app.utils.passwords import hash_secret
 
 DANE = {"visual": "bz", "tempChamber": 2.5, "tempMeat": 0, "kgMatch": "bz", "verdict": "K",
-        "cntE2": 398, "cntH1": 10, "retE2": 300, "retH1": 8}
+        "retE2": 300, "retH1": 8, "workerId": "w-mag", "pin": "4321"}
 
 
 def _dto(**k):
     return PrzyjecieHalaIn.model_validate({**DANE, **k})
+
+
+def _osoba(wid="w-mag", wykonal=True):
+    execute("INSERT INTO workers (id, name, full_name, role, active, pin_hash, can_sign_performed, can_sign_checked) "
+            "VALUES (%s,%s,'Jan Testowy','WORKER',true,%s,%s,true)", (wid, wid, hash_secret("4321"), wykonal))
+    execute("INSERT INTO signature_samples (worker_id, png, created_at) VALUES (%s,'data:image/png;base64,AA',%s)", (wid, now_iso()))
 
 
 def _dostawa(rid="rec-h1", dni=0, status="active", created=None):
@@ -58,35 +66,52 @@ def test_dostawa_sprzed_wlaczenia_nie_mruga(db):
         execute("DELETE FROM app_settings WHERE key=%s", (svc.PROG_KEY,))
 
 
-def test_przyjecie_zapisuje_haccp_i_policzone_bez_ruszania_stanu_i_salda(db):
+def test_przyjecie_zapisuje_haccp_puste_i_podpis_bez_ruszania_stanu_i_salda(db):
+    _osoba()
     rid = _dostawa()
     przed = query_all("SELECT kg_received, kg_available, containers_count FROM raw_batches")
-    out = svc.przyjmij(rid, _dto(), "Magazyn")
-    assert out["hall"]["cntE2"] == 398 and out["hall"]["docE2"] == 400 and out["hall"]["retE2"] == 300
+    out = svc.przyjmij(rid, _dto())
+    assert (out["hall"]["retE2"], out["hall"]["acceptedBy"], out["hall"]["checked"]) == (300, "Jan Testowy", False)
     k = get_check(rid)
     assert (k["tempMeat"], k["tempChamber"], k["status"]) == (0.0, 2.5, "komplet")
+    p, = signatures_for("reception_check", rid)
+    assert (p["role"], p["signerName"], p["active"]) == ("wykonal", "Jan Testowy", True)
     assert query_all("SELECT kg_received, kg_available, containers_count FROM raw_batches") == przed
     assert query_one("SELECT count(*) AS n FROM container_movements")["n"] == 0
-    stan = svc.lista()
-    assert stan["czekaja"] == [] and stan["przyjete"][0]["hall"]["acceptedBy"] == "Magazyn"
+    assert svc.lista()["czekaja"] == []
+    sign("reception_check", rid, "sprawdzil", "w-mag", "4321")            # biuro zatwierdza
+    assert svc.lista()["przyjete"][0]["hall"]["checked"]
+
+
+def test_zly_pin_i_brak_uprawnienia_nic_nie_zapisuja(db):
+    _osoba(); _osoba("w-bez", wykonal=False)
+    rid = _dostawa()
+    for zmiana in ({"pin": "0000"}, {"workerId": "w-bez"}):
+        with pytest.raises(HTTPException) as e:
+            svc.przyjmij(rid, _dto(**zmiana))
+        assert e.value.status_code == 403
+    assert get_check(rid)["status"] == "brak" and len(svc.lista()["czekaja"]) == 1
+    assert [o["id"] for o in svc.osoby()] == ["w-mag"]
 
 
 def test_drugi_panel_nie_nadpisuje_temperatur(db):
+    _osoba()
     rid = _dostawa()
-    svc.przyjmij(rid, _dto(), "A")
+    svc.przyjmij(rid, _dto())
     with pytest.raises(HTTPException) as e:
-        svc.przyjmij(rid, _dto(tempMeat=3.9), "B")
+        svc.przyjmij(rid, _dto(tempMeat=3.9))
     assert e.value.status_code == 409 and get_check(rid)["tempMeat"] == 0.0
 
 
 def test_niezgodnosc_wymaga_opisu_a_anulowanej_nie_da_sie_przyjac(db):
+    _osoba()
     rid = _dostawa()
     with pytest.raises(HTTPException) as e:
-        svc.przyjmij(rid, _dto(verdict="N"), "A")
+        svc.przyjmij(rid, _dto(verdict="N"))
     assert e.value.status_code == 422
-    assert svc.przyjmij(rid, _dto(verdict="N", ncAction="Zwrot do dostawcy"), "A")["hall"]["verdict"] == "N"
+    assert svc.przyjmij(rid, _dto(verdict="N", ncAction="Zwrot do dostawcy"))["hall"]["verdict"] == "N"
     with pytest.raises(HTTPException) as e:
-        svc.przyjmij(_dostawa("rec-an", status="cancelled"), _dto(), "A")
+        svc.przyjmij(_dostawa("rec-an", status="cancelled"), _dto())
     assert e.value.status_code == 409
 
 
@@ -96,10 +121,10 @@ def test_bez_temperatury_nie_ma_przyjecia():
 
 
 def test_biuro_widzi_na_liscie_kto_przyjal_i_co_czeka(db):
-    _dostawa("rec-a"); _dostawa("rec-b")
-    svc.przyjmij("rec-a", _dto(), "Magazyn")
+    _osoba(); _dostawa("rec-a"); _dostawa("rec-b")
+    svc.przyjmij("rec-a", _dto())
     w = {r["id"]: r for r in list_receptions()}
-    assert w["rec-a"]["hall"]["cntE2"] == 398 and not w["rec-a"]["hallPending"]
+    assert w["rec-a"]["hall"]["retE2"] == 300 and not w["rec-a"]["hallPending"]
     assert w["rec-b"]["hall"] is None and w["rec-b"]["hallPending"]
 
 

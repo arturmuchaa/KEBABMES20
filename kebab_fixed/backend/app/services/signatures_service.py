@@ -196,13 +196,9 @@ def nazwa_na_dokument(w: Dict[str, Any]) -> str:
 
 
 # ── Akt podpisania ──────────────────────────────────────────────────
-def sign(doc_type: str, doc_id: str, role: str,
-         worker_id: str, pin: str) -> Dict[str, Any]:
-    _rola_na_kolumne(role)
-    if doc_type not in OBSLUGIWANE_DOKUMENTY:
-        raise HTTPException(422, "Nieobsługiwany typ dokumentu")
-    kolumna = ROLE_KOLUMNA[role]
-
+def podpisujacy(role: str, worker_id: str, pin: str) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    """Pracownik i jego wzór, gdy WOLNO mu podpisać w tej roli i podał swój PIN."""
+    kolumna = _rola_na_kolumne(role)
     w = _pracownik(worker_id)
     # Uprawnienie sprawdzamy PRZED PIN-em: filtr listy w interfejsie nie jest
     # kontrolą dostępu, a odmowa nie może zależeć od tego, czy ktoś zna PIN.
@@ -212,7 +208,20 @@ def sign(doc_type: str, doc_id: str, role: str,
     if not wzor:
         raise HTTPException(400, "Pracownik nie ma wzoru podpisu")
     _sprawdz_pin(w, pin)
+    return w, wzor
 
+
+def sign(doc_type: str, doc_id: str, role: str,
+         worker_id: str, pin: str) -> Dict[str, Any]:
+    _rola_na_kolumne(role)
+    if doc_type not in OBSLUGIWANE_DOKUMENTY:
+        raise HTTPException(422, "Nieobsługiwany typ dokumentu")
+    return zloz(doc_type, doc_id, role, *podpisujacy(role, worker_id, pin))
+
+
+def zloz(doc_type: str, doc_id: str, role: str,
+         w: Dict[str, Any], wzor: Dict[str, Any]) -> Dict[str, Any]:
+    """Zapis podpisu osoby sprawdzonej przez `podpisujacy`."""
     h = current_hash(doc_id, doc_type)
     # Podpis pod NIEAKTUALNĄ treścią nie ma sensu — najpierw sprzątamy,
     # inaczej indeks częściowy odrzuciłby drugi aktywny podpis tej roli.
@@ -222,7 +231,7 @@ def sign(doc_type: str, doc_id: str, role: str,
              (id, doc_type, doc_id, role, worker_id, signer_name, png,
               content_hash, signed_at)
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (cuid(), doc_type, doc_id, role, worker_id, nazwa_na_dokument(w),
+        (cuid(), doc_type, doc_id, role, w["id"], nazwa_na_dokument(w),
          wzor["png"], h, now_iso()),
     )
     return {"docType": doc_type, "docId": doc_id, "role": role,

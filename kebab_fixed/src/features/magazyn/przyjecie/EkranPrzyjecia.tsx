@@ -1,16 +1,18 @@
 /**
  * Przyjęcie dostawy na magazynie (właściciel 25.12.2026): biuro wpisuje dostawę z dokumentów kierowcy,
- * magazyn widzi, co przyjechało, liczy pojemniki i palety, mierzy temperatury i przyjmuje towar.
+ * magazyn widzi, co przyjechało, mierzy temperatury i podpisuje przyjęcie („Wykonał” na karcie 1.1.1).
+ * „Sprawdził” podpisuje biuro. Bez liczenia przywiezionych pojemników — decyzja właściciela.
  *
- * Lewa strona — co ma być wg dokumentów. Prawa — co zmierzył i policzył człowiek. Pola policzone są
- * PUSTE: podpowiedziana liczba zamieniłaby liczenie w klikanie „dalej”.
+ * „Komora” to komora ładunkowa AUTA dostawcy: karta stawia ją obok książki mycia pojazdu, a nasza
+ * chłodnia ma własną kartę temperatur.
  */
 import { useEffect, useState } from 'react'
 import { magazynApi, type DostawaHala } from '@/lib/api'
 import { NumPad } from '@/features/masownia/components/NumPad'
 import { KlawiaturaHmi } from '../KlawiaturaHmi'
+import { PodpisPrzyjecia } from './PodpisPrzyjecia'
 import {
-  czegoBrakuje, czyTemperatura, doZapisu, forma, liczba, nazwaInnych, polaDostawy, poprawnyWpis, progDostawy, pustySzkic, wymagaOpisu,
+  czegoBrakuje, czyTemperatura, doZapisu, forma, liczba, nazwaInnych, POLA, poprawnyWpis, progDostawy, pustySzkic, wymagaOpisu,
   type PoleLiczby, type Szkic,
 } from './model'
 
@@ -69,7 +71,7 @@ function Pusto({ przyjete }: { przyjete: DostawaHala[] }) {
             <div key={x.id} className="flex flex-wrap items-center gap-x-8 gap-y-1 px-6 py-4 text-[17px]" style={{ borderTop: i ? '1px solid var(--lineSoft)' : undefined }}>
               <span className="min-w-[260px] flex-1"><b className="block text-[20px]">{x.supplier}</b><span style={{ color: 'var(--mut)' }}>Przyjęcie {x.no}</span></span>
               <span className="hmi-v10-mono font-bold">{kgPl(x.kg)} kg</span>
-              <span>pojemniki <b>{h.cntE2}</b>, palety <b>{h.cntH1}</b></span>
+              <span>podpis: <b>{h.acceptedBy}</b></span>
               <span>oddano pustych <b>{h.retE2}</b> i palet <b>{h.retH1}</b></span>
               <b style={{ color: h.verdict === 'K' ? '#166534' : 'var(--red)' }}>{h.verdict === 'K' ? 'Przyjęta' : 'Odmowa'} o {godzina(h.acceptedAt)}</b>
             </div>
@@ -82,55 +84,46 @@ function Pusto({ przyjete }: { przyjete: DostawaHala[] }) {
 
 function Dostawa({ d, onGotowe, onZmiana }: { d: DostawaHala; onGotowe: (t: string) => Promise<void>; onZmiana: () => Promise<void> | void }) {
   const [s, setS] = useState<Szkic>(() => szkice.get(d.id) ?? pustySzkic())
-  const pola = polaDostawy(d)
-  const [pole, setPole] = useState<PoleLiczby>(() => pola.find(p => s.pola[p] === '') ?? 'cntE2')
+  const [pole, setPole] = useState<PoleLiczby>(() => POLA.find(p => s.pola[p] === '') ?? 'tempMeat')
   const [odmowa, setOdmowa] = useState(false)
   const [klawiatura, setKlawiatura] = useState(false)
-  const [zapisuje, setZapisuje] = useState(false)
-  const [blad, setBlad] = useState('')
+  const [podpis, setPodpis] = useState(false)
   useEffect(() => { szkice.set(d.id, s) }, [d.id, s])
 
   const prog = progDostawy(d)
   const brak = czegoBrakuje(d, s, odmowa)
-  const wpisz = (t: string) => { if (poprawnyWpis(pole, t)) { setBlad(''); setS(x => ({ ...x, pola: { ...x.pola, [pole]: t } })) } }
-  const nastepne = pola[pola.indexOf(pole) + 1]
+  const wpisz = (t: string) => { if (poprawnyWpis(pole, t)) { setS(x => ({ ...x, pola: { ...x.pola, [pole]: t } })) } }
+  const nastepne = POLA[POLA.indexOf(pole) + 1]
 
-  async function zapisz() {
-    if (brak || zapisuje) return
-    setZapisuje(true); setBlad('')
+  /** Rzuca przy błędzie — okno podpisu zostaje i pokazuje, co poszło nie tak (np. zły PIN). */
+  async function zapisz(workerId: string, pin: string) {
     try {
-      await magazynApi.przyjmij(d.id, doZapisu(d, s, odmowa))
-      szkice.delete(d.id)
-      await onGotowe(odmowa ? `Zapisano odmowę przyjęcia: ${d.supplier}. Zadzwoń do biura.` : `Dostawa przyjęta: ${d.supplier}, ${kgPl(d.kg)} kg.`)
-    } catch (e) {
-      setBlad(e instanceof Error ? e.message : 'Nie zapisano. Spróbuj jeszcze raz.')
-      setZapisuje(false)
-      void onZmiana()
-    }
+      await magazynApi.przyjmij(d.id, { ...doZapisu(d, s, odmowa), workerId, pin })
+    } catch (e) { void onZmiana(); throw e }
+    szkice.delete(d.id)
+    await onGotowe(odmowa ? `Zapisano odmowę przyjęcia: ${d.supplier}. Zadzwoń do biura.` : `Dostawa przyjęta i podpisana: ${d.supplier}, ${kgPl(d.kg)} kg.`)
   }
 
-  const rysujPole = ({ p, nazwa, wzor, jednostka }: { p: PoleLiczby; nazwa: string; wzor?: number; jednostka?: string }) => {
+  const rysujPole = ({ p, nazwa, jednostka }: { p: PoleLiczby; nazwa: string; jednostka?: string }) => {
     const n = liczba(s.pola[p])
     const temp = czyTemperatura(p)
-    const zle = n !== null && (temp ? n > prog.maxC : wzor !== undefined && n !== wzor)
+    const zle = temp && n !== null && n > prog.maxC
     const wybrane = pole === p
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <button type="button" aria-pressed={wybrane} aria-label={nazwa} onClick={() => setPole(p)}
           className="flex min-h-[82px] w-full flex-col justify-center rounded-xl px-4 text-left"
-          style={{ background: zle ? (temp ? 'var(--redSoft)' : 'var(--ambSoft)') : 'var(--panel)',
-            border: `2px solid ${wybrane ? 'var(--accent)' : zle ? (temp ? 'var(--red)' : 'var(--ambLine)') : 'var(--line)'}`,
+          style={{ background: zle ? 'var(--redSoft)' : 'var(--panel)',
+            border: `2px solid ${wybrane ? 'var(--accent)' : zle ? 'var(--red)' : 'var(--line)'}`,
             boxShadow: wybrane ? '0 0 0 3px var(--accentSoft)' : undefined }}>
           <span className="text-[14px] font-semibold" style={{ color: 'var(--mut)' }}>{nazwa}</span>
           <span className="hmi-v10-mono text-[30px] font-bold leading-tight" data-testid={`pole-${p}`}
-            style={{ color: zle ? (temp ? 'var(--red)' : 'var(--amb)') : 'var(--ink)' }}>
+            style={{ color: zle ? 'var(--red)' : 'var(--ink)' }}>
             {s.pola[p].replace('-', '−') || '—'}{jednostka && s.pola[p] ? <small className="text-[17px]"> {jednostka}</small> : null}
           </span>
         </button>
-        <span className="min-h-[20px] px-1 text-[14px] font-semibold" style={{ color: zle ? (temp ? 'var(--red)' : 'var(--amb)') : 'var(--mut)' }}>
-          {temp ? (zle ? `Za ciepło, norma ${prog.opis}` : `Norma ${prog.opis}`)
-            : wzor === undefined ? ''
-            : n === null || n === wzor ? `W dokumentach ${wzor}` : `W dokumentach ${wzor}, ${n > wzor ? 'za dużo' : 'brakuje'} ${Math.abs(n - wzor)}`}
+        <span className="min-h-[20px] px-1 text-[14px] font-semibold" style={{ color: zle ? 'var(--red)' : 'var(--mut)' }}>
+          {temp ? (zle ? `Za ciepło, norma ${prog.opis}` : `Norma ${prog.opis}`) : ''}
         </span>
       </div>
     )
@@ -139,7 +132,7 @@ function Dostawa({ d, onGotowe, onZmiana }: { d: DostawaHala; onGotowe: (t: stri
     <div className="flex items-center gap-3" role="group" aria-label={nazwa}>
       <span className="min-w-0 flex-1 text-[16px] font-semibold">{nazwa}</span>
       {([['bz', tak], ['N', nie]] as const).map(([v, t]) => (
-        <button key={v} type="button" aria-pressed={wartosc === v} onClick={() => { setBlad(''); onZmien(v) }}
+        <button key={v} type="button" aria-pressed={wartosc === v} onClick={() => onZmien(v)}
           className="min-h-[52px] w-[148px] rounded-xl px-3 text-[16px] font-bold"
           style={{ background: wartosc !== v ? 'var(--panel)' : v === 'bz' ? 'var(--success)' : 'var(--red)', color: wartosc === v ? '#fff' : 'var(--ink)',
             border: `1.5px solid ${wartosc !== v ? 'var(--line)' : v === 'bz' ? 'var(--success)' : 'var(--red)'}` }}>{t}</button>
@@ -198,11 +191,8 @@ function Dostawa({ d, onGotowe, onZmiana }: { d: DostawaHala; onGotowe: (t: stri
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1">
         <div className="flex flex-wrap gap-5">
           <div className="flex min-w-[400px] flex-1 flex-col gap-2.5">
-            <h3 className="text-[18px] font-extrabold">Policz, co przyjechało</h3>
-            <div className="flex gap-3">{rysujPole({ p: 'cntE2', nazwa: 'Pojemniki', wzor: d.containers })}{rysujPole({ p: 'cntH1', nazwa: 'Palety H1', wzor: d.palletsH1 })}
-              {d.palletsOther ? rysujPole({ p: 'cntOther', nazwa: nazwaInnych(d.otherKind), wzor: d.palletsOther }) : null}</div>
             <h3 className="text-[18px] font-extrabold">Zmierz temperaturę <span className="text-[14px] font-semibold" style={{ color: 'var(--mut)' }}>najwyższy odczyt</span></h3>
-            <div className="flex gap-3">{rysujPole({ p: 'tempMeat', nazwa: 'Mięso', jednostka: '°C' })}{rysujPole({ p: 'tempChamber', nazwa: 'Chłodnia auta', jednostka: '°C' })}</div>
+            <div className="flex gap-3">{rysujPole({ p: 'tempMeat', nazwa: 'Mięso', jednostka: '°C' })}{rysujPole({ p: 'tempChamber', nazwa: 'Komora auta', jednostka: '°C' })}</div>
             <h3 className="text-[18px] font-extrabold">Puste oddane kierowcy</h3>
             <div className="flex gap-3">{rysujPole({ p: 'retE2', nazwa: 'Pojemniki' })}{rysujPole({ p: 'retH1', nazwa: 'Palety H1' })}</div>
           </div>
@@ -225,17 +215,17 @@ function Dostawa({ d, onGotowe, onZmiana }: { d: DostawaHala; onGotowe: (t: stri
             {s.opis ? <><b>Opis:</b> {s.opis}</> : <b style={{ color: 'var(--red)' }}>{odmowa ? 'Wpisz powód odmowy' : 'Opisz, co jest nie tak'}</b>}</button> : null}
         </div>
         </div>
-        {blad ? <div role="alert" className="rounded-xl px-4 py-3 text-[17px] font-bold" style={{ background: 'var(--redSoft)', border: '1.5px solid var(--red)', color: 'var(--red)' }}>{blad}</div> : null}
         <div className="flex shrink-0 items-stretch gap-3">
           <button type="button" onClick={() => setOdmowa(!odmowa)} className="min-h-[72px] rounded-2xl px-6 text-[17px] font-bold"
             style={{ background: 'var(--panel)', border: `1.5px solid ${odmowa ? 'var(--line)' : 'var(--redLine)'}`, color: odmowa ? 'var(--ink)' : 'var(--red)' }}>
             {odmowa ? 'Wróć do przyjęcia' : 'Odmów przyjęcia'}</button>
-          <button type="button" disabled={!!brak || zapisuje} onClick={() => void zapisz()} className="min-h-[72px] flex-1 rounded-2xl px-6 text-[22px] font-extrabold"
-            style={brak || zapisuje ? { background: 'var(--lineSoft)', color: 'var(--mut)', border: '1.5px solid var(--line)' }
+          <button type="button" disabled={!!brak} onClick={() => setPodpis(true)} className="min-h-[72px] flex-1 rounded-2xl px-6 text-[22px] font-extrabold"
+            style={brak ? { background: 'var(--lineSoft)', color: 'var(--mut)', border: '1.5px solid var(--line)' }
               : { background: odmowa ? 'var(--red)' : 'var(--success)', color: '#fff' }}>
-            {zapisuje ? 'Zapisuję…' : brak ?? (odmowa ? 'Zapisz odmowę przyjęcia' : 'Przyjmij dostawę')}</button>
+            {brak ?? (odmowa ? 'Podpisz odmowę przyjęcia' : 'Przyjmij i podpisz')}</button>
         </div>
       </section>
+      {podpis ? <PodpisPrzyjecia odmowa={odmowa} onZamknij={() => setPodpis(false)} onPodpis={zapisz} /> : null}
       {klawiatura ? <KlawiaturaHmi label={odmowa ? 'Powód odmowy' : 'Co jest nie tak'} value={s.opis} onAccept={t => setS(x => ({ ...x, opis: t }))} onClose={() => setKlawiatura(false)} /> : null}
     </div>
   )

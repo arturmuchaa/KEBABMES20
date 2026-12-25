@@ -3,7 +3,7 @@ import { OTHER_CARRIER_KINDS } from '@/lib/containers'
 import { progPrzyjecia, type ProgTemperatury } from '@/features/raw-batches/storageState'
 import type { DostawaHala } from '@/lib/api'
 
-export type PoleLiczby = 'cntE2' | 'cntH1' | 'cntOther' | 'tempMeat' | 'tempChamber' | 'retE2' | 'retH1'
+export type PoleLiczby = 'tempMeat' | 'tempChamber' | 'retE2' | 'retH1'
 export interface Szkic {
   /** Liczby żyją jako TEKST pola: „2,” i „-” to poprawne stany wpisywania. */
   pola: Record<PoleLiczby, string>
@@ -12,7 +12,7 @@ export interface Szkic {
   opis: string
 }
 export const pustySzkic = (): Szkic => ({
-  pola: { cntE2: '', cntH1: '', cntOther: '', tempMeat: '', tempChamber: '', retE2: '', retH1: '' },
+  pola: { tempMeat: '', tempChamber: '', retE2: '', retH1: '' },
   visual: null, kgMatch: null, opis: '',
 })
 
@@ -31,9 +31,7 @@ export const poprawnyWpis = (p: PoleLiczby, t: string) =>
 
 export const nazwaInnych = (kind: string | null) => OTHER_CARRIER_KINDS.find(k => k.value === kind)?.label ?? 'Inne palety'
 
-export function polaDostawy(d: DostawaHala): PoleLiczby[] {
-  return ['cntE2', 'cntH1', ...(d.palletsOther ? ['cntOther' as const] : []), 'tempMeat', 'tempChamber', 'retE2', 'retH1']
-}
+export const POLA: PoleLiczby[] = ['tempMeat', 'tempChamber', 'retE2', 'retH1']
 
 /** Najostrzejszy próg wśród numerów dostawy — jedno auto, jeden pomiar. */
 export function progDostawy(d: DostawaHala): ProgTemperatury {
@@ -49,11 +47,8 @@ export function zaCiepla(d: DostawaHala, s: Szkic): boolean {
 export const wymagaOpisu = (d: DostawaHala, s: Szkic) => s.visual === 'N' || s.kgMatch === 'N' || zaCiepla(d, s)
 
 export function czegoBrakuje(d: DostawaHala, s: Szkic, odmowa: boolean): string | null {
-  if (liczba(s.pola.cntE2) === null) return 'Wpisz, ile przyjechało pojemników'
-  if (liczba(s.pola.cntH1) === null) return 'Wpisz, ile przyjechało palet'
-  if (d.palletsOther && liczba(s.pola.cntOther) === null) return `Wpisz liczbę: ${nazwaInnych(d.otherKind)}`
   if (liczba(s.pola.tempMeat) === null) return 'Zmierz temperaturę mięsa'
-  if (liczba(s.pola.tempChamber) === null) return 'Zmierz temperaturę w chłodni auta'
+  if (liczba(s.pola.tempChamber) === null) return 'Zmierz temperaturę komory auta'
   if (!s.visual) return 'Oceń auto i wygląd towaru'
   if (!s.kgMatch) return 'Zaznacz, czy towar zgadza się z dokumentami'
   if ((odmowa || wymagaOpisu(d, s)) && !s.opis.trim()) return 'Opisz, co jest nie tak'
@@ -64,7 +59,7 @@ export function doZapisu(d: DostawaHala, s: Szkic, odmowa: boolean) {
   const n = (p: PoleLiczby) => liczba(s.pola[p])
   const zOpisem = odmowa || wymagaOpisu(d, s)
   return {
-    cntE2: n('cntE2'), cntH1: n('cntH1'), cntOther: n('cntOther') ?? 0, retE2: n('retE2') ?? 0, retH1: n('retH1') ?? 0,
+    retE2: n('retE2') ?? 0, retH1: n('retH1') ?? 0,
     tempMeat: n('tempMeat'), tempChamber: n('tempChamber'), visual: s.visual, kgMatch: s.kgMatch, verdict: odmowa ? 'N' : 'K',
     notes: '', ncDescription: zOpisem ? s.opis.trim() : '', ncAction: zOpisem ? (odmowa ? 'Odmowa przyjęcia' : 'Przyjęto warunkowo') : '',
     ncAt: zOpisem ? new Date().toISOString() : null,

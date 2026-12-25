@@ -132,9 +132,14 @@ def przyjecia():
     return przyjecie_hala_service.lista()
 
 
+@router.get("/przyjecia/osoby")
+def przyjecia_osoby():
+    return przyjecie_hala_service.osoby()
+
+
 @router.post("/przyjecia/{reception_id}")
-def przyjmij_dostawe(reception_id: str, body: PrzyjecieHalaIn, request: Request):
-    return przyjecie_hala_service.przyjmij(reception_id, body, _operator(request))
+def przyjmij_dostawe(reception_id: str, body: PrzyjecieHalaIn):
+    return przyjecie_hala_service.przyjmij(reception_id, body)
 
 
 # ── Ważenie pełnego kartonu przy wjeździe do mroźni (29.09.2026) ───────────

@@ -3,7 +3,7 @@
  * Ekran startowy kiosku magazynu — menu czynności i nawigacja.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react'
 
 const stan = vi.hoisted(() => ({
   podsumowanie: null as any,
@@ -26,6 +26,7 @@ const stan = vi.hoisted(() => ({
 vi.mock('@/lib/api', () => ({
   magazynApi: {
     przyjecia: () => Promise.resolve({ czekaja: stan.czekaja, przyjete: [] }),
+    przyjeciaOsoby: () => Promise.resolve([{ id: 'w1', name: 'Jan Testowy' }, { id: 'w2', name: 'Ola Testowa' }]),
     przyjmij: (...a: unknown[]) => stan.przyjmij(...a),
     podsumowanie: () => Promise.resolve(stan.podsumowanie),
     pakowanie: async () => {
@@ -140,7 +141,7 @@ describe('kiosk magazynu — menu czynności', () => {
     expect(stan.gong).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByText('Wydanie').closest('button')!)
     fireEvent.click(await screen.findByTestId('pasek-dostawy'))
-    expect(await screen.findByText('Policz, co przyjechało')).toBeTruthy()
+    expect(await screen.findByText('Puste oddane kierowcy')).toBeTruthy()
     expect(screen.queryByTestId('pasek-dostawy')).toBeNull()
   })
 
@@ -151,17 +152,22 @@ describe('kiosk magazynu — menu czynności', () => {
     fireEvent.click(screen.getByText('Przyjęcie').closest('button')!)
     expect(await screen.findByText('112819')).toBeTruthy()
     const klik = (n: string) => fireEvent.click(screen.getByRole('button', { name: n }))
-    expect((screen.getByRole('button', { name: 'Wpisz, ile przyjechało pojemników' }) as HTMLButtonElement).disabled).toBe(true)
-    for (const c of '398') klik(c)
-    expect(screen.getByText('W dokumentach 400, brakuje 2')).toBeTruthy()
-    klik('Następne pole'); klik('1'); klik('0')
-    klik('Następne pole'); klik('0')                                   // zero stopni to pomiar
+    expect((screen.getByRole('button', { name: 'Zmierz temperaturę mięsa' }) as HTMLButtonElement).disabled).toBe(true)
+    klik('0')                                                          // zero stopni to pomiar
     klik('Następne pole'); klik('2'); klik(','); klik('5')
     klik('Następne pole'); klik('3')
     klik('W porządku'); klik('Zgodny')
-    klik('Przyjmij dostawę')
-    await waitFor(() => expect(stan.przyjmij).toHaveBeenCalled())
-    expect(stan.przyjmij.mock.calls[0]).toMatchObject(['r1', { cntE2: 398, cntH1: 10, tempMeat: 0, tempChamber: 2.5, retE2: 3, retH1: 0, visual: 'bz', kgMatch: 'bz', verdict: 'K', ncAction: '' }])
+    klik('Przyjmij i podpisz')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ola Testowa' }))
+    stan.przyjmij.mockRejectedValueOnce(new Error('Nieprawidłowy PIN'))
+    const okno = within(screen.getByRole('dialog'))
+    const pin = (c: string) => { for (const x of c) fireEvent.click(okno.getByRole('button', { name: x })) }
+    pin('0,9'); klik('Podpisz przyjęcie')
+    expect(await screen.findByText('Nieprawidłowy PIN')).toBeTruthy()  // pomiary zostają
+    pin('0123'); klik('Podpisz przyjęcie')
+    await waitFor(() => expect(stan.przyjmij).toHaveBeenCalledTimes(2))
+    expect(stan.przyjmij.mock.calls[0][1].pin).toBe('09')
+    expect(stan.przyjmij.mock.calls[1]).toMatchObject(['r1', { workerId: 'w2', pin: '0123', tempMeat: 0, tempChamber: 2.5, retE2: 3, retH1: 0, visual: 'bz', kgMatch: 'bz', verdict: 'K', ncAction: '' }])
   })
 
   it('za ciepłe mięso i odmowa wymagają opisu', async () => {
@@ -169,12 +175,12 @@ describe('kiosk magazynu — menu czynności', () => {
     render(<MagazynHmiPage />)
     await screen.findByText('dostawa czeka')
     fireEvent.click(screen.getByText('Przyjęcie').closest('button')!)
-    await screen.findByText('Policz, co przyjechało')
+    await screen.findByText('Puste oddane kierowcy')
     const klik = (n: string) => fireEvent.click(screen.getByRole('button', { name: n }))
-    klik('1'); klik('Następne pole'); klik('1'); klik('Następne pole'); klik('7'); klik('Następne pole'); klik('2')
+    klik('7'); klik('Następne pole'); klik('2')
     klik('W porządku'); klik('Zgodny')
     expect(screen.getByText('Za ciepło, norma ≤ +4 °C')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Przyjmij dostawę' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Przyjmij i podpisz' })).toBeNull()
     klik('Odmów przyjęcia')
     expect(screen.getByText('Wpisz powód odmowy')).toBeTruthy()
   })

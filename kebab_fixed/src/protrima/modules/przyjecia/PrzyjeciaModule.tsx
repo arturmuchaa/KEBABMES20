@@ -10,7 +10,7 @@ import { kg, num, fmtDate } from '../../data/model'
 import { ile } from '../../data/tekst'
 import { dataZApi } from '../../data/mapuj'
 import {
-  getSurowe, mapaMiesa, roznicePoliczone, mapujPrzyjecie, mapujRodzaje, roznicaKg, stanHaccp, dniDo,
+  getSurowe, mapaMiesa, mapujPrzyjecie, mapujRodzaje, roznicaKg, stanHaccp, dniDo,
   type Przyjecie, type StanHaccp,
 } from '../../data/przyjecia'
 import { FlagIcon } from '../../ui/Glyphs'
@@ -81,7 +81,7 @@ export function PrzyjeciaModule({ cmd, active, setCtx, setCmds }: { cmd?: { n: n
     if (h?.ponadProg) { flags.push('Temperatura ponad próg'); level = 'crit' }
     if (h?.niezgodnosc) { flags.push('Niezgodność w kontroli HACCP'); level = level ?? 'warn' }
     if (p.hala?.verdict === 'N' && !p.cancelled) { flags.push('Magazyn odmówił przyjęcia tej dostawy'); level = 'crit' }
-    if (p.hala && roznicePoliczone(p.hala).length) { flags.push(...roznicePoliczone(p.hala)); level = level ?? 'warn' }
+    if (p.hala && !p.hala.checked && !p.cancelled) { flags.push('Czeka na podpis „Sprawdził” z biura'); level = level ?? 'warn' }
     if (p.czekaNaMagazyn) { flags.push('Czeka na przyjęcie na magazynie'); level = level ?? 'info' }
     // Dopóki dostawa czeka na magazyn, brak pomiarów nie jest zaniedbaniem.
     else if (!p.cancelled && h && h.status !== 'komplet') { flags.push(h.status === 'brak' ? 'Brak kontroli HACCP' : 'Kontrola HACCP niepełna'); level = level ?? 'warn' }
@@ -485,7 +485,6 @@ function PrzyjecieDetail({ r, tab, onTab, maxed, onMax, onClose, onHaccpSaved, o
                 </dl> : <p className="muted">{h ? 'Brak wpisu kontroli HACCP dla tej dostawy.' : `Brak kontroli w systemie dla tej dostawy (sprzed wdrożenia kontroli albo starsza niż ${DNI_HACCP} dni) — obowiązuje karta papierowa 1.1.1.`}</p>}
                 {p.hala && <dl className="kv" style={{ marginTop: 8 }}>
                   <dt>Przyjął</dt><dd>{p.hala.acceptedBy || 'magazyn'}, {new Date(p.hala.acceptedAt).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</dd>
-                  <dt>Policzono</dt><dd>{num(p.hala.cntE2)} poj., {num(p.hala.cntH1)} palet H1{p.hala.docOther || p.hala.cntOther ? `, ${num(p.hala.cntOther)} innych` : ''}</dd>
                   <dt>Oddano pustych</dt><dd>{num(p.hala.retE2)} poj., {num(p.hala.retH1)} palet H1</dd>
                 </dl>}
                 {p.notes && <p style={{ marginTop: 8 }}>{p.notes}</p>}

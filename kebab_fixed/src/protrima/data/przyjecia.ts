@@ -105,12 +105,6 @@ export interface Przyjecie {
   stan: 'w_obiegu' | 'rozliczona' | 'anulowana'
 }
 
-/** Czym to, co policzył magazyn, różni się od dokumentów (z chwili przyjęcia). */
-export function roznicePoliczone(h: PrzyjecieHala): string[] {
-  return ([['Pojemniki', h.cntE2, h.docE2], ['Palety H1', h.cntH1, h.docH1], ['Inne palety', h.cntOther, h.docOther]] as const)
-    .filter(([, jest, wg]) => jest !== wg).map(([n, jest, wg]) => `${n}: magazyn policzył ${jest}, w dokumentach ${wg}`)
-}
-
 /** Materiały z /raw-batches/material-types (kategoria do progu temperatury). */
 export interface Rodzaj { id: string; name: string; requiresDeboning: boolean; category: string; receivable: boolean }
 

@@ -1672,23 +1672,13 @@ _DDL: list[str] = [
 
     # ── Przyjęcie dostawy na magazynie (HMI, właściciel 25.12.2026) ──
     #
-    # Kto i kiedy przyjął towar, ile pojemników i palet NAPRAWDĘ policzył oraz
-    # ile pustych oddał kierowcy. `doc_*` to KOPIA liczb z dokumentów z chwili
-    # przyjęcia: późniejsza poprawka biura nie może zatrzeć różnicy.
-    # Temperatury i ocena idą do `reception_checks` (karta 1.1.1).
+    # Kto i kiedy przyjął towar oraz ile pustych pojemników i palet oddał kierowcy.
+    # Temperatury i ocena idą do `reception_checks`, podpis do `document_signatures`.
     """CREATE TABLE IF NOT EXISTS reception_hall (
         reception_id   TEXT PRIMARY KEY REFERENCES receptions(id) ON DELETE CASCADE,
         accepted_at    TIMESTAMPTZ NOT NULL,
         accepted_by    TEXT NOT NULL DEFAULT '',
         verdict        TEXT NOT NULL,
-        doc_kg         NUMERIC(12,3) NOT NULL DEFAULT 0,
-        doc_e2         INTEGER NOT NULL DEFAULT 0,
-        doc_h1         INTEGER NOT NULL DEFAULT 0,
-        doc_other      INTEGER NOT NULL DEFAULT 0,
-        other_kind     TEXT,
-        cnt_e2         INTEGER NOT NULL,
-        cnt_h1         INTEGER NOT NULL,
-        cnt_other      INTEGER NOT NULL DEFAULT 0,
         ret_e2         INTEGER NOT NULL DEFAULT 0,
         ret_h1         INTEGER NOT NULL DEFAULT 0
     )""",

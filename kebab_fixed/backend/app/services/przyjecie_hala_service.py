@@ -1,13 +1,13 @@
 """Przyjęcie dostawy na magazynie (HMI) — właściciel 25.12.2026.
 
 Biuro wpisuje dostawę z dokumentów kierowcy, magazyn dostaje sygnał, widzi co
-przyjechało, liczy pojemniki i palety, mierzy temperatury i przyjmuje towar.
+przyjechało, mierzy temperatury, przyjmuje towar i podpisuje kartę 1.1.1
+(„Wykonał”). Podpis „Sprawdził” składa biuro.
 
 Zasady:
   * temperatury i ocena trafiają do `reception_checks` — ta sama karta 1.1.1,
     którą dotąd uzupełniało biuro; drugi zapis tych samych liczb by się rozjechał;
-  * hala NICZEGO nie zmienia w dokumencie, stanie surowca ani saldzie nośników:
-    różnicę widzi biuro i to ono poprawia dostawę;
+  * hala NICZEGO nie zmienia w dokumencie, stanie surowca ani saldzie nośników;
   * brak przyjęcia na hali nie blokuje rozbioru (dostawa o 6 rano nie czeka).
 """
 from typing import Any, Dict, List
@@ -18,6 +18,7 @@ from app.db import cx_execute_returning, query_all, query_one, transaction
 from app.logging_config import get_logger
 from app.models.reception_checks import PrzyjecieHalaIn
 from app.services import reception_checks_service as kontrola
+from app.services import signatures_service as podpisy
 from app.utils.ids import now_iso
 
 logger = get_logger(__name__)
@@ -58,11 +59,8 @@ def _czekajace() -> List[Dict[str, Any]]:
 def _hala_dto(h: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "acceptedAt": h["accepted_at"].isoformat(), "acceptedBy": h["accepted_by"],
-        "verdict": h["verdict"], "otherKind": h["other_kind"], "docKg": float(h["doc_kg"]),
-        **{k: int(h[s]) for k, s in (
-            ("docE2", "doc_e2"), ("docH1", "doc_h1"), ("docOther", "doc_other"),
-            ("cntE2", "cnt_e2"), ("cntH1", "cnt_h1"), ("cntOther", "cnt_other"),
-            ("retE2", "ret_e2"), ("retH1", "ret_h1"))},
+        "verdict": h["verdict"], "retE2": int(h["ret_e2"]), "retH1": int(h["ret_h1"]),
+        "checked": h["checked"],
     }
 
 
@@ -116,7 +114,10 @@ def dolacz_hale(dostawy: List[Dict[str, Any]], czeka: bool = True) -> List[Dict[
     if not dostawy:
         return dostawy
     hala = {h["reception_id"]: _hala_dto(h) for h in query_all(
-        "SELECT * FROM reception_hall WHERE reception_id = ANY(%s)", ([d["id"] for d in dostawy],))}
+        """SELECT h.*, EXISTS (SELECT 1 FROM document_signatures s WHERE s.doc_type='reception_check'
+                                  AND s.doc_id = h.reception_id AND s.role='sprawdzil'
+                                  AND s.superseded_at IS NULL) AS checked
+             FROM reception_hall h WHERE h.reception_id = ANY(%s)""", ([d["id"] for d in dostawy],))}
     czekaja = {r["id"] for r in _czekajace()} if czeka else set()
     for d in dostawy:
         d["hall"] = hala.get(d["id"])
@@ -124,7 +125,12 @@ def dolacz_hale(dostawy: List[Dict[str, Any]], czeka: bool = True) -> List[Dict[
     return dostawy
 
 
-def przyjmij(reception_id: str, dto: PrzyjecieHalaIn, kto: str) -> Dict[str, Any]:
+def osoby() -> List[Dict[str, Any]]:
+    """Kto może podpisać przyjęcie: ta sama lista co „Wykonał” w biurze."""
+    return [{"id": o["id"], "name": o["documentName"]} for o in podpisy.eligible("wykonal")]
+
+
+def przyjmij(reception_id: str, dto: PrzyjecieHalaIn) -> Dict[str, Any]:
     if "N" in (dto.visual, dto.kg_match, dto.verdict) and not dto.nc_action.strip():
         raise HTTPException(422, "Opisz, co jest nie tak i co zrobiono z towarem")
     rec = query_one("SELECT * FROM receptions WHERE id=%s", (reception_id,))
@@ -133,22 +139,24 @@ def przyjmij(reception_id: str, dto: PrzyjecieHalaIn, kto: str) -> Dict[str, Any
     d = _dostawa(rec)
     if not d["batches"]:
         raise HTTPException(409, "Biuro anulowało tę dostawę")
+    if query_one("SELECT 1 AS x FROM reception_hall WHERE reception_id=%s", (reception_id,)):
+        raise HTTPException(409, "Ta dostawa jest już przyjęta")
+    # PIN przed zapisem: pomyłka nie może zostawić dostawy przyjętej bez podpisu.
+    osoba, wzor = podpisy.podpisujacy("wykonal", dto.worker_id, dto.pin)
     with transaction() as conn:
         # Najpierw wiersz hali: drugi panel przegrywa na kluczu głównym i nie
         # nadpisuje temperatur, które ktoś już zmierzył.
         nowy = cx_execute_returning(
             conn,
             """INSERT INTO reception_hall
-                 (reception_id, accepted_at, accepted_by, verdict, doc_kg, doc_e2, doc_h1, doc_other,
-                  other_kind, cnt_e2, cnt_h1, cnt_other, ret_e2, ret_h1)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                 (reception_id, accepted_at, accepted_by, verdict, ret_e2, ret_h1)
+               VALUES (%s,%s,%s,%s,%s,%s)
                ON CONFLICT (reception_id) DO NOTHING RETURNING reception_id""",
-            (reception_id, now_iso(), kto, dto.verdict, d["kg"], d["containers"], d["palletsH1"],
-             d["palletsOther"], d["otherKind"], dto.cnt_e2, dto.cnt_h1, dto.cnt_other,
-             dto.ret_e2, dto.ret_h1))
+            (reception_id, now_iso(), podpisy.nazwa_na_dokument(osoba), dto.verdict, dto.ret_e2, dto.ret_h1))
         if not nowy:
             raise HTTPException(409, "Ta dostawa jest już przyjęta")
         kontrola.zapisz_cx(conn, reception_id, dto)
     kontrola.po_zapisie(reception_id)
+    podpisy.zloz("reception_check", reception_id, "wykonal", osoba, wzor)
     logger.info("reception.hall_accepted", extra={"reception_no": d["no"], "verdict": dto.verdict})
     return dolacz_hale([d], czeka=False)[0]
