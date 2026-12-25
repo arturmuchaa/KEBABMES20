@@ -45,6 +45,14 @@ describe('WzDocumentView — tabelka salda', () => {
     expect(container.textContent).not.toMatch(/77|zapłat|gotówk/i)
   })
 
+  it('wersja dla weterynarii: pozycja zbiorcza pokazuje partie wszystkich wag', () => {
+    const l = { ...DOC.lines[0], stock_type: 'fg', nazwa_zbiorcza: 'Kebab mrożony kurczak' }
+    const { container } = render(<WzDocumentView bezCen doc={{ ...DOC, wydruk: { tryb: 'zbiorczo', nazwy: [] }, lines: [
+      { ...l, name: 'KEBAB A 15kg', kg_per_unit: 15, batch_no: '031226 951' }, { ...l, name: 'KEBAB A 30kg', kg_per_unit: 30, batch_no: '041226 952' }] }} />)
+    expect(container.textContent).toContain('031226 951')
+    expect(container.textContent).toContain('041226 952')
+  })
+
   it('szkic nie dostaje odcinka', () => {
     render(<WzDocumentView doc={DOC} draft />)
     expect(screen.queryByTestId('blok-salda-wz')).toBeNull()

@@ -277,11 +277,13 @@ function NazwaPozycji({ n, dwujezyczna }: { n: string; dwujezyczna: boolean }) {
 }
 
 /** „221226 901” albo „221226 901 (18 szt.), 231226 904 (12 szt.)” — partie wyrobu z tej pozycji wydruku. */
-function partiePozycji(lines: WzLine[], l: { klucz: string; kg_per_unit?: number | null }) {
+function partiePozycji(lines: WzLine[], l: { klucz: string; kg_per_unit?: number | null; zbiorcza?: boolean }) {
   const ile = new Map<string, number>()
   for (const x of lines) {
-    if (x.stock_type !== 'fg' || !x.batch_no || Number(x.kg_per_unit ?? 0) !== Number(l.kg_per_unit ?? 0)
-      || nazwaBezWagi(bezPowtorzonychSlow(x.name), x.kg_per_unit) !== l.klucz) continue
+    if (x.stock_type !== 'fg' || !x.batch_no) continue
+    // Pozycja zbiorcza łączy kilka wag pod nazwą z faktury, więc wagi nie porównujemy.
+    if (l.zbiorcza ? (x.invoice_name || x.nazwa_zbiorcza) !== l.klucz
+      : Number(x.kg_per_unit ?? 0) !== Number(l.kg_per_unit ?? 0) || nazwaBezWagi(bezPowtorzonychSlow(x.name), x.kg_per_unit) !== l.klucz) continue
     ile.set(x.batch_no, (ile.get(x.batch_no) ?? 0) + Number(x.qty))
   }
   return [...ile].map(([b, q]) => (ile.size > 1 ? `${b}\u00a0(${fmtKg3(q)}\u00a0szt.)` : b)).join(', ')
