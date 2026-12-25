@@ -55,4 +55,4 @@ def test_filet_ma_tylko_przyjete_i_stan_a_nierozbierana_cwiartka_puste_uzyski(db
 
 
 def test_adres_istnieje():
-    assert "/api/deboning/partie" in {r.path for r in app.routes}
+    assert "/api/deboning/partie" in app.openapi()["paths"]
