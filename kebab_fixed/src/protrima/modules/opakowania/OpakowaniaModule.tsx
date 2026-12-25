@@ -99,7 +99,7 @@ export function OpakowaniaModule({ active, setCtx, setCmds }: { active: boolean;
                 <td className="op-co">{d.cancelledAt ? <span className="muted">cofnięta</span> : <>{d.decision === 'N' && <span className="tag crit">odmowa</span>} {b.length ? <span className="warn-ink">brakuje: {b.join('; ')}</span> : d.decision !== 'N' && 'kompletna'}</>}</td></tr> })}
             </tbody></table>
           : <table className="tbl" role="grid" aria-label={GRUPY.find(g => g.key === tab)!.label}>
-            <thead><tr><th>Nazwa</th><th className="num">Na stanie</th><th>Starczy</th><th className="num">Zużycie w 4 tygodnie</th>{przypr && <th>Najbliższy termin</th>}{!waska && <th>Ostatnia dostawa</th>}</tr></thead>
+            <thead><tr><th>Nazwa</th><th className="num">Na stanie</th><th>Wystarczy</th><th className="num">Zużycie w 4 tygodnie</th>{przypr && <th>Najbliższy termin</th>}{!waska && <th>Ostatnia dostawa</th>}</tr></thead>
             <tbody>
               {laduje && <SzkieletWierszy kolumny={kol} wiersze={6} />}{blad && pusto(PUSTY, blad)}
               {stan && !blad && !pozycje.length && pusto(q ? 'Nic nie pasuje' : 'Lista jest pusta', q ? 'Zmień wyszukiwanie.' : 'Dodaj towar przyciskiem „Nowy towar”.')}

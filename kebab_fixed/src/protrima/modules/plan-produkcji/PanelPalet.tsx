@@ -57,7 +57,7 @@ export function PanelPalet({ palety, wybrana, sklad, nazwyPlanow, biezacyPlanId,
     <div className="pp-panel" data-testid="panel-palet">
       <div className="pp-panel-akcje">
         <button className="btn sm" disabled={tylkoPodglad || !wybrana} onClick={onPodpowiedz}
-          data-tip="Końcówki najpierw, potem palety leżące najdłużej — aż starczy na całą pozycję"><Wand2 size={14} />Podpowiedz palety</button>
+          data-tip="Końcówki najpierw, potem palety leżące najdłużej — aż wystarczy na całą pozycję"><Wand2 size={14} />Podpowiedz palety</button>
         <button className="btn sm" disabled={tylkoPodglad || !zaznaczone.length || !jednaReceptura}
           data-tip={zaznaczone.length && !jednaReceptura ? 'Końcówki różnych receptur nie idą do jednej sztuki' : 'Zaznacz końcówki ptaszkiem — powstanie pozycja z ich sumy (sztuki PM)'}
           onClick={() => { onZKoncowek(zaznaczone.map(p => p.id)); setKoncowki([]) }}>
