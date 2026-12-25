@@ -51,6 +51,17 @@ describe('WzDocumentView — dopisek dokumentu wewnętrznego (seria WM)', () => 
     expect(screen.queryByText(/WZ — Wydanie/)).toBeNull()
   })
 
+  it('WM wg wzoru 1: zamówienie, auto, partie pod nazwą i trzy podpisy; WZ bez zmian (właściciel 25.12.2026)', () => {
+    const fg = (name: string, w: number, qty: number, batch_no: string) => ({ name, qty, unit: 'szt', price: null, value: null, kg_per_unit: w, total_kg: w * qty, batch_no, stock_type: 'fg' as const })
+    const lines = [fg('KEBAB TAVUK BEYAZ', 20, 18, '221226 901'), fg('KEBAB TAVUK BEYAZ', 20, 12, '231226 904'), fg('KEBAB TAVUK BEYAZ', 40, 10, '221226 901')]
+    const { unmount } = render(<WzDocumentView doc={{ ...DOC, lines, doc_series: 'WM', number: 'WM/1/09/26', order_no: 'TEST/Z/1/09/26', vehicle_plate: 'TEST 123' }} />)
+    expect(screen.getAllByTestId('wm-partia').map(x => x.textContent!.replace(/\u00a0/g, ' ')).sort()).toEqual(['Partia 221226 901', 'Partia 221226 901 (18 szt.), 231226 904 (12 szt.)'])
+    expect(screen.getByTestId('druk-dane').textContent).toBe('Data wydania10.09.2026ZamówienieTEST/Z/1/09/26AutoTEST 123')
+    expect(['wystawiajacy', 'kierowca', 'odbiorca'].map(x => screen.getByTestId(`pole-podpisu-${x}`).nextSibling!.textContent)).toEqual(['Wydał z magazynu', 'Kierowca', 'Odebrał: data, podpis'])
+    unmount(); render(<WzDocumentView doc={{ ...DOC, lines, doc_series: 'WZ' }} />)
+    expect(screen.queryByTestId('wm-partia')).toBeNull(); expect(screen.queryByTestId('pole-podpisu-kierowca')).toBeNull()
+  })
+
   it('WM przy CALOSCI na fakture dopisku NIE ma — nie ukrywa niczego', () => {
     // Przypadek FUDI z 22.09: 150 zamowione, 150 na fakture, 0 poza.
     render(<WzDocumentView doc={{ ...DOC, doc_series: 'WM', number: 'WM/9/09/26',

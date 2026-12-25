@@ -3604,6 +3604,8 @@ export interface WzDoc {
    *  Tylko wtedy wydruk niesie pasek „nie wydawać klientowi" — przy całości
    *  na fakturę WM nie ukrywa niczego i można go dać klientowi. */
   ukrywa_czesc_poza_faktura?: boolean
+  /** Tylko WM: numer zamówienia i auto na wydruku. */
+  order_no?: string | null
   loading_status?: 'potwierdzony' | 'rozjazd' | null  // weryfikacja przy załadunku
   loading_diff?: WzLoadingDiff[] | null
   vehicle_plate?: string | null

@@ -56,3 +56,16 @@ def test_zwykly_WZ_nigdy_nie_niesie_paska(db):
     _dok("wz1", "WZ/40/09/26", "WZ")
 
     assert get_wz("wz1")["ukrywa_czesc_poza_faktura"] is False
+
+
+def test_WM_niesie_numer_zamowienia_na_wydruk(db):
+    """Wzór wydruku WM wybrany 25.12.2026 pokazuje zamówienie; WZ go nie potrzebuje."""
+    execute("INSERT INTO client_orders (id, order_no, client_name) VALUES ('o1','TEST/Z/1/09/26','TEST') "
+            "ON CONFLICT (id) DO UPDATE SET order_no=EXCLUDED.order_no")
+    _dok("wm1", "WM/9/09/26", "WM", scope="calosc")
+    _dok("wz1", "WZ/40/09/26", "WZ")
+
+    assert get_wz("wm1")["order_no"] == "TEST/Z/1/09/26"
+    execute("UPDATE wz_documents SET source_id='brak' WHERE id='wm1'")
+    assert get_wz("wm1")["order_no"] is None
+    assert "order_no" not in get_wz("wz1")

@@ -2077,6 +2077,9 @@ def get_wz(wz_id: str) -> Dict[str, Any]:
     if not row:
         raise HTTPException(404, "Dokument WZ nie istnieje")
     row["ukrywa_czesc_poza_faktura"] = _ukrywa_czesc_poza_faktura(row)
+    if (row.get("doc_series") or "") == "WM" and row.get("source_type") == "order":
+        # Wydruk WM podaje zamówienie i auto (wzór 1, właściciel 25.12.2026).
+        row["order_no"] = (query_one("SELECT order_no FROM client_orders WHERE id=%s", (row.get("source_id"),)) or {}).get("order_no")
     from app.services.wz_wydruk import uzupelnij_do_wydruku
     uzupelnij_do_wydruku(row)
     return row

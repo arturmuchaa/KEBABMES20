@@ -7,6 +7,7 @@ import { WzDoc, WzLine, type WydrukWz } from '@/lib/api'
 import { fmtDatePl } from '@/lib/utils'
 import { buildHdiRows } from './hdiRows'
 import { pozycjeWydruku } from '@/features/wz/pozycjeWydruku'
+import { bezPowtorzonychSlow, nazwaBezWagi } from '@/features/wz/nazwaWyrobu'
 import { maVat, podsumowanieVat } from '@/features/wz/wzVat'
 
 /** Dane dokumentu do renderu — pełny WzDoc z API albo szkic z formularza
@@ -39,6 +40,9 @@ export type WzDocData = {
    *  o zaległości kontrahenta. Nieobecny na szkicu (dokument jeszcze
    *  nie istnieje), więc blok się wtedy nie rysuje. */
   id?: string
+  /** Tylko WM: numer zamówienia i auto (wzór 1, właściciel 25.12.2026). */
+  order_no?: string | null
+  vehicle_plate?: string | null
 }
 
 export function asWzDocData(doc: WzDoc): WzDocData { return doc }
@@ -62,14 +66,15 @@ const lineValue = (l: WzLine) => {
 // Arkusz A4 przy marginesie 5 mm (@page niżej) minus zapas na zaokrąglenia.
 const PAGE_H_PX = 287 /* mm */ / 25.4 * 96 - 8
 const PAGE_W_PX = 756
-const MIN_SCALE = 0.6   // niżej druk byłby nieczytelny — wtedy wolimy 2 strony
+const MIN_SCALE = 0.6   // niżej druk byłby nieczytelny — wtedy 2 strony w pełnym rozmiarze
+const MIN_SCALE_WM = 0.75   // WM czyta się na hali, więc szybciej przechodzi na drugą kartkę
 
 /** „Zmieść na jednej stronie": treść wyższa od A4 jest skalowana (jak „fit to
  *  page" w drukarce), a arkusz poszerzany o tyle samo, żeby dalej zajmował całą
  *  szerokość kartki. Wysokość zewnętrznego boksu ustawiamy na PRZESKALOWANĄ —
  *  inaczej Chrome dalej łamie stronę po nieskalowanym układzie i wypluwa
  *  pustą drugą kartkę. */
-function useFitOnePage(...deps: unknown[]) {
+function useFitOnePage(minSkala: number, ...deps: unknown[]) {
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -85,7 +90,9 @@ function useFitOnePage(...deps: unknown[]) {
     }
     ustaw(1)
     const naturalna = i.scrollHeight
-    if (naturalna > PAGE_H_PX + 1) ustaw(Math.max(MIN_SCALE, PAGE_H_PX / naturalna))
+    // Za długi na jedną kartkę zostaje w pełnym rozmiarze i łamie się na strony. Przycięcie
+    // skali do minimum ucinało dół: pozycje i podpisy znikały z wydruku (25.12.2026).
+    if (naturalna > PAGE_H_PX + 1 && PAGE_H_PX / naturalna >= minSkala) ustaw(PAGE_H_PX / naturalna)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
   return { outer, inner }
@@ -115,6 +122,10 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
   // (właściciel 24.12.2026); inna cena zostaje osobną pozycją.
   const mergedLines = pozycjeWydruku(doc.lines, doc.wydruk).wiersze
 
+  // WM: pod nazwą partie, a przy kilku — ile sztuk z każdej. Surowiec ma swoją tabelę partii niżej.
+  const partie = mergedLines.map(l => (wm ? partiePozycji(doc.lines, l) : ''))
+  const zPartiami = partie.some(Boolean)
+
   const maWageSzt = mergedLines.some(l => (l.kg_per_unit ?? 0) > 0)
   const pokazVat = doc.valued && maVat(doc.lines)
   const vat = podsumowanieVat(mergedLines)
@@ -142,7 +153,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
   const termin = saldo?.wz.pozycje.find(p => p.ten_dokument)?.termin
   const wystawiono = [doc.place, fmtDatePl(doc.issued_date)].filter(Boolean).join(', ')
   const gotowka = `${pl('d_gotowka')}${j === 'pl' ? '' : ` / ${obcy('d_gotowka', j)}`}`
-  const fit = useFitOnePage(doc, saldo)
+  const fit = useFitOnePage(wm ? MIN_SCALE_WM : MIN_SCALE, doc, saldo)
 
   return (
     <div className="wz mx-auto" style={{ width: PAGE_W_PX, background: '#fff', color: DRUK.tusz, fontFamily: KROJ_DRUKU, fontSize: '8.6pt', lineHeight: 1.4 }}>
@@ -164,10 +175,14 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
         <NaglowekDruku jezyk={j} strona="odbiorca" tytul={wm ? 'd_wm' : 'd_wz'} numer={doc.number || (draft ? '—' : '')}
           firma={doc.seller?.name ? { name: doc.seller.name, address: doc.seller.address, nip: doc.seller.nip } : null}
           klient={{ nazwa: doc.buyer_name || (draft ? '—' : ''), adres: doc.buyer_address ?? '', nip: doc.buyer_nip ?? '' }}
-          dane={[
+          dane={wm ? [
+            ['p_data', fmtDatePl(doc.release_date || doc.issued_date) || '—'],
+            ...(doc.order_no ? [['m_zamowienie', doc.order_no] as [Klucz, string]] : []),
+            ...(doc.vehicle_plate ? [['m_auto', doc.vehicle_plate] as [Klucz, string]] : []),
+          ] : [
             ['k_data_wyst', wystawiono || '—'], ['p_data', fmtDatePl(doc.release_date) || '—'],
             // Za WZ klient płaci zawsze gotówką (właściciel 24.12.2026); WM nie jest do zapłaty.
-            ...(wm ? [] : [['d_zaplata', gotowka] as [Klucz, string]]),
+            ['d_zaplata', gotowka],
             ...(termin ? [['d_termin', dataPl(termin)] as [Klucz, string]] : []),
           ]} />
 
@@ -175,7 +190,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
           <colgroup><col style={{ width: 28 }} /><col />{kolumny.map(([k, w]) => <col key={k} style={{ width: w }} />)}</colgroup>
           <thead><tr>
             <th style={{ ...th, ...lewa }}>{pl('s_lp')}</th>
-            <th style={{ ...th, ...lewa }}><Dw k="d_towar" j={j} pod /></th>
+            <th style={{ ...th, ...lewa }}><Dw k={zPartiami ? 'm_towar' : 'd_towar'} j={j} pod /></th>
             {kolumny.map(([k]) => <th key={k} style={th}><Dw k={k} j={j} pod /></th>)}
           </tr></thead>
           <tbody>
@@ -190,12 +205,13 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
                 d_vat: `${Number(l.vat_rate ?? 0)}%`, d_wartosc: zl(lineValue(l)),
               }
               return (
-                <tr key={i}>
+                <tr key={i} style={{ breakInside: 'avoid' }}>
                   <td style={{ ...kd, ...lewa, color: DRUK.szary }}>{i + 1}</td>
                   {/* Nazwa bez powtórzonego słowa (dokumenty sprzed poprawki mają
                       „KEBAB YAPRAK YAPRAK" w bazie) i bez wagi, która ma swoją kolumnę. */}
                   <td style={{ ...kd, ...lewa, whiteSpace: 'normal', textTransform: 'uppercase', fontWeight: 600, fontSize: '9pt' }}>
-                    <NazwaPozycji n={l.nazwa} dwujezyczna={l.zbiorcza} /></td>
+                    <NazwaPozycji n={l.nazwa} dwujezyczna={l.zbiorcza} />
+                    {partie[i] && <div data-testid="wm-partia" style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}><Dw k="m_partia" j={j} /> {partie[i]}</div>}</td>
                   {kolumny.map(([k]) => (
                     <td key={k} style={k === 'd_ilosc' || k === 'd_razem_kg' ? { ...kd, fontWeight: 600, fontSize: '9pt' } : kd}>{kom[k]}</td>
                   ))}
@@ -207,7 +223,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
             )}
           </tbody>
           {mergedLines.length > 0 && (
-            <tfoot><tr>
+            <tfoot style={{ display: 'table-row-group' }}><tr style={{ breakInside: 'avoid' }}>
               <td colSpan={2} style={{ ...suma, ...lewa }}><Dw k="razem" j={j} /></td>
               {kolumny.map(([k]) => (
                 <td key={k} style={suma}>{k === 'd_ilosc' ? sumaIlosci : k === 'd_razem_kg' ? `${fmtKg3(totalKg)}\u00a0kg` : k === 'd_wartosc' ? zl(totalValue) : ''}</td>
@@ -235,8 +251,9 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
       {saldo && <OdcinekWz z={saldo} j={j} />}
         {/* ── Miejsce na pieczątkę i podpis (właściciel 14.11.2026: więcej miejsca;
             25.12.2026: na samym dole, pod kwotami) ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10mm', padding: '0 40px 20px', breakInside: 'avoid', fontSize: '7.9pt' }}>
-          {([['wystawiajacy', 'd_wydal'], ['odbiorca', 'd_odebral']] as const).map(([id, k]) => (
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${wm ? 3 : 2}, 1fr)`, gap: wm ? '9mm' : '10mm', padding: '0 40px 20px', breakInside: 'avoid', fontSize: '7.9pt' }}>
+          {(wm ? [['wystawiajacy', 'm_wydal'], ['kierowca', 'p_kierowca'], ['odbiorca', 'm_odebral']] as const
+            : [['wystawiajacy', 'd_wydal'], ['odbiorca', 'd_odebral']] as const).map(([id, k]) => (
             <div key={id}>
               <div data-testid={`pole-podpisu-${id}`} style={{ height: 96 }} />
               <div style={{ borderTop: `0.75pt solid ${DRUK.liniaMocna}`, paddingTop: 5 }}><Dw k={k} j={j} pod /></div>
@@ -254,6 +271,17 @@ function NazwaPozycji({ n, dwujezyczna }: { n: string; dwujezyczna: boolean }) {
   if (!dwujezyczna) return <>{n}</>
   const [polska, ...reszta] = n.split(/\s*\/\s*(?=[A-Z])/)
   return <>{polska.trim()}{reszta.length > 0 && <div style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}>{reszta.join('/').trim()}</div>}</>
+}
+
+/** „221226 901” albo „221226 901 (18 szt.), 231226 904 (12 szt.)” — partie wyrobu z tej pozycji wydruku. */
+function partiePozycji(lines: WzLine[], l: { klucz: string; kg_per_unit?: number | null }) {
+  const ile = new Map<string, number>()
+  for (const x of lines) {
+    if (x.stock_type !== 'fg' || !x.batch_no || Number(x.kg_per_unit ?? 0) !== Number(l.kg_per_unit ?? 0)
+      || nazwaBezWagi(bezPowtorzonychSlow(x.name), x.kg_per_unit) !== l.klucz) continue
+    ile.set(x.batch_no, (ile.get(x.batch_no) ?? 0) + Number(x.qty))
+  }
+  return [...ile].map(([b, q]) => (ile.size > 1 ? `${b}\u00a0(${fmtKg3(q)}\u00a0szt.)` : b)).join(', ')
 }
 
 const wierszVat: CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 24, padding: '2px 0' }

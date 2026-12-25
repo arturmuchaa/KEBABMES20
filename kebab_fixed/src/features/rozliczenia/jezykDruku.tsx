@@ -128,6 +128,13 @@ export const TEKSTY = {
   d_vat: w('VAT', 'MwSt.', 'VAT', 'DPH', 'DPH', 'DDV', 'TVA'),
   d_netto: w('Netto', 'Netto', 'Net', 'Základ', 'Základ', 'Neto', 'HT'),
   d_brutto: w('Razem brutto', 'Gesamt brutto', 'Total incl. VAT', 'Spolu s DPH', 'Celkem s DPH', 'Skupaj z DDV', 'Total TTC'),
+  // ── wydanie magazynowe (WM) ──
+  m_zamowienie: w('Zamówienie', 'Bestellung', 'Order', 'Objednávka', 'Objednávka', 'Naročilo', 'Commande'),
+  m_auto: w('Auto', 'Fahrzeug', 'Vehicle', 'Vozidlo', 'Vozidlo', 'Vozilo', 'Véhicule'),
+  m_towar: w('Towar i partia', 'Ware und Charge', 'Goods and batch', 'Tovar a šarža', 'Zboží a šarže', 'Blago in serija', 'Marchandise et lot'),
+  m_partia: w('Partia', 'Charge', 'Batch', 'Šarža', 'Šarže', 'Serija', 'Lot'),
+  m_wydal: w('Wydał z magazynu', 'Ausgegeben von', 'Issued by', 'Vydal zo skladu', 'Vydal ze skladu', 'Izdal iz skladišča', 'Remis par'),
+  m_odebral: w('Odebrał: data, podpis', 'Erhalten: Datum, Unterschrift', 'Received by: date, signature', 'Prevzal: dátum, podpis', 'Převzal: datum, podpis', 'Prejel: datum, podpis', 'Reçu par : date, signature'),
   d_wydal: w('Wydał: pieczątka, podpis', 'Ausgegeben von', 'Issued by', 'Vydal', 'Vydal', 'Izdal', 'Remis par'),
   d_odebral: w('Odebrał: data, pieczątka, podpis', 'Erhalten: Datum, Stempel, Unterschrift', 'Received by: date, stamp, signature', 'Prevzal: dátum, pečiatka, podpis',
     'Převzal: datum, razítko, podpis', 'Prevzel: datum, žig, podpis', 'Reçu : date, cachet, signature'),
