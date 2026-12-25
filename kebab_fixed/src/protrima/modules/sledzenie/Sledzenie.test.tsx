@@ -132,6 +132,9 @@ describe('Śledzenie partii — ekran', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Śledź partię 051226 9010' }))
     await waitFor(() => expect(sl.wynik).toHaveBeenCalledWith('partia_wyrobu', '051226 9010'))
     expect(sl.wynik).toHaveBeenCalledTimes(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Partie bez pełnego śladu' }))
+    expect(await screen.findByLabelText('Mięso bez wyrobu')).toBeTruthy()
+    expect(screen.queryByLabelText('Wynik śledzenia')).toBeNull()
   })
 
   it('bez luk mówi wprost, że ślad jest pełny, a okres można zmienić', async () => {

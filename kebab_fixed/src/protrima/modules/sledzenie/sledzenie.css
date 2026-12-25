@@ -57,3 +57,4 @@
 .sl-otworz button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; background: none; color: var(--ink-3); cursor: pointer; border-radius: var(--r-xs); }
 .sl-otworz button:focus-visible { outline: 2px solid var(--accent); }
 .sl-braki p.sl-komplet { display: flex; align-items: center; gap: 8px; color: var(--ok-ink); font-size: var(--fs-md); }
+.sl-wroc { margin: 0 0 var(--sp-3); }

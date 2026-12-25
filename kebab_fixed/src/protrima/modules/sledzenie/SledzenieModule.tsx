@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { FileText, Printer, Search, ShieldAlert, Timer, Truck } from 'lucide-react'
+import { ArrowLeft, FileText, Printer, Search, ShieldAlert, Timer, Truck } from 'lucide-react'
 import { useApp, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletBloku } from '../../ui/Szkielet'
@@ -96,6 +96,8 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
       </div>
       <div className="sl-tresc" aria-label="Wynik śledzenia albo pusty stan">
         {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{blad}</div></div>}
+        {!laduje && (wynik || trafienia || blad) && <button type="button" className="btn ghost sl-wroc"
+          onClick={() => { setQ(''); setWynik(null); setTrafienia(null); setBlad(null); poleRef.current?.focus() }}><ArrowLeft size={15} />Partie bez pełnego śladu</button>}
         {laduje && <SzkieletBloku linie={8} opis="Śledzę partię…" />}
         {!laduje && trafienia && trafienia.length === 0 && <Pusto ikona={<Search size={20} />} tytul={`Nic nie znaleziono dla „${szukane}”`}>
           Sprawdzono partie wyrobu i surowca, przyjęcia, partie dostawców, dostawy DF, karty PK, HDI i dokumenty wydania.</Pusto>}
