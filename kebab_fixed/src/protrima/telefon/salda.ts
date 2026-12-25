@@ -15,6 +15,8 @@ export function listaSald(l: Kontrahent[], kto: KtoSaldo, szukaj: string): Kontr
 /** `Saldo FIRMA SP. Z O.O. 24.12.2026.pdf`: klient od razu widzi, czyje to saldo i z którego dnia. */
 export const plikSalda = (nazwa: string, dzien: string) => `Saldo ${nazwa.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'klienta'} ${dataPl(dzien)}.pdf`
 
+export const plikHistorii = (nazwa: string, od: string, do_: string) => plikSalda(nazwa, do_).replace(/^Saldo /, 'Rozliczenia ').replace(/ [\d.]+\.pdf$/, ` ${dataPl(od)}-${dataPl(do_)}.pdf`)
+
 /** Dwóch klientów o tej samej nazwie nie może nadpisać sobie pliku. */
 export function nazwyPlikow(klienci: { id: string; nazwa: string }[], dzien: string): Map<string, string> {
   const ile = new Map<string, number>()

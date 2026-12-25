@@ -89,6 +89,8 @@ export interface Stan { kod: string; dni: number; czesciowo: boolean }
 
 export interface Dok {
   id: string
+  /** Papier do otwarcia: nasza WZ albo faktura z Subiekta; null — nie ma PDF w PROTRIMIE. */
+  pdf: { rodzaj: 'wz' | 'faktura'; id: string } | null
   numer: string
   data: string
   kwota: number
@@ -252,6 +254,7 @@ const mapujStan = (r: Surowy): Stan => ({ kod: s(r.kod), dni: n(r.dni), czesciow
 function mapujDok(r: Surowy): Dok {
   return {
     id: s(r.id), numer: s(r.numer), data: s(r.data),
+    pdf: r.pdf ? { rodzaj: s(obj(r.pdf).rodzaj) === 'wz' ? 'wz' : 'faktura', id: s(obj(r.pdf).id) } : null,
     kwota: n(r.kwota), zaplacono: n(r.zaplacono), zostalo: n(r.zostalo),
     termin: sNull(r.termin), forma: s(r.forma), uwagi: s(r.uwagi), zrodlo: s(r.zrodlo),
     otwarcie: !!r.otwarcie, stan: mapujStan(obj(r.stan)), zamkniety: sNull(r.zamkniety), brakVat: !!r.brak_vat,

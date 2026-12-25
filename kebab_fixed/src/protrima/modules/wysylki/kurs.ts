@@ -12,7 +12,7 @@ import type { RodzajDruku } from '@/lib/druk/rodzaje'
 
 export interface DokKursu { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; date?: string | null; status?: string | null; loading_status?: string | null }
 /** Tyle wystarczy, żeby złożyć listę papierów: pozycja kursu albo dokumenty zamówienia. */
-export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'faktura'>
+export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'faktura'> & { faktury?: DokKursu[] }
 export interface LiniaKursu { id: string; nazwa: string; /** rodzaj + receptura */ rodzaj: string; kg_per_unit: number; qty: number; qty_invoice: number | null }
 /** `cena` i `zakup` w walucie WZ klienta (`waluta`). */
 export interface TowarKursu { id: string; towar_id?: string; nazwa: string; jednostka: string; ilosc: number; strona: 'fv' | 'wz'; cena?: number | null; waluta?: string; zakup?: number | null }
@@ -198,7 +198,7 @@ export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
     ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number) })),
     ...p.hdi.map(d => ({ data: d.date, key: `hdi-${d.id}`, etykieta: d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', numer: d.number, url: hdiApi.pdfUrl(d.id), plik: plik('HDI', d.number) })),
     ...p.cmr.map(d => ({ data: d.date, key: `cmr-${d.id}`, etykieta: d.scope === 'fv' ? 'CMR do faktury' : 'CMR na drogę', numer: d.number, url: cmrApi.pdfUrl(d.id), plik: plik('CMR', d.number) })),
-    ...(p.faktura ? [{ data: null, key: `fv-${p.faktura.id}`, etykieta: 'Faktura', numer: p.faktura.number, url: fakturySubiektApi.pdfUrl(p.faktura.id), plik: plik('FAKTURA', p.faktura.number), kopie: 2 }] : []),
+    ...[...(p.faktura ? [p.faktura] : []), ...(p.faktury ?? [])].map((f: Pick<DokKursu, 'id' | 'number' | 'date'>) => ({ data: f.date ?? null, key: `fv-${f.id}`, etykieta: 'Faktura', numer: f.number, url: fakturySubiektApi.pdfUrl(f.id), plik: plik('FAKTURA', f.number), kopie: 2 })),
     ...(p.palety ?? []).map(d => ({ data: d.date, key: `palety-${d.id}`, etykieta: 'WZ na palety', numer: d.number, url: containersApi.pdfUrl(d.id), plik: plik('PALETY', d.number) })),
   ]
 }

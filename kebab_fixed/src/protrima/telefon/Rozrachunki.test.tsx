@@ -6,7 +6,7 @@ import { SUROWA_KARTA, SUROWA_LISTA } from '../modules/rozrachunki/daneTestowe.f
 import { mapujListe } from '../modules/rozrachunki/model'
 
 const api = vi.hoisted(() => ({ lista: vi.fn(), karta: vi.fn(), blob: vi.fn() }))
-vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), rozliczeniaApi: api, fetchBlob: api.blob, rozliczeniaPdf: { zestawienie: (id: string, d: string) => `/pdf/${id}/${d}` } }))
+vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), rozliczeniaApi: api, fetchBlob: api.blob, rozliczeniaPdf: { zestawienie: (id: string, d: string) => `/pdf/${id}/${d}`, historia: (id: string, a: string, b: string) => `/hist/${id}/${a}/${b}` }, wzApi: { pdfUrl: (id: string) => `/wz/${id}` }, fakturySubiektApi: { pdfUrl: (id: string) => `/fv/${id}` } }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => {} }))
 const wys = vi.hoisted(() => ({ wyslijPliki: vi.fn(() => Promise.resolve()), pobierzPliki: vi.fn(() => Promise.resolve()) }))
 vi.mock('./PodgladPdf', () => ({ ...wys, PodgladPdf: ({ plik, url }: { plik: string; url: string }) => <div role="dialog" aria-label="Podgląd">{plik}|{url}</div> }))
@@ -66,5 +66,16 @@ describe('Rozrachunki na telefonie', () => {
     const n = await screen.findByRole('region', { name: 'Niezapłacone' }); expect(within(n).getAllByText(/po terminie|termin/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Saldo w PDF' }))
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/^Saldo .* 09\.11\.2026\.pdf\|\/pdf\/c1\/2026-11-09$/))
+  })
+  it('dokument otwiera się po dotknięciu, wszystkie dokumenty także zapłacone, historia za okres', async () => {
+    const fv = (SUROWA_KARTA.dokumenty.fv as object[]).map((d, i) => ({ ...d, pdf: i === 0 ? { rodzaj: 'faktura', id: 'f1' } : null }))
+    api.karta.mockResolvedValue({ ...SUROWA_KARTA, dokumenty: { fv, wz: SUROWA_KARTA.dokumenty.wz } })
+    render(<SaldoKlienta id="c1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Wszystkie' })); const r = screen.getByRole('region', { name: 'Wszystkie dokumenty' })
+    expect(within(r).getByText('Dokumenty bez strzałki nie mają PDF w PROTRIMIE')).toBeTruthy()
+    const otworz = within(r).getAllByRole('button', { name: /^Otwórz/ }); expect(otworz).toHaveLength(1); fireEvent.click(otworz[0])
+    expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/\.pdf\|\/fv\/f1$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Historia w PDF' })); fireEvent.click(screen.getByRole('button', { name: /^Poprzedni miesiąc/ }))
+    expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/^Rozliczenia .* 01\.10\.2026-31\.10\.2026\.pdf\|\/hist\/c1\/2026-10-01\/2026-10-31$/)
   })
 })

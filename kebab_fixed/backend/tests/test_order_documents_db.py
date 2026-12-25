@@ -41,3 +41,16 @@ def test_dokumenty_nieistniejacego_zamowienia_404(db):
     with pytest.raises(HTTPException) as e:
         orders_service.order_documents('brak')
     assert e.value.status_code == 404
+
+
+def _faktura_subiekt(fid, numer, order='o1', client='c1', status='wystawiona', pdf=b'%PDF'):
+    execute("INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, currency, wdt, cel_kg, kg, lines, net_value, status, invoice_no, pdf, issued_at) "
+            "VALUES (%s,%s,%s,%s,'EUR',true,1,1,'[]',1,%s,%s,%s,'2026-11-12 12:00+00')", (fid, f"k-{fid}", order, client, status, numer, pdf))
+
+
+def test_faktury_z_subiekta_tylko_wystawione_z_pdf(db):
+    _klient(); _receptura(); _zamowienie()
+    _faktura_subiekt('f1', 'FS 1/11/2026'); _faktura_subiekt('f2', 'FS 2/11/2026')
+    _faktura_subiekt('f3', 'FS 3/11/2026', pdf=None); _faktura_subiekt('f4', '', status='anulowana'); _faktura_subiekt('f5', 'FS 5/11/2026', order='inne')
+    assert [(f['id'], f['number'], f['date']) for f in orders_service.order_documents('o1')['faktury']] == [
+        ('f1', 'FS 1/11/2026', '2026-11-12'), ('f2', 'FS 2/11/2026', '2026-11-12')]

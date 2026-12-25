@@ -10,6 +10,7 @@ import { kluczPrzed } from '../modules/wysylki/kurs'
 import { adresWyjazdu } from './Wyjazdy'
 import { Barwa } from './Wyrob'
 import { Kartka } from './Kartka'
+import { DokumentyZamowienia } from './DokumentyZamowienia'
 
 const KOLEJNOSC: Bucket[] = ['overdue', 'today', 'tomorrow', 'week', 'later', 'nodate', 'closed']
 const FILTRY = [['otwarte', 'Otwarte'], ['braki', 'Z brakami'], ['zamkniete', 'Zakończone']] as const
@@ -63,6 +64,7 @@ export function Zamowienie({ id }: { id: string }) {
       <dl><div><dt>Zamówiono</dt><dd>{kg(m.orderedKg)}</dd></div><div><dt>Pokrycie</dt><dd className={poziomPokrycia(m.coverPct)}>{pctPokrycia(m.coverPct)}%</dd></div><div><dt>Brakuje</dt><dd>{m.missingKg && !isClosed(o) ? kg(m.missingKg) : '0 kg'}</dd></div></dl>
       {o.notes && <p className="t-uwagi">{o.notes}</p>}
       {!isClosed(o) && o.status !== 'draft' && <a className="t-glowny" href={adresWyjazdu(kluczPrzed(o.id))}>{user?.role === 'podglad' ? 'Dokumenty wyjazdu' : 'Przygotuj do wyjazdu'}</a>}</section>
+    {o.status !== 'draft' && <DokumentyZamowienia o={o} />}
     <section className="t-p" aria-label="Pozycje"><h2>Pozycje<small>{ile(o.lines.length, 'pozycja', 'pozycje', 'pozycji')}, {num(m.orderedQty)} szt.</small></h2>
       {o.lines.map(l => <Pozycja key={l.id} l={l} zamkniete={isClosed(o)} />)}</section>
     <Palety o={o} />

@@ -2153,6 +2153,8 @@ export interface OrderDocuments {
   saldo_na_wz?: boolean
   wz: OrderDocumentRow[]; hdi: OrderDocumentRow[]; cmr: OrderDocumentRow[]
   palety?: DrukPalet[]
+  /** Faktury z Subiekta, których PDF jest w PROTRIMIE. */
+  faktury?: OrderDocumentRow[]
 }
 
 export const clientOrdersApi = {

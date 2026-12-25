@@ -47,7 +47,7 @@ describe('mapujKarte — nie gubi pól', () => {
     expect(c.saldo).toEqual({ wz: -8409.5, fv: -30038.2, lacznie: -38447.7, poTerminieWz: 8409.5, poTerminieFv: 7280,
       najstarszaDniWz: 13, najstarszaDniFv: 6 })
     expect(c.otwarcia).toEqual({ wz: { kwota: -6300, zalegleOd: '2026-09-20', uwagi: 'z Excela' }, fv: null })
-    expect(c.dokumenty.wz[0]).toEqual({ id: 'w21', numer: 'WZ 21/10', data: '2026-10-27', kwota: 6120, zaplacono: 3000, zostalo: 3120,
+    expect(c.dokumenty.wz[0]).toEqual({ id: 'w21', pdf: null, numer: 'WZ 21/10', data: '2026-10-27', kwota: 6120, zaplacono: 3000, zostalo: 3120,
       termin: '2026-10-27', forma: 'gotowka', uwagi: '', zrodlo: 'mes_wz', otwarcie: false,
       stan: { kod: 'po_terminie', dni: 13, czesciowo: true }, zamkniety: null, brakVat: true, korekta: false, rozliczyla: [],
       kg: null, nieLicz: false, nieLiczPowod: '', bezKwoty: false, zalegly: false })

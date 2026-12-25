@@ -9,7 +9,8 @@ const st = vi.hoisted(() => ({ orders: [] as unknown[], stock: [] as unknown[] }
 vi.mock('../data/store', () => ({ OrdersProvider: ({ children }: { children: React.ReactNode }) => children,
   useOrders: () => ({ orders: st.orders, stock: st.stock, loading: false, error: null, stamp: new Date(), refresh: () => Promise.resolve(), byId: (id: string) => (st.orders as Array<{ id: string }>).find(o => o.id === id) }) }))
 const przed = vi.hoisted(() => ({ get: vi.fn(), wystaw: vi.fn(), rozklad: vi.fn() }))
-vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), przedZaladunkiemApi: przed,
+const dok = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), przedZaladunkiemApi: przed, clientOrdersApi: { documents: dok },
   zaladunkiApi: { doWydruku: () => Promise.resolve([{ id: 'k1', plate: 'KR 5', klienci: ['AUTO TEST'], doWystawienia: true }]) },
   hdiApi: { list: () => Promise.resolve([]), pdfUrl: (id: string) => `/hdi/${id}` },
   carriersApi: { list: () => Promise.resolve([{ id: 'p1', name: 'TRANS TEST', defaultPlate: 'KR 1' }]) },
@@ -29,7 +30,7 @@ const zam = (id: string, klient: string, status = 'confirmed') => mapujZamowieni
 { clients: [], pallets: { [id]: [{ id: 'p', palletNo: 19, cartonNo: '001292', notes: '', status: 'created', items: [{ orderLineId: id + 'a', qty: 45 }, { orderLineId: id + 'b', qty: 45 }] }] as never }, wz: [], planByLine: {} })
 const tekst = (e: Element) => (e.textContent ?? '').replace(/\u00a0/g, ' ')
 
-beforeEach(() => { st.orders = [zam('1', 'ŁOŚ TEST'), zam('2', 'INNY TEST')]; st.stock = []; auth.user = { kind: 'office' } })
+beforeEach(() => { dok.mockReset().mockResolvedValue({ wz: [], hdi: [], cmr: [] }); st.orders = [zam('1', 'ŁOŚ TEST'), zam('2', 'INNY TEST')]; st.stock = []; auth.user = { kind: 'office' } })
 afterEach(() => { cleanup(); location.hash = '' })
 
 describe('PROTRIMA na telefon', () => {
@@ -62,6 +63,15 @@ describe('PROTRIMA na telefon', () => {
     location.hash = '#/zamowienie/1'; render(<Telefon />)
     expect(tekst(screen.getByRole('region', { name: 'Pozycje' })).match(/45 szt\. po 10 kg/g)).toHaveLength(2)
     expect(tekst(screen.getByRole('region', { name: 'Palety' }))).toContain('90 × 10 kg KIRMIZI')
+  })
+  it('zrealizowane zamówienie: dokumenty do podglądu i wysłania; bez dokumentów mówi to wprost', async () => {
+    st.orders = [zam('1', 'ŁOŚ TEST', 'done')]
+    dok.mockResolvedValue({ wz: [{ id: 'm', number: 'WM/1', doc_series: 'WM' }, { id: 'w', number: 'WZ/1', doc_series: 'WZ' }], hdi: [], cmr: [], faktury: [{ id: 'f', number: 'FS 1' }, { id: 'g', number: 'FS 2' }] })
+    location.hash = '#/zamowienie/1'; render(<Telefon />)
+    const r = await screen.findByRole('region', { name: 'Dokumenty' }); await within(r).findByText('FS 2')
+    expect((within(r).getByRole('checkbox', { name: 'WM (wewnętrzny) WM/1' }) as HTMLInputElement).checked).toBe(false)
+    expect(within(r).getByRole('button', { name: 'Przygotuj 3 dokumenty do wysłania' })).toBeTruthy(); expect(within(r).getByRole('button', { name: 'Otwórz Faktura FS 1' })).toBeTruthy()
+    cleanup(); dok.mockResolvedValue({ wz: [], hdi: [], cmr: [] }); render(<Telefon />); expect(await screen.findByText(/nie wystawiono dokumentów/)).toBeTruthy()
   })
   const W = (id: string, qty: number, x: object = {}) => ({ id, qty, product: 'KEBAB UDO 100%', recipe: 'KIRMIZI', kgPerUnit: 10, packaging: 'KARTON 50CM', status: 'stock', batch: '801', cartons: [], prodDate: new Date(2026, 11, 20), ...x })
   const MAG = () => [W('1', 5), W('2', 3, { orderNo: 'Z/1', orderId: '1', clientName: 'ŁOŚ TEST' }), W('3', 2, { status: 'blocked' }), W('4', 4, { recipe: 'BEYAZ', kgPerUnit: 40, batch: '802', prodDate: new Date(2026, 11, 18) })] as never[]

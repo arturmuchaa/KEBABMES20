@@ -45,8 +45,15 @@ def _dane_hdi(i: str) -> Any:
 
 
 def _dane_wz(i: str) -> Any:
+    from app.services.rozliczenia_service import zestawienie_dla_wz
     from app.services.wz_service import get_wz
-    return get_wz(i)
+    # Kwoty do zapłaty są na papierze, więc wpłata albo nowa WZ klienta to już inny wydruk.
+    try:
+        saldo = {k: v for k, v in (zestawienie_dla_wz(i) or {}).items() if k != "policzono"}
+    except Exception as exc:  # noqa: BLE001 — bez salda strona i tak się wydrukuje
+        logger.warning("pdf.zapas.saldo", extra={"dokument": i, "powod": str(exc)})
+        saldo = {}
+    return {**get_wz(i), "_saldo": saldo}
 
 
 def _dane_cmr(i: str) -> Any:

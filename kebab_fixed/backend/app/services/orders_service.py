@@ -859,6 +859,10 @@ def order_documents(order_id: str) -> Dict[str, Any]:
         "cmr": query_all(
             "SELECT id, number, scope, status, issue_date AS date FROM cmr_documents WHERE order_id=%s "
             "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at, number", (order_id,)),
+        # Faktury z Subiekta (kilka, gdy wysyłka szła kilkoma kursami) — tylko z PDF-em.
+        "faktury": query_all(
+            "SELECT id, invoice_no AS number, to_char(issued_at,'YYYY-MM-DD') AS date FROM faktury_subiekt WHERE order_id=%s "
+            "AND status='wystawiona' AND pdf IS NOT NULL ORDER BY created_at, id", (order_id,)),
         # Druk „WZ na PALETY” z kursów tego zamówienia (saldo palet zwrotnych).
         "palety": _druki_palet(order_id),
     }

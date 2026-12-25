@@ -293,6 +293,19 @@ def _wiersze_karty(ks: dict, numery: dict, w_okresie, nieliczone: list,
     return [w for _, w in sorted(wiersze, key=lambda x: x[0], reverse=True)]
 
 
+def _dolacz_pdf(client_id: str, dokumenty: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """`pdf` przy wierszu karty: nasza WZ albo faktura, której PDF oddał Subiekt; None — nie ma czego otworzyć."""
+    pdf = {r["id"]: {"rodzaj": r["rodzaj"], "id": r["dok"]} for r in query_all(
+        "SELECT d.id, 'wz' AS rodzaj, d.source_id AS dok FROM rozl_dokumenty d JOIN wz_documents w ON w.id=d.source_id "
+        " WHERE d.client_id=%s AND d.zrodlo='mes_wz' "
+        "UNION ALL SELECT d.id, 'faktura', f.id FROM rozl_dokumenty d JOIN faktury_subiekt f "
+        "    ON f.client_id=d.client_id AND f.invoice_no=d.numer AND f.status='wystawiona' AND f.pdf IS NOT NULL "
+        " WHERE d.client_id=%s AND d.ksiega='fv'", (client_id, client_id))}
+    for w in (w for lista in dokumenty.values() for w in lista):
+        w["pdf"] = pdf.get(w["id"])
+    return dokumenty
+
+
 def _okres(od: Optional[date], do: Optional[date], start: date) -> tuple[date, Optional[date]]:
     """Okres obrotu/kg: bez `od` — od daty startu; wcześniej niż start też od
     startu (dokumenty sprzed startu siedzą w saldzie otwarcia). Najpierw
@@ -385,11 +398,11 @@ def karta(client_id: str, dzis: Optional[date] = None, od: Optional[date] = None
                            "zalegle_od": _d(otwarcia[ks]["zalegle_od"]),
                            "uwagi": otwarcia[ks]["uwagi"] or ""} if ks in otwarcia else None)
                      for ks in KSIEGI},
-        "dokumenty": {ks: _wiersze_karty(
+        "dokumenty": _dolacz_pdf(client_id, {ks: _wiersze_karty(
             k[ks], numery, w_okresie,
             [r for r in k["nieliczone"] if r["ksiega"] == ks and r["stan_zrodla"] != "anulowany"],
             [r for r in k["bez_kwoty"] if r["ksiega"] == ks])
-            for ks in KSIEGI},
+            for ks in KSIEGI}),
         "wplaty": wplaty,
         "subiekt": {r["dokument_id"]: r["powod"] for r in query_all(
             "SELECT s.dokument_id, s.powod FROM rozl_subiekt_kwoty s JOIN rozl_dokumenty d ON d.id=s.dokument_id "

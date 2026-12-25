@@ -4,6 +4,8 @@ saldo dla klienta na wz czy bez salda”. Wybór pamiętany przy kliencie
 """
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from fastapi import HTTPException
 
@@ -81,3 +83,27 @@ def test_pozycja_kursu_niesie_saldo_na_wz(db):
     assert zaladunek(kurs)["pozycje"][0]["saldo_na_wz"] is True
     ustaw_klienta("c1", {"saldo_na_wz": False}, "biuro")
     assert zaladunek(kurs)["pozycje"][0]["saldo_na_wz"] is False
+
+
+def test_karta_mowi_ktory_dokument_ma_pdf(db):
+    from tests.test_order_documents_db import _faktura_subiekt
+    from tests.test_rozliczenia_odczyt_db import _faktura
+    _klient_z_wz()
+    for n in ("FS 1/11/2026", "FS 2/11/2026"):
+        _faktura("k", n, date(2026, 11, 10), 100, waluta="PLN")
+    _faktura_subiekt("f1", "FS 1/11/2026", client="k")
+    _faktura_subiekt("fx", "FS 2/11/2026", client="inny")        # ten sam numer u kogo innego to nie nasz papier
+    d = karta("k")["dokumenty"]
+    assert [w["pdf"] for w in d["wz"]] == [{"rodzaj": "wz", "id": "w1"}]
+    assert {w["numer"]: w["pdf"] for w in d["fv"]} == {"FS 1/11/2026": {"rodzaj": "faktura", "id": "f1"}, "FS 2/11/2026": None}
+
+
+def test_wplata_zmienia_wydruk_wz_z_zapasu(db):
+    from app.services import pdf_zapas
+    from tests.test_rozliczenia_odczyt_db import _wplata
+    _klient_z_wz()
+    klucz = lambda: pdf_zapas._klucz("wz", "w1", pdf_zapas._dane_wz("w1"))
+    przed = klucz()
+    assert klucz() == przed
+    _wplata("k", "wz", 10, date(2026, 11, 11), waluta="PLN")
+    assert klucz() != przed
