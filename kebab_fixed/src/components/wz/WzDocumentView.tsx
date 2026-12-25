@@ -107,11 +107,14 @@ const lewa: CSSProperties = { textAlign: 'left', paddingLeft: 0 }
  *  Wzór wybrany przez właściciela 24.12.2026: odbiorca w ramce, spokojna lista
  *  towarów (sztuki i kilogramy pogrubione), na dole odcinek z saldem.
  *  Pozycje z wagą (total_kg) mają cenę ZA KG. */
-export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean }) {
+export function WzDocumentView({ doc: dane, draft, bezCen }: { doc: WzDocData; draft?: boolean
+  /** Dla kontroli weterynaryjnej: bez cen, zapłaty i salda klienta. */
+  bezCen?: boolean }) {
+  const doc = bezCen ? { ...dane, valued: false } : dane
   const wm = doc.doc_series === 'WM'
   // Odcinka nie ma na szkicu (nie jedzie do klienta) ani na WM (dokument
   // magazynowy, nie do zapłaty).
-  const saldo = useSaldoWz(!draft && doc.id && !wm ? String(doc.id) : null)
+  const saldo = useSaldoWz(!draft && !bezCen && doc.id && !wm ? String(doc.id) : null)
   const j = jezykKlienta(saldo?.klient.jezyk, doc.buyer_nip)
 
   const hasKg = doc.lines.some(l => (l.total_kg ?? 0) > 0)
@@ -182,7 +185,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
           ] : [
             ['k_data_wyst', wystawiono || '—'], ['p_data', fmtDatePl(doc.release_date) || '—'],
             // Za WZ klient płaci zawsze gotówką (właściciel 24.12.2026); WM nie jest do zapłaty.
-            ['d_zaplata', gotowka],
+            ...(bezCen ? [] : [['d_zaplata', gotowka] as [Klucz, string]]),
             ...(termin ? [['d_termin', dataPl(termin)] as [Klucz, string]] : []),
           ]} />
 

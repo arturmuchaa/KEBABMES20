@@ -58,3 +58,15 @@
 .sl-otworz button:focus-visible { outline: 2px solid var(--accent); }
 .sl-braki p.sl-komplet { display: flex; align-items: center; gap: 8px; color: var(--ok-ink); font-size: var(--fs-md); }
 .sl-wroc { margin: 0 0 var(--sp-3); }
+
+/* Komplet dokumentów dla weterynarii */
+.tk { display: flex; flex-direction: column; gap: var(--sp-4); }
+.tk h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--sp-1); font-size: var(--fs-md); }
+.tk-dok { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); align-items: center; padding: 7px 0; border-top: 1px solid var(--line-soft); cursor: pointer; }
+.tk-dok b { font-weight: 600; } .tk-dok span { color: var(--ink-3); }
+.tk-braki { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); }
+.tk-braki ul { list-style: none; margin: 0; padding: 0; }
+.tk-braki li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); padding: 5px 0; border-top: 1px solid var(--line-soft); }
+.tk-braki li b { font-weight: 600; } .tk-braki li span { color: var(--ink-3); }
+.tk-uwaga { margin: 0; color: var(--ink-3); font-size: var(--fs-sm); }
+.tk-praca { display: inline-flex; align-items: center; gap: 8px; }

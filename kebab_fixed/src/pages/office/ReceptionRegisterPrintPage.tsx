@@ -150,14 +150,16 @@ export function RegisterCard(props: {
     [withData, data, build, cols.length, rows, checksById])
 
   useEffect(() => {
-    document.title = props.title
+    // Tytuł trafia do PDF i jest znakiem kompletnej karty (komplet dla weterynarii):
+    // bez danych z serwera karta wygląda jak pusty formularz.
+    document.title = isPdf && withData && (data === null || checks === null) ? 'Karta niekompletna' : props.title
     if (isPdf) return
     // Druk dopiero, gdy dane doszły — inaczej okno druku otwiera się nad
     // pustą kartą i operator drukuje niewypełnioną.
     if (withData && data === null) return
     const t = setTimeout(() => void drukuj(), 600)
     return () => clearTimeout(t)
-  }, [isPdf, props.title, withData, data])
+  }, [isPdf, props.title, withData, data, checks])
 
   return (
     <>

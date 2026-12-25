@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { OfficeLayout }  from '@/layouts/OfficeLayout'
 import { TabletLayout }  from '@/layouts/TabletLayout'
 import { DashboardPage } from '@/pages/office/DashboardPage'
@@ -130,6 +130,9 @@ function useBlockRefresh() {
   }, [])
 }
 
+// Leniwie: niesie style wydruku PROTRIMY, które nie mogą działać na innych ekranach.
+const SledzenieDrukPage = lazy(() => import('@/protrima/modules/sledzenie/teczka/DrukPage'))
+
 export default function App() {
   useBlockRefresh()
   return (
@@ -147,6 +150,7 @@ export default function App() {
       <Route path="/etykiety/zebra"   element={<ZebraPrintPage />} />
       <Route path="/etykiety/zebra-designer" element={<ZebraDesignerPage />} />
       <Route path="/office/hdi/:id/druk" element={<HdiPrintPage />} />
+      <Route path="/office/sledzenie/druk" element={<Suspense fallback={null}><SledzenieDrukPage /></Suspense>} />
       <Route path="/office/cmr/:id/druk" element={<CmrPrintPage />} />
       <Route path="/office/wz/:id/druk" element={<WzPrintPage />} />
       <Route path="/office/rozliczenia/:clientId/zestawienie/druk" element={<ZestawienieNaleznosciPrintPage />} />

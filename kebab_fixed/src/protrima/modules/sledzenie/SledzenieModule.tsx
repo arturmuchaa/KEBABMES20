@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, FileText, Printer, Search, ShieldAlert, Timer, Truck } from 'lucide-react'
+import { ArrowLeft, FileText, FolderDown, Printer, Search, ShieldAlert, Timer, Truck } from 'lucide-react'
 import { useApp, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletBloku } from '../../ui/Szkielet'
@@ -9,6 +9,7 @@ import { KartaDostawyDialog } from './karta-dostawy/KartaDostawy'
 import { Braki } from './Braki'
 import { Wynik } from './Wynik'
 import { RaportDialog } from './Raport'
+import { TeczkaDialog } from './teczka/Teczka'
 import './sledzenie.css'
 
 export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
@@ -19,6 +20,7 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
   const [laduje, setLaduje] = useState(false)
   const [blad, setBlad] = useState<string | null>(null)
   const [raport, setRaport] = useState(false)
+  const [teczka, setTeczka] = useState(false)
   const app = useApp()
   const [zakladam, setZakladam] = useState(false)
   const [karty, setKarty] = useState<KartaDostawy[] | null>(null)
@@ -86,6 +88,8 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
         </div>
         <button type="button" className="btn primary" onClick={() => { void szukaj() }} disabled={laduje}>Śledź</button>
         {wynik && !laduje && <>
+          <button type="button" className="btn" onClick={() => setTeczka(true)}
+            data-tip="Wszystkie dokumenty tej partii w jednym PDF, od przyjęcia po wydanie"><FolderDown size={15} />Komplet dla weterynarii</button>
           <button type="button" className="btn" onClick={() => setRaport(true)}><FileText size={15} />Raport do druku</button>
           <button type="button" className="btn" disabled={kartyLaduje} onClick={() => { void kartaDostawy() }}
             data-tip="Pełny przebieg dostawy: rozbiór, masowanie, produkcja, odbiorcy — do segregatora HACCP"><Truck size={15} />Karta dostawy</button>
@@ -109,6 +113,7 @@ export function SledzenieModule({ active, setCtx, setCmds }: { active: boolean; 
         {!laduje && wynik && <Wynik w={wynik} />}
       </div>
       {raport && wynik && <RaportDialog w={wynik} onClose={() => setRaport(false)} />}
+      {teczka && wynik && <TeczkaDialog start={wynik.start} onClose={() => setTeczka(false)} />}
       {karty && <KartaDostawyDialog karty={karty} onClose={() => setKarty(null)} />}
     </div>
   )

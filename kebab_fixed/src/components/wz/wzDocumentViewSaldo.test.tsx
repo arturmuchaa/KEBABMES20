@@ -37,6 +37,13 @@ describe('WzDocumentView — tabelka salda', () => {
     expect(screen.getByTestId('druk-dane').textContent).toContain('Termin zapłaty16.11.2026')
   })
 
+  it('wersja dla weterynarii: bez cen, zapłaty i salda', () => {
+    const { container } = render(<WzDocumentView bezCen doc={{ ...DOC, valued: true, total_value: 777, lines: [{ ...DOC.lines[0], price: 77.7, value: 777 }] }} />)
+    expect(screen.queryByTestId('blok-salda-wz')).toBeNull()
+    expect(container.textContent).toContain('Kebab')
+    expect(container.textContent).not.toMatch(/77|zapłat|gotówk/i)
+  })
+
   it('szkic nie dostaje odcinka', () => {
     render(<WzDocumentView doc={DOC} draft />)
     expect(screen.queryByTestId('blok-salda-wz')).toBeNull()

@@ -10,6 +10,7 @@ export function WzPrintPage() {
   const { id = '' } = useParams()
   const [sp] = useSearchParams()
   const isPdf = sp.get('pdf') === '1'
+  const bezCen = sp.get('bez_cen') === '1'
   const [doc, setDoc] = useState<WzDoc | null>(null)
 
   useEffect(() => { wzApi.byId(id).then(setDoc) }, [id])
@@ -21,7 +22,7 @@ export function WzPrintPage() {
   return (
     <>
       <PrintToolbar powrot="/office/wz" />
-      <WzDocumentView doc={doc} />
+      <WzDocumentView doc={doc} bezCen={bezCen} />
     </>
   )
 }

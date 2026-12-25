@@ -56,6 +56,11 @@ def _dane_wz(i: str) -> Any:
     return {**get_wz(i), "_saldo": saldo}
 
 
+def _dane_wz_bez_cen(i: str) -> Any:
+    from app.services.wz_service import get_wz
+    return get_wz(i)
+
+
 def _dane_cmr(i: str) -> Any:
     from app.services.cmr_service import get_cmr, get_cmr_layout
     return {**get_cmr(i), "_uklad": get_cmr_layout()}
@@ -70,6 +75,8 @@ def _dane_palet(i: str) -> Any:
 RODZAJE: Dict[str, Tuple[Callable[[str], Any], str, str]] = {
     "hdi": (_dane_hdi, "/office/hdi/{}/druk?pdf=1", "hdi_documents"),
     "wz": (_dane_wz, "/office/wz/{}/druk?pdf=1", "wz_documents"),
+    # Dla kontroli: bez cen i sald. Pusta tabela = tylko na żądanie, nie rysujemy z wyprzedzeniem.
+    "wz-bez-cen": (_dane_wz_bez_cen, "/office/wz/{}/druk?pdf=1&bez_cen=1", ""),
     "cmr": (_dane_cmr, "/office/cmr/{}/druk?pdf=1", "cmr_documents"),
     "palety": (_dane_palet, "/office/pojemniki/{}/druk?pdf=1", "container_docs"),
 }
@@ -159,6 +166,8 @@ def _swieze() -> Dict[Tuple[str, str], str]:
     też poprawiony dokument: CMR dostaje numer faktury już po wystawieniu (22.12.2026)."""
     wynik: Dict[Tuple[str, str], str] = {}
     for rodzaj, (_, _, tabela) in RODZAJE.items():
+        if not tabela:
+            continue
         for r in query_all(f"SELECT id, xmin::text AS w FROM {tabela} WHERE created_at > now() - make_interval(hours => %s) "
                            "AND COALESCE(status,'') <> 'anulowany' ORDER BY created_at DESC LIMIT %s",
                            (GODZIN_WSTECZ, NAJWIECEJ)):
