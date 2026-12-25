@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import { CalendarDays, ChevronLeft, Home, LogOut, Package, ShoppingCart, Truck } from 'lucide-react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { CalendarDays, ChevronLeft, Home, LogOut, Menu as MenuIkona, Package, ShoppingCart, Truck } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { Logo } from '../brand/Logo'
 import { OrdersProvider, useOrders } from '../data/store'
@@ -10,38 +10,44 @@ import { DzienPlanu, Plan } from './Plan'
 import { Produkcja } from './Produkcja'
 import { OKRES_W_ADRESIE, Rozbior } from './Rozbior'
 import { Dokumenty } from './Dokumenty'
-import { Magazyn } from './Magazyn'
+import { Klienci } from './Klienci'
+import { Magazyn, type EkranMagazynu } from './Magazyn'
+import { EKRANY_MENU, Menu, otworzMenu } from './Menu'
+import { Pracownicy } from './Pracownicy'
+import { Przyjecia } from './Przyjecia'
 import { Rozrachunki } from './Rozrachunki'
 import { SaldoKlienta } from './SaldoKlienta'
+import { Sledzenie } from './Sledzenie'
 import { ListaZamowien, Zamowienie } from './Zamowienia'
 import { Wyjazd } from './Wyjazd'
 import { Wyjazdy } from './Wyjazdy'
 
 /**
- * PROTRIMA na telefon (właściciel 24.12.2026): podgląd zakładu, planowanie kolejnego dnia i dokumenty do wyjazdu.
+ * PROTRIMA na telefon (właściciel 24–25.12.2026): pulpit zakładu, menu wszystkich działów, planowanie i dokumenty do wyjazdu.
  * Zapisują ekrany `Wyjazd`, `Masowanie`, `Produkcja` i `DzienPlanu`, tą samą logiką co biuro.
  * Ekran wynika z adresu (#/…), więc „wstecz” w telefonie działa jak w każdej aplikacji.
  */
 const ZAKLADKI = [
-  { id: 'dzis', nazwa: 'Dziś', Ikona: Home },
+  { id: 'dzis', nazwa: 'Pulpit', Ikona: Home },
   { id: 'zamowienia', nazwa: 'Zamówienia', Ikona: ShoppingCart },
   { id: 'plan', nazwa: 'Plan', Ikona: CalendarDays },
   { id: 'wyjazdy', nazwa: 'Wyjazdy', Ikona: Truck },
   { id: 'magazyn', nazwa: 'Magazyn', Ikona: Package },
 ] as const
-/** Ekrany otwierane z innych: zakładka, pod którą leżą, i tytuł. */
-const PODEKRANY: Record<string, { z: string; t: string }> = { rozbior: { z: 'dzis', t: 'Rozbiór' }, rozrachunki: { z: 'dzis', t: 'Rozrachunki' }, saldo: { z: 'rozrachunki', t: 'Klient' }, zamowienie: { z: 'zamowienia', t: 'Zamówienie' }, wyjazd: { z: 'wyjazdy', t: 'Do wyjazdu' }, dokumenty: { z: 'wyjazdy', t: 'Wystawione dokumenty' },
+/** Ekrany otwierane z innych: dokąd wraca strzałka i tytuł. Reszta ekranów jest w menu. */
+const PODEKRANY: Record<string, { z: string; t: string }> = { saldo: { z: 'rozrachunki', t: 'Klient' }, zamowienie: { z: 'zamowienia', t: 'Zamówienie' }, wyjazd: { z: 'wyjazdy', t: 'Dokumenty wyjazdu' },
   dzien: { z: 'plan', t: 'Plan dnia' }, masowanie: { z: 'plan', t: 'Plan masowania' }, produkcja: { z: 'plan', t: 'Plan produkcji' } }
+/** Która zakładka świeci się przy ekranie z menu. */
+const POD_ZAKLADKA: Record<string, string> = { surowiec: 'magazyn', opakowania: 'magazyn', przyjecia: 'magazyn', dokumenty: 'wyjazdy' }
 /** Ekrany z przyciskiem zapisu na dole: bez zakładek, żeby dwa paski się nie dublowały. */
 const BEZ_ZAKLADEK = ['wyjazd', 'masowanie', 'produkcja']
 
 export function czytajAdres(hash: string): { ekran: string; id?: string } {
   const [ekran, id] = hash.replace(/^#\/?/, '').split('/')
   if ((ekran === 'zamowienie' || ekran === 'wyjazd' || ekran === 'saldo') && id) return { ekran, id: decodeURIComponent(id) }
-  if (ekran === 'dokumenty' || ekran === 'rozrachunki') return { ekran }
   if (ekran === 'rozbior') return OKRES_W_ADRESIE.test(id ?? '') ? { ekran, id } : { ekran }
   if (['dzien', 'masowanie', 'produkcja'].includes(ekran)) return /^\d{4}-\d\d-\d\d$/.test(id ?? '') ? { ekran, id } : { ekran: 'plan' }
-  return { ekran: ZAKLADKI.some(z => z.id === ekran) ? ekran : 'dzis' }
+  return { ekran: Object.prototype.hasOwnProperty.call(EKRANY_MENU, ekran) ? ekran : 'dzis' }
 }
 
 function useAdres() {
@@ -73,13 +79,15 @@ function Wyloguj() {
 function Ekrany() {
   const { ekran, id } = useAdres()
   const { error, stamp, byId } = useOrders()
-  const pod = PODEKRANY[ekran], zakladka = pod?.z ?? ekran
-  const tytul = (ekran === 'zamowienie' && byId(id!)?.no) || pod?.t || ZAKLADKI.find(z => z.id === ekran)!.nazwa
+  const [menu, setMenu] = useState(false), zamknijMenu = useCallback(() => setMenu(false), [])
+  const pod = PODEKRANY[ekran], zakladka = POD_ZAKLADKA[ekran] ?? pod?.z ?? ekran
+  const tytul = (ekran === 'zamowienie' && byId(id!)?.no) || pod?.t || EKRANY_MENU[ekran]
   return (
     <div className={`t-app${BEZ_ZAKLADEK.includes(ekran) ? ' bez-zakladek' : ''}`}>
       <header className="t-gora">
+        {!pod && <button type="button" className="t-ikona" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menu} onClick={() => { otworzMenu(); setMenu(true) }}><MenuIkona size={22} /></button>}
         {pod && <button type="button" className="t-ikona" aria-label="Wróć" onClick={() => { if (history.length > 1) history.back(); else location.hash = `#/${pod.z}` }}><ChevronLeft size={24} /></button>}
-        {ekran === 'dzis' ? <h1 className="t-znak"><Logo height={24} /></h1> : <h1>{tytul}</h1>}<Wyloguj />
+        {ekran === 'dzis' ? <h1 className="t-znak"><Logo height={21} /></h1> : <h1>{tytul}</h1>}
       </header>
       {error && <div className="t-blad" role="alert">Brak połączenia z serwerem.{stamp ? ` Widać stan z ${stamp.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.` : ''}</div>}
       <main>
@@ -93,14 +101,19 @@ function Ekrany() {
         {ekran === 'dzien' && <DzienPlanu dzien={id!} />}
         {ekran === 'masowanie' && <Masowanie key={id} dzien={id!} />}
         {ekran === 'produkcja' && <Produkcja key={id} dzien={id!} />}
-        {ekran === 'magazyn' && <Magazyn />}
+        {(ekran === 'magazyn' || ekran === 'surowiec' || ekran === 'opakowania') && <Magazyn co={ekran as EkranMagazynu} />}
+        {ekran === 'przyjecia' && <Przyjecia />}
+        {ekran === 'klienci' && <Klienci />}
+        {ekran === 'pracownicy' && <Pracownicy />}
+        {ekran === 'sledzenie' && <Sledzenie />}
         {ekran === 'rozrachunki' && <Rozrachunki />}
         {ekran === 'saldo' && <SaldoKlienta key={id} id={id!} />}
         {ekran === 'dokumenty' && <Dokumenty />}
       </main>
       {!BEZ_ZAKLADEK.includes(ekran) && <nav className="t-dol" aria-label="Ekrany">
-        {ZAKLADKI.map(({ id: z, nazwa, Ikona }) => <a key={z} href={`#/${z}`} aria-current={z === (PODEKRANY[zakladka]?.z ?? zakladka) ? 'page' : undefined}><Ikona size={22} aria-hidden="true" />{nazwa}</a>)}
+        {ZAKLADKI.map(({ id: z, nazwa, Ikona }) => <a key={z} href={`#/${z}`} aria-current={z === zakladka ? 'page' : undefined}><Ikona size={20} aria-hidden="true" />{nazwa}</a>)}
       </nav>}
+      {menu && <Menu ekran={ekran} onClose={zamknijMenu} />}
     </div>
   )
 }

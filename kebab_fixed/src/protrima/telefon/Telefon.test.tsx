@@ -21,6 +21,7 @@ vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => {} }))
 const auth = vi.hoisted(() => ({ user: null as unknown }))
 vi.mock('@/features/auth/AuthContext', () => ({ useAuth: () => ({ user: auth.user, loading: false, loginOffice: vi.fn(), logout: vi.fn() }) }))
 import { czytajAdres, Telefon } from './Telefon'
+import { EKRANY_MENU } from './Menu'
 import { filtrujWyrob, opcje, ulozWyrob } from './wyrobLista'
 
 const zam = (id: string, klient: string, status = 'confirmed') => mapujZamowienie(mapClientOrder({ id, order_no: `T/Z/${id}`, client_name: klient, status, lines: ['a', 'b'].map(l => ({
@@ -32,11 +33,21 @@ beforeEach(() => { st.orders = [zam('1', 'ŁOŚ TEST'), zam('2', 'INNY TEST')]; 
 afterEach(() => { cleanup(); location.hash = '' })
 
 describe('PROTRIMA na telefon', () => {
-  it('adres → ekran; nieznany adres otwiera „Dziś”', () => {
+  it('adres → ekran; nieznany adres otwiera Pulpit', () => {
     expect(czytajAdres('#/zamowienie/a%2Fb')).toEqual({ ekran: 'zamowienie', id: 'a/b' })
     expect(czytajAdres('#/magazyn')).toEqual({ ekran: 'magazyn' })
     expect(czytajAdres('#/cos')).toEqual({ ekran: 'dzis' }); expect(czytajAdres('')).toEqual({ ekran: 'dzis' })
   })
+  it('menu: wszystkie działy, wybór otwiera ekran, a „wstecz” tylko zamyka menu', async () => {
+    location.hash = '#/zamowienia'; render(<Telefon />)
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' })); const m = screen.getByRole('dialog', { name: 'Menu' })
+    for (const n of ['Pulpit zakładu', 'Planowanie', 'Rozrachunki', 'Surowiec', 'Opakowania i przyprawy', 'Pracownicy', 'Śledzenie partii', 'Klienci']) expect(within(m).getByRole('link', { name: n })).toBeTruthy()
+    expect(within(m).getByRole('link', { name: 'Zamówienia' }).getAttribute('aria-current')).toBe('page')
+    fireEvent.click(within(m).getByRole('button', { name: 'Zamknij menu' })); await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); expect(location.hash).toBe('#/zamowienia')
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' })); fireEvent.click(screen.getByRole('link', { name: 'Wyrób gotowy' }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Wyrób gotowy')); expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  it('każdy ekran z menu ma swój adres', () => { for (const e of Object.keys(EKRANY_MENU)) expect(czytajAdres(`#/${e}`)).toEqual({ ekran: e }) })
   it('bez logowania i kontem hali: tylko ekran logowania', () => {
     auth.user = null; render(<Telefon />); expect(screen.getByLabelText('Hasło')).toBeTruthy(); cleanup()
     auth.user = { kind: 'operator' }; render(<Telefon />); expect(screen.getByRole('alert').textContent).toContain('konto hali'); expect(screen.queryByRole('navigation')).toBeNull()

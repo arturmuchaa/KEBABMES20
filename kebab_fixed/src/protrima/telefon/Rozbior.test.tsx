@@ -7,7 +7,7 @@ import { HISTORIA, HISTORIA_PUSTA, PUSTE, STATS } from '../modules/rozbior/staty
 const api = vi.hoisted(() => ({ stats: vi.fn(), historia: vi.fn() }))
 vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), deboningApi: api, biuroApi: { statusyDnia: () => new Promise(() => {}), zaladunekNaZywo: () => Promise.resolve([]) } }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => {} }))
-vi.mock('../data/store', () => ({ useOrders: () => ({ orders: [], loading: false }) }))
+vi.mock('../data/store', () => ({ useOrders: () => ({ orders: [], stock: [], loading: false }) }))
 import { Dzis } from './Dzis'
 import { okresZAdresu, Rozbior } from './Rozbior'
 import { czytajAdres } from './Telefon'
