@@ -14,7 +14,7 @@ bind = os.environ.get("BIND", "127.0.0.1:8000")
 workers = int(os.environ.get("WEB_CONCURRENCY", min(multiprocessing.cpu_count() * 2 + 1, 9)))
 
 # Use uvicorn worker class for ASGI
-worker_class = "uvicorn.workers.UvicornWorker"
+worker_class = "app.worker.MesWorker"
 
 # Timeouts
 timeout = int(os.environ.get("GUNICORN_TIMEOUT", "120"))

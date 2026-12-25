@@ -15,6 +15,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/features/auth/AuthContext'
 import { MasowanieHmiPage } from '@/pages/tablet/MasowanieHmiPage'
 import { KioskGuards, SplashGate, dropServiceWorker } from '@/features/kiosk/KioskFrame'
+import { RamaPolaczenia } from '@/features/kiosk/RamaPolaczenia'
 import { wylaczPodpowiedziPrzegladarki } from '@/lib/bezPodpowiedzi'
 
 // Wstrzykiwane przez Vite z pliku conf tego kiosku (vite.config.ts).
@@ -31,12 +32,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <TooltipProvider>
           <KioskGuards />
-          {/* Wrapper h-screen/w-screen — dzieci używają h-full/w-full */}
-          <div style={{ height: '100vh', width: '100vw', overflow: 'hidden' }}>
+          {/* Rama na cały ekran — dzieci używają h-full/w-full */}
+          <RamaPolaczenia>
             <SplashGate department="masowanie" label="Masowanie" channel="masowanie" version={__MASOWANIE_VERSION__}>
               <MasowanieHmiPage />
             </SplashGate>
-          </div>
+          </RamaPolaczenia>
         </TooltipProvider>
       </AuthProvider>
     </ErrorBoundary>

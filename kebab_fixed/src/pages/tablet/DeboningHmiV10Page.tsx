@@ -27,6 +27,7 @@ import { SettlementExceptionModal } from '@/features/deboning/SettlementExceptio
 import { ServiceCodeModal } from '@/features/deboning/ServiceCodeModal'
 import { ByproductPalletCheckModal } from '@/features/deboning/ByproductPalletCheckModal'
 import { SERVICE_CODE } from '@/features/deboning/ServiceMenu'
+import { useServerOnline } from '@/features/kiosk/useServerOnline'
 import { SETTLEMENT_LABEL, SETTLEMENT_STAGES, type TakeSettlement, type SettlementInitial, type SettlementKind, type SettlementStage, type SettlementMeasurement } from '@/features/deboning/settlement'
 import type { RawBatch, User } from '@/types'
 import type { DeboningEntry } from '@/features/deboning/types'
@@ -479,37 +480,6 @@ const NumpadV10 = memo(function NumpadV10({ onKey, onBackStart, onBackEnd, onSer
     </div>
   )
 })
-
-// ─── Łączność z serwerem ────────────────────────────────────────────
-// Ping /api/health co 10 s + zdarzenia online/offline przeglądarki.
-// Bez tego utrata internetu wyglądała jak „brak sesji" i HMI mylnie
-// pokazywało ekran „Rozpocznij dzień".
-function useServerOnline(): boolean {
-  const [online, setOnline] = useState(true)
-  useEffect(() => {
-    let alive = true
-    const ping = async () => {
-      try {
-        const r = await fetch(`${BASE}/health`, { cache: 'no-store' })
-        if (alive) setOnline(r.ok)
-      } catch {
-        if (alive) setOnline(false)
-      }
-    }
-    ping()
-    const t = setInterval(ping, 10_000)
-    const on = () => { void ping() }
-    const off = () => setOnline(false)
-    window.addEventListener('online', on)
-    window.addEventListener('offline', off)
-    return () => {
-      alive = false; clearInterval(t)
-      window.removeEventListener('online', on)
-      window.removeEventListener('offline', off)
-    }
-  }, [])
-  return online
-}
 
 interface HmiAlarm { id: string; level: 'red' | 'amb'; text: string }
 

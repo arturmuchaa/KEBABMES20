@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { Delete, History, LogOut, PenLine, Wrench } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { BASE } from '@/lib/api'
+import { tokenStore } from '@/features/auth/storage'
 import { ZebraPrinterPanel } from '@/components/ZebraPrinterPanel'
 import { SignatureSamplesScreen } from '@/features/signatures/SignatureSamplesScreen'
 
@@ -138,12 +139,14 @@ export function ServiceMenuModal({
 
   const doRollback = useCallback(async () => {
     if (!prevVersion || rollbackBusy) return
+    const token = tokenStore.get()
+    if (!token) { setRollbackMsg('Najpierw zaloguj się PIN-em, potem cofnij wersję.'); return }
     setRollbackBusy(true)
     setRollbackMsg(`Przywracam ${prevVersion}…`)
     try {
       const res = await fetch(`${BASE}/desktop-updates/${channel}/rollback`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ code: SERVICE_CODE, version: prevVersion }),
       })
       if (!res.ok) {

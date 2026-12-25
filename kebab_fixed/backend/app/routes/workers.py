@@ -24,9 +24,22 @@ router = APIRouter(tags=["workers"])
 
 # --- Workers ---
 
+# Warunki pracy i stawki: listę pracowników czytają też panele hali, a tam to nikomu niepotrzebne.
+_TYLKO_BIURO = ("contract_type", "employer_cost_amount", "pay_mode", "pay_period")
+
+
+def widok_dla(subject, wiersze):
+    """Operator hali dostaje listę bez stawek i warunków umowy; biuro i wydruk — całą."""
+    if not subject or subject.get("kind") == "office":
+        return wiersze
+    return [{k: v for k, v in w.items()
+             if k not in _TYLKO_BIURO and "rate_per" not in k and "bonus" not in k} for w in wiersze]
+
+
 @router.get("/api/workers")
-def list_workers(include_inactive: int = Query(0, alias="includeInactive")):
-    return svc.list_workers(include_inactive=bool(include_inactive))
+def list_workers(request: Request, include_inactive: int = Query(0, alias="includeInactive")):
+    return widok_dla(getattr(request.state, "subject", None),
+                     svc.list_workers(include_inactive=bool(include_inactive)))
 
 
 @router.post("/api/workers")

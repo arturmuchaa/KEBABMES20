@@ -859,6 +859,7 @@ _DDL: list[str] = [
         ip      TEXT
     )""",
     "CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log(at DESC)",
+    "ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS powod TEXT",
 
     # ── Karton magazynowy: nagłówek + pozycje (skład mieszany) ──
     """CREATE TABLE IF NOT EXISTS stock_carton_lines (

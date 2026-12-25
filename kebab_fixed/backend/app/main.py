@@ -56,11 +56,12 @@ def create_app() -> FastAPI:
     )
 
     from app.auth.middleware import auth_middleware
-    from app.auth.audit import audit_middleware
+    from app.auth.audit import audit_middleware, zapamietuj_powody
     # Kolejność: audit rejestrowane po auth → jest „na zewnątrz", więc po
     # await call_next subject (ustawiony przez auth) jest już dostępny.
     app.middleware("http")(auth_middleware)
     app.middleware("http")(audit_middleware)
+    zapamietuj_powody(app)
 
     # CORS — rejestrowane NA KOŃCU, żeby było najbardziej "na zewnątrz" ze
     # wszystkich middleware (Starlette owija w odwrotnej kolejności rejestracji).

@@ -86,9 +86,17 @@ def _matches(path: str, prefix: str) -> bool:
 
 
 def permission_for_path(path: str, method: str = "GET") -> str:
+    # Cofnięcie wersji programu hali zmienia stan serwera: oprócz kodu wymaga sesji.
+    if path.startswith("/api/desktop-updates/") and path.endswith("/rollback"):
+        return "any"
     for p in PUBLIC_PREFIXES:
         if _matches(path, p):
             return "public"
+    # Pracownicy i partie surowca: hala tylko CZYTA (listy osób i partii na panelach).
+    # Każda zmiana — dane pracownika, przyjęcie, anulowanie, korekta partii — jest w biurze.
+    if method not in ("GET", "HEAD") and any(
+            _matches(path, p) for p in ("/api/workers", "/api/raw-batches")):
+        return "office"
     for p in ANY_PREFIXES:
         if _matches(path, p):
             return "any"

@@ -77,7 +77,27 @@ const renderToken = () =>
     ? new URLSearchParams(location.search).get('render_token') || ''
     : ''
 
+/** Ile czekamy na odpowiedź. Zapis dłużej niż odczyt: serwer i tak zrywa po 60 s,
+ *  a przerwany w połowie zapis zostawia pytanie „zapisało się czy nie”. */
+const CZEKAJ_ODCZYT_MS = 30_000
+const CZEKAJ_ZAPIS_MS = 65_000
+
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const stop = new AbortController()
+  let poCzasie = false
+  const zegar = setTimeout(() => { poCzasie = true; stop.abort() }, method === 'GET' ? CZEKAJ_ODCZYT_MS : CZEKAJ_ZAPIS_MS)
+  try {
+    return await wyslij<T>(method, path, body, stop.signal)
+  } catch (e) {
+    if (!poCzasie) throw e
+    if (method === 'GET') throw new TypeError('Serwer nie odpowiada — brak połączenia')
+    throw new Error('Serwer nie odpowiedział na czas. Sprawdź, czy wpis już jest, zanim zapiszesz jeszcze raz.')
+  } finally {
+    clearTimeout(zegar)
+  }
+}
+
+async function wyslij<T>(method: string, path: string, body: unknown, signal: AbortSignal): Promise<T> {
   const token = tokenStore.get()
   const rtok = renderToken()
   const res = await fetch(`${BASE}${path}`, {
@@ -88,6 +108,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
       ...(rtok ? { 'x-render-token': rtok } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   })
   if (res.status === 401) {
     // Render headless: brak sesji to norma — bez redirectu, sam błąd.
@@ -101,7 +122,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
     // i `masowanie` wypadły z tej listy przy dodawaniu kolejnych stanowisk
     // i 401 wyrzucał tam operatora do pełnego MES-a — tego samego błędu, który
     // naprawiono dla rozbioru w 2026-07.
-    const standaloneKiosk = ['rozbior-v', 'kiosk', 'produkcja', 'masowanie', 'protrima']
+    const standaloneKiosk = ['rozbior-v', 'kiosk', 'produkcja', 'masowanie', 'protrima', 'magazyn.html', 'telefon.html']
       .some(entry => location.pathname.includes(entry))
     if (standaloneKiosk) {
       location.reload()
