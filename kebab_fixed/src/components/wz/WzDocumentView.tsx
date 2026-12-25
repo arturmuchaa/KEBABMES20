@@ -158,7 +158,7 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
       `}</style>
       <div ref={fit.outer}>
       <div ref={fit.inner} style={{ width: PAGE_W_PX, minHeight: PAGE_H_PX, display: 'flex', flexDirection: 'column' }}>
-      <div style={{ padding: '24px 40px 0', flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ padding: '24px 40px 18px', flex: 1, display: 'flex', flexDirection: 'column' }}>
         {/* WM drukuje się jak każde wydanie zewnętrzne — bez czerwonego paska
             „nie wydawać klientowi” (właściciel 14.11.2026). */}
         <NaglowekDruku jezyk={j} strona="odbiorca" tytul="d_wz" numer={doc.number || (draft ? '—' : '')}
@@ -231,9 +231,11 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
         )}
 
         <TabelaHdi lines={doc.lines} />
-
-        {/* ── Miejsce na pieczątkę i podpis (właściciel 14.11.2026: więcej miejsca) ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10mm', marginTop: 'auto', marginBottom: 20, breakInside: 'avoid', fontSize: '7.9pt' }}>
+      </div>
+      {saldo && <OdcinekWz z={saldo} j={j} />}
+        {/* ── Miejsce na pieczątkę i podpis (właściciel 14.11.2026: więcej miejsca;
+            25.12.2026: na samym dole, pod kwotami) ── */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10mm', padding: '0 40px 20px', breakInside: 'avoid', fontSize: '7.9pt' }}>
           {([['wystawiajacy', 'd_wydal'], ['odbiorca', 'd_odebral']] as const).map(([id, k]) => (
             <div key={id}>
               <div data-testid={`pole-podpisu-${id}`} style={{ height: 96 }} />
@@ -241,8 +243,6 @@ export function WzDocumentView({ doc, draft }: { doc: WzDocData; draft?: boolean
             </div>
           ))}
         </div>
-      </div>
-      {saldo && <OdcinekWz z={saldo} j={j} />}
       </div>
       </div>
     </div>

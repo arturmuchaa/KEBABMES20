@@ -1,6 +1,6 @@
 /**
  * Odcinek „do zapłaty” na dole WZ wychodzącej do klienta. Właściciel
- * 25.12.2026: najważniejsza jest kwota TEJ WZ, obok zaległe WZ i ich suma
+ * 25.12.2026: najważniejsza jest kwota aktualnej WZ, obok zaległe WZ i ich suma
  * (WZ płaci się gotówką). Faktury nie wchodzą do sumy — zaległe, jeżeli są,
  * stoją osobno pod spodem z rachunkiem do przelewu.
  */
@@ -73,7 +73,7 @@ export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
   const skladniki = ta && kwotaZaleglych > 0 ? ([['d_ta_wz', ta.pozostalo], ['d_zalegle_wz', kwotaZaleglych]] as const) : []
   const wplaty = <div style={{ marginTop: '.9em', fontSize: '6.6pt', color: DRUK.szary }}><Dw k="wplaty_do" j={j} d={dataPl(z.na_dzien)} pod /></div>
   return (
-    <section data-testid="odcinek-salda" style={{ borderTop: `1.1pt dashed ${DRUK.szary}`, background: '#f4f5f7', padding: '18px 40px 22px', color: DRUK.tusz, fontSize: '7.65pt', lineHeight: 1.4 }}>
+    <section data-testid="odcinek-salda" style={{ borderTop: `0.75pt solid ${DRUK.liniaMocna}`, background: '#f4f5f7', padding: '18px 40px 22px', color: DRUK.tusz, fontSize: '7.65pt', lineHeight: 1.4 }}>
       {nicDoZaplaty ? <div style={{ fontSize: '11pt', fontWeight: 600 }}><Dw k="brak_naleznosci" j={j} /></div> : <>
         {ramka && <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 270px', gap: 20 }}>
           <div>
@@ -86,12 +86,12 @@ export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
           <div data-testid="panel-sumy" className="druk-panel" style={{ background: '#fff', border: `1.1pt solid ${DRUK.liniaMocna}`, padding: '12px 15px', alignSelf: 'start' }}>
             {skladniki.map(([k, n]) => (
               <div key={k} data-testid={`suma-${k}`} style={{ marginBottom: 7 }}>
-                <div style={{ fontSize: '8.6pt' }}><Dw k={k} j={j} /></div>
+                <div style={{ fontSize: '8.6pt', lineHeight: 1.3 }}><Dw k={k} j={j} pod /></div>
                 <div style={{ ...LICZBOWA, fontSize: '15pt', fontWeight: 600, lineHeight: 1.2, whiteSpace: 'nowrap' }}>{kwota(n, z.waluta)}</div>
               </div>
             ))}
             {z.wz.razem > 0 && <div data-testid="suma-razem" style={skladniki.length ? { borderTop: `1.1pt solid ${DRUK.liniaMocna}`, paddingTop: 8 } : undefined}>
-              <div style={{ fontSize: '9pt', fontWeight: 600 }}><Dw k="d_razem_gotowka" j={j} /></div>
+              <div style={{ fontSize: '9pt', fontWeight: 600 }}><Dw k="d_razem_gotowka" j={j} pod /></div>
               <div style={{ ...LICZBOWA, fontSize: '21pt', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{kwota(z.wz.razem, z.waluta)}</div>
             </div>}
             {nadplaty.map(([k, n]) => (

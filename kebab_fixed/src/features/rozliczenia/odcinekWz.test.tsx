@@ -33,7 +33,7 @@ describe('OdcinekWz', () => {
     render(<Proba id="w3" />)
     await screen.findByTestId('odcinek-salda')
     expect(stan.wzId).toBe('w3')
-    expect(screen.getByTestId('suma-d_ta_wz').textContent).toBe('Ta WZ5 289,50 €')
+    expect(screen.getByTestId('suma-d_ta_wz').textContent).toBe('Aktualna WZ5 289,50 €')
     expect(screen.getByTestId('suma-d_zalegle_wz').textContent).toBe('Zaległe WZ1 000,00 €')
     expect(screen.getByTestId('suma-razem').textContent).toBe('Razem do zapłaty gotówką6 289,50 €')
     expect(screen.getByTestId('zalegle-wz').textContent).toContain('WZ 90/10')
