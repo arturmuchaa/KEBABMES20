@@ -12,7 +12,7 @@ nie po D. Na tym stoi śledzenie wstecz i do przodu, Karta PK i wycofanie.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from app.db import cx_execute, cx_query_one, query_all, query_one
@@ -24,6 +24,9 @@ logger = get_logger(__name__)
 _Z_ROKIEM = re.compile(r"^(\d+U?)/(\d{2})$")
 _PRZYJECIE = re.compile(r"^((?:DF/)?\d+/\d{2}U?)/(\d{4}|\d{2})$")
 _DATA_WYROBU = re.compile(r"^(\d{2})(\d{2})(\d{2})\s")
+
+#: O tyle przyjęcie może mieć datę późniejszą niż wyrób z tego mięsa.
+_SPOZNIONY_WPIS = timedelta(days=14)
 
 #: Historia numeru: (dzień przyjęcia, numer w bazie), od najstarszej.
 Historia = Dict[str, List[Tuple[str, str]]]
@@ -111,7 +114,14 @@ def partia_z_dnia(hist: Historia, bazowy: str, dzien: Any) -> str:
     d = str(dzien or "")[:10]
     if not d:
         return lista[-1][1]
-    return next((nr for od, nr in reversed(lista) if od <= d), lista[0][1])
+    pasuje = next((nr for od, nr in reversed(lista) if od <= d), None)
+    if pasuje:
+        return pasuje
+    # Dostawę bywa, że wpisano parę dni po produkcji. Późniejsza to już inna partia
+    # o tym samym numerze: zapis zostaje bez mięsa, zamiast wskazać cudze.
+    if date.fromisoformat(lista[0][0]) - date.fromisoformat(d) <= _SPOZNIONY_WPIS:
+        return lista[0][1]
+    return f"{bazowy}/{d[2:4]}"
 
 
 def dzien_wyrobu(batch_no: str) -> Optional[str]:

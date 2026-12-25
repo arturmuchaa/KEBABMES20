@@ -176,3 +176,24 @@ def test_lista_partii_bez_pelnego_sladu(db):
     w = braki("2026-12-01", "2026-12-31")
     assert [(x["rodzaj"], x["numer"]) for x in w] == [("wyrob_bez_miesa", "051226 7520"), ("mieso_bez_wyrobu", "701"), ("bez_nr_dostawcy", "702")]
     assert w[0]["typ"] == "partia_wyrobu" and w[1]["typ"] == "wsad" and w[1]["kg"] == 500
+
+
+def test_stary_wyrob_z_wymyslonym_numerem_nie_podpina_sie_pod_partie_z_nowego_roku(db):
+    """Na prod są wyroby „011126 1” sprzed numeracji od 1 — nowa partia 1 nie może ich przejąć."""
+    _start(db)
+    execute("INSERT INTO recipes (id, name, active) VALUES ('r1','TEST',true)")
+    _wyrob("f1", "011126 1", "2026-11-01")
+    assert _partia("2027-01-02")["internal_batch_no"] == "1"
+    _wyrob("f2", "030127 1", "2027-01-03")
+    assert partie_w_przod("wsad", "1") == ["030127 1"]
+    [s] = policz("partia_wyrobu", "011126 1")["wstecz"]["surowiec"]
+    assert not s["znaleziona"]
+    assert "011126 1" in [b["numer"] for b in braki("2026-10-01", "2027-01-31") if b["rodzaj"] == "wyrob_bez_miesa"]
+
+
+def test_dostawa_wpisana_pare_dni_po_produkcji_dalej_sie_laczy(db):
+    _start(db)
+    execute("INSERT INTO recipes (id, name, active) VALUES ('r1','TEST',true)")
+    _wyrob("f1", "011226 701", "2026-12-01")
+    _partia("2026-12-04", "701")
+    assert partie_w_przod("wsad", "701") == ["011226 701"]

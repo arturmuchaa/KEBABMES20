@@ -44,11 +44,11 @@ def braki(od: str, do: str) -> List[Dict[str, Any]]:
     ze_sladem |= {partia_z_dnia(hist, numer_bazowy(s["nr"].removesuffix("-BS")), s["d"]) for s in sprzedane}
 
     czesci = {w for ws in mapa.values() for w in ws}
-    znane = set(historia(czesci))
+    znane = {nr for lista in historia(czesci).values() for _, nr in lista}
     out = [{
         "rodzaj": "wyrob_bez_miesa", "typ": "partia_wyrobu", "numer": w["batch_no"], "data": iso(w["d"]), "nazwa": w["recipe"],
         "dostawca": None, "kg": round(float(w["kg"] or 0), 1), "szt": int(w["szt"] or 0),
-    } for w in wyroby if iso(w["d"]) <= do and (not mapa[w["batch_no"]] or any(x not in znane for x in mapa[w["batch_no"]]))]
+    } for w in wyroby if iso(w["d"]) <= do and (not mapa[w["batch_no"]] or any(x not in znane for x in mapa[w["batch_no"]].values()))]
 
     def partia(rodzaj: str, p: Dict[str, Any]) -> Dict[str, Any]:
         return {"rodzaj": rodzaj, "typ": "wsad", "numer": p["nr"], "data": iso(p["received_date"]), "nazwa": p["material_name"],

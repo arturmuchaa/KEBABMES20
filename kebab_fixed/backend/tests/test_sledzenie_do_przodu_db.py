@@ -84,7 +84,7 @@ def test_wydania_wm(baza):
 def test_wiele_partii(baza):
     for i in range(30):
         execute("INSERT INTO finished_goods (id, batch_no, recipe_id, recipe_name, qty, qty_available, qty_shipped, kg_per_unit, total_kg, produced_date) "
-                "VALUES (%s,%s,'r1','TEST-A',1,0,1,20,20,'2026-11-01')", (f"m{i}", f"0111{i:02d} 743"))
+                "VALUES (%s,%s,'r1','TEST-A',1,0,1,20,20,'2026-11-01')", (f"m{i}", f"{i + 1:02d}1226 743"))
     partie = partie_w_przod("wsad", "743")
     assert len(partie) == 32
     assert do_przodu(partie)["bilans"]["wyprodukowano_szt"] == 70
