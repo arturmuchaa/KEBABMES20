@@ -153,7 +153,7 @@ describe('okablowanie ekranu rozbioru', () => {
   it('kreator palet dostaje partię ZAZNACZONĄ na ekranie', async () => {
     await pokazEkran()
     fireEvent.click(screen.getByText('504'))
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Zważ słupek' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Zważ słupek' }))
     await screen.findByTestId('kreator-palet')
     expect(zlapane.bulk.partiaStart).toBe('504')
   })
@@ -179,7 +179,8 @@ describe('okablowanie ekranu rozbioru', () => {
     expect(t).toContain('Partia 503reszta, całość50,0 kg')
     expect(t).toContain('150,0 kg')
     expect(screen.queryByText('DAWID')).toBeNull()
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Zważ słupek' }))[0])
+    expect(screen.queryByRole('button', { name: 'Zważ słupek' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Zważ słupek łączony' }))
     await screen.findByTestId('kreator-palet')
     expect(zlapane.bulk.reszty).toEqual([{ lotNo: '503', kg: 50 }])
   })
@@ -249,7 +250,7 @@ describe('okablowanie zapisu wpisu rozbioru', () => {
     fireEvent.click(await screen.findByText('504'))
     fireEvent.click(await screen.findByText(new RegExp(pracownik)))
     for (const c of ['1', '0', '0']) fireEvent.click(screen.getByRole('button', { name: c }))
-    fireEvent.click(screen.getAllByText(/Mięso/)[0])
+    fireEvent.click(screen.getAllByText(/^Mięso Z\/S/)[0])
     for (const c of ['6', '5']) fireEvent.click(screen.getByRole('button', { name: c }))
   }
 

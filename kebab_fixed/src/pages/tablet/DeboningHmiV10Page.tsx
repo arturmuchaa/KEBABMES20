@@ -2834,11 +2834,6 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
           style={{ border: '1px solid var(--line)', color: 'var(--mut)', borderRadius: 8, background: 'var(--panel)' }}>
           <LogOut size={15} /> Zakończ zmianę
         </button>
-        <button type="button" onClick={() => setSlupekOpen(true)}
-          className="h-9 px-4 text-[13px] font-bold flex items-center gap-2 flex-shrink-0"
-          style={{ border: '1px solid var(--line)', color: 'var(--ink)', borderRadius: 8, background: 'var(--panel)' }}>
-          <Layers size={15} /> Zważ słupek
-        </button>
         <button type="button" onClick={() => { setPalletBatchId(null); setPalletCheckOpen(true) }}
           className="h-9 px-3 text-[13px] font-bold flex items-center gap-1.5 flex-shrink-0"
           style={{ border: '1px solid var(--line)', color: 'var(--ink)', borderRadius: 8, background: 'var(--panel)' }}>
@@ -2964,6 +2959,14 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
               </div>
             )
           }
+          {/* Pod pracownikami, bo tam hala patrzy: w górnym pasku nikt go nie używał. */}
+          {!(najpierwLaczony && !tileSt && !resumeId && !selWorker) && (
+            <div className="flex-shrink-0 mt-3 p-4 flex flex-col gap-3" style={{ borderRadius: 14, background: 'var(--panel)', border: '1px solid var(--line)' }}>
+              <BezEtykiety wolne={bezEtykietyLoty} />
+              <button type="button" onClick={() => setSlupekOpen(true)} className="font-extrabold text-2xl flex items-center justify-center gap-3"
+                style={{ height: 80, borderRadius: 12, background: 'var(--accent)', color: '#fff' }}><Layers size={26} /> Zważ słupek</button>
+            </div>
+          )}
         </div>
 
         <div className="flex-shrink-0 flex flex-col gap-3 min-h-0" style={{ width: '34%', padding: '0 16px', borderRight: '1px solid var(--lineSoft)' }}>
@@ -3450,12 +3453,6 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
                   </div>
                 )}
 
-                {/* Mięso bez etykiety i jedno wejście do ważenia słupka. */}
-                <div className="flex flex-col gap-3 px-3 py-3 mt-1" style={{ borderRadius: 10, border: '1px solid var(--line)' }}>
-                  <BezEtykiety wolne={bezEtykietyLoty} />
-                  <button type="button" onClick={() => setSlupekOpen(true)} className="h-14 font-extrabold text-base flex items-center justify-center gap-2"
-                    style={{ borderRadius: 10, border: '1.5px solid var(--accent)', color: 'var(--accent)', background: 'var(--panel)' }}><Layers size={18} /> Zważ słupek</button>
-                </div>
                 </>)}
               </div>
             </div>
