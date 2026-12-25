@@ -2986,8 +2986,8 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
                   </span>
                 ) : (
                   <>
-                    <span className="hmi-v10-mono font-extrabold leading-none" style={{ fontSize: 34, color: bnError ? 'var(--red)' : 'var(--accent)' }}>{bnStep}</span>
-                    <span className="text-[10px] font-bold uppercase mt-0.5" style={{ color: 'var(--mut)', letterSpacing: '.1em' }}>z {bnTotal}</span>
+                    <span className="hmi-v10-mono font-extrabold leading-none" style={{ fontSize: 34, color: bnError ? 'var(--red)' : 'var(--accent)' }}>{laczenieTeraz ? CEL_SLUPKA_KG : bnStep}</span>
+                    <span className="text-[10px] font-bold uppercase mt-0.5" style={{ color: 'var(--mut)', letterSpacing: '.1em' }}>{laczenieTeraz ? 'kg' : `z ${bnTotal}`}</span>
                   </>
                 )}
               </div>
