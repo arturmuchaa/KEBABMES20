@@ -664,19 +664,19 @@ def seasoned_batch_no_from_raw(rows: List[Dict[str, Any]]) -> Optional[str]:
     Bierzemy ``internal_batch_no``, NIE ``internal_batch_seq``: przyjęcia
     NA USŁUGĘ mają sufiks („55U") i przy seq gubiło się „U", przez co partia
     usługowa wyglądała w systemie jak własna (zgłoszenie 13.08.2026).
-    Seq zostaje kluczem rozróżniającym wsady i awaryjnym numerem dla starych
-    rekordów bez ``internal_batch_no``.
+    Seq to tylko awaryjny numer dla starych rekordów bez ``internal_batch_no``:
+    „48" i „48U" mają ten sam seq, a to dwie różne partie.
 
     Jeden wsad → jego numer. Zero albo kilka → None: partia jest mieszana
     i dostaje wspólny numer PP{n}.
     """
-    seen: Dict[int, str] = {}
+    seen: set[str] = set()
     for r in rows or []:
         seq = r.get("internal_batch_seq")
         if seq is None:
             continue
-        seen.setdefault(int(seq), str(r.get("internal_batch_no") or seq))
-    return next(iter(seen.values())) if len(seen) == 1 else None
+        seen.add(str(r.get("internal_batch_no") or seq))
+    return next(iter(seen)) if len(seen) == 1 else None
 
 
 def finish_mixing_session(order_id: str, dto: FinishMixingSessionDto) -> Dict:

@@ -106,9 +106,28 @@ _SEQ_START = {False: 171, True: 47}
 #: Numer nadawany, gdy sekwencji jeszcze nie ma w bazie. Seria usługowa
 #: startuje z 48U (ustalone z zakładem); podstawowa zachowuje się jak dotąd.
 _SEQ_FIRST = {False: 1, True: 48}
+#: Od tego roku numery partii zaczynają się co rok od 1 (właściciel 25.12.2026).
+#: Wcześniejsze dostawy zostają w starej, ciągłej serii.
+_OD_JEDYNKI_OD_ROKU = 2027
+#: Ręczny numer dalej niż tyle od licznika to numer przepisany ze starej serii albo
+#: pomyłka — partia go dostaje, ale licznik nowego roku zostaje na miejscu.
+_SKOK_RECZNY = 50
 
 
-def next_batch_number(is_service: bool = False) -> Dict[str, Any]:
+def _seria(is_service: bool, dzien: Optional[str]) -> tuple[str, int]:
+    """(klucz licznika, pierwszy numer) dla dnia dostawy; brak dnia = dzisiaj."""
+    svc = bool(is_service)
+    rok = str(dzien or date.today().isoformat())[:4]
+    if rok.isdigit() and int(rok) >= _OD_JEDYNKI_OD_ROKU:
+        return f"{_SEQ_KEY[svc]}:{rok}", 1
+    return _SEQ_KEY[svc], _SEQ_FIRST[svc]
+
+
+_SQL_ZAJETY = ("SELECT 1 FROM raw_batches WHERE internal_batch_no=%s "
+               "UNION ALL SELECT 1 FROM meat_stock WHERE lot_no=%s LIMIT 1")
+
+
+def next_batch_number(is_service: bool = False, dzien: Optional[str] = None) -> Dict[str, Any]:
     """Podpowiedź numeru porządkowego — TEGO SAMEGO, który nada zapis.
 
     Najpierw pula numerów zwolnionych anulowaniem, dopiero potem licznik —
@@ -122,15 +141,18 @@ def next_batch_number(is_service: bool = False) -> Dict[str, Any]:
     każdym przeładowaniu listy, więc opróżnianie puli tutaj gubiłoby numer
     bez zapisania czegokolwiek.
     """
-    svc = bool(is_service)
+    klucz, pierwszy = _seria(is_service, dzien)
+    fmt = format_service_reception_no if is_service else format_reception_no
     wolny = query_one(
-        "SELECT MIN(seq) AS seq FROM numery_zwolnione WHERE seria=%s", (_SEQ_KEY[svc],))
+        "SELECT MIN(seq) AS seq FROM numery_zwolnione WHERE seria=%s", (klucz,))
     if wolny and wolny.get("seq"):
         next_val = int(wolny["seq"])
     else:
-        row = query_one("SELECT value FROM sequences WHERE key=%s", (_SEQ_KEY[svc],))
-        next_val = int(row["value"]) + 1 if row else _SEQ_FIRST[svc]
-    no = format_service_reception_no(next_val) if is_service else format_reception_no(next_val)
+        row = query_one("SELECT value FROM sequences WHERE key=%s", (klucz,))
+        next_val = int(row["value"]) + 1 if row else pierwszy
+        while query_one(_SQL_ZAJETY, (fmt(next_val), fmt(next_val))):
+            next_val += 1
+    no = fmt(next_val)
     return {
         "nextNo": no,
         "seq": next_val,
@@ -232,7 +254,7 @@ def create_batch_cx(
         raise HTTPException(
             400, "Przyjęcie na usługę dotyczy wyłącznie mięsa z/s")
 
-    seq_key = _SEQ_KEY[is_service]
+    seq_key, pierwszy = _seria(is_service, dto.received_date)
     fmt = format_service_reception_no if is_service else format_reception_no
     custom_no = fmt(custom_seq) if custom_seq is not None else ""
 
@@ -248,14 +270,17 @@ def create_batch_cx(
         seq = custom_seq
         internal_no = custom_no
         # zsynchronizuj sequences żeby kolejne auto-numery były wyższe
-        cx_execute(
-            conn,
-            """
-            INSERT INTO sequences (key, value) VALUES (%s, %s)
-            ON CONFLICT (key) DO UPDATE SET value = GREATEST(sequences.value, EXCLUDED.value)
-            """,
-            (seq_key, custom_seq),
-        )
+        licznik = cx_query_one(conn, "SELECT value FROM sequences WHERE key=%s", (seq_key,))
+        stan = int(licznik["value"]) if licznik else 0
+        if ":" not in seq_key or custom_seq <= stan + _SKOK_RECZNY:
+            cx_execute(
+                conn,
+                """
+                INSERT INTO sequences (key, value) VALUES (%s, %s)
+                ON CONFLICT (key) DO UPDATE SET value = GREATEST(sequences.value, EXCLUDED.value)
+                """,
+                (seq_key, custom_seq),
+            )
     else:
         # auto-numerowanie: kolejny z właściwej sekwencji. Wartość przy
         # pierwszym użyciu bierzemy z _SEQ_FIRST, bo seed z migracji może
@@ -276,17 +301,22 @@ def create_batch_cx(
             seq = int(odzyskany["seq"])
             internal_no = fmt(seq)
         else:
-            row = cx_query_one(
-                conn,
-                """
-                INSERT INTO sequences (key, value) VALUES (%s, %s)
-                ON CONFLICT (key) DO UPDATE SET value = sequences.value + 1
-                RETURNING value
-                """,
-                (seq_key, _SEQ_FIRST[is_service]),
-            )
-            seq = int(row["value"])
-            internal_no = fmt(seq)
+            # Numer zajęty przez partię z poprzedniego roku omijamy: przyjęcie przy
+            # rampie nie może stanąć na „numer już istnieje".
+            while True:
+                row = cx_query_one(
+                    conn,
+                    """
+                    INSERT INTO sequences (key, value) VALUES (%s, %s)
+                    ON CONFLICT (key) DO UPDATE SET value = sequences.value + 1
+                    RETURNING value
+                    """,
+                    (seq_key, pierwszy),
+                )
+                seq = int(row["value"])
+                internal_no = fmt(seq)
+                if not cx_query_one(conn, _SQL_ZAJETY, (internal_no, internal_no)):
+                    break
 
     sup = cx_query_one(
         conn, "SELECT * FROM suppliers WHERE id = %s", (dto.supplier_id,)
@@ -736,13 +766,18 @@ def _cancel_batch_cx(conn, batch_id: str) -> Dict:
     # Numer wraca do puli: anulowana partia nosi już „ANUL-<id>", więc numer
     # jest wolny, ale bez tego wpisu kolejne przyjęcie i tak wzięłoby następny
     # z licznika i zostawałaby dziura.
-    seq_key = _SEQ_KEY[bool(row.get("is_service"))]
-    cx_execute(
-        conn,
-        "INSERT INTO numery_zwolnione (seria, seq) VALUES (%s,%s) "
-        "ON CONFLICT (seria, seq) DO NOTHING",
-        (seq_key, int(row.get("internal_batch_seq") or 0)),
-    )
+    seq_key, _ = _seria(bool(row.get("is_service")), str(row.get("received_date") or "") or None)
+    seq = int(row.get("internal_batch_seq") or 0)
+    licznik = cx_query_one(conn, "SELECT value FROM sequences WHERE key=%s", (seq_key,))
+    # W serii roku wraca tylko numer, który licznik już minął — obcy (stara seria,
+    # poprawiona data dostawy) wskoczyłby przed kolejne numery.
+    if ":" not in seq_key or (licznik and seq <= int(licznik["value"])):
+        cx_execute(
+            conn,
+            "INSERT INTO numery_zwolnione (seria, seq) VALUES (%s,%s) "
+            "ON CONFLICT (seria, seq) DO NOTHING",
+            (seq_key, seq),
+        )
     logger.info("raw_batch.cancelled", extra={"batch_id": batch_id})
     return row
 

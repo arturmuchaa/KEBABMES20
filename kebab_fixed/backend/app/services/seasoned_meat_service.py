@@ -253,7 +253,7 @@ def seasoned_from_order(order_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         raw_seqs = cx_query_all(
             conn,
             """
-            SELECT DISTINCT rb.internal_batch_seq
+            SELECT DISTINCT rb.internal_batch_seq, rb.internal_batch_no
             FROM mixing_order_lots mol
             LEFT JOIN meat_stock ms ON ms.id = mol.meat_stock_id
             LEFT JOIN raw_batches rb ON rb.id = ms.raw_batch_id
@@ -262,11 +262,8 @@ def seasoned_from_order(order_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
             """,
             (order_id,),
         )
-        seqs = [r["internal_batch_seq"] for r in raw_seqs if r.get("internal_batch_seq")]
-        if len(seqs) == 1:
-            batch_no = str(seqs[0])
-        else:
-            batch_no = combined_batch_no(next_seq("pp_seq"))
+        from app.services.mixing_service import seasoned_batch_no_from_raw
+        batch_no = seasoned_batch_no_from_raw(raw_seqs) or combined_batch_no(next_seq("pp_seq"))
 
         kg = calc_kg_output(order.get("recipe_id"), kg_meat_raw)
         expiry = (datetime.utcnow() + timedelta(days=5)).date().isoformat()
@@ -432,12 +429,11 @@ def seasoned_trace(batch_id: str) -> Dict[str, Any]:
             )
 
     if not meat_lots_detail:
-        # Goły numer partii (np. "344") == internal_batch_seq surowca.
+        # Goły numer partii (np. "344"); po numerze, nie po seq — „48" to nie „48U".
         mp_match = re.match(r"^(\d+)$", batch.get("batch_no") or "")
         if mp_match:
-            raw_seq = int(mp_match.group(1))
             rb = query_one(
-                "SELECT * FROM raw_batches WHERE internal_batch_seq=%s", (raw_seq,)
+                "SELECT * FROM raw_batches WHERE internal_batch_no=%s", (mp_match.group(1),)
             )
             if rb:
                 sup = (

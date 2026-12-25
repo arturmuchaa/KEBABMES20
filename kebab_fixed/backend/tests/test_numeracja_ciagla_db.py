@@ -49,11 +49,11 @@ def _przyjmij(sid, kg=1000.0):
 
 def test_numer_porzadkowy_wraca_do_puli_i_jest_uzyty_ponownie(db):
     sid = _dostawca()
-    pierwsza = create_batch(RawBatchCreate(supplierId=sid, kgReceived=500, pricePerKg=5))
+    pierwsza = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=500, pricePerKg=5))
     numer = pierwsza["internal_batch_no"]
 
     cancel_batch(pierwsza["id"])
-    druga = create_batch(RawBatchCreate(supplierId=sid, kgReceived=600, pricePerKg=5))
+    druga = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=600, pricePerKg=5))
 
     assert druga["internal_batch_no"] == numer, "zwolniony numer ma zostać użyty ponownie"
 
@@ -62,13 +62,13 @@ def test_dziura_w_srodku_serii_zostaje_zalatana(db):
     """Anulowana jest ŚRODKOWA partia — następne przyjęcie bierze właśnie ją,
     a nie kolejny numer z licznika."""
     sid = _dostawca()
-    a = create_batch(RawBatchCreate(supplierId=sid, kgReceived=100, pricePerKg=5))
-    b = create_batch(RawBatchCreate(supplierId=sid, kgReceived=200, pricePerKg=5))
-    c = create_batch(RawBatchCreate(supplierId=sid, kgReceived=300, pricePerKg=5))
+    a = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=100, pricePerKg=5))
+    b = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=200, pricePerKg=5))
+    c = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=300, pricePerKg=5))
     srodkowy = b["internal_batch_no"]
 
     cancel_batch(b["id"])
-    nowa = create_batch(RawBatchCreate(supplierId=sid, kgReceived=400, pricePerKg=5))
+    nowa = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=400, pricePerKg=5))
 
     assert nowa["internal_batch_no"] == srodkowy
     zywe = sorted(int(r["internal_batch_no"]) for r in query_all(
@@ -137,12 +137,12 @@ def test_dwa_anulowania_pod_tym_samym_numerem_nie_koliduja(db):
 
 def test_podpowiedz_numeru_porzadkowego_pokazuje_zwolniony(db):
     sid = _dostawca()
-    partia = create_batch(RawBatchCreate(supplierId=sid, kgReceived=500, pricePerKg=5))
+    partia = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=500, pricePerKg=5))
     numer = partia["internal_batch_no"]
 
     cancel_batch(partia["id"])
 
-    assert next_batch_number()["suggestedBatchNo"] == numer, \
+    assert next_batch_number(dzien=DZIEN)["suggestedBatchNo"] == numer, \
         "podpowiedź ma pokazać numer, który zapis faktycznie nada"
 
 
@@ -162,14 +162,14 @@ def test_podpowiedz_zwolnionego_nie_zzera_numeru(db):
     przy samym otwarciu formularza — a formularz odpytuje endpoint po każdym
     przeładowaniu listy."""
     sid = _dostawca()
-    partia = create_batch(RawBatchCreate(supplierId=sid, kgReceived=500, pricePerKg=5))
+    partia = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=500, pricePerKg=5))
     numer = partia["internal_batch_no"]
     cancel_batch(partia["id"])
 
-    next_batch_number()
-    next_batch_number()
+    next_batch_number(dzien=DZIEN)
+    next_batch_number(dzien=DZIEN)
 
-    nowa = create_batch(RawBatchCreate(supplierId=sid, kgReceived=600, pricePerKg=5))
+    nowa = create_batch(RawBatchCreate(supplierId=sid, receivedDate=DZIEN, kgReceived=600, pricePerKg=5))
     assert nowa["internal_batch_no"] == numer
 
 

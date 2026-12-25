@@ -63,10 +63,10 @@ def test_reczny_numer_uslugowy_synchronizuje_sekwencje(db):
 
 def test_podpowiedz_numeru_dla_uslugi(db):
     _seed()
-    assert next_batch_number(is_service=True)["suggestedBatchNo"] == "48U"
+    assert next_batch_number(is_service=True, dzien="2026-12-01")["suggestedBatchNo"] == "48U"
     create_batch(_dto(isService=True))
-    assert next_batch_number(is_service=True)["suggestedBatchNo"] == "49U"
-    assert not next_batch_number()["suggestedBatchNo"].endswith("U")
+    assert next_batch_number(is_service=True, dzien="2026-12-01")["suggestedBatchNo"] == "49U"
+    assert not next_batch_number(dzien="2026-12-01")["suggestedBatchNo"].endswith("U")
 
 
 def test_usluga_dozwolona_tylko_na_miesie_zs(db):

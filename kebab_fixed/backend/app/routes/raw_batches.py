@@ -10,9 +10,10 @@ router = APIRouter(prefix="/api/raw-batches", tags=["raw-batches"])
 
 # IMPORTANT: /next-number and /all MUST be before /{id} routes
 @router.get("/next-number")
-def next_batch_number(is_service: bool = Query(False, alias="isService")):
-    """Podpowiedź numeru. isService=1 → seria usługowa (48U, 49U…)."""
-    return svc.next_batch_number(is_service=is_service)
+def next_batch_number(is_service: bool = Query(False, alias="isService"), date: str = Query("")):
+    """Podpowiedź numeru. isService=1 → seria usługowa (48U, 49U…). `date` = dzień dostawy:
+    od 2027 numery liczą się od 1 w każdym roku."""
+    return svc.next_batch_number(is_service=is_service, dzien=date[:10] or None)
 
 
 @router.get("/material-types")

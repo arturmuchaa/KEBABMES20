@@ -259,7 +259,7 @@ export function useCreateReception(
       setSuggestedReceptionNo(r.nextNo)
     } catch { setSuggestedReceptionNo('') }
     try {
-      const b = await rawBatchesApi.nextNumber(isService)
+      const b = await rawBatchesApi.nextNumber(isService, day)
       setSuggestedBatchNo(b.suggestedBatchNo)
     } catch { setSuggestedBatchNo('') }
   }, [])

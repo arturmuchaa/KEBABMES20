@@ -74,7 +74,7 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
     if (edycja) return
     let zywe = true
     receptionsApi.nextNumber(f.header.receivedDate, usluga).then(r => { if (zywe) setSugRec(r.nextNo) }).catch(() => { if (zywe) setSugRec('') })
-    rawBatchesApi.nextNumber(usluga).then(r => { if (zywe) setSugBatch(r.suggestedBatchNo) }).catch(() => { if (zywe) setSugBatch('') })
+    rawBatchesApi.nextNumber(usluga, f.header.receivedDate).then(r => { if (zywe) setSugBatch(r.suggestedBatchNo) }).catch(() => { if (zywe) setSugBatch('') })
     return () => { zywe = false }
   }, [edycja, f.header.receivedDate, usluga])
 

@@ -407,8 +407,9 @@ export const rawBatchesApi = {
   byId: (id: string) =>
     get<any>(`/raw-batches/${id}`).then(mapRawBatch),
 
-  nextNumber: (isService = false) =>
-    get<any>(`/raw-batches/next-number?isService=${isService ? 'true' : 'false'}`).then((raw: any) => ({
+  /** `date` = dzień dostawy: od 2027 numery partii liczą się od 1 w każdym roku. */
+  nextNumber: (isService = false, date = '') =>
+    get<any>(`/raw-batches/next-number?isService=${isService ? 'true' : 'false'}&date=${date}`).then((raw: any) => ({
       nextNo:           raw.nextNo           ?? raw.next_no           ?? '',
       seq:              raw.seq              ?? 0,
       suggestedBatchNo: raw.suggestedBatchNo ?? raw.suggested_batch_no ?? raw.nextNo ?? raw.next_no ?? '',
