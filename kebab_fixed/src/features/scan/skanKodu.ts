@@ -14,6 +14,8 @@
  * ją przetestować bez montowania ekranu.
  */
 
+import { idZKrotkiego, KROTKI_CZESC } from './kodKrotki'
+
 /** Token z kartki (`PAL|<zamówienie>|<nr>`) albo adres z kodu QR
  *  (`…/m/p/<zamówienie>/<nr>`). Backend przyjmuje OBIE formy —
  *  `pallets_service.parse_code`. Host w adresie nie ma znaczenia: kartki
@@ -60,7 +62,7 @@ export function idPaletyMiesa(wartosc: string): string | null {
 }
 
 export function czyKompletnyKodSztuki(wartosc: string): boolean {
-  return SZTUKA.test(oczyscKod(wartosc))
+  return idSztuki(wartosc) !== null
 }
 
 /** Id sztuki (20 hex, małymi literami) z kodu w dowolnym zapisie: `U|<id>`
@@ -69,7 +71,7 @@ export function czyKompletnyKodSztuki(wartosc: string): boolean {
  *  tekście kodu. */
 export function idSztuki(wartosc: string): string | null {
   const m = SZTUKA.exec(oczyscKod(wartosc))
-  return m ? m[1].toLowerCase() : null
+  return m ? m[1].toLowerCase() : idZKrotkiego(oczyscKod(wartosc))
 }
 
 /** Id kartonu magazynowego z kodu karty kartonu; null, gdy to nie karton.
@@ -148,7 +150,7 @@ const POCZATEK_KODU = /^(?:u[^0-9a-z]?[0-9a-f]|sp[^0-9a-z]?[0-9a-f]|scarton|pal[
 export function czyZaczetyKod(wartosc: string): boolean {
   const s = oczyscKod(wartosc)
   if (!s || czyKompletnyKod(s)) return false
-  return POCZATEK_KODU.test(s) || /[^0-9a-z]m[^0-9a-z]p[^0-9a-z]/i.test(s)
+  return POCZATEK_KODU.test(s) || KROTKI_CZESC.test(s) || /[^0-9a-z]m[^0-9a-z]p[^0-9a-z]/i.test(s)
 }
 
 /** Ile czekać na dalsze znaki, zanim kod pójdzie bez Entera. */

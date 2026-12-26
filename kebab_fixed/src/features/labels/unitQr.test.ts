@@ -4,7 +4,7 @@ import { kodNaEtykiete, rozmiarDataMatrix } from './dataMatrix'
 import { PRZYKLAD } from '@/protrima/modules/etykiety/model'
 import { czyKompletnyKodSztuki } from '@/features/scan/skanKodu'
 
-const PRAWDZIWA = 'U|6ecfaf91b52e45cb8816'
+const PRAWDZIWA = 'U|0000000000a100012340'
 
 describe('próbki kodu w podglądach', () => {
   it('próbka A4 ma ten sam rozmiar DataMatrix co prawdziwa sztuka i nie jest sztuką', () => {

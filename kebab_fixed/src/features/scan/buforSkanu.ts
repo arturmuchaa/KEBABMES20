@@ -12,6 +12,8 @@
  *   - kod sztuki `U?<20 hex>` i kartonu `SCARTON?<20 hex>` mają STAŁĄ długość
  *     — zamykamy je w chwili, gdy dotrze 20. znak hex; następny znak zaczyna
  *     nową ramkę,
+ *   - krótki kod (`S00012340`, 26.12.2026) też ma stałą długość: `S`
+ *     i 8 cyfr; zła cyfra kontrolna = błąd odczytu, nie kod,
  *   - Enter / CR / LF / Tab / ETX kończą ramkę od razu; STX zaczyna nową,
  *   - kartka palety (`PAL|zam|nr`, adres `…/m/p/zam/nr`) ma numer ZMIENNEJ
  *     długości: „1" może być początkiem „12". Zamyka ją terminator, STX,
@@ -36,7 +38,8 @@
  * Moduł jest czysty (czas podaje wołający), żeby dało się go przetestować
  * bez Reacta i bez prawdziwego zegara. `utworzStrumienSkanu` dokłada timer.
  */
-import { czyWpisalSkaner, czyZaczetyKod, luznaKartkaPalety, MIN_ZNAKOW_SKANU, oczyscKod } from './skanKodu'
+import { KROTKI_CZESC, KROTKI_PELNY, idZKrotkiego } from './kodKrotki'
+import { czyWpisalSkaner, czyZaczetyKod, luznaKartkaPalety, MAX_MS_NA_ZNAK, MIN_ZNAKOW_SKANU, oczyscKod } from './skanKodu'
 
 /** Cisza, po której ramka bez terminatora jest kompletna (paleta, obcy kod)
  *  albo niepełna (ucięta sztuka). Dłuższa niż zacięcie Bluetooth 500–600 ms. */
@@ -75,7 +78,7 @@ function czyPaletaNaKoncu(s: string): boolean {
 }
 
 function czyNiepelny(s: string): boolean {
-  if (SZTUKA_CZESC.test(s) || KARTON_CZESC.test(s)) return true
+  if (SZTUKA_CZESC.test(s) || KARTON_CZESC.test(s) || KROTKI_CZESC.test(s)) return true
   // Zaczęta kartka palety (PAL|…, http…/m/p/…) bez numeru. Karton z krótkim,
   // starym id to nie „zaczęty" kod — ten idzie dalej.
   return czyZaczetyKod(s) && !/^scarton/i.test(s)
@@ -87,7 +90,7 @@ function zgodnyPoczatek(surowy: string): boolean {
   if (AIM_CZESC.test(surowy)) return true
   const t = oczyscKod(surowy)
   if (!t) return true
-  return /^[uU]$/.test(t) || SZTUKA_CZESC.test(t)
+  return /^[us]$/i.test(t) || SZTUKA_CZESC.test(t) || KROTKI_CZESC.test(t)
     || /^s(?:c(?:a(?:r(?:t(?:o(?:n)?)?)?)?)?)?$/i.test(t) || KARTON_CZESC.test(t)
     || /^p(?:a(?:l)?)?$/i.test(t) || /^pal[^0-9A-Za-z]/i.test(t)
     || /^h(?:t(?:t(?:p(?:s)?)?)?)?$/i.test(t) || /^https?[^0-9A-Za-z]/i.test(t)
@@ -141,7 +144,10 @@ export function utworzBuforSkanu(opcje: { tryb: 'pole' | 'globalny' }) {
   const wyzeruj = () => { surowy = ''; start = 0; ostatni = 0; granica = -1; zepsuta = false }
   const tempoSkanera = (s: string) => czyWpisalSkaner(s.length, ostatni - start)
   /** Skan (a nie klawisz człowieka) — tylko on może zamknąć się po ciszy. */
-  const wygladaNaSkan = (s: string) => s.length >= MIN_ZNAKOW_SKANU && tempoSkanera(s)
+  const wygladaNaSkan = (s: string) => (s.length >= MIN_ZNAKOW_SKANU && tempoSkanera(s)) || uciety(s)
+  /** Krótki kod urwany w połowie, w tempie skanera: nie może czekać w polu,
+   *  bo skleiłby się z następnym skanem. */
+  const uciety = (s: string) => s.length >= 4 && KROTKI_CZESC.test(s) && ostatni - start <= s.length * MAX_MS_NA_ZNAK
 
   /** Każda ramka wychodzi tędy: reszta przerwanego kodu nie może zostać
    *  wysłana jako (śmieciowy) kod. */
@@ -171,7 +177,7 @@ export function utworzBuforSkanu(opcje: { tryb: 'pole' | 'globalny' }) {
     const s = tekst()
     wyzeruj()
     if (!s) return
-    if (SZTUKA_CZESC.test(s) || KARTON_CZESC.test(s)) wyjdz(out, bladNiepelny(s))
+    if (SZTUKA_CZESC.test(s) || KARTON_CZESC.test(s) || KROTKI_CZESC.test(s)) wyjdz(out, bladNiepelny(s))
     else wyjdz(out, { rodzaj: 'kod', kod: s })
   }
 
@@ -198,7 +204,7 @@ export function utworzBuforSkanu(opcje: { tryb: 'pole' | 'globalny' }) {
     const paleta = oczyscKod(surowy.slice(0, granica))
     // Pełna sztuka/karton PRZED sprawdzeniem prefiksu: zgodnyPoczatek zna
     // tylko niepełne formy (≤ 19 hex), więc 20. hex uznałby za śmieci.
-    if (SZTUKA_PELNA.test(ogon) || KARTON_PELNY.test(ogon)) {
+    if (SZTUKA_PELNA.test(ogon) || KARTON_PELNY.test(ogon) || idZKrotkiego(ogon)) {
       wyzeruj(); zamknieto = teraz
       wyjdz(out, { rodzaj: 'kod', kod: paleta }); wyjdz(out, { rodzaj: 'kod', kod: ogon })
       return
@@ -288,6 +294,11 @@ export function utworzBuforSkanu(opcje: { tryb: 'pole' | 'globalny' }) {
     if (SZTUKA_PELNA.test(s) || KARTON_PELNY.test(s)) {
       wyzeruj(); zamknieto = teraz
       wyjdz(out, { rodzaj: 'kod', kod: s })
+      return
+    }
+    if (KROTKI_PELNY.test(s)) {
+      wyzeruj(); zamknieto = teraz
+      wyjdz(out, idZKrotkiego(s) ? { rodzaj: 'kod', kod: s } : bladNiepelny(s))
       return
     }
     if (surowy.length > MAX_DLUGOSC_RAMKI) zaDlugi(out, teraz)

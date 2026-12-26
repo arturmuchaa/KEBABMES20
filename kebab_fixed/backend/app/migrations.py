@@ -2662,6 +2662,7 @@ def _run_migrations_locked() -> None:
     _backfill_pallet_mixed_at()
     _mark_pallets_without_label()
     _nazwy_klientow_wielkimi()
+    _sekwencja_krotkich_kodow()
     logger.info("migrations.done")
 
 
@@ -4272,6 +4273,12 @@ def _backfill_vehicle_loading_orders() -> None:
         )
     except Exception as exc:  # pragma: no cover - log i idziemy dalej
         logger.warning("migrations.backfill_vehicle_loading_orders", extra={"error": str(exc)})
+
+
+def _sekwencja_krotkich_kodow() -> None:
+    """Numery krótkich kodów sztuk (26.12.2026, `utils/kod_krotki.py`)."""
+    with transaction() as conn:
+        cx_execute(conn, "CREATE SEQUENCE IF NOT EXISTS kod_sztuki_seq")
 
 
 def _nazwy_klientow_wielkimi() -> None:

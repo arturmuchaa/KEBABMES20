@@ -42,6 +42,14 @@ describe('treść kodu na etykiecie', () => {
 })
 
 describe('symbol DataMatrix', () => {
+  it('krótki kod sztuki 12×12 odczytuje niezależny dekoder', () => {
+    for (const kod of ['S00000013', 'S00012340', 'S99999992']) {
+      const { n, pixs } = macierzDataMatrix(kod)
+      expect(n).toBe(12)
+      expect(dekoduj(n, pixs)).toBe(kod)
+    }
+  })
+
   it('rozmiar: stały dla rodzaju kodu', () => {
     expect(rozmiarDataMatrix(`U${ID}`)).toBe(20)
     expect(rozmiarDataMatrix(`SP${ID}`)).toBe(20)

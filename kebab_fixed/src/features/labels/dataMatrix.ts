@@ -19,6 +19,11 @@ export { dataMatrixZpl, kodNaEtykiete, rozmiarDataMatrix } from './kodEtykiety'
 /** Biała strefa ciszy w obrazach (SVG, PDF) — modułów z każdej strony. */
 export const CISZA_DM = 2
 
+/** Cisza dla symbolu `n`×`n`: przy 12×12 (krótki kod sztuki, 26.12.2026)
+ *  wystarcza wymagany przez ECC200 jeden moduł — i tak jest szerszy (mm) niż
+ *  dawne dwa, a kwadraciki rosną o ~70 % zamiast 50 %. */
+export const ciszaDm = (n: number): number => (n <= 12 ? 1 : CISZA_DM)
+
 /** Moduły symbolu wiersz po wierszu (`1` = ciemny), w rozmiarze z `rozmiarDataMatrix`. */
 export function macierzDataMatrix(dane: string): { n: number; pixs: number[] } {
   const n = rozmiarDataMatrix(dane)
@@ -30,6 +35,7 @@ export function macierzDataMatrix(dane: string): { n: number; pixs: number[] } {
 /** Ścieżka SVG w jednostkach modułu, przesunięta o strefę ciszy; `N` = bok z ciszą. */
 function sciezka(dane: string): { N: number; d: string } {
   const { n, pixs } = macierzDataMatrix(dane)
+  const cisza = ciszaDm(n)
   let d = ''
   for (let y = 0; y < n; y++) {
     let x = 0
@@ -37,11 +43,11 @@ function sciezka(dane: string): { N: number; d: string } {
       if (!pixs[y * n + x]) { x++; continue }
       let k = x
       while (k < n && pixs[y * n + k]) k++
-      d += `M${x + CISZA_DM} ${y + CISZA_DM}h${k - x}v1h-${k - x}z`
+      d += `M${x + cisza} ${y + cisza}h${k - x}v1h-${k - x}z`
       x = k
     }
   }
-  return { N: n + 2 * CISZA_DM, d }
+  return { N: n + 2 * cisza, d }
 }
 
 export function dataMatrixSvg(dane: string): string {

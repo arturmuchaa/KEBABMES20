@@ -9,6 +9,8 @@ import re
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
+from app.utils.kod_krotki import id_z_kodu
+
 PLANNED = "planned"
 PRODUCED = "produced"
 PACKED = "packed"
@@ -43,6 +45,9 @@ def parse_unit_qr(code: Optional[str]) -> Optional[str]:
     """
     if not code:
         return None
+    krotki = id_z_kodu(code)  # `S00012340` (26.12.2026)
+    if krotki:
+        return krotki
     # Prefiks identyfikatora symbologii AIM („]Q1" dla QR), który skaner
     # potrafi doklejać przed każdym kodem — zdejmujemy go przed rozpoznaniem.
     s = _AIM.sub("", code.strip()).strip()

@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from app.utils.kod_krotki import kod_z_id
 from app.utils.unit_codes import parse_unit_qr
 
 # Kwadratowe symbole ECC200: bok → liczba słów kodowych danych.
@@ -23,6 +24,7 @@ _POJEMNOSC = ((10, 3), (12, 5), (14, 8), (16, 12), (18, 18), (20, 22), (22, 30),
               (24, 36), (26, 44), (32, 62), (36, 86), (40, 114), (44, 144))
 
 _SKROCONY = re.compile(r"^(U|SP|SCARTON)\|([0-9a-fA-F]{20})$")
+_KROTKI = re.compile(r"^S[0-9]{8}$")
 _NIEDOZWOLONE = re.compile(r"[\^~\x00-\x1f\x7f]")
 # Pole QR z szablonu Zebry PO scaleniu wartości: ^FO x,y ^BQ…,2,mag … ^FD<poziom>A,dane ^FS.
 _POLE_QR = re.compile(r"\^FO(\d+),(\d+)\^BQ[NRIB],2,(\d+)[^^]*\^FD([HQML])A,([^^]*)\^FS")
@@ -37,13 +39,20 @@ _QR_BAJTY = {
 
 
 def kod_na_etykiete(kod: str) -> str:
-    """Treść kodu na wydruku: `U|<id>` → `U<id>` (też `SP`, `SCARTON`)."""
+    """Treść kodu na wydruku: sztuka → krótki kod (`S00012340`, 26.12.2026),
+    a starsza `U|<id>` → `U<id>` (też `SP`, `SCARTON`)."""
     m = _SKROCONY.match(kod or "")
-    return f"{m.group(1)}{m.group(2)}" if m else (kod or "")
+    if not m:
+        return kod or ""
+    krotki = kod_z_id(m.group(2)) if m.group(1) == "U" else None
+    return krotki or f"{m.group(1)}{m.group(2)}"
 
 
 def rozmiar_datamatrix(dane: str) -> int:
     """Najmniejszy kwadrat ECC200 mieszczący dane; ValueError, gdy za dużo."""
+    # Krótki kod: litera + 4 pary cyfr = 5 słów (ASCII pakuje pary cyfr).
+    if _KROTKI.match(dane or ""):
+        return 12
     slowa = sum(2 if b > 127 else 1 for b in (dane or "").encode("utf-8"))
     for bok, pojemnosc in _POJEMNOSC:
         if pojemnosc >= slowa:

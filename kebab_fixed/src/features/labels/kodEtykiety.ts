@@ -12,6 +12,8 @@
  * rozmiarze.
  */
 
+import { idZKrotkiego, krotkiZId } from '@/features/scan/kodKrotki'
+
 /** Kwadratowe symbole ECC200: bok → liczba słów kodowych danych. */
 const POJEMNOSC: ReadonlyArray<readonly [number, number]> = [
   [10, 3], [12, 5], [14, 8], [16, 12], [18, 18], [20, 22], [22, 30],
@@ -20,14 +22,18 @@ const POJEMNOSC: ReadonlyArray<readonly [number, number]> = [
 
 const SKROCONY = /^(U|SP|SCARTON)\|([0-9a-fA-F]{20})$/
 
-/** Treść kodu na wydruku: `U|<id>` → `U<id>` (też `SP`, `SCARTON`); reszta bez zmian. */
+/** Treść kodu na wydruku: sztuka → krótki kod (`S00012340`, 26.12.2026),
+ *  a starsza `U|<id>` → `U<id>` (też `SP`, `SCARTON`); reszta bez zmian. */
 export function kodNaEtykiete(kod: string): string {
   const m = SKROCONY.exec(kod ?? '')
-  return m ? `${m[1]}${m[2]}` : (kod ?? '')
+  if (!m) return kod ?? ''
+  return (m[1] === 'U' && krotkiZId(m[2])) || `${m[1]}${m[2]}`
 }
 
 /** Najmniejszy kwadrat ECC200 mieszczący dane (1 słowo na bajt, 2 dla bajtu > 127). */
 export function rozmiarDataMatrix(dane: string): number {
+  // Krótki kod: litera + 4 pary cyfr = 5 słów (ASCII pakuje pary cyfr).
+  if (idZKrotkiego(dane)) return 12
   let slowa = 0
   for (const b of new TextEncoder().encode(dane)) slowa += b > 127 ? 2 : 1
   const hit = POJEMNOSC.find(([, pojemnosc]) => pojemnosc >= slowa)

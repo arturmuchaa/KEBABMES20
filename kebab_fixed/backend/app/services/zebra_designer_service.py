@@ -16,8 +16,8 @@ logger = get_logger(__name__)
 _TOKEN_RE = re.compile(r"\[\[[A-Z_]+\]\]")
 
 _SAMPLE = {
-    # Próbka o rozmiarze DataMatrix prawdziwej sztuki (20×20), nie do pomylenia ze sztuką.
-    "QR": "TEST|a1b2c3d4e5f6a7b8c", "PARTIA": "030626333", "DATA_PROD": "01.06.2026",
+    # Próbka o rozmiarze DataMatrix prawdziwej sztuki (12×12), nie do pomylenia ze sztuką.
+    "QR": "TEST1", "PARTIA": "030626333", "DATA_PROD": "01.06.2026",
     "DATA_MROZ": "01.06.2026", "BEST_BEFORE": "01.06.2027", "WAGA": "15",
     "NETTO": "15", "KLIENT": "Zagros", "RECEPTURA": "Kebab", "PRODUKT": "Kebab",
 }

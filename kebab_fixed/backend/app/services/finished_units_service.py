@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from app.db import cx_execute, cx_query_all, cx_query_one, query_all, query_one, transaction
 from app.logging_config import get_logger
 from app.utils.ids import cuid, format_carton_no, now_iso
+from app.utils.kod_krotki import nowe_id_sztuki
 from app.utils.unit_codes import next_produced_status, parse_unit_qr, unit_qr
 
 logger = get_logger(__name__)
@@ -134,7 +135,7 @@ def backfill_unit_goods_links() -> Dict[str, int]:
 
 
 def _insert_unit(conn, line: Dict[str, Any], plan_date: str, qr_seq: int, batch_no: str) -> str:
-    uid = cuid()
+    uid = nowe_id_sztuki(conn)
     cx_execute(
         conn,
         """
