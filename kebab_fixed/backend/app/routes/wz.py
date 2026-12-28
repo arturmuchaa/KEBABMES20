@@ -6,6 +6,7 @@ from fastapi.responses import Response
 
 from app.auth.audit import _subject_label
 from app.db import query_one
+from app.services import ceny_wz_service
 from app.services import wz_service as svc
 from app.services.pdf_zapas import pdf_dokumentu
 from app.utils.doc_pdf import doc_pdf_filename, krotka_nazwa_klienta
@@ -222,4 +223,9 @@ def from_order(body: dict):
 
 @router.get("/{wz_id}")
 def get(wz_id: str):
-    return svc.get_wz(wz_id)
+    doc = svc.get_wz(wz_id)
+    if doc.get("split_scope") == "wz_klienta":
+        # Zapamiętane ceny klienta — podpowiedź w oknie cen (komputer i telefon).
+        o = query_one("SELECT client_id FROM client_orders WHERE id=%s", (doc.get("source_id"),)) or {}
+        doc["cennik"] = ceny_wz_service.do_papierow(o.get("client_id"))
+    return doc

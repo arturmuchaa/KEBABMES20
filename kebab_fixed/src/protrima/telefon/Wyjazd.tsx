@@ -37,7 +37,7 @@ function Ekran({ kursId }: { kursId: string }) {
         {(k.carriers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ''}</option>)}</select></label>
       {transport.carrier_id && <label>Numer rejestracyjny<input className="field" autoCapitalize="characters" autoCorrect="off" value={transport.plate} onChange={e => k.setTransport(t => ({ ...t, plate: e.target.value }))} /></label>}
       <label>Instrukcje na CMR<input className="field" value={transport.instructions} onChange={e => k.setTransport(t => ({ ...t, instructions: e.target.value }))} /></label></section>}
-    {gotowe.map(p => <Gotowe key={p.order_id} p={p} onOtworz={setOtwarty} />)}
+    {gotowe.map(p => <Gotowe key={p.order_id} p={p} onOtworz={setOtwarty} onZmiana={() => void k.wczytaj()} />)}
     {przed && !kurs.przeszkoda && !tylkoPodglad && !wystawia && <div className="t-akcje">
       <button type="button" className="btn" disabled={!!busy} onClick={() => k.setPopraw(true)}>Popraw i wystaw ponownie</button>
       {kurs.pozycje.some(p => p.wz.length > 0) && <button type="button" className="btn" disabled={!!busy} onClick={() => k.setPytanie('anuluj')}>Anuluj WZ…</button>}</div>}
@@ -95,7 +95,7 @@ function Odbiorca({ p, d, zmien, kursId, przed, faktury, vat, zablokowane, zwin 
     {zwin.otwarty && szczegoly}</section>
 }
 
-function Gotowe({ p, onOtworz }: { p: PozycjaKursu; onOtworz: (d: PapierKursu) => void }) {
+function Gotowe({ p, onOtworz, onZmiana }: { onZmiana: () => void; p: PozycjaKursu; onOtworz: (d: PapierKursu) => void }) {
   return <section className="t-p" aria-label={`Dokumenty ${p.client_name ?? ''}`}><h2>{p.client_name}<small>{kg(p.kg_zaladowane)}</small></h2>
-    <Paczka papiery={papieryPozycji(p)} nazwa={`${p.client_name ?? ''} ${p.order_no ?? ''}`} onOtworz={onOtworz} /></section>
+    <Paczka papiery={papieryPozycji(p)} nazwa={`${p.client_name ?? ''} ${p.order_no ?? ''}`} onOtworz={onOtworz} onZmiana={onZmiana} /></section>
 }

@@ -4,6 +4,8 @@ import { fetchBlob } from '@/lib/api'
 import { ile } from '../data/tekst'
 import { Kolko } from '../ui/Praca'
 import { polaczPdf, type PapierKursu } from '../modules/wysylki/kurs'
+import { useAuth } from '@/features/auth/AuthContext'
+import { CenyWz } from './CenyWz'
 import { wyslijPliki } from './PodgladPdf'
 
 /** Wewnętrzny WM nie idzie do klienta, chyba że ktoś go sam zaznaczy. */
@@ -11,11 +13,13 @@ export const domyslnie = (d: PapierKursu) => !d.etykieta.startsWith('WM')
 const nazwaPliku = (t: string) => `${t.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'dokumenty'}.pdf`
 
 /** Paczka do wysłania: ptaszek przy każdym dokumencie, jeden PDF albo osobne pliki. Dotknięcie nazwy otwiera podgląd. */
-export function Paczka({ papiery, nazwa, onOtworz }: { papiery: PapierKursu[]; nazwa: string; onOtworz: (d: PapierKursu) => void }) {
+export function Paczka({ papiery, nazwa, onOtworz, onZmiana }: { /** Po zapisaniu cen: wczytaj dokumenty od nowa. */ onZmiana: (key: string) => void; papiery: PapierKursu[]; nazwa: string; onOtworz: (d: PapierKursu) => void }) {
   const [zmiany, setZmiany] = useState<Record<string, boolean>>({}), [osobno, setOsobno] = useState(false)
   const [pliki, setPliki] = useState<File[] | null>(null), [n, setN] = useState<number | null>(null), [blad, setBlad] = useState('')
+  const tylkoPodglad = useAuth().user?.role === 'podglad'
+  const [ceny, setCeny] = useState<PapierKursu | null>(null), [wersja, setWersja] = useState(0)
   const jest = (d: PapierKursu) => zmiany[d.key] ?? domyslnie(d)
-  const wybrane = papiery.filter(jest), klucz = `${osobno}|${wybrane.map(d => d.key).join()}`
+  const wybrane = papiery.filter(jest), klucz = `${wersja}|${osobno}|${wybrane.map(d => d.key).join()}`
   useEffect(() => { setPliki(null); setBlad('') }, [klucz])
   const ustaw = (v: boolean) => setZmiany(Object.fromEntries(papiery.map(d => [d.key, v])))
   const przygotuj = async () => {
@@ -31,10 +35,12 @@ export function Paczka({ papiery, nazwa, onOtworz }: { papiery: PapierKursu[]; n
   return <>
     <div className="t-zaznacz"><span>Do wysłania {wybrane.length} z {papiery.length}</span><button type="button" disabled={zajete} onClick={() => ustaw(wybrane.length < papiery.length)}>{wybrane.length < papiery.length ? 'Zaznacz wszystkie' : 'Odznacz wszystkie'}</button></div>
     {papiery.map(d => <div key={d.key} className="t-papier"><label><input type="checkbox" className="cbx" checked={jest(d)} disabled={zajete} onChange={e => setZmiany(z => ({ ...z, [d.key]: e.target.checked }))} aria-label={`${d.etykieta} ${d.numer}`} /></label>
-      <button type="button" className="t-w" onClick={() => onOtworz(d)} aria-label={`Otwórz ${d.etykieta} ${d.numer}`}><span><b>{d.etykieta}</b><small>{d.numer}{d.bezCen && <em> bez cen</em>}</small></span><ChevronRight size={20} aria-hidden="true" /></button></div>)}
+      <button type="button" className="t-w" onClick={() => onOtworz(d)} aria-label={`Otwórz ${d.etykieta} ${d.numer}`}><span><b>{d.etykieta}</b><small>{d.numer}{d.bezCen && <em> bez cen</em>}</small></span><ChevronRight size={20} aria-hidden="true" /></button>
+      {d.key.startsWith('wz-') && d.bezCen !== undefined && !tylkoPodglad && <button type="button" className={`btn t-ceny${d.bezCen ? ' primary' : ''}`} disabled={zajete} onClick={() => setCeny(d)} aria-label={`${d.bezCen ? 'Wpisz ceny' : 'Popraw ceny'}, ${d.numer}`}>{d.bezCen ? 'Wpisz ceny' : 'Ceny'}</button>}</div>)}
+    {ceny && <CenyWz d={{ id: ceny.key.slice(3), numer: ceny.numer }} onClose={() => setCeny(null)} onZmiana={() => { setWersja(v => v + 1); onZmiana(ceny.key) }} />}
     <div className="t-akcje">
       {wybrane.length > 1 && <div className="t-wybor" role="group" aria-label="Jak wysłać"><button type="button" disabled={zajete} aria-pressed={!osobno} onClick={() => setOsobno(false)}>Jeden PDF</button><button type="button" disabled={zajete} aria-pressed={osobno} onClick={() => setOsobno(true)}>Osobne pliki</button></div>}
-      {wybrane.some(d => d.bezCen) && <div className="t-uwaga" role="alert">{wybrane.filter(d => d.bezCen).map(d => d.numer).join(', ')}: na dokumencie nie ma cen. Wpisz je w PROTRIMIE na komputerze, zanim wyślesz klientowi.</div>}
+      {wybrane.some(d => d.bezCen) && <div className="t-uwaga" role="alert">{wybrane.filter(d => d.bezCen).map(d => d.numer).join(', ')}: na dokumencie nie ma cen. Wpisz je, zanim wyślesz klientowi.</div>}
       {blad && <div className="t-blad" role="alert">{blad}</div>}
       {pliki ? <button type="button" className="t-glowny" onClick={() => wyslijPliki(pliki).catch(e => setBlad((e as Error).message))}><Share2 size={18} aria-hidden="true" />Wyślij {ile(wybrane.length, 'dokument', 'dokumenty', 'dokumentów')}</button>
         : <button type="button" className="btn" disabled={zajete || !wybrane.length} onClick={() => void przygotuj()}>{zajete ? <><Kolko maly />Przygotowuję {n} z {wybrane.length}</> : wybrane.length ? `Przygotuj ${ile(wybrane.length, 'dokument', 'dokumenty', 'dokumentów')} do wysłania` : 'Zaznacz dokumenty'}</button>}</div>

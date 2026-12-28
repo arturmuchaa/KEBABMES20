@@ -224,7 +224,7 @@ export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, 
 export interface PapierKursu { key: string; etykieta: string; numer: string; url: string; plik: string; data?: string | null
   /** Ile razy papier wychodzi we wspólnym wydruku (faktura: dla klienta i dla nas). */
   kopie?: number
-  /** WZ dla klienta, na którym nie ma jeszcze cen. */
+  /** WZ dla klienta: czy brakuje na nim cen (inne papiery: brak pola). */
   bezCen?: boolean }
 
 /** Po samej nazwie pliku widać, dla kogo jest, co to i jaki ma numer (28.12.2026). Tak samo składa serwer (`doc_pdf.py`). */
@@ -235,7 +235,7 @@ export const nazwaPliku = (klient: string | null | undefined, dokument: string, 
 export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
   const plik = (dokument: string, nr: string) => nazwaPliku(p.client_name, dokument, nr)
   return [
-    ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number), ...(d.doc_series !== 'WM' && d.valued === false && !d.status?.startsWith('anul') ? { bezCen: true } : {}) })),
+    ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number), ...(d.doc_series !== 'WM' && d.valued !== undefined && !d.status?.startsWith('anul') ? { bezCen: !d.valued } : {}) })),
     ...p.hdi.map(d => ({ data: d.date, key: `hdi-${d.id}`, etykieta: d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', numer: d.number, url: hdiApi.pdfUrl(d.id), plik: plik(d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', d.number) })),
     ...p.cmr.map(d => ({ data: d.date, key: `cmr-${d.id}`, etykieta: d.scope === 'fv' ? 'CMR do faktury' : 'CMR na drogę', numer: d.number, url: cmrApi.pdfUrl(d.id), plik: plik(d.scope === 'fv' ? 'CMR do faktury' : 'CMR', d.number) })),
     ...[...(p.faktura ? [p.faktura] : []), ...(p.faktury ?? [])].map((f: Pick<DokKursu, 'id' | 'number' | 'date'>) => ({ data: f.date ?? null, key: `fv-${f.id}`, etykieta: 'Faktura', numer: f.number, url: fakturySubiektApi.pdfUrl(f.id), plik: plik('FAKTURA', f.number), kopie: 2 })),

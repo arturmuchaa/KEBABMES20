@@ -96,3 +96,13 @@ def test_cen_nie_da_sie_wpisac_na_wm_a_na_wz_zapamietuje_klienta(zam):  # noqa: 
     assert e.value.status_code == 409 and "WZ dla klienta" in e.value.detail
     update_wz_prices(d["wz"]["id"], [{"index": 0, "price": 3.3}], "EUR", 4.25)
     assert ceny_wz_service.do_papierow("c1")["ceny"]["EUR"] == {_rodzaj(): 3.3}
+
+
+def test_okno_cen_dostaje_zapamietane_ceny_klienta(zam):  # noqa: F811
+    from app.routes.wz import get
+    execute("INSERT INTO client_prices (client_id, product_type_id, recipe_id, currency, price, updated_by) "
+            "VALUES ('c1', %s, %s, 'EUR', 3.2, 'biuro')", tuple(_rodzaj().split("|")))
+    d = wystaw_z_kursu(_kurs(), _dec(0), FORMA)["orders"][0]
+    doc = get(d["wz"]["id"])
+    assert doc["cennik"]["ceny"]["EUR"][doc["lines"][0]["rodzaj"]] == 3.2 and doc["cennik"]["waluta"] == "EUR"
+    assert "cennik" not in get(d["wm"]["id"])
