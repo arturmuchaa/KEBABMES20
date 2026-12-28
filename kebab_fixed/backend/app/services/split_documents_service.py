@@ -333,7 +333,7 @@ def _scal_pozycje_cennikowe(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]
                  str(it.get("recipe_id") or ""), nazwa)
         biezaca = scalone.get(klucz)
         if biezaca is None:
-            scalona = {**it, "name": nazwa}
+            scalona = {**it, "name": nazwa, "rodzaj": "|".join(klucz[:2])}
             # Gramatura przestaje opisywać scaloną linię — jej obecność
             # kłamałaby na wydruku („19 szt × 15 kg" przy 420 kg).
             scalona.pop("kg_per_unit", None)

@@ -853,7 +853,7 @@ def order_documents(order_id: str) -> Dict[str, Any]:
         "rozliczenia_otwarte": bool((rozl or {}).get("otwarte")),
         "saldo_na_wz": bool((rozl or {}).get("saldo_na_wz", True)),
         "wz": query_all(
-            "SELECT id, number, doc_series, split_scope, status, loading_status, issued_date AS date "
+            "SELECT id, number, doc_series, split_scope, status, valued, loading_status, issued_date AS date "
             "FROM wz_documents WHERE source_type='order' AND source_id=%s "
             "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at, number", (order_id,)),
         "hdi": query_all(

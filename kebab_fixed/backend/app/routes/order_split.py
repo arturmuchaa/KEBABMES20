@@ -8,11 +8,12 @@ przycisk, którym biuro wystawia komplet papierów przed odjazdem auta.
 Warstwa HTTP i tylko ona: kolejność wystawiania dokumentów, walidacja
 wstępna i idempotencja mieszkają w `split_documents_service.wystaw_komplet`.
 """
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from app.auth.audit import _subject_label
 from app.models.cmr import CmrForm
 from app.services import dokumenty_przed_zaladunkiem_service as przed
 from app.services import faktury_subiekt_service
@@ -51,6 +52,8 @@ class DokumentyPrzed(BaseModel):
     hdi_fv: bool = False
     #: Sztuki na fakturę per pozycja, dokładnie jak w oknie; puste = równy podział.
     szt_fv: Optional[Dict[str, int]] = None
+    #: Ceny na WZ klienta: {"waluta", "ceny": {"rodzaj|receptura": cena}}.
+    ceny_wz: Optional[Dict[str, Any]] = None
     cmr: CmrForm = CmrForm()
 
 
@@ -61,8 +64,9 @@ def dokumenty_przed(order_id: str):
 
 
 @router.post("/{order_id}/przed-zaladunkiem")
-def wystaw_przed(order_id: str, body: DokumentyPrzed):
-    return przed.wystaw(order_id, body.cel_kg, body.invoice_no, body.hdi_fv, body.cmr.model_dump(), body.szt_fv)
+def wystaw_przed(order_id: str, body: DokumentyPrzed, request: Request):
+    return przed.wystaw(order_id, body.cel_kg, body.invoice_no, body.hdi_fv, body.cmr.model_dump(), body.szt_fv,
+                        body.ceny_wz, _subject_label(getattr(request.state, "subject", None)) or "")
 
 
 class Rozklad(BaseModel):

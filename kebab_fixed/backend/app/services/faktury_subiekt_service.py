@@ -402,10 +402,10 @@ def odlacz(faktura_id: str) -> Dict[str, Any]:
 
 
 def pdf(faktura_id: str) -> Dict[str, Any]:
-    r = query_one("SELECT invoice_no, pdf FROM faktury_subiekt WHERE id=%s", (faktura_id,))
+    r = query_one("SELECT invoice_no, pdf, order_id FROM faktury_subiekt WHERE id=%s", (faktura_id,))
     if not r or r["pdf"] is None:
         raise HTTPException(404, "Nie ma PDF tej faktury — wydrukuj ją z Subiekta")
-    return {"numer": r["invoice_no"], "pdf": bytes(r["pdf"])}
+    return {"numer": r["invoice_no"], "order_id": r["order_id"], "pdf": bytes(r["pdf"])}
 
 
 # ── Program przy Subiekcie ─────────────────────────────────────────────

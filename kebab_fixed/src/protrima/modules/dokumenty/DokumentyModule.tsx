@@ -11,7 +11,7 @@ import { SzkieletWierszy } from '../../ui/Szkielet'
 import { cmrApi, containersApi, dokumentyApi, downloadDocPdf, hdiApi, wzApi, type DrukPalet } from '@/lib/api'
 import { PaletyDialog, opisDrukuPalet } from '../orders/tabs/PaletyDialog'
 import { PracaPapierow, useZaznaczonePapiery } from '../wysylki/Papiery'
-import type { PapierKursu } from '../wysylki/kurs'
+import { nazwaPliku, type PapierKursu } from '../wysylki/kurs'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 import { Podglad } from './Podglad'
 import { OknoDzialania, type Okno } from './Okna'
@@ -31,7 +31,7 @@ const OKRESY: Array<{ key: Okres; label: string }> = [
 const STANY: Array<{ key: Filtr['stan']; label: string }> = [{ key: 'aktywne', label: 'Aktywne' }, { key: 'anulowane', label: 'Anulowane' }, { key: 'wszystkie', label: 'Wszystkie' }]
 const pdfUrl = (d: Dok) => (d.rodzaj === 'wz' ? wzApi.pdfUrl(d.id) : d.rodzaj === 'cmr' ? cmrApi.pdfUrl(d.id) : d.rodzaj === 'palety' ? containersApi.pdfUrl(d.id) : hdiApi.pdfUrl(d.id))
 const prefiks = (d: Dok) => (d.rodzaj === 'wz' ? d.seria ?? 'WZ' : d.rodzaj === 'palety' ? 'PALETY' : d.rodzaj.toUpperCase())
-const papier = (d: Dok): PapierKursu => ({ key: `${d.rodzaj}-${d.id}`, etykieta: prefiks(d), numer: d.numer, url: pdfUrl(d), plik: `${prefiks(d)}-${d.numer.replace(/[\\/]/g, '-')}.pdf`, data: d.data })
+const papier = (d: Dok): PapierKursu => ({ key: `${d.rodzaj}-${d.id}`, etykieta: prefiks(d), numer: d.numer, url: pdfUrl(d), plik: nazwaPliku(d.klient, d.rodzajHdi === 'do faktury' || d.rodzajHdi === 'usługa' ? `${prefiks(d)} ${d.rodzajHdi}` : prefiks(d), d.numer), data: d.data })
 const KLASA_STANU: Record<string, string> = { wystawiony: 'neutral', załadowany: 'ok', rozjazd: 'warn', anulowany: 'crit', niekompletny: 'warn', 'czeka na zwrot': 'warn', rozliczony: 'ok' }
 
 /** Zdarzenie z palety Ctrl+K: „Dokumenty: CMR” otwiera moduł na zakładce CMR. */

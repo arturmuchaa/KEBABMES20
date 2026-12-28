@@ -91,7 +91,7 @@ def test_pdf_zestawienia(db, przywroc_start, pdf_stub):
     assert r.media_type == "application/pdf" and r.body == b"%PDF-1.4"
     assert "/office/rozliczenia/c1/zestawienie/druk?pdf=1" in pdf_stub[0]
     assert "na_dzien=2026-11-10" in pdf_stub[0]
-    assert "SALDO_YALCIN_2026-11-10.pdf" in r.headers["content-disposition"]
+    assert "YALCIN%20SALDO%202026-11-10.pdf" in r.headers["content-disposition"]
 
 
 def test_pdf_historii(db, przywroc_start, pdf_stub):
@@ -100,7 +100,7 @@ def test_pdf_historii(db, przywroc_start, pdf_stub):
     r = route.historia_pdf("c1", od="2026-11-01", do="2026-11-10")
 
     assert "/office/rozliczenia/c1/historia/druk?pdf=1&od=2026-11-01&do=2026-11-10" in pdf_stub[0]
-    assert "ROZLICZENIA_YALCIN_" in r.headers["content-disposition"]
+    assert "YALCIN%20ROZLICZENIA%20" in r.headers["content-disposition"]
 
 
 def test_kwota_waski_nbsp_i_nieskonczone():

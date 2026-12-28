@@ -6,7 +6,7 @@ from fastapi.responses import Response
 
 from app.services import hdi_service as svc
 from app.services.pdf_zapas import pdf_dokumentu
-from app.utils.doc_pdf import doc_pdf_filename, full_client_name
+from app.utils.doc_pdf import HDI, doc_pdf_filename, krotka_nazwa_klienta
 
 router = APIRouter(prefix="/api/hdi", tags=["hdi"])
 
@@ -44,10 +44,9 @@ def pdf(hdi_id: str):
         data = pdf_dokumentu("hdi", hdi_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
-    # HDI_<PEŁNA nazwa klienta>_<nr>.pdf (wielkimi — feedback 2026-07-17).
     filename = doc_pdf_filename(
-        "HDI",
-        full_client_name(doc.get("order_id"), doc.get("client_name") or ""),
+        HDI.get(doc.get("scope") or "", "HDI"),
+        krotka_nazwa_klienta(doc.get("order_id"), doc.get("client_name") or ""),
         doc.get("number") or hdi_id)
     return Response(
         content=data,

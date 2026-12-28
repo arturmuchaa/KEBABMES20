@@ -306,8 +306,8 @@ def zakup_w(zakup_pln: Optional[float], waluta: str) -> Optional[float]:
 
 
 def _waluta_wz(client_id: Optional[str]) -> str:
-    k = query_one("SELECT settlement_currency FROM clients WHERE id=%s", (client_id,)) or {}
-    return k.get("settlement_currency") or "PLN"
+    from app.services.ceny_wz_service import waluta_wz
+    return waluta_wz(client_id)        # jeden WZ = jedna waluta, ta sama co kebabów
 
 
 def do_papierow(order_id: str, loading_id: Optional[str], client_id: Optional[str]) -> List[Dict[str, Any]]:

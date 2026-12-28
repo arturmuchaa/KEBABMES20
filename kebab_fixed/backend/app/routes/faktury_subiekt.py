@@ -4,6 +4,7 @@ Trasy programu nie mają sesji użytkownika — każda sprawdza własny kod poł
 (nagłówek `X-Subiekt-Token`), dlatego w `auth/permissions.py` są „public".
 """
 from typing import Any, Dict, List, Optional, Union
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 
 from app.routes.biuro import _operator
 from app.services import faktury_subiekt_service as svc
+from app.utils.doc_pdf import doc_pdf_filename, krotka_nazwa_klienta
 
 router = APIRouter(prefix="/api/faktury-subiekt", tags=["faktury-subiekt"])
 
@@ -107,7 +109,9 @@ def odlacz(faktura_id: str):
 @router.get("/{faktura_id}/pdf")
 def pdf(faktura_id: str):
     p = svc.pdf(faktura_id)
-    return Response(p["pdf"], media_type="application/pdf", headers={"Cache-Control": "no-store"})
+    nazwa = doc_pdf_filename("FAKTURA", krotka_nazwa_klienta(p["order_id"]), p["numer"] or "")
+    return Response(p["pdf"], media_type="application/pdf", headers={
+        "Cache-Control": "no-store", "Content-Disposition": f"attachment; filename*=UTF-8''{quote(nazwa)}"})
 
 
 def _token(x_subiekt_token: Optional[str] = Header(default=None)) -> None:

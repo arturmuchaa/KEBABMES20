@@ -7,7 +7,8 @@ import { Praca } from '../ui/Praca'
 import { FakturaOdbiorcy, type Faktury } from '../modules/wysylki/FakturaSubiekt'
 import { PodzialPozycji } from '../modules/wysylki/PodzialPozycji'
 import { opisUkladu, usePapieryKursu, useRozklad } from '../modules/wysylki/usePapieryKursu'
-import { calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
+import { CenyNaWz } from '../modules/wysylki/CenyNaWz'
+import { bezCenyNaWz, calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
 import { Paczka } from './Paczka'
 import { PodgladPdf } from './PodgladPdf'
 
@@ -24,6 +25,7 @@ function Ekran({ kursId }: { kursId: string }) {
   const gotowe = kurs.pozycje.filter(p => papieryPozycji(p).length > 0)
   const wystawia = czekajace.length > 0 && !tylkoPodglad
   const bezNumeru = czekajace.filter(p => { const d = decyzje[p.order_id] ?? PUSTA_DECYZJA; return uklad(p, d) !== 'wz' && !d.fakturaNr.trim() })
+  const bezCen = czekajace.filter(p => bezCenyNaWz(p, decyzje[p.order_id] ?? PUSTA_DECYZJA).length).map(p => p.client_name || p.order_no)
   return <>
     {k.blad && <div className="t-blad" role="alert"><b>Nie udało się.</b> {k.blad}</div>}
     {kurs.przeszkoda && <section className="t-p t-tekst"><p>{kurs.przeszkoda}</p>{kurs.kurs_id && <button type="button" className="btn primary" onClick={() => app.openKurs(kurs.kurs_id!)}>Otwórz dokumenty auta</button>}</section>}
@@ -45,6 +47,7 @@ function Ekran({ kursId }: { kursId: string }) {
       footer={<><button type="button" className="btn" onClick={() => k.setPytanie(false)} data-autofocus>Wróć</button><button type="button" className="btn primary" disabled={!!busy} onClick={() => void k.wystaw()}>Wystaw</button></>}>
       {czekajace.map(p => <p key={p.order_id}><b>{p.client_name}</b><br />{opisUkladu(p, decyzje[p.order_id] ?? PUSTA_DECYZJA, przed)}</p>)}
       {bezNumeru.length > 0 && <div className="note warn">Brak numeru faktury: {bezNumeru.map(p => p.client_name || p.order_no).join(', ')}. CMR wyjdzie bez niego.</div>}
+      {bezCen.length > 0 && <div className="note warn">WZ wyjdzie bez cen: {bezCen.join(', ')}.</div>}
       <p className="muted">{przed ? 'Stan magazynu się nie zmieni. Magazyn potem skanuje normalnie, a numery dokumentów zostaną te same.' : 'WZ wewnętrzny (WM) zdejmie towar ze stanu magazynu.'}</p></Dialog>}
     {k.pytanie === 'anuluj' && <Dialog title="Anulować WZ?" onClose={() => k.setPytanie(false)}
       footer={<><button type="button" className="btn" onClick={() => k.setPytanie(false)} data-autofocus>Wróć</button><button type="button" className="btn primary" disabled={!!busy} onClick={() => void k.anuluj()}>Anuluj WZ</button></>}>
@@ -76,6 +79,7 @@ function Odbiorca({ p, d, zmien, kursId, przed, faktury, vat, zablokowane, zwin 
         <button type="button" aria-pressed={u === 'wz' && !dzieli} onClick={() => zmien(calosc(p, d, 'wz'))}>WZ</button></div></fieldset>
       {(u === 'podzial' || dzieli) && <fieldset disabled={zamkniete} className="t-dwa">{pole('fv', fv, d.kgFv)}{pole('wz', wz, d.kgWz)}</fieldset>}
       {dzieli && <PodzialPozycji p={p} d={d} zmien={zmien} sztuki={d.szt ?? sztuki} zamkniete={zamkniete} />}
+      <CenyNaWz p={p} d={d} zmien={zmien} zablokowane={zablokowane} />
       {blad && <div className="t-blad" role="alert">{blad} <button type="button" className="btn" onClick={ponow}>Przelicz ponownie</button></div>}
       {u !== 'wz' && !zablokowane && <>
         <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} szt={dzieli ? d.szt : undefined} liczy={dzieli && !d.szt} faktura={faktura} faktury={faktury} onOdlaczona={przed ? () => zmien({ ...d, fakturaNr: '' }) : undefined} />
@@ -87,7 +91,7 @@ function Odbiorca({ p, d, zmien, kursId, przed, faktury, vat, zablokowane, zwin 
   </div>
   if (!zwin) return szczegoly
   return <section className="t-wiele" aria-label={`Odbiorca ${kto}`}><button type="button" className="t-zwin" aria-expanded={zwin.otwarty} onClick={zwin.przelacz}>
-    <span><b>{kto || '—'}</b><small>{p.order_no}</small><small>{skrot}{u !== 'wz' && !tylkoUsluga(p) && !d.fakturaNr.trim() && <>, <em>{faktura?.status === 'czeka' || faktura?.status === 'w_toku' ? 'Subiekt wystawia…' : faktura?.status === 'do_sprawdzenia' ? 'sprawdź w Subiekcie' : faktura?.status === 'blad' ? 'faktura nie powstała' : 'brak numeru'}</em></>}</small></span><b className="nw">{kg(p.kg_zaladowane)}</b><ChevronDown size={20} aria-hidden="true" /></button>
+    <span><b>{kto || '—'}</b><small>{p.order_no}</small><small>{skrot}{bezCenyNaWz(p, d).length > 0 && <>, <em>WZ bez cen</em></>}{u !== 'wz' && !tylkoUsluga(p) && !d.fakturaNr.trim() && <>, <em>{faktura?.status === 'czeka' || faktura?.status === 'w_toku' ? 'Subiekt wystawia…' : faktura?.status === 'do_sprawdzenia' ? 'sprawdź w Subiekcie' : faktura?.status === 'blad' ? 'faktura nie powstała' : 'brak numeru'}</em></>}</small></span><b className="nw">{kg(p.kg_zaladowane)}</b><ChevronDown size={20} aria-hidden="true" /></button>
     {zwin.otwarty && szczegoly}</section>
 }
 

@@ -82,8 +82,9 @@ def cennik(client_id: str) -> Dict[str, Any]:
     } for r in rows]}
 
 
-def zapisz_cennik(client_id: str, currency: str, items: List[Dict[str, Any]], operator: str) -> Dict[str, Any]:
-    """Zapisz podane pozycje (cena pusta = usuń). Wszystko albo nic."""
+def zapisz_cennik(client_id: str, currency: str, items: List[Dict[str, Any]], operator: str,
+                  waluta_faktur: bool = True) -> Dict[str, Any]:
+    """Zapisz podane pozycje (cena pusta = usuń). Wszystko albo nic. `waluta_faktur=False`: ceny z WZ, waluta faktur bez zmian."""
     _klient(client_id)
     waluta = (currency or "").strip().upper()
     if waluta not in WALUTY:
@@ -97,7 +98,8 @@ def zapisz_cennik(client_id: str, currency: str, items: List[Dict[str, Any]], op
     with transaction() as conn:
         # Blokada klienta: dwa okna naraz nie mieszają historii.
         cx_query_one(conn, "SELECT id FROM clients WHERE id=%s FOR UPDATE", (client_id,))
-        cx_execute(conn, "UPDATE clients SET invoice_currency=%s WHERE id=%s", (waluta, client_id))
+        if waluta_faktur:
+            cx_execute(conn, "UPDATE clients SET invoice_currency=%s WHERE id=%s", (waluta, client_id))
         stare = {(r["product_type_id"], r["recipe_id"]): r["price"] for r in cx_query_all(
             conn, "SELECT product_type_id, recipe_id, price FROM client_prices WHERE client_id=%s AND currency=%s",
             (client_id, waluta))}

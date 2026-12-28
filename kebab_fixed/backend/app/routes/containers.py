@@ -84,14 +84,14 @@ def statement_pdf(
     """PDF zestawienia salda palet/pojemników dla klienta (PROTRIMA → Saldo palet) —
     ta sama strona co „Potwierdzenie salda” w starym panelu biura."""
     from app.services.pdf_render import render_url_to_pdf
-    from app.utils.doc_pdf import doc_pdf_filename
+    from app.utils.doc_pdf import doc_pdf_filename, krotka_nazwa_klienta
     st = ledger.statement(partner_id, date_from, date_to)  # 400/404 jak w podglądzie
     q = f"partnerId={quote(partner_id)}&from={quote(date_from)}&to={quote(date_to)}&pdf=1"
     try:
         data = render_url_to_pdf(f"{settings.self_base_url}/office/pojemniki/raport/druk?{q}")
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
-    filename = doc_pdf_filename("SALDO-PALET", (st.get("partner") or {}).get("name") or "", f"{date_from}_{date_to}")
+    filename = doc_pdf_filename("SALDO-PALET", krotka_nazwa_klienta(None, (st.get("partner") or {}).get("name") or ""), f"{date_from}_{date_to}")
     return Response(content=data, media_type="application/pdf",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
 
@@ -123,14 +123,14 @@ def get_doc(doc_id: str):
 def doc_pdf(doc_id: str):
     """PDF druku pojemników/palet — ta sama strona co wydruk z biura."""
     from app.services.pdf_zapas import pdf_dokumentu
-    from app.utils.doc_pdf import doc_pdf_filename
+    from app.utils.doc_pdf import doc_pdf_filename, krotka_nazwa_klienta
     doc = docs.get_doc(doc_id)  # 404, gdy nie istnieje
     try:
         data = pdf_dokumentu("palety", doc_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
     prefix = "PALETY" if doc.get("kind") == "palety_kursu" else "POJEMNIKI"
-    filename = doc_pdf_filename(prefix, (doc.get("partner") or {}).get("name") or "", doc["number"])
+    filename = doc_pdf_filename(prefix, krotka_nazwa_klienta(None, (doc.get("partner") or {}).get("name") or ""), doc["number"])
     return Response(content=data, media_type="application/pdf",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
 

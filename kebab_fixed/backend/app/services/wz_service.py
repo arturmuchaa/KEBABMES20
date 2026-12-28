@@ -252,6 +252,9 @@ def build_wz_lines(items: List[Dict[str, Any]], valued: bool) -> Tuple[List[Dict
         # Nazwa z faktury (WZ klienta z podziału) — po niej wydruk scala pozycje.
         if it.get("invoice_name"):
             line["invoice_name"] = it["invoice_name"]
+        # Rodzaj i receptura — po nich wchodzi cena z cennika klienta.
+        if it.get("rodzaj"):
+            line["rodzaj"] = it["rodzaj"]
         if it.get("szczegoly"):
             line["szczegoly"] = it["szczegoly"]
         # `total_kg` podane WPROST wygrywa: pozycja zbiorcza WZ klienta scala
@@ -1268,7 +1271,7 @@ def apply_wz_prices(lines: List[Dict[str, Any]], prices: List[Dict[str, Any]]) -
 
 def update_wz_prices(wz_id: str, prices: List[Dict[str, Any]],
                      currency: Optional[str] = None,
-                     eur_rate: Optional[float] = None) -> Dict[str, Any]:
+                     eur_rate: Optional[float] = None, operator: str = "") -> Dict[str, Any]:
     """Uzupełnij ceny na WZ wstępnym: nadpisuje wskazane pozycje, valued=True,
     przelicza total_value. WZ potwierdzony → 409.
 
@@ -1294,12 +1297,15 @@ def update_wz_prices(wz_id: str, prices: List[Dict[str, Any]],
     with transaction() as conn:
         row = cx_query_one(
             conn,
-            "SELECT id, status, lines, currency, eur_rate FROM wz_documents "
+            "SELECT id, status, lines, currency, eur_rate, split_scope, source_id FROM wz_documents "
             "WHERE id=%s FOR UPDATE", (wz_id,))
         if not row:
             raise HTTPException(404, "Dokument WZ nie istnieje")
         if row.get("status") != "wstepny":
             raise HTTPException(409, "Ceny można uzupełnić tylko na WZ wstępnym")
+        # Ceny wpisane na WM nigdy nie docierały do klienta (28.12.2026).
+        if row.get("split_scope") == "calosc":
+            raise HTTPException(409, "WM ma tylko ilości i zdejmuje stan. Ceny wpisz na WZ dla klienta.")
         lines = row.get("lines")
         if not isinstance(lines, list):
             lines = json.loads(lines or "[]")
@@ -1327,6 +1333,12 @@ def update_wz_prices(wz_id: str, prices: List[Dict[str, Any]],
             "UPDATE worker_deductions SET amount=%s, description=%s "
             "WHERE source_type='wz' AND source_id=%s AND status='pending'",
             (kwota, deduction_description_from_lines(new_lines), wz_id))
+    if row.get("split_scope") == "wz_klienta":
+        # Następnym razem cena podpowie się sama. Zapis nie może cofnąć cen na dokumencie.
+        from app.services import ceny_wz_service
+        ceny = {l["rodzaj"]: l["price"] for l in new_lines if l.get("rodzaj") and 0 < float(l.get("price") or 0) <= 1000}
+        klient = query_one("SELECT client_id FROM client_orders WHERE id=%s", (row["source_id"],)) or {}
+        ceny_wz_service.zapamietaj(klient.get("client_id"), docelowa, ceny, operator)
     logger.info("wz.prices_updated", extra={"wz_id": wz_id, "total": total,
                                             "waluta": docelowa})
     return get_wz(wz_id)

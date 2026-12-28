@@ -7,7 +7,7 @@ from fastapi.responses import Response
 from app.models.cmr import CmrForm
 from app.services import cmr_service as svc
 from app.services.pdf_zapas import pdf_dokumentu
-from app.utils.doc_pdf import doc_pdf_filename, full_client_name
+from app.utils.doc_pdf import CMR, doc_pdf_filename, krotka_nazwa_klienta
 
 router = APIRouter(prefix="/api/cmr", tags=["cmr"])
 
@@ -43,10 +43,9 @@ def pdf(cmr_id: str):
         data = pdf_dokumentu("cmr", cmr_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
-    # CMR_<PEŁNA nazwa klienta>_<nr>.pdf — jak HDI (feedback 2026-07-17).
     filename = doc_pdf_filename(
-        "CMR",
-        full_client_name(doc.get("order_id"), doc.get("client_name") or ""),
+        CMR.get(doc.get("scope") or "", "CMR"),
+        krotka_nazwa_klienta(doc.get("order_id"), doc.get("client_name") or ""),
         doc.get("number") or cmr_id)
     return Response(content=data, media_type="application/pdf",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})

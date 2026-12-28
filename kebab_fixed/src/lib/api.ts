@@ -2312,7 +2312,7 @@ export const przedZaladunkiemApi = {
   /** Podgląd podziału: `stale` to pozycje wskazane przez biuro (sztuki na fakturę), resztę dobiera serwer. */
   rozklad: (kursId: string, orderId: string, celKg: number, stale: Record<string, number>) =>
     post<{ szt: Record<string, number>; kg_fv: number; kg_wz: number; trafiono: boolean }>(`/client-orders/${encodeURIComponent(orderId)}/rozklad`, { loading_id: kursId, cel_kg: celKg, stale }),
-  wystaw: (orderId: string, d: { cel_kg: number; invoice_no: string; hdi_fv: boolean; szt_fv?: Record<string, number> }, cmr: Record<string, unknown>) =>
+  wystaw: (orderId: string, d: { cel_kg: number; invoice_no: string; hdi_fv: boolean; szt_fv?: Record<string, number>; ceny_wz?: { waluta: string; ceny: Record<string, number> } }, cmr: Record<string, unknown>) =>
     post<any>(`/client-orders/${encodeURIComponent(orderId)}/przed-zaladunkiem`, { ...d, cmr }),
 }
 export const orderSplitApi = {
@@ -2887,7 +2887,7 @@ export const zaladunkiApi = {
    *  `invoice_no` przy zamówieniu to numer faktury TEGO odbiorcy — nadpisuje
    *  `cmr.invoice_no`, bo faktura jest per klient, a auto per kurs. */
   wystaw: (id: string,
-           orders: Array<{ order_id: string; cel_kg: number; invoice_no?: string; hdi_fv?: boolean; szt_fv?: Record<string, number> }>,
+           orders: Array<{ order_id: string; cel_kg: number; invoice_no?: string; hdi_fv?: boolean; szt_fv?: Record<string, number>; ceny_wz?: { waluta: string; ceny: Record<string, number> } }>,
            cmr: Record<string, unknown>, hdiFv = false) =>
     post<any>(`/pallets/zaladunki/${encodeURIComponent(id)}/wystaw`,
       { orders, cmr, hdi_fv: hdiFv }),

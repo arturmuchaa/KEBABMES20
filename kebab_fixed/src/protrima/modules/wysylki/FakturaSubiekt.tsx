@@ -142,7 +142,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, szt, onClose }: { kursId
   const [p, setP] = useState<PropozycjaFaktury | null>(null)
   const [waluta, setWaluta] = useState<WalutaCennika>('PLN')
   const [ceny, setCeny] = useState<string[]>([])
-  const [zapisz, setZapisz] = useState(false)
+  const [zapisz, setZapisz] = useState(true)
   const [gotowka, setGotowka] = useState(false)
   const [dni, setDni] = useState('7')
   const [blad, setBlad] = useState<string | null>(null)

@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app.db import atomic_operation, query_all, query_one
 from app.logging_config import get_logger
-from app.services import faktury_subiekt_service, order_split_service, towary_service
+from app.services import ceny_wz_service, faktury_subiekt_service, order_split_service, towary_service
 from app.services import split_documents_service as dokumenty
 
 logger = get_logger(__name__)
@@ -53,7 +53,7 @@ def widok(order_id: str) -> Dict[str, Any]:
     ma_wz = ma_wz or any(t["strona"] == "wz" for t in towary)
     # Papiery „do faktury” z poprzedniej wersji podziału nie są już częścią kompletu.
     zakres = "" if ma_fv else "AND COALESCE(scope,'calosc')<>'fv'"
-    wz = query_all("SELECT id, number, doc_series, split_scope FROM wz_documents WHERE source_type='order' AND source_id=%s "
+    wz = query_all("SELECT id, number, doc_series, split_scope, valued FROM wz_documents WHERE source_type='order' AND source_id=%s "
                    "AND przed_zaladunkiem AND loading_id IS NULL AND COALESCE(status,'')<>'anulowany' ORDER BY created_at", (order_id,))
     hdi = query_all("SELECT id, number, scope FROM hdi_documents WHERE order_id=%s AND loading_id IS NULL "
                     f"AND header->>'preliminary'='true' AND COALESCE(status,'')<>'anulowany' {zakres} ORDER BY created_at", (order_id,))
@@ -75,6 +75,7 @@ def widok(order_id: str) -> Dict[str, Any]:
             "linie": faktury_subiekt_service.widok_linii({"document_snapshot": {"lines": linie}}, order_id),
             # Do wyboru w oknie: zanim biuro podzieli, towar podpowiadamy na fakturę.
             "towary": towary_service.do_papierow(order_id, None, o["client_id"]),
+            "cennik": ceny_wz_service.do_papierow(o["client_id"]),
             "faktura_nr": wstepne["faktura_nr"], "wz": wz, "hdi": hdi, "cmr": cmr, "palety": [],
             "ujecia": ujecie_kartonu_service.dla_papierow(order_id),
             "faktura": faktury_subiekt_service.do_druku(klucz, order_id),
@@ -83,15 +84,15 @@ def widok(order_id: str) -> Dict[str, Any]:
 
 
 def wystaw(order_id: str, cel_kg: float, invoice_no: str, hdi_fv: bool, forma_cmr: Dict[str, Any],
-            szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+            szt_fv: Optional[Dict[str, int]] = None, ceny_wz: Optional[Dict[str, Any]] = None, operator: str = "") -> Dict[str, Any]:
     d = {"order_id": order_id, "cel_kg": cel_kg, "invoice_no": invoice_no, "szt_fv": szt_fv}
     faktury_subiekt_service.sprawdz_decyzje(faktury_subiekt_service.klucz_przed(order_id), [d])
-    return _wystaw(order_id, cel_kg, invoice_no, hdi_fv, forma_cmr, d["szt_fv"])
+    return _wystaw(order_id, cel_kg, invoice_no, hdi_fv, forma_cmr, d["szt_fv"], ceny_wz_service.sprawdz(ceny_wz), operator)
 
 
 @atomic_operation
 def _wystaw(order_id: str, cel_kg: float, invoice_no: str, hdi_fv: bool, forma_cmr: Dict[str, Any],
-            szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+            szt_fv: Optional[Dict[str, int]] = None, ceny: Optional[Dict[str, Any]] = None, operator: str = "") -> Dict[str, Any]:
     query_one("SELECT id FROM client_orders WHERE id=%s FOR UPDATE", (order_id,))
     powod, _ = przeszkoda(order_id)
     if powod:
@@ -102,5 +103,9 @@ def _wystaw(order_id: str, cel_kg: float, invoice_no: str, hdi_fv: bool, forma_c
             "AND COALESCE(status,'')<>'anulowany' LIMIT 1", (order_id,)):
         dokumenty.anuluj_dokumenty_podzialu(order_id)       # poprawka na „całość na fakturę”: WZ przestaje istnieć
     logger.info("dokumenty_przed_zaladunkiem.wystaw", extra={"order_id": order_id, "cel_kg": float(cel_kg or 0)})
-    return dokumenty.wystaw_przed_zaladunkiem(
+    wynik = dokumenty.wystaw_przed_zaladunkiem(
         order_id, {**forma_cmr, "invoice_no": (invoice_no or "").strip() or forma_cmr.get("invoice_no") or ""}, hdi_fv)
+    if wynik["wz"]:
+        o = query_one("SELECT client_id FROM client_orders WHERE id=%s", (order_id,))
+        ceny_wz_service.nadaj(wynik["wz"]["id"], o["client_id"], ceny, operator)
+    return wynik

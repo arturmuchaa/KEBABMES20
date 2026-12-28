@@ -6,7 +6,7 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { VatUeBadge } from '../kontrahenci/VatUeBadge'
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import {
-  NAZWA_PRZED, PUSTA_DECYZJA, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
+  NAZWA_PRZED, PUSTA_DECYZJA, bezCenyNaWz, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
 } from './kurs'
 import type { TowarKursu } from './kurs'
 import { doPolaCeny } from '../kontrahenci/Cennik'
@@ -17,6 +17,8 @@ import { SaldoNaWz } from './SaldoNaWz'
 import { FakturaOdbiorcy, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
 import { opisUkladu, usePapieryKursu, useRozklad } from './usePapieryKursu'
 import { TowaryOdbiorcy } from './TowaryOdbiorcy'
+import { CenyNaWz } from './CenyNaWz'
+import { CenyWzDialog } from '../dokumenty/Okna'
 import { ponizejZakupu } from '../inne-towary/marza'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 
@@ -46,6 +48,8 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   /** Inne towary, które pójdą na WZ bez ceny albo taniej, niż kupiliśmy. */
   const zleCeny = czekajace.flatMap(p => (p.towary ?? []).filter(t => (t.strona === 'wz' || uklad(p, decyzje[p.order_id] ?? PUSTA_DECYZJA) === 'wz') && (t.waluta && t.cena == null || ponizejZakupu(t.cena, t.zakup)))
     .map(t => ({ id: t.id, tekst: `${p.client_name}: ${t.nazwa} ${t.cena == null ? 'bez ceny' : `po ${doPolaCeny(t.cena)} ${t.waluta === 'EUR' ? '€' : 'zł'}, zakup ${doPolaCeny(Math.round(t.zakup! * 100) / 100)}`}` })))
+  const bezCen = czekajace.flatMap(p => { const n = bezCenyNaWz(p, decyzje[p.order_id] ?? PUSTA_DECYZJA); return n.length ? [{ id: p.order_id, tekst: `${p.client_name}: ${n.join(', ')}` }] : [] })
+  const [cenyWz, setCenyWz] = useState<{ id: string; numer: string } | null>(null)
   const bladRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (blad) bladRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [blad])
   const [dopisz, setDopisz] = useState<string | null>(null)
@@ -142,6 +146,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                     <td className="num">{kg(p.kg_zaladowane)}</td>
                     <td style={{ whiteSpace: 'normal' }}><div className="row-wrap">
                       {papiery.map(d => <PapierChip key={d.key} p={d} z={z} zablokowany={!!busy} />)}
+                      {p.wz.filter(w => w.doc_series !== 'WM' && w.valued === false).map(w => <button key={w.id} type="button" className="btn sm" disabled={!!busy} onClick={() => setCenyWz({ id: w.id, numer: w.number })}>Wpisz ceny na {w.number}</button>)}
                       {saldo && <span className="row-wrap" style={{ gap: 6 }}>
                         <PapierChip p={saldo} z={z} zablokowany={!!busy} />
                         {saldo.doWszystkich && <span className="tag warn">do wydruku — brak WZ</span>}
@@ -165,6 +170,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
         <PracaPapierow z={z} />
       </div>
       {dopisz && <DopiszPozycjeDialog wzId={dopisz} vatUe={vatUeDlaWz(dopisz)} onClose={() => setDopisz(null)} onZmiana={() => void wczytaj()} />}
+      {cenyWz && <CenyWzDialog d={cenyWz} onClose={() => setCenyWz(null)} onZmiana={() => void wczytaj()} />}
       {pytanie === 'anuluj' && <Dialog title="Anulować WZ?" icon={<Ban size={20} />} onClose={() => setPytanie(false)}
         footer={<><button className="btn" onClick={() => setPytanie(false)} data-autofocus>Wróć</button><button className="btn primary" disabled={!!busy} onClick={() => void anuluj()}>Anuluj WZ</button></>}>
         <p>WZ <b>{kurs?.pozycje.flatMap(p => p.wz.map(w => w.number)).join(', ')}</b> zostanie anulowany i zamówienie będzie można zmienić.</p>
@@ -174,6 +180,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
         footer={<><button className="btn" onClick={() => setPytanie(false)} data-autofocus>Wróć</button><button className="btn primary" disabled={!!busy} onClick={() => void wystaw()}>{busy === 'wystaw' ? 'Wystawianie…' : 'Wystaw komplet'}</button></>}>
         <p>Dla {wynik.orders.length} {wynik.orders.length === 1 ? 'odbiorcy' : 'odbiorców'} powstaną {przed ? 'WZ, HDI i CMR' : 'WM/WZ, HDI i CMR'}.</p>
         <ul style={{ margin: 0, paddingLeft: 18 }}>{czekajace.map(p => { const d = decyzje[p.order_id] ?? PUSTA_DECYZJA; return <li key={p.order_id}><b>{p.client_name}</b>: {opisUkladu(p, d, przed)}{d.hdiFv && uklad(p, d) !== 'wz' ? ' · HDI także do faktury' : ''}</li> })}</ul>
+        {bezCen.length > 0 && <div className="note warn" role="alert"><FlagIcon level="warn" size={15} /><div><b>WZ wyjdzie bez cen:</b>{bezCen.map(x => <div key={x.id}>{x.tekst}</div>)}Wróć i wpisz ceny albo uzupełnij je później.</div></div>}
         {zleCeny.length > 0 && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Sprawdź ceny na WZ, zanim wystawisz.</b>{zleCeny.map(x => <div key={x.id}>{x.tekst}</div>)}</div></div>}
         {bezNumeru.length > 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div><b>Brak numeru faktury: {bezNumeru.map(p => p.client_name || p.order_no).join(', ')}.</b> CMR wyjdzie bez numeru{!przed && faktury.stan?.wlaczone && faktury.stan.skonfigurowany ? ', a po wystawieniu kompletu faktury nie da się już zrobić z PROTRIMY. Najpierw kliknij „Wystaw w Subiekcie”' : ''}.</div></div>}
         {przed ? <div className="note info"><FlagIcon level="info" size={15} /><div>Stan magazynu się nie zmieni. WZ wewnętrzny (WM) powstanie po załadunku, a reszta dokumentów zachowa te same numery.</div></div> : <div className="note warn"><FlagIcon level="warn" size={15} /><div>WZ wewnętrzny (WM) <b>zdejmie towar ze stanu magazynu</b> — do tej chwili towar wyjechał, ale magazyn go jeszcze pokazuje.</div></div>}
@@ -224,7 +231,7 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
     <div className="seg" role="group" aria-label={`Faktura i WZ — ${kto}`}>
       <button type="button" aria-label="Całość na fakturę" aria-pressed={u === 'fv' && !dzieli} onClick={() => { zmien(calosc(p, d, 'fv')); zwin?.ustaw(false) }}>{nazwy[0]}</button>
       <button type="button" aria-pressed={u === 'podzial' || dzieli} onClick={() => { if (u !== 'podzial' && !dzieli) zmien(wpiszKg(p, d, 'fv', String(Math.round(baza / 2)))); zwin?.ustaw(true) }}>Podział</button>
-      <button type="button" aria-label="Całość na WZ" aria-pressed={u === 'wz' && !dzieli} onClick={() => { zmien(calosc(p, d, 'wz')); zwin?.ustaw(false) }}>{nazwy[1]}</button>
+      <button type="button" aria-label="Całość na WZ" aria-pressed={u === 'wz' && !dzieli} onClick={() => { const n = calosc(p, d, 'wz'); zmien(n); zwin?.ustaw(bezCenyNaWz(p, n).length > 0) }}>{nazwy[1]}</button>
     </div>)
   const polaKg = <>
         <label className="fld ko-kgpole"><span className="label">Na fakturę</span>
@@ -249,11 +256,12 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
             {faktura?.status === 'wystawiona' && (zFaktury ? faktura.kg > fv + 1e-3 : faktura.celKg > baza + 1e-3) && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>Faktura <b>{faktura.invoiceNo}</b> jest na {kg(faktura.kg)}, a wyjechało z niej {kg(zFaktury ? fv : baza)}. Skoryguj ją w Subiekcie.</div></div>}
   </>
   const inne = p.towary?.length ? <TowaryOdbiorcy p={p} kursId={kursId} naFakture={u !== 'wz'} zamkniete={zamkniete} zmien={zmienTowar} /> : null
+  const ceny = <CenyNaWz p={p} d={d} zmien={zmien} />
   const hdiFv = <label className="ko-chk"><input type="checkbox" className="cbx" checked={d.hdiFv} onChange={e => ustaw({ hdiFv: e.target.checked })} />HDI także do faktury <span className="faint">(drugie, obok HDI na całość)</span></label>
 
   if (zwin) {
     const cale = dzieli ? grupyPozycji(p).filter(g => stronaGrupy(g, d) === 'wz').map(g => g.nazwa) : []
-    const skrot = [u === 'podzial' || dzieli ? `na fakturę ${kg(fv)}, na WZ ${kg(wz)}` : '', cale.length ? `w całości na WZ: ${cale.join(', ')}` : '', p.towary?.length ? `inne towary: ${p.towary.map(t => `${t.nazwa} ${num(t.ilosc)} ${t.jednostka}`).join(', ')}` : '', u !== 'wz' && !d.hdiFv ? 'bez HDI do faktury' : ''].filter(Boolean).join('; ')
+    const skrot = [u === 'podzial' || dzieli ? `na fakturę ${kg(fv)}, na WZ ${kg(wz)}` : '', cale.length ? `w całości na WZ: ${cale.join(', ')}` : '', p.towary?.length ? `inne towary: ${p.towary.map(t => `${t.nazwa} ${num(t.ilosc)} ${t.jednostka}`).join(', ')}` : '', u !== 'wz' && !d.hdiFv ? 'bez HDI do faktury' : '', bezCenyNaWz(p, d).length ? 'WZ bez cen' : ''].filter(Boolean).join('; ')
     const sama = tylkoUsluga(p)
     return (
       <div className={`box kurs-odb ko-zw${zwin.otwarty ? ' otwarty' : ''}`} aria-label={`Odbiorca ${kto}`}>
@@ -275,6 +283,7 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
             {notaUslugi}
             <fieldset className="ko-podzial ko-fs ko-bez-wyboru" disabled={zamkniete}>{polaKg}</fieldset>
             {szczegoly}
+            {ceny}
             {inne}
             {u !== 'wz' && hdiFv}</>}
         </div>}
@@ -293,6 +302,7 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
       {notaUslugi}
       <fieldset className="ko-podzial ko-fs" disabled={zamkniete}>{wybor(['Całość na fakturę', 'Całość na WZ'])}{polaKg}</fieldset>
       {szczegoly}
+      {ceny}
       {inne}
       {bladRozkladu}
       <div className="ko-f">

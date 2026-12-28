@@ -1,13 +1,14 @@
 """Endpointy WZ (Wydanie Zewnętrzne)."""
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
+from app.auth.audit import _subject_label
 from app.db import query_one
 from app.services import wz_service as svc
 from app.services.pdf_zapas import pdf_dokumentu
-from app.utils.doc_pdf import doc_pdf_filename, full_client_name
+from app.utils.doc_pdf import doc_pdf_filename, krotka_nazwa_klienta
 
 router = APIRouter(prefix="/api/wz", tags=["wz"])
 
@@ -51,18 +52,9 @@ def pdf(wz_id: str):
         data = pdf_dokumentu("wz", wz_id)
     except RuntimeError as exc:
         raise HTTPException(500, str(exc))
-    # WZ_<PEŁNA nazwa klienta>_<nr>.pdf — jak HDI/CMR. WZ ręczny nie ma
-    # zamówienia → nazwa nabywcy z dokumentu (dociągnięta z kartoteki po nazwie).
     order_id = doc.get("source_id") if (doc.get("source_type") or "") == "order" else None
-    buyer = doc.get("buyer_name") or ""
-    client_name = full_client_name(order_id, buyer)
-    if client_name == buyer and buyer:
-        row = query_one("SELECT name FROM clients WHERE name=%s OR display_name=%s", (buyer, buyer))
-        if row and row.get("name"):
-            client_name = row["name"]
-    # Numer WZ ma już prefiks "WZ/" — zdejmij go, żeby plik nie był "WZ_..._WZ-...".
-    number = (doc.get("number") or wz_id).removeprefix("WZ/")
-    filename = doc_pdf_filename("WZ", client_name, number)
+    filename = doc_pdf_filename("WM" if doc.get("doc_series") == "WM" else "WZ",
+                                krotka_nazwa_klienta(order_id, doc.get("buyer_name") or ""), doc.get("number") or wz_id)
     return Response(
         content=data,
         media_type="application/pdf",
@@ -146,13 +138,14 @@ def manual(body: dict):
 
 
 @router.patch("/{wz_id}/prices")
-def update_prices(wz_id: str, body: dict):
+def update_prices(wz_id: str, body: dict, request: Request):
     """Uzupełnienie cen; `currency`/`eur_rate` opcjonalnie przestawiają walutę."""
     return svc.update_wz_prices(
         wz_id,
         body.get("prices") or [],
         currency=body.get("currency"),
         eur_rate=body.get("eur_rate"),
+        operator=_subject_label(getattr(request.state, "subject", None)) or "",
     )
 
 

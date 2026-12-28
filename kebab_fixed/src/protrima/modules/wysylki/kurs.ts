@@ -9,13 +9,15 @@ import { cmrApi, containersApi, fakturySubiektApi, fetchBlob, hdiApi, openDocume
 import { drukuj } from '@/lib/print'
 import { doBase64 } from '@/lib/druk/base64'
 import type { RodzajDruku } from '@/lib/druk/rodzaje'
+import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
 
-export interface DokKursu { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; date?: string | null; status?: string | null; loading_status?: string | null }
+export interface DokKursu { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; date?: string | null; status?: string | null; /** WZ z cenami. */ valued?: boolean; loading_status?: string | null }
 /** Tyle wystarczy, żeby złożyć listę papierów: pozycja kursu albo dokumenty zamówienia. */
 export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'faktura'> & { faktury?: DokKursu[] }
 export interface LiniaKursu { id: string; nazwa: string; /** rodzaj + receptura */ rodzaj: string; kg_per_unit: number; qty: number; qty_invoice: number | null }
 /** `cena` i `zakup` w walucie WZ klienta (`waluta`). */
 export interface TowarKursu { id: string; towar_id?: string; nazwa: string; jednostka: string; ilosc: number; strona: 'fv' | 'wz'; cena?: number | null; waluta?: string; zakup?: number | null }
+export type WalutaWz = 'PLN' | 'EUR'
 export interface PozycjaKursu {
   order_id: string
   order_no: string | null
@@ -34,6 +36,8 @@ export interface PozycjaKursu {
   kg_usluga?: number
   /** Pozycje sprzedaży do podziału na fakturę i WZ; brak = dzielimy tylko kilogramy. */
   linie?: LiniaKursu[]
+  /** Waluta WZ i zapamiętane ceny klienta: rodzaj|receptura → cena. */
+  cennik?: { waluta: WalutaWz; ceny: Record<WalutaWz, Record<string, number>> } | null
   /** Inne towary tego auta (jogurt, tortilla). */
   towary?: TowarKursu[]
   zaladowano: Array<{ stock_id: string; batch_no: string | null; szt: number }>
@@ -79,7 +83,10 @@ export interface Decyzja { kgFv: string; kgWz: string; fakturaNr: string; hdiFv:
   /** Pozycje wskazane przez biuro: id → sztuki na fakturę. Reszta dobiera się do kilogramów. */
   stale?: Record<string, number>
   /** Rozkład z serwera dla obecnych kilogramów i wskazań; puste = trzeba policzyć. To one idą na dokumenty. */
-  szt?: Record<string, number> }
+  szt?: Record<string, number>
+  /** Ceny na WZ zmienione w oknie (tekst z pola); reszta z cennika klienta. */
+  cenyWz?: Record<string, string>
+  walutaWz?: WalutaWz }
 /** HDI do faktury domyślnie WŁĄCZONE — biuro drukuje zawsze dwa HDI (29.09.2026). */
 export const PUSTA_DECYZJA: Decyzja = { kgFv: '', kgWz: '', fakturaNr: '', hdiFv: true }
 
@@ -141,6 +148,25 @@ export const sztukiFaktury = (p: PozycjaKursu, szt?: Record<string, number> | nu
   (szt && p.linie?.length ? Object.fromEntries(p.linie.map(l => [l.id, Math.min(l.qty, szt[l.id] ?? 0)])) : null)
 export const kgNaWz = (p: PozycjaKursu, d: Decyzja) => Math.max(0, kgSprzedazy(p) - kgNaFakture(p, d))
 
+/** Kebaby, które idą na WZ klienta: rodzaj i kilogramy. Podział bez policzonych sztuk = jeszcze nic. */
+export function pozycjeNaWz(p: PozycjaKursu, d: Decyzja): Array<{ rodzaj: string; nazwa: string; kg: number }> {
+  const u = uklad(p, d)
+  if (u === 'fv' || (u === 'podzial' && !d.szt)) return []
+  return grupyPozycji(p).map(g => ({ rodzaj: g.rodzaj, nazwa: g.nazwa, kg: Math.round(g.linie.reduce((s, l) => s + (l.qty - (u === 'wz' ? 0 : d.szt?.[l.id] ?? 0)) * l.kg_per_unit, 0) * 1000) / 1000 })).filter(g => g.kg > 0)
+}
+export const towaryNaWz = (p: PozycjaKursu, d: Decyzja) => (p.towary ?? []).filter(t => t.strona === 'wz' || uklad(p, d) === 'wz')
+export const walutaNaWz = (p: PozycjaKursu, d: Decyzja): WalutaWz => (!towaryNaWz(p, d).length && d.walutaWz) || p.cennik?.waluta || 'PLN'
+/** Teksty pól: wpisane teraz albo zapamiętane u klienta w tej walucie. */
+export const cenyNaWz = (p: PozycjaKursu, d: Decyzja): Record<string, string> =>
+  ({ ...Object.fromEntries(Object.entries(p.cennik?.ceny[walutaNaWz(p, d)] ?? {}).map(([k, c]) => [k, doPolaCeny(c)])), ...d.cenyWz })
+/** null = brak ceny, undefined = błędny wpis (WZ ma ceny do dwóch miejsc). */
+export function cenaNaWz(p: PozycjaKursu, d: Decyzja, rodzaj: string): number | null | undefined {
+  const c = cenaZPola(cenyNaWz(p, d)[rodzaj] ?? '')
+  return typeof c === 'number' && Math.abs(c * 100 - Math.round(c * 100)) > 1e-6 ? undefined : c
+}
+/** Kebaby bez ceny na WZ. Bez nich WZ wyjdzie do klienta bez cen. */
+export const bezCenyNaWz = (p: PozycjaKursu, d: Decyzja) => (p.cennik ? pozycjeNaWz(p, d).filter(g => cenaNaWz(p, d, g.rodzaj) == null).map(g => g.nazwa) : [])
+
 /** Wpis w jednym polu przelicza drugie z tego, co wyjechało. */
 export function wpiszKg(p: PozycjaKursu, d: Decyzja, pole: 'fv' | 'wz', tekst: string): Decyzja {
   const pusty = tekst.trim() === ''
@@ -180,24 +206,35 @@ export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, 
     if (kgWpisane(p, d) > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na fakturę nie może iść więcej niż ${wiecej}${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
     if (wzTekst && liczba(d.kgWz) > kgSprzedazy(p) + 1e-6) return { blad: `${kto}: na WZ nie może iść więcej niż ${wiecej}${p.kg_usluga ? ' bez usługi' : ''} (${kgSprzedazy(p)} kg).` }
     if (dzieliPozycje(p, d) && !d.szt) return { blad: `${kto}: przeliczam sztuki na fakturę i WZ…` }
+    const naWz = p.cennik ? pozycjeNaWz(p, d) : []
+    const zla = naWz.find(g => cenaNaWz(p, d, g.rodzaj) === undefined)
+    if (zla) return { blad: `${kto}: popraw cenę na WZ: ${zla.nazwa} (najwyżej dwa miejsca po przecinku).` }
+    const ceny_wz = naWz.length || (p.cennik && towaryNaWz(p, d).length)
+      ? { waluta: walutaNaWz(p, d), ceny: Object.fromEntries(naWz.flatMap(g => { const c = cenaNaWz(p, d, g.rodzaj); return c == null ? [] : [[g.rodzaj, c]] })) } : undefined
     // Całość na WZ: dokumentów do faktury nie ma, więc HDI do faktury też nie.
     const zero = kg <= 1e-6
-    orders.push({ order_id: p.order_id, cel_kg: zero ? 0 : Math.round(kg * 1000) / 1000, invoice_no: zero ? '' : d.fakturaNr.trim(), hdi_fv: zero ? false : d.hdiFv, ...(d.szt && dzieliPozycje(p, d) ? { szt_fv: d.szt } : {}) })
+    orders.push({ order_id: p.order_id, cel_kg: zero ? 0 : Math.round(kg * 1000) / 1000, invoice_no: zero ? '' : d.fakturaNr.trim(), hdi_fv: zero ? false : d.hdiFv, ...(d.szt && dzieliPozycje(p, d) ? { szt_fv: d.szt } : {}), ...(ceny_wz ? { ceny_wz } : {}) })
   }
   return { orders }
 }
 
 export interface PapierKursu { key: string; etykieta: string; numer: string; url: string; plik: string; data?: string | null
   /** Ile razy papier wychodzi we wspólnym wydruku (faktura: dla klienta i dla nas). */
-  kopie?: number }
+  kopie?: number
+  /** WZ dla klienta, na którym nie ma jeszcze cen. */
+  bezCen?: boolean }
+
+/** Po samej nazwie pliku widać, dla kogo jest, co to i jaki ma numer (28.12.2026). Tak samo składa serwer (`doc_pdf.py`). */
+export const nazwaPliku = (klient: string | null | undefined, dokument: string, numer: string) =>
+  `${`${klient ?? ''} ${dokument} ${(numer.startsWith(`${dokument}/`) ? numer.slice(dokument.length + 1) : numer).replace(/\//g, '-')}`.replace(/[\\/:*?"<>|\s]+/g, ' ').trim()}.pdf`
 
 /** Dokumenty jednego odbiorcy do pobrania (PDF z serwera, ten sam wzór co stary MES). */
 export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
-  const plik = (pre: string, nr: string) => `${pre}-${nr.replace(/[\\/]/g, '-')}.pdf`
+  const plik = (dokument: string, nr: string) => nazwaPliku(p.client_name, dokument, nr)
   return [
-    ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number) })),
-    ...p.hdi.map(d => ({ data: d.date, key: `hdi-${d.id}`, etykieta: d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', numer: d.number, url: hdiApi.pdfUrl(d.id), plik: plik('HDI', d.number) })),
-    ...p.cmr.map(d => ({ data: d.date, key: `cmr-${d.id}`, etykieta: d.scope === 'fv' ? 'CMR do faktury' : 'CMR na drogę', numer: d.number, url: cmrApi.pdfUrl(d.id), plik: plik('CMR', d.number) })),
+    ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number), ...(d.doc_series !== 'WM' && d.valued === false && !d.status?.startsWith('anul') ? { bezCen: true } : {}) })),
+    ...p.hdi.map(d => ({ data: d.date, key: `hdi-${d.id}`, etykieta: d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', numer: d.number, url: hdiApi.pdfUrl(d.id), plik: plik(d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', d.number) })),
+    ...p.cmr.map(d => ({ data: d.date, key: `cmr-${d.id}`, etykieta: d.scope === 'fv' ? 'CMR do faktury' : 'CMR na drogę', numer: d.number, url: cmrApi.pdfUrl(d.id), plik: plik(d.scope === 'fv' ? 'CMR do faktury' : 'CMR', d.number) })),
     ...[...(p.faktura ? [p.faktura] : []), ...(p.faktury ?? [])].map((f: Pick<DokKursu, 'id' | 'number' | 'date'>) => ({ data: f.date ?? null, key: `fv-${f.id}`, etykieta: 'Faktura', numer: f.number, url: fakturySubiektApi.pdfUrl(f.id), plik: plik('FAKTURA', f.number), kopie: 2 })),
     ...(p.palety ?? []).map(d => ({ data: d.date, key: `palety-${d.id}`, etykieta: 'WZ na palety', numer: d.number, url: containersApi.pdfUrl(d.id), plik: plik('PALETY', d.number) })),
   ]
@@ -242,8 +279,7 @@ export const ptaszekSalda = (p: ZrodloPapierow): boolean =>
 export function saldoPozycji(p: ZrodloPapierow, dzis: string): SaldoKursu | null {
   if (!p.client_id || !p.rozliczenia_otwarte) return null
   const brakWz = !p.wz.some(d => d.doc_series !== 'WM')
-  const klient = (p.client_name || p.client_id).replace(/[\\/:*?"<>|\s]+/g, '_')
-  return { key: `saldo-${p.client_id}`, etykieta: 'Zestawienie należności', numer: '', url: rozliczeniaPdf.zestawienie(p.client_id, dzis), plik: `SALDO_${klient}_${dzis}.pdf`, doWszystkich: brakWz }
+  return { key: `saldo-${p.client_id}`, etykieta: 'Zestawienie należności', numer: '', url: rozliczeniaPdf.zestawienie(p.client_id, dzis), plik: nazwaPliku(p.client_name || p.client_id, 'SALDO', dzis), doWszystkich: brakWz }
 }
 
 /**

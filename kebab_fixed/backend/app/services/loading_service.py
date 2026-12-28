@@ -809,7 +809,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
     podziale wysyłki), HDI i CMR. Biuro drukuje komplet, a nie sam WZ —
     kierowca bez CMR nie ruszy, a odbiorca bez HDI nie przyjmie towaru.
     """
-    from app.services import faktury_subiekt_service, towary_service, ujecie_kartonu_service
+    from app.services import ceny_wz_service, faktury_subiekt_service, towary_service, ujecie_kartonu_service
     kurs = query_one(
         "SELECT id, plate, finished_at, printed_at, response FROM loadings WHERE id=%s",
         (loading_id,))
@@ -857,6 +857,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "kg_fv_podzial": _kg_fv_podzialu(oid),
             "linie": faktury_subiekt_service.widok_linii(r, oid) if r.get("wz_status") == "do_wystawienia" else [],
             # Inne towary tego auta; przed decyzją biura zakładamy fakturę, ostatecznie liczy je WZ i faktura.
+            "cennik": ceny_wz_service.do_papierow(r.get("client_id")) if r.get("wz_status") == "do_wystawienia" else None,
             "towary": towary_service.do_papierow(oid, loading_id, r.get("client_id")),
             # Ile z tego to towar usługobiorcy (pozycje usługowe) — biuro dzieli
             # na fakturę/WZ tylko resztę, usługa idzie na WM i HDI „usługa".
@@ -866,7 +867,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "coverage": next((x.get("coverage") for x in (kurs.get("response") or {}).get("orders", []) if x.get("order_id") == oid), None),
             "invoice_data": _invoice_data(r.get("document_snapshot")),
             "wz": query_all(
-                "SELECT id, number, doc_series, split_scope FROM wz_documents "
+                "SELECT id, number, doc_series, split_scope, valued FROM wz_documents "
                 "WHERE source_type='order' AND source_id=%s "
                 "AND COALESCE(status,'')<>'anulowany' AND (loading_id=%s OR id=%s OR (loading_id IS NULL AND %s)) ORDER BY created_at", (oid, loading_id, r.get("wz_id"), legacy_scope)),
             "hdi": query_all(
@@ -1002,10 +1003,11 @@ def wystaw_z_kursu(loading_id: str, decyzje: List[Dict[str, Any]],
     ostrzeżenie — nigdy blokada.
     """
     from app.services.vat_ue_service import dopelnij_kurs
-    from app.services import faktury_subiekt_service
+    from app.services import ceny_wz_service, faktury_subiekt_service
+    decyzje = [{**d, "ceny_wz": ceny_wz_service.sprawdz(d.get("ceny_wz"))} for d in decyzje or []]
     faktury_subiekt_service.sprawdz_decyzje(loading_id, decyzje)
     dopelnij_kurs(loading_id, operator)
-    wynik = _wystaw_z_kursu_atomowo(loading_id, decyzje, forma_cmr, hdi_fv)
+    wynik = _wystaw_z_kursu_atomowo(loading_id, decyzje, forma_cmr, hdi_fv, operator)
     faktury_subiekt_service.dopisz_kwoty(loading_id)
     return wynik
 
@@ -1013,7 +1015,7 @@ def wystaw_z_kursu(loading_id: str, decyzje: List[Dict[str, Any]],
 @atomic_operation
 def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
                             forma_cmr: Dict[str, Any],
-                            hdi_fv: bool = False) -> Dict[str, Any]:
+                            hdi_fv: bool = False, operator: str = "") -> Dict[str, Any]:
     """Biuro wystawia komplet dokumentów dla kursu — decyzja PER ODBIORCA.
 
     Druga połowa odwróconej kolejności (właściciel, 12.09.2026): magazynier
@@ -1063,7 +1065,7 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
                 400, f"Zamówienie {oid} nie jechało tym kursem — nie ma z czego wystawić")
 
         with shipment_context(oid, loading_id):
-            wyniki.append(_wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv))
+            wyniki.append(_wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv, operator))
             faktury.append(_faktura_do_rozrachunkow(oid, d, forma_cmr))
 
     _dopisz_fv_do_rozrachunkow(loading_id, faktury)
@@ -1072,7 +1074,8 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
     return {"ok": True, "loading_id": loading_id, "orders": wyniki}
 
 
-def _wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv):
+def _wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv, operator=""):
+    from app.services import ceny_wz_service
     from app.services.order_split_service import zapisz_podzial
     from app.services.split_documents_service import wystaw_komplet
     from app.services.shipment_documents import scope_id
@@ -1090,6 +1093,9 @@ def _wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv):
     if faktura:
         forma["invoice_no"] = faktura
     komplet = wystaw_komplet(oid, forma, bool(d.get("hdi_fv", hdi_fv)))
+    if komplet.get("wz"):
+        o = query_one("SELECT client_id FROM client_orders WHERE id=%s", (oid,)) or {}
+        ceny_wz_service.nadaj(komplet["wz"]["id"], o.get("client_id"), d.get("ceny_wz"), operator)
     wm = komplet.get("wm") or {}
     _potwierdz_zaladunek_na_dokumencie(loading_id, oid, wm.get("id"))
     execute(

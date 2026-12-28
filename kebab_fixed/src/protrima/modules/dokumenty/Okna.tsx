@@ -26,7 +26,7 @@ export function OknoDzialania({ okno, onClose, onZmiana }: Props) {
 type Linia = { line_id?: string; name: string; qty: number; unit: string; total_kg?: number; price?: number | null; value?: number | null }
 
 /** Ceny pozycji i waluta (PLN / EUR z kursem NBP) — zapis `wzApi.updatePrices`. */
-function CenyWzDialog({ d, onClose, onZmiana }: { d: Dok; onClose: () => void; onZmiana: () => void }) {
+export function CenyWzDialog({ d, onClose, onZmiana }: { d: Pick<Dok, 'id' | 'numer'> & Partial<Pick<Dok, 'data'>>; onClose: () => void; onZmiana: () => void }) {
   const app = useApp()
   const [linie, setLinie] = useState<Linia[] | null>(null)
   const [ceny, setCeny] = useState<string[]>([])
@@ -73,7 +73,7 @@ function CenyWzDialog({ d, onClose, onZmiana }: { d: Dok; onClose: () => void; o
           <div className="seg" role="group" aria-label="Waluta">{(['PLN', 'EUR'] as const).map(w => <button key={w} type="button" aria-pressed={waluta === w} onClick={() => setWaluta(w)}>{w}</button>)}</div>
           {waluta === 'EUR' && <span className="dk-kurs"><input className="field num w-num" value={kurs} onChange={e => setKurs(e.target.value)} placeholder="4,25" aria-label="Kurs EUR" />
             <button className="btn sm" type="button" onClick={() => void pobierzKurs()}>Kurs NBP</button></span>}
-          <span className="sub">Cena za kg, gdy pozycja ma wagę; inaczej za jednostkę.</span>
+          <span className="sub">Cena za kg, gdy pozycja ma wagę; inaczej za jednostkę. Zapamięta się dla klienta.</span>
         </div>
         <div className="box"><table className="tbl">
           <thead><tr><th>Pozycja</th><th className="num">Ilość</th><th className="num">Cena</th><th className="num">Wartość</th></tr></thead>

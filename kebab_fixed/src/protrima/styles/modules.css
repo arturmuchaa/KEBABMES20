@@ -2045,6 +2045,13 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .it-in { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .it-in .field { width: 110px; }
 .it-box { max-width: 860px; }
+/* Ceny na WZ przy wystawianiu papierów (28.12.2026) */
+.wzc { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
+.wzc-h { display: flex; align-items: center; gap: 12px; }
+.wzc-w { display: grid; grid-template-columns: minmax(160px, 1fr) 100px 150px 130px; gap: 14px; align-items: center; }
+.wzc-w .tnum { text-align: right; }
+.wzc-w .field { width: 96px; font-weight: 600; }
+.wzc-r { display: flex; justify-content: space-between; gap: 14px; padding-top: 6px; border-top: 1px solid var(--line-soft); font-size: var(--fs-sm); }
 .ko-inne { display: flex; flex-direction: column; gap: 6px; }
 .ko-inne-w { display: grid; grid-template-columns: minmax(160px, 280px) 90px 124px auto; gap: 14px; align-items: center; justify-content: start; }
 .ko-inne-w .tnum { text-align: right; }

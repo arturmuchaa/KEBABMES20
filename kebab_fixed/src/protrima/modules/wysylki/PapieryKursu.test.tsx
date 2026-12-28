@@ -87,7 +87,7 @@ describe('Papiery kursu — logika', () => {
     const p = papieryPozycji(KURS.pozycje[1])
     expect(p.map(d => `${d.etykieta} ${d.numer}`)).toEqual(['WM (wewnętrzny) WM/27/10/26', 'HDI 52/10/26', 'HDI do faktury 53/10/26', 'CMR na drogę 68/10/26'])
     expect(p[0].url).toMatch(/\/wz\/w1\/pdf$/)
-    expect(p[0].plik).toBe('WM-WM-27-10-26.pdf')
+    expect(p[0].plik).toBe('POLAT WM 27-10-26.pdf')
   })
   it('druk palet klienta z dwoma zamówieniami w kursie jest na liście raz (drukuje się raz)', () => {
     const druk = { id: 'd1', number: '7/12/26', date: '2026-12-19', status: 'oczekuje', kind: 'palety_kursu', lines: [], balance_after: {} }
@@ -100,7 +100,7 @@ describe('Papiery kursu — logika', () => {
     const p = papieryPozycji({ ...KURS.pozycje[1], wz: [], hdi: [], cmr: [],
       palety: [{ id: 'd1', number: '7/12/26', date: '2026-12-19', status: 'oczekuje', kind: 'palety_kursu', lines: [], balance_after: {} }] })
     expect(p).toEqual([{ data: '2026-12-19', key: 'palety-d1', etykieta: 'WZ na palety', numer: '7/12/26',
-      url: expect.stringMatching(/\/containers\/docs\/d1\/pdf$/), plik: 'PALETY-7-12-26.pdf' }])
+      url: expect.stringMatching(/\/containers\/docs\/d1\/pdf$/), plik: 'POLAT PALETY 7-12-26.pdf' }])
   })
 })
 

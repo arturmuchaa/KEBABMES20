@@ -168,7 +168,7 @@ export function dzialania(d: Dok, kontekst: { wzZHdi?: Set<string> } = {}): Reco
   const an = d.stan === 'anulowany'
   const w: Record<Dzialanie, Dostepnosc> = { ceny: brak, dopisz: brak, anuluj: brak, rozjazd: brak, edytujCmr: brak, anulujHdi: brak }
   if (d.rodzaj === 'wz') {
-    w.ceny = an ? nie('dokument jest anulowany') : tak
+    w.ceny = an ? nie('dokument jest anulowany') : r.split_scope === 'calosc' ? nie('WM ma tylko ilości i zdejmuje stan. Ceny wpisz na WZ dla klienta') : tak
     w.dopisz = an ? nie('dokument jest anulowany') : tak
     w.anuluj = an ? nie('dokument jest już anulowany')
       : kontekst.wzZHdi?.has(d.id) ? nie('do tej WZ jest wystawione HDI — najpierw anuluj HDI (zakładka HDI)')

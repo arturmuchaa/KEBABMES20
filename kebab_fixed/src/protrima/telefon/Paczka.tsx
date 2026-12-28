@@ -23,7 +23,7 @@ export function Paczka({ papiery, nazwa, onOtworz }: { papiery: PapierKursu[]; n
     // Faktura drukuje się w dwóch egzemplarzach, ale klientowi wysyłamy ją raz.
     const raz = wybrane.map(d => ({ ...d, kopie: 1 }))
     try {
-      if (osobno) { const out: File[] = []; for (const d of raz) { out.push(new File([await fetchBlob(d.url)], nazwaPliku(`${d.etykieta} ${d.numer}`), { type: 'application/pdf' })); setN(out.length) } setPliki(out) }
+      if (osobno) { const out: File[] = []; for (const d of raz) { out.push(new File([await fetchBlob(d.url)], d.plik, { type: 'application/pdf' })); setN(out.length) } setPliki(out) }
       else setPliki([new File([await polaczPdf(raz, setN)], nazwaPliku(nazwa), { type: 'application/pdf' })])
     } catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się przygotować PDF') } finally { setN(null) }
   }
@@ -31,9 +31,10 @@ export function Paczka({ papiery, nazwa, onOtworz }: { papiery: PapierKursu[]; n
   return <>
     <div className="t-zaznacz"><span>Do wysłania {wybrane.length} z {papiery.length}</span><button type="button" disabled={zajete} onClick={() => ustaw(wybrane.length < papiery.length)}>{wybrane.length < papiery.length ? 'Zaznacz wszystkie' : 'Odznacz wszystkie'}</button></div>
     {papiery.map(d => <div key={d.key} className="t-papier"><label><input type="checkbox" className="cbx" checked={jest(d)} disabled={zajete} onChange={e => setZmiany(z => ({ ...z, [d.key]: e.target.checked }))} aria-label={`${d.etykieta} ${d.numer}`} /></label>
-      <button type="button" className="t-w" onClick={() => onOtworz(d)} aria-label={`Otwórz ${d.etykieta} ${d.numer}`}><span><b>{d.etykieta}</b><small>{d.numer}</small></span><ChevronRight size={20} aria-hidden="true" /></button></div>)}
+      <button type="button" className="t-w" onClick={() => onOtworz(d)} aria-label={`Otwórz ${d.etykieta} ${d.numer}`}><span><b>{d.etykieta}</b><small>{d.numer}{d.bezCen && <em> bez cen</em>}</small></span><ChevronRight size={20} aria-hidden="true" /></button></div>)}
     <div className="t-akcje">
       {wybrane.length > 1 && <div className="t-wybor" role="group" aria-label="Jak wysłać"><button type="button" disabled={zajete} aria-pressed={!osobno} onClick={() => setOsobno(false)}>Jeden PDF</button><button type="button" disabled={zajete} aria-pressed={osobno} onClick={() => setOsobno(true)}>Osobne pliki</button></div>}
+      {wybrane.some(d => d.bezCen) && <div className="t-uwaga" role="alert">{wybrane.filter(d => d.bezCen).map(d => d.numer).join(', ')}: na dokumencie nie ma cen. Wpisz je w PROTRIMIE na komputerze, zanim wyślesz klientowi.</div>}
       {blad && <div className="t-blad" role="alert">{blad}</div>}
       {pliki ? <button type="button" className="t-glowny" onClick={() => wyslijPliki(pliki).catch(e => setBlad((e as Error).message))}><Share2 size={18} aria-hidden="true" />Wyślij {ile(wybrane.length, 'dokument', 'dokumenty', 'dokumentów')}</button>
         : <button type="button" className="btn" disabled={zajete || !wybrane.length} onClick={() => void przygotuj()}>{zajete ? <><Kolko maly />Przygotowuję {n} z {wybrane.length}</> : wybrane.length ? `Przygotuj ${ile(wybrane.length, 'dokument', 'dokumenty', 'dokumentów')} do wysłania` : 'Zaznacz dokumenty'}</button>}</div>
