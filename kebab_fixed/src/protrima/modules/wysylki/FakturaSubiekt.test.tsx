@@ -31,7 +31,7 @@ beforeEach(() => {
 })
 
 describe('Faktura w Subiekcie', () => {
-  it('ceny z cennika, brakującą trzeba wpisać; zapis do cennika tylko na życzenie', async () => {
+  it('ceny z cennika, brakującą trzeba wpisać; ceny zapamiętują się przy kliencie', async () => {
     mount(); fireEvent.click(await wystawBtn())
     const okno = await screen.findByRole('dialog')
     const zlec = await within(okno).findByRole('button', { name: 'Wystaw w Subiekcie' }) as HTMLButtonElement
@@ -43,7 +43,7 @@ describe('Faktura w Subiekcie', () => {
     fireEvent.click(zlec); fireEvent.click(zlec)
     await waitFor(() => expect(fs.zlec).toHaveBeenCalledTimes(1))
     expect(fs.zlec).toHaveBeenCalledWith('k1', 'o1', 1000, 'EUR', [
-      { productTypeId: 't1', recipeId: 'r1', price: 3.2, zapisz: false }, { productTypeId: 't2', recipeId: 'r1', price: 4, zapisz: false }], { gotowka: false, terminDni: 7 })
+      { productTypeId: 't1', recipeId: 'r1', price: 3.2, zapisz: true }, { productTypeId: 't2', recipeId: 'r1', price: 4, zapisz: true }], { gotowka: false, terminDni: 7 })
   })
   it('płatność: termin można zmienić albo wybrać gotówkę', async () => {
     fs.propozycja.mockResolvedValue({ ...PROP, lines: [PROP.lines[0]] })

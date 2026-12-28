@@ -8,7 +8,7 @@ import { FakturaOdbiorcy, type Faktury } from '../modules/wysylki/FakturaSubiekt
 import { PodzialPozycji } from '../modules/wysylki/PodzialPozycji'
 import { opisUkladu, usePapieryKursu, useRozklad } from '../modules/wysylki/usePapieryKursu'
 import { CenyNaWz } from '../modules/wysylki/CenyNaWz'
-import { bezCenyNaWz, calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
+import { bezCenyNaWz, opisCenNaWz, calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
 import { Paczka } from './Paczka'
 import { PodgladPdf } from './PodgladPdf'
 
@@ -45,7 +45,7 @@ function Ekran({ kursId }: { kursId: string }) {
       <button type="button" className="t-glowny" disabled={!!busy || 'blad' in wynik} onClick={() => k.setPytanie('wystaw')}>Wystaw dokumenty</button></div>}
     {k.pytanie === 'wystaw' && !('blad' in wynik) && <Dialog title="Wystawić dokumenty?" icon={<FileText size={20} />} onClose={() => k.setPytanie(false)}
       footer={<><button type="button" className="btn" onClick={() => k.setPytanie(false)} data-autofocus>Wróć</button><button type="button" className="btn primary" disabled={!!busy} onClick={() => void k.wystaw()}>Wystaw</button></>}>
-      {czekajace.map(p => <p key={p.order_id}><b>{p.client_name}</b><br />{opisUkladu(p, decyzje[p.order_id] ?? PUSTA_DECYZJA, przed)}</p>)}
+      {czekajace.map(p => <p key={p.order_id}><b>{p.client_name}</b><br />{opisUkladu(p, decyzje[p.order_id] ?? PUSTA_DECYZJA, przed)}{opisCenNaWz(p, decyzje[p.order_id] ?? PUSTA_DECYZJA) && <><br /><span className="muted">Ceny na WZ: {opisCenNaWz(p, decyzje[p.order_id] ?? PUSTA_DECYZJA)}</span></>}</p>)}
       {bezNumeru.length > 0 && <div className="note warn">Brak numeru faktury: {bezNumeru.map(p => p.client_name || p.order_no).join(', ')}. CMR wyjdzie bez niego.</div>}
       {bezCen.length > 0 && <div className="note warn">WZ wyjdzie bez cen: {bezCen.join(', ')}.</div>}
       <p className="muted">{przed ? 'Stan magazynu się nie zmieni. Magazyn potem skanuje normalnie, a numery dokumentów zostaną te same.' : 'WZ wewnętrzny (WM) zdejmie towar ze stanu magazynu.'}</p></Dialog>}

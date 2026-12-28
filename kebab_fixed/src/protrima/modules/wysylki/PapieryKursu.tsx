@@ -6,7 +6,7 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { VatUeBadge } from '../kontrahenci/VatUeBadge'
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import {
-  NAZWA_PRZED, PUSTA_DECYZJA, bezCenyNaWz, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
+  NAZWA_PRZED, PUSTA_DECYZJA, bezCenyNaWz, opisCenNaWz, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, ptaszekSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
 } from './kurs'
 import type { TowarKursu } from './kurs'
 import { doPolaCeny } from '../kontrahenci/Cennik'
@@ -179,7 +179,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
       {pytanie === 'wystaw' && !('blad' in wynik) && <Dialog title="Wystawić komplet dokumentów?" icon={<FileText size={20} />} onClose={() => setPytanie(false)}
         footer={<><button className="btn" onClick={() => setPytanie(false)} data-autofocus>Wróć</button><button className="btn primary" disabled={!!busy} onClick={() => void wystaw()}>{busy === 'wystaw' ? 'Wystawianie…' : 'Wystaw komplet'}</button></>}>
         <p>Dla {wynik.orders.length} {wynik.orders.length === 1 ? 'odbiorcy' : 'odbiorców'} powstaną {przed ? 'WZ, HDI i CMR' : 'WM/WZ, HDI i CMR'}.</p>
-        <ul style={{ margin: 0, paddingLeft: 18 }}>{czekajace.map(p => { const d = decyzje[p.order_id] ?? PUSTA_DECYZJA; return <li key={p.order_id}><b>{p.client_name}</b>: {opisUkladu(p, d, przed)}{d.hdiFv && uklad(p, d) !== 'wz' ? ' · HDI także do faktury' : ''}</li> })}</ul>
+        <ul style={{ margin: 0, paddingLeft: 18 }}>{czekajace.map(p => { const d = decyzje[p.order_id] ?? PUSTA_DECYZJA; return <li key={p.order_id}><b>{p.client_name}</b>: {opisUkladu(p, d, przed)}{d.hdiFv && uklad(p, d) !== 'wz' ? ' · HDI także do faktury' : ''}{opisCenNaWz(p, d) && <div className="muted">Ceny na WZ: {opisCenNaWz(p, d)}</div>}</li> })}</ul>
         {bezCen.length > 0 && <div className="note warn" role="alert"><FlagIcon level="warn" size={15} /><div><b>WZ wyjdzie bez cen:</b>{bezCen.map(x => <div key={x.id}>{x.tekst}</div>)}Wróć i wpisz ceny albo uzupełnij je później.</div></div>}
         {zleCeny.length > 0 && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Sprawdź ceny na WZ, zanim wystawisz.</b>{zleCeny.map(x => <div key={x.id}>{x.tekst}</div>)}</div></div>}
         {bezNumeru.length > 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div><b>Brak numeru faktury: {bezNumeru.map(p => p.client_name || p.order_no).join(', ')}.</b> CMR wyjdzie bez numeru{!przed && faktury.stan?.wlaczone && faktury.stan.skonfigurowany ? ', a po wystawieniu kompletu faktury nie da się już zrobić z PROTRIMY. Najpierw kliknij „Wystaw w Subiekcie”' : ''}.</div></div>}

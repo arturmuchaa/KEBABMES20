@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { CenyNaWz } from './CenyNaWz'
-import { PUSTA_DECYZJA, bezCenyNaWz, calosc, nazwaPliku, papieryPozycji, pozycjeNaWz, zamowieniaDoWystawienia, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu } from './kurs'
+import { PUSTA_DECYZJA, bezCenyNaWz, opisCenNaWz, calosc, nazwaPliku, papieryPozycji, pozycjeNaWz, zamowieniaDoWystawienia, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu } from './kurs'
 
 afterEach(cleanup)
 const P: PozycjaKursu = { order_id: 'o1', order_no: 'T/1', client_name: 'BAR', wz_status: 'do_wystawienia', kg_zaladowane: 1000, zaladowano: [], wz: [], hdi: [], cmr: [],
@@ -33,6 +33,7 @@ describe('ceny na WZ przy wystawianiu', () => {
   })
   it('brak ceny ostrzega, błędna zatrzymuje, starszy serwer bez cennika nie dostaje cen', () => {
     expect(bezCenyNaWz(P, naWz)).toEqual(['TAVUK'])
+    expect(opisCenNaWz(P, naWz)).toBe('UDO BEYAZ 3,20 €/kg')
     expect(zlecenie({ ...naWz, cenyWz: { 't2|r2': '3,355' } })).toMatchObject({ blad: expect.stringMatching(/popraw cenę na WZ: TAVUK/) })
     expect(zlecenie(naWz, { ...P, cennik: undefined })).not.toHaveProperty('ceny_wz')
   })

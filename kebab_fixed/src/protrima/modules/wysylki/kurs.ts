@@ -167,6 +167,9 @@ export function cenaNaWz(p: PozycjaKursu, d: Decyzja, rodzaj: string): number | 
 /** Kebaby bez ceny na WZ. Bez nich WZ wyjdzie do klienta bez cen. */
 export const bezCenyNaWz = (p: PozycjaKursu, d: Decyzja) => (p.cennik ? pozycjeNaWz(p, d).filter(g => cenaNaWz(p, d, g.rodzaj) == null).map(g => g.nazwa) : [])
 
+/** „UDO BEYAZ 3,20 €” — do okna potwierdzenia, żeby zapamiętana cena nie wyszła niezauważona. */
+export const opisCenNaWz = (p: PozycjaKursu, d: Decyzja) => (p.cennik ? pozycjeNaWz(p, d).flatMap(g => { const c = cenaNaWz(p, d, g.rodzaj); return c == null ? [] : [`${g.nazwa} ${doPolaCeny(c)} ${walutaNaWz(p, d) === 'EUR' ? '€' : 'zł'}/kg`] }).join(', ') : '')
+
 /** Wpis w jednym polu przelicza drugie z tego, co wyjechało. */
 export function wpiszKg(p: PozycjaKursu, d: Decyzja, pole: 'fv' | 'wz', tekst: string): Decyzja {
   const pusty = tekst.trim() === ''
