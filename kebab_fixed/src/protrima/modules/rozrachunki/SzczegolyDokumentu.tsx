@@ -7,14 +7,14 @@ import { useApi } from '@/hooks/useApi'
 import { rozliczeniaApi } from '@/lib/api'
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
 import {
-  FORMA_SLOWEM, KLASA_TONU, dni, doGroszy, dodajDni, etykietaStanu, kilogramy, kwotaBezWaluty, liczba, mapujSzczegoly, numerZSeria, znakSalda,
+  FORMA_SLOWEM, KLASA_TONU, dni, doGroszy, dodajDni, dzisIso, etykietaStanu, kilogramy, kwotaBezWaluty, liczba, mapujSzczegoly, numerZSeria, znakSalda,
   type Forma, type SzczegolyDokumentu as Szczegoly,
 } from './model'
 import { OdmowaSerwera, PoleKwoty, klasaZaleglosci, kwotaZPola, naEnter, useZapis } from './wspolne'
 
 const ZRODLO: Record<string, string> = {
   mes_wz: 'WZ z MES', reczna: 'faktura wpisana ręcznie', subiekt: 'faktura z Subiekta', kurs: 'faktura z papierów kursu',
-  otwarcie: 'zaległy dokument sprzed startu rozliczeń',
+  otwarcie: 'wpisany jako zaległy dokument',
 }
 const czas = (iso: string) => { const [d, t] = iso.split('T'); return `${dataPl(d)}${t ? ` ${t.slice(0, 5)}` : ''}` }
 /** Kilogramy z pola: puste — null (brak danych), inaczej liczba ≥ 0 albo NaN. */
@@ -30,7 +30,7 @@ type Edycja = { termin: string; forma: string; uwagi: string; powod: string; num
  */
 export function SzczegolyDokumentu({ dokId, waluta, start, terminFv, wpiszKwote, onClose, onZmiana, onWplata }: {
   dokId: string; waluta: string; onClose: () => void
-  /** Data startu rozliczeń — zaległe dokumenty muszą mieć datę wcześniejszą, inne — nie. */
+  /** Data startu rozliczeń — dokumenty wpisane zwykle nie mogą mieć daty wcześniejszej, zaległe — mogą. */
   start: string
   /** Termin FV klienta (dni) — termin faktury z kursu po wpisaniu kwoty. */
   terminFv: number
@@ -85,7 +85,7 @@ export function SzczegolyDokumentu({ dokId, waluta, start, terminFv, wpiszKwote,
       else if (nr !== d.numer) zmiany.numer = nr
       if (!e.data) bledy.data = 'Wpisz datę'
       else {
-        if (zr === 'otwarcie' && e.data >= start) bledy.data = `Zaległy dokument musi mieć datę sprzed ${dataPl(start)}`
+        if (zr === 'otwarcie' && e.data > dzisIso()) bledy.data = 'Data z przyszłości'
         if (zr === 'reczna' && e.data < start) bledy.data = `Data nie może być przed startem rozliczeń (${dataPl(start)})`
         if (e.data !== d.data) zmiany.data = e.data
       }
@@ -139,7 +139,7 @@ export function SzczegolyDokumentu({ dokId, waluta, start, terminFv, wpiszKwote,
   return (
     <Dialog wide icon={<FileText size={20} />} onClose={onClose}
       title={<>{d ? numerZSeria(d.numer, d.ksiega) : 'Dokument'}{st && <span className={`tag ${KLASA_TONU[st.ton]} rr-dlg-tag`}>{st.tekst}</span>}
-        {d?.zalegly && <span className="tag outline rr-dlg-tag">sprzed startu</span>}</>}
+        {d?.zalegly && d.data < start && <span className="tag outline rr-dlg-tag">sprzed startu</span>}</>}
       footer={<>
         <button type="button" className="btn" onClick={onClose} {...(d && !maWplate && !(d.bezKwoty && wpisywanie) ? { 'data-autofocus': true } : {})}>Zamknij</button>
         <button type="button" className="btn primary" disabled={!ok || wTrakcie} onClick={zapisz}

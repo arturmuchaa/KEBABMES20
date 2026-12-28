@@ -5,7 +5,7 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { rozliczeniaApi } from '@/lib/api'
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
 import {
-  bledyZaleglego, dodajDni, doGroszy, ileDokumentow, kwotaBezWaluty, kwotaDlugu, liczba, normNumeru, pustyZalegly, symbolWaluty, znakSalda,
+  bledyZaleglego, dodajDni, doGroszy, dzisIso, ileDokumentow, kwotaBezWaluty, kwotaDlugu, liczba, normNumeru, pustyZalegly, symbolWaluty, znakSalda,
   type BledyZaleglego, type Karta, type Ksiega, type WierszZaleglego,
 } from './model'
 import type { ZakladkaOtwarcia } from './KartaKlienta'
@@ -70,7 +70,7 @@ const domyslnaZakladka = (k: Karta): ZakladkaOtwarcia => {
 
 /**
  * Saldo otwarcia (D13) — dwie zakładki:
- * - „Zaległe dokumenty” — niezapłacone WZ i faktury sprzed startu, każdy osobno (numer, data,
+ * - „Zaległe dokumenty” — niezapłacone WZ i faktury z dowolną datą, każdy osobno (numer, data,
  *   termin, kwota do zapłaty): wpłatę można potem przypiąć do konkretnej faktury;
  * - „Jedna kwota” — stan z arkusza na początek dnia startu, osobno WZ i faktury (klienci bez szczegółów).
  */
@@ -117,7 +117,9 @@ export function OtwarcieDialog({ karta, ksiega, zakladka, onClose, onZapisano, o
           ))}
         </div>
         <div className="note"><FlagIcon level="info" size={15} />
-          <div>Stan na początek dnia {dataPl(karta.start)}. Dokumenty z tego dnia i późniejsze liczą się już w systemie.</div>
+          <div>{tab === 'zalegle'
+            ? <>Dokumenty, które są już na karcie klienta, liczą się same — nie wpisuj ich drugi raz.</>
+            : <>Stan na początek dnia {dataPl(karta.start)}. Dokumenty z tego dnia i późniejsze liczą się już w systemie.</>}</div>
         </div>
         {nowyKlient && (
           <div className="note warn"><FlagIcon level="warn" size={15} />
@@ -268,7 +270,7 @@ function useZalegle(karta: Karta, ksiega: Ksiega | undefined, onZapisano: () => 
     const wynik: Record<string, BledyZaleglego> = {}
     for (const r of wiersze) {
       if (pustyZalegly(r)) continue
-      wynik[r.klucz] = bledyZaleglego(r, karta.start, zajete[r.ksiega])
+      wynik[r.klucz] = bledyZaleglego(r, dzisIso(), zajete[r.ksiega])
       if (r.numer.trim()) zajete[r.ksiega].add(normNumeru(r.numer))
     }
     return wynik
@@ -322,7 +324,7 @@ function useZalegle(karta: Karta, ksiega: Ksiega | undefined, onZapisano: () => 
         kwota: doGroszy(liczba(r.kwota)), uwagi: r.uwagi.trim(),
       })))
       app.toast({
-        kind: 'ok', title: `Zapisano ${ileDokumentow(niepuste.length)} sprzed startu`,
+        kind: 'ok', title: `Zapisano ${ileDokumentow(niepuste.length)} jako zaległe`,
         detail: `${sumy.map(([ks, x]) => `${SKROT[ks]}: ${kwota(x, w)}`).join(' · ')} — są na karcie, wpłatę można przypiąć do każdego`,
       })
       onZapisano()
@@ -331,7 +333,7 @@ function useZalegle(karta: Karta, ksiega: Ksiega | undefined, onZapisano: () => 
 
   const ui = (
     <div className="rr-zal">
-      <p className="muted rr-dlg-p">Wpisz niezapłacone WZ i faktury sprzed {dataPl(karta.start)} — kwotę, która <b>została do zapłaty</b>.
+      <p className="muted rr-dlg-p">Wpisz niezapłacone WZ i faktury z dowolną datą — kwotę, która <b>została do zapłaty</b>.
         Każdy będzie osobnym wierszem na karcie: wpłatę przypniesz do konkretnego dokumentu, a dni po terminie policzą się od jego terminu.
         Nie wchodzą do obrotu ani kg.</p>
       {(karta.otwarcia.wz || karta.otwarcia.fv) && (
@@ -361,7 +363,7 @@ function useZalegle(karta: Karta, ksiega: Ksiega | undefined, onZapisano: () => 
                     {...(i === 0 ? { 'data-autofocus': true } : {})} />
                 </Komorka></td>
                 <td><Komorka blad={widoczny(r, 'data')}>
-                  <input type="date" className={`field${widoczny(r, 'data') ? ' invalid' : ''}`} value={r.data} max={dodajDni(karta.start, -1)}
+                  <input type="date" className={`field${widoczny(r, 'data') ? ' invalid' : ''}`} value={r.data} max={dzisIso()}
                     aria-label={`Data wystawienia, wiersz ${i + 1}`} onChange={e => zmien(r.klucz, { data: e.target.value })} onKeyDown={nastepnePole} />
                 </Komorka></td>
                 <td><Komorka blad={widoczny(r, 'termin')} pod={!r.terminReczny && r.termin ? podpisTerminu(r.ksiega) : undefined}>

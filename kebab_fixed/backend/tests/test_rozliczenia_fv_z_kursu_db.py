@@ -404,7 +404,7 @@ def test_zalegle_walidacja(db):
         assert e.value.status_code == 400
         return e.value.detail
 
-    assert "startu" in blad(_wiersz("FV 9/11", START, 100))
+    assert "przyszłości" in blad(_wiersz("FV 9/11", date.today() + timedelta(days=2), 100))
     assert "FV 1/10" in blad(_wiersz("FV 1/10", date(2026, 10, 2), 100))
     blad(_wiersz("FV 3/10", date(2026, 10, 1), 100), _wiersz("FV 3/10", date(2026, 10, 2), 5))
     blad(_wiersz("FV 4/10", date(2026, 10, 1), 0))
@@ -435,9 +435,10 @@ def test_zalegly_edycja_i_usuwanie_z_powodem_i_historia(db):
         edytuj_dokument(d["id"], {"kwota": 300}, "biuro")
     edytuj_dokument(d["id"], {"kwota": 300}, "biuro", powod="część zapłacona przed startem")
     edytuj_dokument(d["id"], {"termin": "2026-10-20", "numer": "FV 1A/10"}, "biuro")
-    # Data musi zostać sprzed startu.
+    # Data po starcie — wolno (właściciel 28.12.2026); z przyszłości — nie.
+    edytuj_dokument(d["id"], {"data": "2026-11-10", "termin": "2026-11-17"}, "biuro")
     with pytest.raises(HTTPException):
-        edytuj_dokument(d["id"], {"data": "2026-11-10"}, "biuro")
+        edytuj_dokument(d["id"], {"data": "2099-01-01", "termin": "2099-01-08"}, "biuro")
     edytuj_dokument(d["id"], {"data": "2026-10-02"}, "biuro")
     # Kilogramy zaległych nie mają sensu (nigdy nie wchodzą do kg).
     with pytest.raises(HTTPException):
@@ -454,6 +455,25 @@ def test_zalegly_edycja_i_usuwanie_z_powodem_i_historia(db):
     assert akcje[0] == "dodano" and akcje[-1] == "usunieto" and "kwota" in akcje
     # Po usunięciu numer znów wolny.
     _zalegle("k1", _wiersz("FV 1A/10", date(2026, 10, 1), 10))
+
+
+def test_zalegle_z_kazda_data_takze_po_starcie(db):
+    """Właściciel 28.12.2026: w jednym oknie wpisuje wszystkie niezapłacone faktury."""
+    _klient("k1")
+    _zalegle("k1", _wiersz("FV 1/10", date(2026, 10, 1), 400), _wiersz("FV 9/11", START, 100),
+             _wiersz("FV 20/11", date(2026, 11, 23), 250))
+
+    k = karta("k1", dzis=date(2026, 12, 1))
+    assert k["saldo"]["fv"] == -750.0
+    assert k["rozliczenia_otwarte"] is True
+    [d] = [x for x in k["dokumenty"]["fv"] if x["numer"] == "FV 20/11"]
+    assert d["stan"] == {"kod": "po_terminie", "dni": 1, "czesciowo": False}
+    # Wpisana kwota to reszta do zapłaty, więc nie jest obrotem.
+    assert k["obrot"] == 0.0
+    # Ten sam numer drugi raz zwykłą drogą — odmowa, nie podwójny dług.
+    with pytest.raises(HTTPException):
+        dodaj_fakture("k1", numer="FV 20/11", data=date(2026, 11, 23), kwota=250, termin=None,
+                      forma=None, uwagi="", kto="biuro")
 
 
 def test_trasa_zaleglych_dokumentow(db):

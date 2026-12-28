@@ -185,17 +185,20 @@ describe('Rozrachunki — saldo otwarcia', () => {
         { ksiega: 'wz', numer: 'WZ 44/09', data: '2026-09-20', termin: '2026-09-30', kwota: 300, uwagi: 'z zeszytu' },
       ]))
       await waitFor(() => expect(onZapisano).toHaveBeenCalled())
-      expect(app.toast).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ok', title: 'Zapisano 2 dokumenty sprzed startu',
+      expect(app.toast).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ok', title: 'Zapisano 2 dokumenty jako zaległe',
         detail: 'WZ: 300,00 € · FV: 1 250,50 € — są na karcie, wpłatę można przypiąć do każdego' }))
     })
 
-    it('walidacja przy polach: data od startu, numer zajęty na karcie i w paczce, kwota; zapis nieaktywny z podpowiedzią „Wiersz N”', () => {
+    it('walidacja przy polach: data z przyszłości, numer zajęty na karcie i w paczce, kwota; zapis nieaktywny z podpowiedzią „Wiersz N”', () => {
       mount(z, undefined, 'zalegle')
       fireEvent.change(pole('Numer', 1), { target: { value: 'fv 512/2026' } })
       expect(within(tabela()).getByText('Numer fv 512/2026 jest już w księdze faktur')).toBeTruthy()
       fireEvent.change(pole('Numer', 1), { target: { value: 'FV 90/2026' } })
-      fireEvent.change(pole('Data wystawienia', 1), { target: { value: '2026-10-01' } })
-      expect(within(tabela()).getByText('Data musi być przed startem rozliczeń (01.10.2026)')).toBeTruthy()
+      fireEvent.change(pole('Data wystawienia', 1), { target: { value: '2099-10-01' } })
+      expect(within(tabela()).getByText('Data z przyszłości')).toBeTruthy()
+      // Po starcie rozliczeń (01.10.2026) — wolno.
+      fireEvent.change(pole('Data wystawienia', 1), { target: { value: '2026-10-05' } })
+      expect(within(tabela()).queryByText(/Data z przyszłości|przed startem/)).toBeNull()
       fireEvent.change(pole('Data wystawienia', 1), { target: { value: '2026-09-01' } })
       fireEvent.change(pole('Do zapłaty', 1), { target: { value: 'abc' } })
       expect(within(tabela()).getByText('Kwota większa od zera')).toBeTruthy()

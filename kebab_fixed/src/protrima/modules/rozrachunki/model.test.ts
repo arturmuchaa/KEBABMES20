@@ -378,21 +378,22 @@ describe('okres obrotu i kg — lista i karta', () => {
   })
 })
 
-describe('zaległe dokumenty sprzed startu — walidacja wiersza (D13)', () => {
+describe('zaległe dokumenty — walidacja wiersza (D13)', () => {
   const w = (o: Partial<WierszZaleglego>): WierszZaleglego => ({
     klucz: 'z1', ksiega: 'fv', numer: 'FV 101/2026', data: '2026-10-15', termin: '2026-10-22', terminReczny: false, kwota: '1 250,50', uwagi: '', ...o,
   })
   it('poprawny wiersz bez błędów; pusty wiersz pomijany', () => {
-    expect(bledyZaleglego(w({}), '2026-11-12', new Set())).toEqual({})
+    expect(bledyZaleglego(w({}), '2026-12-28', new Set())).toEqual({})
     expect(pustyZalegly(w({ numer: '', kwota: '', uwagi: '' }))).toBe(true)
     expect(pustyZalegly(w({ numer: '', kwota: '', uwagi: 'x' }))).toBe(false)
   })
-  it('numer wymagany i unikalny w księdze, data przed startem, termin ≥ data, kwota > 0', () => {
-    const b = bledyZaleglego(w({ numer: ' ', data: '2026-11-12', termin: '2026-11-01', kwota: '-5' }), '2026-11-12', new Set())
-    expect(b).toEqual({ numer: 'Wpisz numer dokumentu', data: 'Data musi być przed startem rozliczeń (12.11.2026)', termin: 'Termin przed datą wystawienia', kwota: 'Kwota większa od zera' })
-    expect(bledyZaleglego(w({ numer: 'fv  101/2026' }), '2026-11-12', new Set(['FV 101/2026'])).numer).toBe('Numer fv  101/2026 jest już w księdze faktur')
-    expect(bledyZaleglego(w({ kwota: '' }), '2026-11-12', new Set()).kwota).toBe('Wpisz kwotę do zapłaty')
-    expect(bledyZaleglego(w({ data: '' }), '2026-11-12', new Set()).data).toBe('Wpisz datę wystawienia')
+  it('numer wymagany i unikalny w księdze, data nie z przyszłości, termin ≥ data, kwota > 0', () => {
+    const b = bledyZaleglego(w({ numer: ' ', data: '2026-12-29', termin: '2026-11-01', kwota: '-5' }), '2026-12-28', new Set())
+    expect(b).toEqual({ numer: 'Wpisz numer dokumentu', data: 'Data z przyszłości', termin: 'Termin przed datą wystawienia', kwota: 'Kwota większa od zera' })
+    expect(bledyZaleglego(w({ numer: 'fv  101/2026' }), '2026-12-28', new Set(['FV 101/2026'])).numer).toBe('Numer fv  101/2026 jest już w księdze faktur')
+    expect(bledyZaleglego(w({ kwota: '' }), '2026-12-28', new Set()).kwota).toBe('Wpisz kwotę do zapłaty')
+    expect(bledyZaleglego(w({ data: '2026-11-23', termin: '2026-11-30' }), '2026-12-28', new Set())).toEqual({})
+    expect(bledyZaleglego(w({ data: '' }), '2026-12-28', new Set()).data).toBe('Wpisz datę wystawienia')
   })
   it('ileDokumentow — odmiana', () => {
     expect([1, 2, 5, 12, 22].map(ileDokumentow)).toEqual(['1 dokument', '2 dokumenty', '5 dokumentów', '12 dokumentów', '22 dokumenty'])

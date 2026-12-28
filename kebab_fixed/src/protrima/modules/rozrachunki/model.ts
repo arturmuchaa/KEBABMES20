@@ -719,12 +719,12 @@ export const normNumeru = (t: string) => t.trim().replace(/\s+/g, ' ').toUpperCa
  * Błędy wiersza po polsku (przy polach). `zajete` — numery już zajęte w księdze
  * (na karcie i we wcześniejszych wierszach tej paczki), znormalizowane `normNumeru`.
  */
-export function bledyZaleglego(w: WierszZaleglego, start: string, zajete: Set<string>): BledyZaleglego {
+export function bledyZaleglego(w: WierszZaleglego, dzis: string, zajete: Set<string>): BledyZaleglego {
   const b: BledyZaleglego = {}
   if (!w.numer.trim()) b.numer = 'Wpisz numer dokumentu'
   else if (zajete.has(normNumeru(w.numer))) b.numer = `Numer ${w.numer.trim()} jest już w księdze ${w.ksiega === 'wz' ? 'WZ' : 'faktur'}`
   if (!w.data) b.data = 'Wpisz datę wystawienia'
-  else if (start && w.data >= start) b.data = `Data musi być przed startem rozliczeń (${start.split('-').reverse().join('.')})`
+  else if (w.data > dzis) b.data = 'Data z przyszłości'
   if (w.termin && w.data && w.termin < w.data) b.termin = 'Termin przed datą wystawienia'
   const k = w.kwota.trim() ? liczba(w.kwota) : NaN
   if (!w.kwota.trim()) b.kwota = 'Wpisz kwotę do zapłaty'

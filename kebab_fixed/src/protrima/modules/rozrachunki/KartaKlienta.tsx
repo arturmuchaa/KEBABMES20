@@ -140,7 +140,7 @@ export function KartaKlienta({ clientId, onWroc, onOtworz, nazwa, wersja = 0, ok
           {!k.rozliczeniaOtwarte && !k.klient.wylaczony && (
             <div className="note warn rr-nieotwarte"><FlagIcon level="warn" size={15} />
               <div><b>Saldo nie drukuje się jeszcze na WZ ani w papierach kursu — wprowadź saldo otwarcia (może być 0).</b>{' '}
-                Wpisz zaległe dokumenty sprzed {dataPl(k.start)} albo jedną kwotę z arkusza; klient, który nic nie jest winien, ma 0.{' '}
+                Wpisz zaległe dokumenty albo jedną kwotę z arkusza; klient, który nic nie jest winien, ma 0.{' '}
                 <button ref={startRef} type="button" className="btn sm" onClick={() => otworz('otwarcie')}><Scale size={14} />Wprowadź saldo otwarcia</button></div>
             </div>
           )}
@@ -361,7 +361,7 @@ function Dokumenty({ k, widok, setWidok, nieliczone, rok, przelacznik, onDokumen
               const p = { d, rok, ks, tabIndex: tab(d.id), onFocus: () => setKursor(d.id) }
               return d.korekta ? <WierszKorekty key={d.id} {...p} waluta={w} onOtworz={() => onDokument(d, ks)} />
                 : d.bezKwoty ? <WierszBezKwoty key={d.id} {...p} powod={k.subiekt[d.id]} onWpisz={() => onWpiszKwote(d)} />
-                  : <WierszDokumentu key={d.id} {...p} waluta={w} onOtworz={() => onDokument(d, ks)} />
+                  : <WierszDokumentu key={d.id} {...p} waluta={w} start={k.start} onOtworz={() => onDokument(d, ks)} />
             })}
             {ids.length === 0 && (
               <tr><td colSpan={KOLUMNY_KSIEGI} className="docs-empty">
@@ -380,8 +380,8 @@ function Dokumenty({ k, widok, setWidok, nieliczone, rok, przelacznik, onDokumen
 const rodzajDok = (ks: Ksiega) => (ks === 'wz' ? 'WZ' : 'Faktura')
 const BEZ_VAT = 'bez VAT — sprawdź wycenę'
 
-function WierszDokumentu({ d, ks, waluta, rok, tabIndex, onFocus, onOtworz }: {
-  d: Dok; ks: Ksiega; waluta: string; rok: string; tabIndex: number; onFocus: () => void; onOtworz: () => void
+function WierszDokumentu({ d, ks, waluta, start, rok, tabIndex, onFocus, onOtworz }: {
+  d: Dok; ks: Ksiega; waluta: string; start: string; rok: string; tabIndex: number; onFocus: () => void; onOtworz: () => void
 }) {
   const st = etykietaStanu(d.stan)
   // Pigułka bez dopisku „· częściowo” — ten idzie do drugiej linii, żeby kolumna Stan była wąska.
@@ -390,7 +390,7 @@ function WierszDokumentu({ d, ks, waluta, rok, tabIndex, onFocus, onOtworz }: {
   const poTerminie = d.stan.kod === 'po_terminie'
   const tip = d.otwarcie ? 'Saldo otwarcia — stan z arkusza na dzień startu; kliknij, żeby zmienić'
     : d.nieLicz ? `Nie liczona do rozrachunków${d.nieLiczPowod ? ` — ${d.nieLiczPowod}` : ''}; kliknij, żeby cofnąć`
-      : d.zalegly ? 'Zaległy dokument sprzed startu rozliczeń — wpłatę można przypiąć do niego' : undefined
+      : d.zalegly ? 'Wpisany jako zaległy dokument — wpłatę można przypiąć do niego' : undefined
   return (
     <tr className={`row click${zaplacony ? ' closed' : ''}${d.otwarcie ? ' rr-otwarcie' : ''}${d.nieLicz ? ' rr-nieliczona' : ''}`} data-numer={d.numer} tabIndex={tabIndex}
       onFocus={onFocus} onClick={onOtworz} onKeyDown={e => naWierszu(e, onOtworz)}
@@ -400,7 +400,7 @@ function WierszDokumentu({ d, ks, waluta, rok, tabIndex, onFocus, onOtworz }: {
       <td className={d.otwarcie ? 'rr-otwarcie-nr' : 'code id-no'}>{d.numer}
         {/* W komórce numeru, nie w Uwagach — ostrzeżenie nie może wpaść do ucinanej kolumny. */}
         {d.brakVat && <span className="tag warn rr-vat" role="img" aria-label={BEZ_VAT} data-tip={BEZ_VAT}><AlertTriangle size={13} /></span>}
-        {d.zalegly && <span className="tag outline rr-znacznik">sprzed startu</span>}
+        {d.zalegly && d.data < start && <span className="tag outline rr-znacznik">sprzed startu</span>}
       </td>
       <td className="num">{kwotaBezWaluty(d.kwota)}</td>
       {d.nieLicz

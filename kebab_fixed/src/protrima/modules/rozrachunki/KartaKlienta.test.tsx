@@ -219,15 +219,18 @@ describe('Rozrachunki — karta klienta', () => {
     expect(onOtworz).not.toHaveBeenCalled()
     const dlg = await screen.findByRole('dialog')
     await waitFor(() => expect(api.dokument).toHaveBeenCalledWith('z77'))
-    expect(await within(dlg).findByText(/zaległy dokument sprzed startu rozliczeń/)).toBeTruthy()
-    // Zaległy: numer, data (przed startem) i kwota do zmiany; zmiana kwoty tylko z powodem.
+    expect(await within(dlg).findByText(/wpisany jako zaległy dokument/)).toBeTruthy()
+    // Zaległy: numer, data i kwota do zmiany; zmiana kwoty tylko z powodem.
     const kw = within(dlg).getByLabelText('Kwota') as HTMLInputElement
     fireEvent.change(kw, { target: { value: '3 000' } })
     const zapisz = within(dlg).getByRole('button', { name: 'Zapisz zmiany' }) as HTMLButtonElement
     expect(zapisz.disabled).toBe(true)
     expect(within(dlg).getByText('Zmiana kwoty wymaga powodu')).toBeTruthy()
+    fireEvent.change(within(dlg).getByLabelText('Data wystawienia'), { target: { value: '2099-10-05' } })
+    expect(within(dlg).getByText('Data z przyszłości')).toBeTruthy()
+    // Po starcie rozliczeń — wolno.
     fireEvent.change(within(dlg).getByLabelText('Data wystawienia'), { target: { value: '2026-10-05' } })
-    expect(within(dlg).getByText(/Zaległy dokument musi mieć datę sprzed 01\.10\.2026/)).toBeTruthy()
+    expect(within(dlg).queryByText('Data z przyszłości')).toBeNull()
     fireEvent.change(within(dlg).getByLabelText('Data wystawienia'), { target: { value: '2026-09-10' } })
     fireEvent.change(within(dlg).getByLabelText('Powód zmiany'), { target: { value: 'klient dopłacił przed startem' } })
     fireEvent.click(zapisz)

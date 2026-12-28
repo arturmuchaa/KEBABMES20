@@ -937,18 +937,17 @@ def _numer_wolny_w_ksiedze(conn, client_id: str, ksiega: str, numer: str,
         raise HTTPException(400, f"Dokument {numer} jest już w księdze WZ tego kontrahenta")
 
 
-def _przed_startem(d: date) -> None:
-    """Data zaległego dokumentu — ściśle przed datą startu rozliczeń."""
-    start = data_startu()
-    if d >= start:
-        raise HTTPException(400, "Zaległy dokument musi mieć datę sprzed startu rozliczeń "
-                                 f"({_pl(start)}) — późniejsze wpisuje się zwykle")
+def _nie_z_przyszlosci(d: date) -> None:
+    """Zaległy dokument może mieć każdą datę do dziś, także po starcie rozliczeń
+    (właściciel 28.12.2026). Dzień zapasu: serwer liczy w UTC."""
+    if d > date.today() + timedelta(days=1):
+        raise HTTPException(400, f"Data zaległego dokumentu jest z przyszłości ({_pl(d)})")
 
 
 def edytuj_dokument(dokument_id: str, zmiany: dict, kto: str, powod: str = "") -> dict:
     """Zmiana pól dokumentu. `termin`/`forma`/`uwagi` — każdy dokument (ręczny
     termin przeżywa synchronizację WZ); `kwota`/`numer`/`data`/`kg` — ręczne;
-    `kwota`/`numer`/`data` — zaległe sprzed startu (data dalej przed startem);
+    `kwota`/`numer`/`data` — zaległe (data najpóźniej dzisiejsza);
     `kwota`/`kg` — FV z kursu. Zmiana kwoty z powodem — poza PIERWSZYM
     wpisaniem kwoty FV z kursu: wtedy faktura wchodzi do salda, a termin
     (gdy nie był ustawiony ręcznie) liczy się od daty i terminu FV klienta.
@@ -1003,7 +1002,7 @@ def edytuj_dokument(dokument_id: str, zmiany: dict, kto: str, powod: str = "") -
             powod = _powod(powod, "Podaj powód zmiany kwoty")
         if "data" in nowe:
             if dok["zrodlo"] == ZRODLO_OTWARCIE:
-                _przed_startem(nowe["data"])
+                _nie_z_przyszlosci(nowe["data"])
             else:
                 _po_starcie(nowe["data"], "Faktura")
         if "numer" in nowe:
@@ -1093,10 +1092,10 @@ def usun_dokument(dokument_id: str, powod: str, kto: str) -> None:
                  powod=powod, kto=kto)
 
 
-# ── Zaległe dokumenty sprzed startu (saldo otwarcia rozpisane) ─────────
+# ── Zaległe dokumenty (saldo otwarcia rozpisane, każda data do dziś) ─────────
 
 def dodaj_zalegle(client_id: str, dokumenty: list, kto: str) -> list[dict]:
-    """Zaległe dokumenty sprzed startu rozliczeń (`zrodlo='otwarcie'`) — paczka
+    """Zaległe dokumenty z dowolną datą do dziś (`zrodlo='otwarcie'`) — paczka
     wierszy `{ksiega, numer, data, termin?, kwota, uwagi?}`, zapisywana w całości
     albo wcale. `kwota` to kwota POZOSTAŁA do zapłaty (> 0); termin domyślnie
     data + termin klienta tej księgi; forma — domyślna klienta dla księgi.
@@ -1115,7 +1114,7 @@ def dodaj_zalegle(client_id: str, dokumenty: list, kto: str) -> list[dict]:
             if not numer:
                 raise HTTPException(400, "Podaj numer dokumentu")
             data = _data(w.get("data"), "data wystawienia")
-            _przed_startem(data)
+            _nie_z_przyszlosci(data)
             k = _kwota(w.get("kwota"))
             if k <= 0:
                 raise HTTPException(400, "Kwota do zapłaty musi być większa od zera")
