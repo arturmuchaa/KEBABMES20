@@ -478,7 +478,7 @@ $rodzaje = @(
     @{ symbol = 'KEBAB DANA-HINDI'; nazwa = "Kebab mro${zz}ony dana-hindi / Frozen kebab dana-hindi" }
     @{ symbol = 'KEBAB YAPRAK'; nazwa = "Kebab mro${zz}ony yaprak / Frozen kebab yaprak" }
     @{ symbol = 'KEBAB WOLOWINA'; nazwa = "Kebab mro${zz}ony wo${ll}owina / Frozen kebab beef" }
-    @{ symbol = 'KEBAB SEBZELI'; nazwa = "Kebab mro${zz}ony kurczak sebzeli / Chicken sebzeli" }
+    @{ symbol = 'KEBAB SEBZELI'; nazwa = "Kebab mro${zz}ony SEBZELI / Frozen chicken SEBZELI" }
     @{ symbol = 'KEBAB INDYK'; nazwa = "Kebab mro${zz}ony indyk / Frozen kebab turkey" }
 )
 

@@ -12,8 +12,8 @@ NAZWY: Dict[str, Dict[str, str]] = {
     "kurczak": {"symbol": "KEBAB KURCZAK", "nazwa": "Kebab mrożony kurczak / Frozen kebab chicken"},
     # Udo z filetem (właściciel 24.12.2026); pełny angielski opis nie mieści się w 50 znakach.
     "kurczak-mix": {"symbol": "KEBAB KURCZAK MIX", "nazwa": "Kebab mrożony kurczak mix udo/filet / Chicken mix"},
-    # Sebzeli osobno od zwykłego kurczaka (właściciel 28.12.2026); pełny angielski opis ma 60 znaków.
-    "sebzeli": {"symbol": "KEBAB SEBZELI", "nazwa": "Kebab mrożony kurczak sebzeli / Chicken sebzeli"},
+    # Sebzeli osobno od zwykłego kurczaka — nazwa podana przez właściciela 28.12.2026.
+    "sebzeli": {"symbol": "KEBAB SEBZELI", "nazwa": "Kebab mrożony SEBZELI / Frozen chicken SEBZELI"},
     # „Frozen kebab chicken-turkey” nie mieści się w 50 znakach nazwy towaru.
     "kurczak-indyk": {"symbol": "KEBAB KURCZAK-INDYK", "nazwa": "Kebab mrożony kurczak-indyk/Frozen chicken-turkey"},
     "indyk": {"symbol": "KEBAB INDYK", "nazwa": "Kebab mrożony indyk / Frozen kebab turkey"},

@@ -7,7 +7,7 @@ Symbol:  KEBAB KURCZAK MIX
 Nazwa:   Kebab mrożony kurczak mix udo/filet / Chicken mix
 
 Symbol:  KEBAB SEBZELI
-Nazwa:   Kebab mrożony kurczak sebzeli / Chicken sebzeli
+Nazwa:   Kebab mrożony SEBZELI / Frozen chicken SEBZELI
 
 Symbol:  KEBAB KURCZAK-INDYK
 Nazwa:   Kebab mrożony kurczak-indyk/Frozen chicken-turkey
