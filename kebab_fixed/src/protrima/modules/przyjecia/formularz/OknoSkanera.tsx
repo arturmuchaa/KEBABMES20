@@ -15,6 +15,18 @@ export function KopiujPrzebieg() {
   return <button className="btn sm ghost" onClick={() => void kopiuj()}>{ok ? <Check size={14} /> : <Copy size={14} />}{ok ? 'Skopiowano' : 'Kopiuj opis błędu'}</button>
 }
 
+/** Kroki na ekranie bizhuba C458 (instrukcja Konica Minolta). Nie przez przeglądarkę: strona drukarki używa XSLT, które Chrome usunął. */
+function JakWlaczyc() {
+  return (
+    <ol>
+      <li>Na ekranie drukarki naciśnij <b>Narzędzia</b> (Utility), potem <b>Ustawienia administratora</b> (Administrator Settings) i podaj hasło administratora.</li>
+      <li>Wejdź w <b>Ustawienia sieci</b> (Network Settings), <b>Ustawienia DPWS</b> (DPWS Settings), <b>Ustawienia skanera</b> (Scanner Settings).</li>
+      <li>Wybierz <b>WŁ.</b> (ON) i zatwierdź <b>OK</b>. Jeśli drukarka o to poprosi, wyłącz ją i włącz.</li>
+      <li>Wróć tutaj i naciśnij „Szukaj ponownie”.</li>
+    </ol>
+  )
+}
+
 /**
  * Wybór skanera na tym komputerze. Szuka od razu po otwarciu. Drukarka, która
  * odpowiada, ale ma wyłączone skanowanie z komputera, też jest na liście —
@@ -68,15 +80,14 @@ export function OknoSkanera({ ustawienia, zaraz, onWybrano, onClose }: {
       {!szuka && gotowe.length === 0 && wylaczone.map(s => (
         <div key={s.id || s.ip} className="sk-wlacz">
           <p><b>{s.nazwa}</b> ({s.ip}) odpowiada, ale ma wyłączone skanowanie z komputera. Włącza się je raz:</p>
-          <ol>
-            <li>Otwórz w przeglądarce <b className="code">http://{s.ip}</b> i zaloguj się jako administrator.</li>
-            <li>Wejdź w <b>Sieć</b> (Network), <b>Ustawienia DPWS</b> (DPWS Settings), <b>Ustawienia skanera</b> (Scanner Settings).</li>
-            <li>Przy <b>Funkcja skanowania</b> (Scan Function) wybierz <b>WŁ.</b> (ON) i zatwierdź.</li>
-            <li>Wróć tutaj i naciśnij „Szukaj ponownie”.</li>
-          </ol>
+          <JakWlaczyc />
         </div>
       ))}
-      {!szuka && lista?.length === 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div>Żadne urządzenie nie odpowiedziało. Sprawdź, czy drukarka jest włączona, albo wpisz jej adres IP. Znajdziesz go na ekranie drukarki w informacjach o urządzeniu.</div></div>}
+      {!szuka && lista?.length === 0 && <div className="sk-wlacz">
+        <p><b>Drukarka nie odpowiada na pytanie o skanowanie.</b> Jeśli jest włączona i drukuje, to najpewniej ma wyłączone skanowanie z komputera (fabrycznie jest wyłączone). Włącza się je raz, na ekranie drukarki:</p>
+        <JakWlaczyc />
+        <p className="muted">Zanim to zrobisz, skanuj przez NAPS2: przycisk na dole po lewej.</p>
+      </div>}
       {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{blad}</div></div>}
       <form className="sk-ip" onSubmit={e => { e.preventDefault(); void szukaj(ip) }}>
         <label className="fld"><span className="label">Adres IP drukarki</span>

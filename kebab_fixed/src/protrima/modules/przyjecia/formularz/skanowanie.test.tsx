@@ -122,6 +122,14 @@ describe('skanowanie HDI własnym mostem', () => {
     expect(screen.queryByRole('button', { name: 'Wybierz i skanuj' })).toBeNull()
   })
 
+  it('drukarka milczy: okno mówi, co włączyć na jej ekranie, i podpowiada NAPS2', async () => {
+    ustawienia = { sposob: '', skaner: null }; lista = []
+    fireEvent.click(await otworz())
+    await screen.findByText(/nie odpowiada na pytanie o skanowanie/)
+    expect(screen.getByText(/Ustawienia DPWS/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Skanuj przez NAPS2' })).toBeTruthy()
+  })
+
   it('NAPS2 zostaje: wybrany w oknie skanuje po staremu', async () => {
     ustawienia = { sposob: '', skaner: null }
     fireEvent.click(await otworz())
