@@ -325,7 +325,14 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         if jest:
             raise HTTPException(409, f"Ta wysyłka ma już fakturę {jest['invoice_no'] or 'w trakcie wystawiania'}")
         if (poz or {}).get("wz_status") == "wystawiony":
-            raise HTTPException(409, "Dokumenty tego odbiorcy są już wystawione — fakturę wystaw w Subiekcie")
+            # Po zmianie podziału (`zmiana_podzialu_service`) stara faktura jest korygowana, a nowa
+            # musi mieć dokładnie te sztuki, które są już na papierach.
+            from app.services.zmiana_podzialu_service import czeka_na_fakture
+            if not czeka_na_fakture(loading_id, order_id):
+                raise HTTPException(409, "Dokumenty tego odbiorcy są już wystawione — fakturę wystaw w Subiekcie")
+            na_papierach = {l["id"]: int(l.get("qty_invoice") or 0) for l in linie_do_podzialu(_pozycja_kursu(loading_id, order_id), order_id)}
+            if na_papierach != p["szt"]:
+                raise HTTPException(409, "Papiery mają inny podział niż ta faktura. Odśwież okno")
         cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg,
                                 lines, net_value, status, created_by, przed_zaladunkiem, gotowka, termin_dni, szt)
                             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s,%s::jsonb)""",
@@ -387,6 +394,8 @@ def rozstrzygnij(faktura_id: str, numer: Optional[str], brutto: Any = None) -> D
     if not r:
         _faktura(faktura_id)
         raise HTTPException(409, "To zlecenie nie wymaga sprawdzenia")
+    if numer:
+        _po_zmianie_podzialu(faktura_id)
     return _faktura(faktura_id)
 
 
@@ -468,7 +477,18 @@ def wynik(faktura_id: str, dane: Dict[str, Any]) -> Dict[str, Any]:
         _faktura(faktura_id)
         raise HTTPException(409, "To zlecenie jest już zamknięte")
     logger.info("faktura_subiekt.wystawiona", extra={"faktura_id": faktura_id, "numer": numer})
+    _po_zmianie_podzialu(faktura_id)
     return {"ok": True}
+
+
+def _po_zmianie_podzialu(faktura_id: str) -> None:
+    """Numer nowej faktury na CMR i do rozrachunków. Nigdy nie odrzuca wyniku z Subiekta."""
+    from app.services import zmiana_podzialu_service
+    f = query_one("SELECT loading_id, order_id FROM faktury_subiekt WHERE id=%s", (faktura_id,))
+    try:
+        zmiana_podzialu_service.po_nowej_fakturze(f["loading_id"], f["order_id"])
+    except Exception:
+        logger.exception("faktura_subiekt.po_zmianie_podzialu", extra={"faktura_id": faktura_id})
 
 
 def blad(faktura_id: str, komunikat: str, mogla_powstac: bool, brak_towarow: Optional[List[str]] = None) -> Dict[str, Any]:

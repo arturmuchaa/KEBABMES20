@@ -24,6 +24,23 @@ export function Logo({ height = 26, mono = false, title = 'PROTRIMA' }: { height
   )
 }
 
+/**
+ * Znak przy starcie telefonu: najpierw kreska rysuje „pr” na środku, potem znak odjeżdża w lewo,
+ * a zza niego wysuwa się reszta nazwy. Ruch jest w `telefon.css` (`.t-start`).
+ */
+export function LogoStart({ height = 26 }: { height?: number }) {
+  return (
+    <svg className="logo-start" width={Math.round(height * 1165 / 252)} height={height} viewBox="0 0 1165 252" role="img" aria-label="PROTRIMA">
+      <defs><clipPath id="logo-start-okno"><rect className="ls-okno" x="276" y="-4" width="893" height="260" /></clipPath></defs>
+      <g transform="translate(2 2)" fillRule="evenodd">
+        <g clipPath="url(#logo-start-okno)"><path className="ls-reszta" d={OTRIMA} fill="var(--logo-type)" /></g>
+        <g className="ls-pr"><path className="ls-pelne" d={PR} fill="var(--logo-mark)" />
+          <path className="ls-kreska" d={PR} pathLength={1} fill="none" stroke="var(--logo-mark)" strokeWidth={7} strokeLinejoin="round" /></g>
+      </g>
+    </svg>
+  )
+}
+
 /** Ikona aplikacji: monogram „pr” na zaokrąglonym kwadracie (jak PROTRIMA_ikona_aplikacji.svg). */
 export function AppIcon({ size = 28, tone = 'mark' }: { size?: number; tone?: 'mark' | 'type' }) {
   return (

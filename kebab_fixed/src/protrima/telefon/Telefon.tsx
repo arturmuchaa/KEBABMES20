@@ -21,6 +21,7 @@ import { SaldoKlienta } from './SaldoKlienta'
 import { Sledzenie } from './Sledzenie'
 import { ListaZamowien, Zamowienie } from './Zamowienia'
 import { Wyjazd } from './Wyjazd'
+import { Start } from './Start'
 import { Wyjazdy } from './Wyjazdy'
 
 /**
@@ -65,10 +66,15 @@ function useAdres() {
 }
 
 export function Telefon() {
+  const { loading } = useAuth()
+  return <><Program /><Start laczy={loading} /></>
+}
+
+function Program() {
   const { user, loading } = useAuth()
-  if (loading) return <div className="t-log"><Logo height={34} /><p>Łączenie z serwerem…</p></div>
+  if (loading) return null
   if (!user || user.kind !== 'office') return <Logowanie blad={user ? 'To konto hali. Zaloguj się kontem biurowym.' : undefined} />
-  if (user.must_change_password) return <div className="t-log"><Logo height={34} /><p>To konto czeka na własne hasło. Ustaw je najpierw w PROTRIMIE na komputerze.</p><Wyloguj /></div>
+  if (user.must_change_password) return <div className="t-log"><Logo height={26} /><p>To konto czeka na własne hasło. Ustaw je najpierw w PROTRIMIE na komputerze.</p><Wyloguj /></div>
   return <OrdersProvider><Kontekst><Ekrany /></Kontekst></OrdersProvider>
 }
 
@@ -138,7 +144,7 @@ function Logowanie({ blad: start }: { blad?: string }) {
   }
   return (
     <form className="t-log" onSubmit={wyslij}>
-      <div className="t-log-karta"><div className="t-log-znak"><Logo height={36} /></div>
+      <div className="t-log-karta"><div className="t-log-znak"><Logo height={26} /></div>
       <label>Login<input id="login" autoComplete="username" autoCapitalize="none" autoCorrect="off" value={login} onChange={e => setLogin(e.target.value)} /></label>
       <label>Hasło<input id="haslo" type="password" autoComplete="current-password" value={haslo} onChange={e => setHaslo(e.target.value)} /></label>
       {blad && <div className="t-blad" role="alert">{blad}</div>}

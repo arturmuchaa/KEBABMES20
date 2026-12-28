@@ -184,3 +184,28 @@ input, select, textarea, .t-form .field, .t-log input, .t-okres-d .field, .t-lic
 .t-form .wzc .wzc-w { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-1); } .wzc-w > .tnum { text-align: right; } .t-form .wzc-w .field { width: 104px; }
 .wzc-r { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; }
 .dialog-b .wzc { display: flex; flex-direction: column; gap: 14px; } .dialog-b .wzc-w { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); } .dialog-b .wzc-w .field { width: 104px; } .t-papier > .t-ceny { align-self: center; flex: none; margin-right: var(--bok); }
+
+/* Start: „pr” rysuje się na środku, przesuwa się w lewo i odsłania resztę nazwy. Tło jak ekran startowy systemu (manifest). */
+.t-start { position: fixed; inset: 0; z-index: 200; display: grid; place-content: center; justify-items: center; background: #EBEEF2; transition: opacity .18s ease-in; }
+.t-start.koniec { opacity: 0; pointer-events: none; }
+.t-start p { position: absolute; left: 0; right: 0; top: calc(50% + 36px); margin: 0; text-align: center; color: var(--ink-2); }
+.ls-pr { animation: ls-na-miejsce .5s cubic-bezier(.3, 0, .1, 1) .62s both; }
+.ls-kreska { stroke-dasharray: 1; animation: ls-rysuj .6s cubic-bezier(.5, 0, .3, 1) both, ls-zgas .2s linear .6s both; }
+.ls-pelne { animation: ls-pokaz .28s ease-out .38s both; }
+.ls-okno { transform-origin: 276px 0; animation: ls-odslon .5s cubic-bezier(.3, 0, .1, 1) .62s both; }
+.ls-reszta { animation: ls-wysun .5s cubic-bezier(.3, 0, .1, 1) .62s both; }
+@keyframes ls-rysuj { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ls-zgas { to { opacity: 0; } }
+@keyframes ls-pokaz { from { opacity: 0; } }
+@keyframes ls-na-miejsce { from { transform: translateX(444px); } }
+@keyframes ls-odslon { from { transform: translateX(444px) scaleX(0); } }
+@keyframes ls-wysun { from { transform: translateX(444px); } }
+@media (prefers-reduced-motion: reduce) { .ls-pr, .ls-pelne, .ls-okno, .ls-reszta { animation: none; } .ls-kreska { display: none; } }
+
+/* Zmiana podziału po wystawieniu papierów. */
+.zpd { display: flex; flex-direction: column; gap: 14px; } .zpd p { margin: 0; }
+.zpd-kg { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .zpd-kg > .seg { grid-column: 1 / -1; width: 100%; } .zpd-kg .ko-in { display: flex; align-items: center; gap: 6px; } .zpd-kg .field { width: 100%; min-width: 0; }
+.zpd-co { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.zpd-kor { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; }
+.t-po-zmianie { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 12px var(--bok); } .t-po-zmianie:empty { display: none; }
+.zpd-po { display: flex; flex-direction: column; gap: 10px; }

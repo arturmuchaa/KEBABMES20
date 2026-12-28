@@ -2448,6 +2448,23 @@ _DDL: list[str] = [
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS towary BOOLEAN NOT NULL DEFAULT false",
     # Biuro nacisnęło „Pobierz z Subiekta”: program raz otworzy Subiekta, gdy jest zamknięty.
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS kwoty_prosba_at TIMESTAMPTZ",
+    # Zmiana podziału po wystawieniu (28.12.2026): starą fakturę biuro koryguje do zera, nowa zajmuje jej miejsce.
+    """DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='faktury_subiekt_status_check'
+                        AND pg_get_constraintdef(oid) LIKE '%%korygowana%%') THEN
+            ALTER TABLE faktury_subiekt DROP CONSTRAINT IF EXISTS faktury_subiekt_status_check;
+            ALTER TABLE faktury_subiekt ADD CONSTRAINT faktury_subiekt_status_check
+                CHECK (status IN ('czeka','w_toku','wystawiona','blad','do_sprawdzenia','anulowana','korygowana'));
+        END IF; END $$""",
+    # Ślad zmiany: numery papierów zostają te same, więc poprzednia treść musi być do odtworzenia.
+    """CREATE TABLE IF NOT EXISTS zmiany_podzialu (
+        id         TEXT PRIMARY KEY,
+        loading_id TEXT NOT NULL,
+        order_id   TEXT NOT NULL,
+        przed      JSONB NOT NULL,
+        kto        TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_faktury_subiekt_wysylka ON faktury_subiekt (loading_id, order_id) "
     "WHERE status IN ('czeka','w_toku','wystawiona','do_sprawdzenia')",

@@ -3484,7 +3484,7 @@ export const cennikApi = {
     productTypeName: h.product_type_name ?? '', recipeName: h.recipe_name ?? '' }))),
 }
 /** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
-export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana'
+export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana' | 'korygowana'
 export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string; /** Symbole innych towarów, których Subiekt nie zna. */ brakTowarow: string[] }
 export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; invoiceName: string; kg: number; price: number | null; /** Inny towar: ilość w jednostce `jm` zamiast kilogramów. */ ilosc?: number; jm?: string; /** Cena zakupu innego towaru w obu walutach. */ zakup?: Partial<Record<WalutaCennika, number | null>> }
 export interface PropozycjaFaktury { clientName: string; currency: WalutaCennika; wdt: boolean; powod: string; terminDni: number; kg: number; lines: PozycjaFaktury[] }
@@ -3515,6 +3515,21 @@ export const fakturySubiektApi = {
   rozstrzygnij: (id: string, numer: string | null, brutto: number | null) =>
     post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/rozstrzygnij`, { numer, brutto }).then(mapFakturaSubiekt),
   pdfUrl: (id: string) => `${BASE}/faktury-subiekt/${encodeURIComponent(id)}/pdf`,
+}
+/** Zmiana podziału na fakturę i WZ po wystawieniu papierów: te same numery, nowa treść. */
+export interface LiniaPodzialu { id: string; nazwa: string; rodzaj: string; kg_per_unit: number; qty: number; qty_invoice: number | null }
+export interface StanPodzialu { linie: LiniaPodzialu[]; kg: number; kg_fv: number; faktura: string; przeszkoda: string | null
+  cennik: { waluta: WalutaCennika; ceny: Record<WalutaCennika, Record<string, number>> }
+  wz: { number: string; valued: boolean; currency: WalutaCennika; total_value: number | string } | null }
+/** `stare` = faktury do korekty do zera; `czeka` = nowa faktura nie ma jeszcze numeru. */
+export interface PoZmianie { stare: string[]; szt: Record<string, number>; kg: number; czeka: boolean }
+const sciezkaPodzialu = (...id: string[]) => ['/faktury-subiekt/podzial', ...id.map(encodeURIComponent)].join('/')
+export const podzialApi = {
+  kurs: (loadingId: string) => get<Record<string, PoZmianie>>(sciezkaPodzialu(loadingId)),
+  stan: (loadingId: string, orderId: string) => get<StanPodzialu>(sciezkaPodzialu(loadingId, orderId)),
+  zmien: (loadingId: string, d: { order_id: string; cel_kg: number; szt_fv?: Record<string, number>; ceny_wz?: { waluta: string; ceny: Record<string, number> } }, korekta: boolean) =>
+    post<{ kg_fv: number; do_korekty: string | null; wz: { number: string } | null }>(sciezkaPodzialu(), { loading_id: loadingId, order_id: d.order_id, cel_kg: d.cel_kg, szt_fv: d.szt_fv, ceny_wz: d.ceny_wz, korekta }),
+  numer: (loadingId: string, orderId: string, numer: string) => post<{ invoice_no: string }>(`${sciezkaPodzialu(loadingId, orderId)}/numer`, { numer }),
 }
 /** Inne towary (jogurt, tortilla): kartoteka i prosty magazyn poza HACCP. */
 export interface Towar { id: string; nazwa: string; jednostka: string; kgSzt: number | null; cenaPln: number | null; cenaEur: number | null; symbol: string; nazwaFaktury: string; aktywny: boolean; /** zł netto za jednostkę */ cenaZakupu: number | null; vat: number | null

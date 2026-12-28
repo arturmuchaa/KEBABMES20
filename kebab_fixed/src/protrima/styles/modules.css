@@ -2125,3 +2125,16 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .zp-poz { margin-top: 14px; } .zp-poz tfoot td { border-top: 1px solid var(--line-field); padding-top: 9px; }
 .zp-in { display: inline-flex; align-items: center; gap: 6px; } .zp-in .field { width: 88px; } .zp-in > span { width: 22px; text-align: left; color: var(--ink-3); }
 .zp-stan { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; } .zp-lista { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); } .zp-lista .row { cursor: pointer; }
+
+/* Zmiana podziału po wystawieniu papierów (28.12.2026). */
+.dialog:has(.zpd) { width: min(860px, 94vw); max-width: none; }
+.zpd { display: flex; flex-direction: column; gap: 14px; }
+.zpd .ko-fs { min-width: 0; margin: 0; padding: 0; border: 0; } .zpd .wzc { max-width: none; }
+.zpd p { margin: 0; }
+.zpd-kg { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.zpd-kg .ko-in { display: inline-flex; align-items: center; gap: 6px; }
+.zpd-kg .field { width: 120px; }
+.zpd-co { display: flex; flex-direction: column; gap: 3px; padding-top: 12px; border-top: 1px solid var(--line); }
+.zpd-kor { display: flex; align-items: flex-start; gap: 10px; }
+.zpd-po.czeka { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.zpd-po .row-wrap > .field { width: 170px; }

@@ -8,6 +8,7 @@ import { FakturaOdbiorcy, type Faktury } from '../modules/wysylki/FakturaSubiekt
 import { PodzialPozycji } from '../modules/wysylki/PodzialPozycji'
 import { opisUkladu, usePapieryKursu, useRozklad } from '../modules/wysylki/usePapieryKursu'
 import { CenyNaWz } from '../modules/wysylki/CenyNaWz'
+import { mozeZmienicPodzial, PoZmianiePodzialu, ZmienPodzialDialog } from '../modules/wysylki/ZmienPodzial'
 import { bezCenyNaWz, opisCenNaWz, calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
 import { Paczka } from './Paczka'
 import { PodgladPdf } from './PodgladPdf'
@@ -17,7 +18,7 @@ export const Wyjazd = ({ kursId }: { kursId: string }) => <Ekran key={kursId} ku
 function Ekran({ kursId }: { kursId: string }) {
   const app = useApp()
   const { user } = useAuth()
-  const [otwarty, setOtwarty] = useState<PapierKursu | null>(null), [rozwiniety, setRozwiniety] = useState<string | null>(null)
+  const [otwarty, setOtwarty] = useState<PapierKursu | null>(null), [rozwiniety, setRozwiniety] = useState<string | null>(null), [podzial, setPodzial] = useState<PozycjaKursu | null>(null)
   const k = usePapieryKursu(kursId, true)
   const { kurs, przed, czekajace, wynik, decyzje, transport, busy } = k
   const tylkoPodglad = user?.role === 'podglad'
@@ -37,7 +38,10 @@ function Ekran({ kursId }: { kursId: string }) {
         {(k.carriers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ''}</option>)}</select></label>
       {transport.carrier_id && <label>Numer rejestracyjny<input className="field" autoCapitalize="characters" autoCorrect="off" value={transport.plate} onChange={e => k.setTransport(t => ({ ...t, plate: e.target.value }))} /></label>}
       <label>Instrukcje na CMR<input className="field" value={transport.instructions} onChange={e => k.setTransport(t => ({ ...t, instructions: e.target.value }))} /></label></section>}
-    {gotowe.map(p => <Gotowe key={p.order_id} p={p} onOtworz={setOtwarty} onZmiana={() => void k.wczytaj()} />)}
+    {gotowe.map(p => <Gotowe key={p.order_id} p={p} onOtworz={setOtwarty} onZmiana={() => void k.wczytaj()}>
+      {!tylkoPodglad && !przed && <PoZmianiePodzialu z={k.zmiany[p.order_id]} p={p} kursId={kursId} faktury={k.faktury} onZmiana={() => void k.wczytaj()} />}
+      {!tylkoPodglad && !przed && mozeZmienicPodzial(p) && <button type="button" className="btn" disabled={!!busy} onClick={() => setPodzial(p)}>Zmień podział…</button>}</Gotowe>)}
+    {podzial && <ZmienPodzialDialog p={podzial} kursId={kursId} onClose={() => setPodzial(null)} onZmiana={async () => { await Promise.all([k.wczytaj(), k.faktury.odswiez()]) }} />}
     {przed && !kurs.przeszkoda && !tylkoPodglad && !wystawia && <div className="t-akcje">
       <button type="button" className="btn" disabled={!!busy} onClick={() => k.setPopraw(true)}>Popraw i wystaw ponownie</button>
       {kurs.pozycje.some(p => p.wz.length > 0) && <button type="button" className="btn" disabled={!!busy} onClick={() => k.setPytanie('anuluj')}>Anuluj WZ…</button>}</div>}
@@ -95,7 +99,7 @@ function Odbiorca({ p, d, zmien, kursId, przed, faktury, vat, zablokowane, zwin 
     {zwin.otwarty && szczegoly}</section>
 }
 
-function Gotowe({ p, onOtworz, onZmiana }: { onZmiana: () => void; p: PozycjaKursu; onOtworz: (d: PapierKursu) => void }) {
+function Gotowe({ p, onOtworz, onZmiana, children }: { children?: React.ReactNode; onZmiana: () => void; p: PozycjaKursu; onOtworz: (d: PapierKursu) => void }) {
   return <section className="t-p" aria-label={`Dokumenty ${p.client_name ?? ''}`}><h2>{p.client_name}<small>{kg(p.kg_zaladowane)}</small></h2>
-    <Paczka papiery={papieryPozycji(p)} nazwa={p.client_name ?? ''} onOtworz={onOtworz} onZmiana={onZmiana} /></section>
+    <Paczka papiery={papieryPozycji(p)} nazwa={p.client_name ?? ''} onOtworz={onOtworz} onZmiana={onZmiana} /><div className="t-po-zmianie">{children}</div></section>
 }

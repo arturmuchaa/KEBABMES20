@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../shell/context'
 import { useOrders } from '../../data/store'
 import { kg } from '../../data/model'
-import { carriersApi, orderSplitApi, przedZaladunkiemApi, vatUeApi, zaladunkiApi, type Carrier, type VatUeWynik } from '@/lib/api'
+import { carriersApi, orderSplitApi, podzialApi, przedZaladunkiemApi, vatUeApi, zaladunkiApi, type Carrier, type PoZmianie, type VatUeWynik } from '@/lib/api'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { INSTRUKCJE_DOMYSLNE } from '../orders/dokumenty/Cmr'
 import {
@@ -94,6 +94,10 @@ export function usePapieryKursu(kursId: string, active: boolean) {
       return zmiana ? n : s
     })
   }, [faktury.lista, kurs])
+  // Podział zmieniony po wystawieniu: stara faktura do korekty, nowa czeka na numer.
+  const [zmiany, setZmiany] = useState<Record<string, PoZmianie>>({})
+  const wystawione = faktury.lista.filter(f => f.status === 'wystawiona').map(f => f.id).join()
+  useEffect(() => { if (!przed && kurs) podzialApi.kurs(kursId).then(z => setZmiany(z && !Array.isArray(z) ? z : {})).catch(() => undefined) }, [kursId, przed, kurs, wystawione])
   const wTrakcie = faktury.lista.some(f => f.status === 'czeka' || f.status === 'w_toku' || f.status === 'do_sprawdzenia')
   const doRoboty = useMemo<Kurs | null>(() => {
     if (!kurs || !przed) return kurs
@@ -143,7 +147,7 @@ export function usePapieryKursu(kursId: string, active: boolean) {
 
   const wybierzPrzewoznika = (id: string) => setTransport(t => ({ ...t, carrier_id: id, plate: t.plate.trim() || (carriers?.find(c => c.id === id)?.defaultPlate ?? '') }))
 
-  return { przed, orderId, kurs, blad, bladWczytania, popraw, setPopraw, decyzje, setDecyzje, transport, setTransport, carriers, pytanie, setPytanie, busy, setBusy, vatUe, vatUeLad, ponowVatUe, vatUeDlaWz, wczytaj, faktury, czekajace, wynik, wystaw, anuluj, wydrukowane, wybierzPrzewoznika }
+  return { przed, orderId, kurs, blad, bladWczytania, popraw, setPopraw, decyzje, setDecyzje, transport, setTransport, carriers, pytanie, setPytanie, busy, setBusy, vatUe, vatUeLad, ponowVatUe, vatUeDlaWz, wczytaj, faktury, zmiany, czekajace, wynik, wystaw, anuluj, wydrukowane, wybierzPrzewoznika }
 }
 
 export const opisUkladu = (p: PozycjaKursu, d: Decyzja, przed = false) => {

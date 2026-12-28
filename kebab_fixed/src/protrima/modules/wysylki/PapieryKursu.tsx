@@ -18,6 +18,7 @@ import { FakturaOdbiorcy, StanSubiektaChip, useFakturyKursu } from './FakturaSub
 import { opisUkladu, usePapieryKursu, useRozklad } from './usePapieryKursu'
 import { TowaryOdbiorcy } from './TowaryOdbiorcy'
 import { CenyNaWz } from './CenyNaWz'
+import { mozeZmienicPodzial, PoZmianiePodzialu, ZmienPodzialDialog } from './ZmienPodzial'
 import { CenyWzDialog } from '../dokumenty/Okna'
 import { ponizejZakupu } from '../inne-towary/marza'
 import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
@@ -40,7 +41,7 @@ const godz = (iso: string | null) => {
  */
 export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: string; active: boolean; setCmds: (c: Cmd[]) => void; onDone: () => void }) {
   const app = useApp()
-  const { przed, orderId, kurs, blad, bladWczytania, popraw, setPopraw, decyzje, setDecyzje, transport, setTransport, carriers, pytanie, setPytanie, busy, setBusy, vatUe, vatUeLad, ponowVatUe, vatUeDlaWz, wczytaj, faktury, czekajace: czekajaceSerwer, wynik, wystaw, anuluj, wydrukowane, wybierzPrzewoznika } = usePapieryKursu(kursId, active)
+  const { przed, orderId, kurs, blad, bladWczytania, popraw, setPopraw, decyzje, setDecyzje, transport, setTransport, carriers, pytanie, setPytanie, busy, setBusy, vatUe, vatUeLad, ponowVatUe, vatUeDlaWz, wczytaj, faktury, zmiany, czekajace: czekajaceSerwer, wynik, wystaw, anuluj, wydrukowane, wybierzPrzewoznika } = usePapieryKursu(kursId, active)
   /** Strona i cena innych towarów zmienione w oknie — do następnego wczytania z serwera. */
   const [zmianyTowarow, setZmianyTowarow] = useState<Record<string, Partial<TowarKursu>>>({})
   useEffect(() => setZmianyTowarow({}), [kurs])
@@ -52,6 +53,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   const [cenyWz, setCenyWz] = useState<{ id: string; numer: string } | null>(null)
   const bladRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (blad) bladRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [blad])
+  const [podzial, setPodzial] = useState<PozycjaKursu | null>(null)
   const [dopisz, setDopisz] = useState<string | null>(null)
   /** Saldo na WZ — jeden stan na klienta (kilka zamówień tego samego klienta w kursie). */
   const [saldoWz, setSaldoWz] = useState<Record<string, boolean>>({})
@@ -157,6 +159,9 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                       {!papiery.length && <span className="muted">{p.wz_status === 'do_wystawienia' ? 'czeka na wystawienie' : 'brak dokumentów'}</span>}
                       {!przed && p.wz.length > 0 && <button className="btn sm ghost" disabled={!!busy} onClick={() => setDopisz((p.wz.find(w => w.doc_series !== 'WM') ?? p.wz[0]).id)}
                         data-tip="Zbiorczo albo wszystkie pozycje, własne nazwy, dopisanie towaru (np. jogurt)" aria-label={`Pozycje i nazwy — ${p.client_name || p.order_no}`}><ListPlus size={15} />Pozycje i nazwy…</button>}
+                      {!przed && mozeZmienicPodzial(p) && <button type="button" className="btn sm ghost" disabled={!!busy} onClick={() => setPodzial(p)}
+                        data-tip="zmienia fakturę, WZ, HDI i CMR naraz" aria-label={`Zmień podział, ${p.client_name || p.order_no}`}><Pencil size={14} />Zmień podział…</button>}
+                      <PoZmianiePodzialu z={zmiany[p.order_id]} p={p} kursId={kursId} faktury={faktury} onZmiana={() => void wczytaj()} />
                     </div></td>
                   </tr>
                 )
@@ -170,6 +175,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
         <PracaPapierow z={z} />
       </div>
       {dopisz && <DopiszPozycjeDialog wzId={dopisz} vatUe={vatUeDlaWz(dopisz)} onClose={() => setDopisz(null)} onZmiana={() => void wczytaj()} />}
+      {podzial && <ZmienPodzialDialog p={podzial} kursId={kursId} onClose={() => setPodzial(null)} onZmiana={async () => { await Promise.all([wczytaj(), faktury.odswiez()]) }} />}
       {cenyWz && <CenyWzDialog d={cenyWz} onClose={() => setCenyWz(null)} onZmiana={() => void wczytaj()} />}
       {pytanie === 'anuluj' && <Dialog title="Anulować WZ?" icon={<Ban size={20} />} onClose={() => setPytanie(false)}
         footer={<><button className="btn" onClick={() => setPytanie(false)} data-autofocus>Wróć</button><button className="btn primary" disabled={!!busy} onClick={() => void anuluj()}>Anuluj WZ</button></>}>

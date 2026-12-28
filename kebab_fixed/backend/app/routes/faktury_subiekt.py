@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.routes.biuro import _operator
-from app.services import faktury_subiekt_service as svc
+from app.services import ceny_wz_service, faktury_subiekt_service as svc, zmiana_podzialu_service
 from app.utils.doc_pdf import doc_pdf_filename, krotka_nazwa_klienta
 
 router = APIRouter(prefix="/api/faktury-subiekt", tags=["faktury-subiekt"])
@@ -112,6 +112,38 @@ def pdf(faktura_id: str):
     nazwa = doc_pdf_filename("FAKTURA", krotka_nazwa_klienta(p["order_id"]), p["numer"] or "")
     return Response(p["pdf"], media_type="application/pdf", headers={
         "Cache-Control": "no-store", "Content-Disposition": f"attachment; filename*=UTF-8''{quote(nazwa)}"})
+
+
+# ── Zmiana podziału po wystawieniu papierów (28.12.2026) ──
+class ZmianaPodzialu(Wysylka):
+    korekta: bool = False
+    ceny_wz: Optional[Dict[str, Any]] = None
+
+
+class NumerPoZmianie(BaseModel):
+    numer: str
+
+
+@router.get("/podzial/{loading_id}")
+def podzial_kursu(loading_id: str):
+    return zmiana_podzialu_service.dla_kursu(loading_id)
+
+
+@router.get("/podzial/{loading_id}/{order_id}")
+def podzial_stan(loading_id: str, order_id: str):
+    return zmiana_podzialu_service.stan(loading_id, order_id)
+
+
+@router.post("/podzial")
+def podzial_zmien(dto: ZmianaPodzialu, request: Request):
+    # Poprawność cen i kurs NBP przed transakcją, żeby sieć nie trzymała blokad.
+    return zmiana_podzialu_service.zmien(dto.loading_id, dto.order_id, dto.cel_kg, dto.szt_fv, _operator(request),
+                                         korekta=dto.korekta, ceny_wz=ceny_wz_service.sprawdz(dto.ceny_wz))
+
+
+@router.post("/podzial/{loading_id}/{order_id}/numer")
+def podzial_numer(loading_id: str, order_id: str, dto: NumerPoZmianie):
+    return zmiana_podzialu_service.wpisz_numer(loading_id, order_id, dto.numer)
 
 
 def _token(x_subiekt_token: Optional[str] = Header(default=None)) -> None:
