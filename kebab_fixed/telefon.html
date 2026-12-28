@@ -15,6 +15,8 @@
     <!-- Tło ekranu startowego od pierwszej klatki, zanim wczytają się style. -->
     <style>html { background: #EBEEF2; }</style>
     <link rel="manifest" href="/manifest-protrima.json" />
+    <!-- Zestaw ikon wg gęstości ekranu: Android ma wziąć prawdziwą ikonę na pulpit, a puste tło na ekran startowy (manifest.test.ts). -->
+    <script>(function (g) { if (g <= 2 || g > 3) document.querySelector('link[rel=manifest]').href = g <= 2 ? '/manifest-protrima-2x.json' : '/manifest-protrima-4x.json' })(window.devicePixelRatio || 1)</script>
   </head>
   <body>
     <div id="root"></div>

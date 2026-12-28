@@ -12,7 +12,7 @@
   "icons": [
     { "src": "/brand/PROTRIMA_ikona_256px.png", "sizes": "256x256", "type": "image/png" },
     { "src": "/brand/PROTRIMA_ikona_512px.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/brand/PROTRIMA_ikona_pelna_336px.png", "sizes": "336x336", "type": "image/png", "purpose": "maskable" },
+    { "src": "/brand/PROTRIMA_ikona_pelna_249px.png", "sizes": "249x249", "type": "image/png", "purpose": "maskable" },
     { "src": "/brand/PROTRIMA_start_tlo_1024px.png", "sizes": "1024x1024", "type": "image/png", "purpose": "maskable" }
   ]
 }
