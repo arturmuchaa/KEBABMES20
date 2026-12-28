@@ -2120,3 +2120,8 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .tbl td.op-co { height: auto; white-space: normal; padding-top: 6px; padding-bottom: 6px; }
 .op-cofnieta td { color: var(--ink-3); text-decoration: line-through; } .op-cofnieta td:last-child { text-decoration: none; }
 .dolacz-skan { display: block; } .dolacz-skan-akcje { display: flex; flex-wrap: wrap; gap: 6px; } .dolacz-skan-blad { display: block; margin-top: 4px; color: var(--crit-ink); }
+
+/* Zakup pracownika */
+.zp-poz { margin-top: 14px; } .zp-poz tfoot td { border-top: 1px solid var(--line-field); padding-top: 9px; }
+.zp-in { display: inline-flex; align-items: center; gap: 6px; } .zp-in .field { width: 88px; } .zp-in > span { width: 22px; text-align: left; color: var(--ink-3); }
+.zp-stan { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; } .zp-lista { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); } .zp-lista .row { cursor: pointer; }

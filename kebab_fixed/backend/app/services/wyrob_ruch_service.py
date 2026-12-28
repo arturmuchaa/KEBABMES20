@@ -32,14 +32,15 @@ _WYSYLKI = """
 SELECT DISTINCT ON (w.id) w.id, left(COALESCE(NULLIF(w.release_date,''), w.issued_date),10) AS dzien, w.lines,
        lo.loading_id, lo.order_id, lo.document_snapshot->'lines' AS podzial
   FROM wz_documents w LEFT JOIN loading_orders lo ON lo.wz_id=w.id
- WHERE w.doc_series='WM' AND COALESCE(w.status,'')<>'anulowany'
+ WHERE w.doc_series='WM' AND w.source_type<>'manual' AND COALESCE(w.status,'')<>'anulowany'
    AND left(COALESCE(NULLIF(w.release_date,''), w.issued_date),10) BETWEEN %s AND %s
  ORDER BY w.id, lo.loading_id"""
 
+# Zakup pracownika to ręczne WM: liczy się jak samodzielne WZ, nie jak wysyłka z kursu.
 # WZ klienta z podziału jest częścią WM powyżej; tu tylko samodzielne WZ (ręczne, sprzed podziałów).
 _WZ_OSOBNE = """
 SELECT left(COALESCE(NULLIF(release_date,''), issued_date),10) AS dzien, lines FROM wz_documents
- WHERE COALESCE(doc_series,'WZ')<>'WM' AND split_scope IS NULL AND COALESCE(status,'')<>'anulowany'
+ WHERE (COALESCE(doc_series,'WZ')<>'WM' OR source_type='manual') AND split_scope IS NULL AND COALESCE(status,'')<>'anulowany'
    AND left(COALESCE(NULLIF(release_date,''), issued_date),10) BETWEEN %s AND %s"""
 
 _BEZ_DOKUMENTOW = """

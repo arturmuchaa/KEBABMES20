@@ -6,7 +6,8 @@ import { AppCtx, type AppApi, type Cmd } from '../../shell/context'
 
 const api = vi.hoisted(() => Object.fromEntries(['pracownicy', 'zapiszPracownika', 'tydzien', 'rozlicz', 'cofnij', 'historia', 'dodajPotracenie', 'usunPotracenie', 'korektaKg', 'paskiPdfUrl', 'godziny', 'zapiszDni', 'bezKonca'].map(k => [k, vi.fn()])))
 const otworz = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), zalogaApi: api, openDocument: otworz }))
+const wz = vi.hoisted(() => ({ stockRaw: vi.fn(), stockFg: vi.fn(), cenyPracownicze: vi.fn(), createManual: vi.fn(), pdfUrl: (id: string) => `/wz/${id}/pdf` }))
+vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), zalogaApi: api, wzApi: wz, openDocument: otworz }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => 'online' }))
 import { GodzinyModule } from './GodzinyModule'
 import { WyplatyModule } from './WyplatyModule'
@@ -124,5 +125,24 @@ describe('Kartoteka', () => {
   it('archiwum wysyła tylko zmianę statusu', async () => {
     mount(PracownicyModule); naGodziny(); fireEvent.click(await screen.findByRole('button', { name: 'JAN' })); fireEvent.click(screen.getByRole('button', { name: 'Do archiwum' }))
     await waitFor(() => expect(api.zapiszPracownika).toHaveBeenCalledWith({ active: false }, 'a'))
+  })
+})
+
+describe('Zakup pracownika', () => {
+  beforeEach(() => {
+    wz.stockRaw.mockResolvedValue([{ id: 'r1', stock_type: 'raw', name: 'Ćwiartka z kurczaka', internal_batch_no: '900', kg_available: 100, expiry_date: '2026-12-30' }, { id: 'r0', stock_type: 'raw', name: 'Pusta', internal_batch_no: '899', kg_available: 0 }])
+    wz.stockFg.mockResolvedValue([]); wz.cenyPracownicze.mockResolvedValue({ partie: { 'raw|r1': { zakup: 4.4, cena: 5.4 } }, ostatnie: {} }); wz.createManual.mockResolvedValue({ id: 'wm1', number: 'WM/1/12/26' })
+  })
+  it('cena to zakup partii + 1 zł, a zapis tworzy potrącenie na wartość towaru', async () => {
+    mount(WyplatyModule); await waitFor(() => expect(cmds.find(c => c.id === 'zakup')?.disabled).toBeFalsy()); polecenie('zakup')
+    const okno = screen.getByRole('dialog'); fireEvent.change(within(okno).getByLabelText('Pracownik'), { target: { value: 'a' } })
+    fireEvent.click(await within(okno).findByRole('button', { name: /^Dodaj: Ćwiartka/ })); expect(within(okno).queryByText('Pusta')).toBeNull()
+    expect((within(okno).getByLabelText(/^Cena:/) as HTMLInputElement).value).toBe('5,40')
+    const zapisz = within(okno).getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement
+    fireEvent.change(within(okno).getByLabelText(/^Ilość:/), { target: { value: '101' } }); expect(zapisz.disabled).toBe(true)
+    fireEvent.change(within(okno).getByLabelText(/^Ilość:/), { target: { value: '10' } }); fireEvent.change(within(okno).getByLabelText(/^Cena:/), { target: { value: '5' } })
+    fireEvent.click(zapisz); await waitFor(() => expect(wz.createManual).toHaveBeenCalledTimes(1))
+    expect(wz.createManual.mock.calls[0][0]).toMatchObject({ buyer: { name: 'JAN' }, items: [{ stockType: 'raw', stockId: 'r1', qty: 10, price: 5 }], payrollDeduction: { workerId: 'a', amount: 50 } })
+    expect(otworz).not.toHaveBeenCalled()
   })
 })

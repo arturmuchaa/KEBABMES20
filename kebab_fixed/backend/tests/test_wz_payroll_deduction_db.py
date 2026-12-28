@@ -34,9 +34,9 @@ def _batch(bid="rb1", no="500", kg=1000):
     return bid
 
 
-def _wz(payroll_deduction=None, qty=5.0, price=11.2):
+def _wz(payroll_deduction=None, qty=5.0, price=11.2, nabywca="VADYM"):
     return create_manual_wz(
-        buyer={"name": "VADYM", "address": "", "nip": ""},
+        buyer={"name": nabywca, "address": "", "nip": ""},
         selections=[{"stock_type": "raw", "stock_id": "rb1", "name": "Ćwiartka",
                      "unit": "kg", "qty": qty, "price": price, "batch_no": "500"}],
         valued=True,
@@ -66,7 +66,7 @@ def test_wz_zaklada_potracenie_oczekujace(db):
 def test_bez_wskazania_pracownika_nie_ma_potracenia(db):
     _worker()
     _batch()
-    _wz(None)
+    _wz(None, nabywca="FIRMA TESTOWA")
     assert query_all("SELECT * FROM worker_deductions") == []
 
 
@@ -122,3 +122,33 @@ def test_zmiana_cen_aktualizuje_oczekujace_potracenie(db):
     assert float(d["amount"]) == 100.0  # 5 kg × 20,00
     # Opis MUSI iść za ceną — inaczej pasek pokazuje 11,20 zł przy kwocie 100 zł.
     assert d["description"] == "Ćwiartka 5 kg × 20 zł"
+
+
+def test_zakup_pracownika_to_wm_a_nie_wz(db):
+    """28.12.2026: nie zajmuje numeru WZ, nie wchodzi do Rozrachunków, cena wraca jako podpowiedź."""
+    from app.services import wz_service as svc
+    from app.services.rozliczenia_wz import synchronizuj_wz
+    _worker()
+    _batch()
+    przed = svc.next_wz_number()["number"]
+    doc = _wz({"workerId": "w1", "amount": 56.0})
+    assert doc["doc_series"] == "WM" and doc["number"].startswith("WM/")
+    assert svc.next_wz_number()["number"] == przed
+    synchronizuj_wz()
+    assert query_all("SELECT 1 FROM rozl_dokumenty WHERE source_id=%s", (doc["id"],)) == []
+    # Partia 500 kosztuje 10 zł/kg, więc pracownik płaci domyślnie 11 zł.
+    assert svc.ceny_pracownicze()["partie"]["raw|rb1"] == {"zakup": 10.0, "cena": 11.0}
+    svc.cancel_wz(doc["id"])
+    assert query_one("SELECT status FROM worker_deductions WHERE source_id=%s", (doc["id"],))["status"] == "cancelled"
+
+
+def test_zakup_bez_kwoty_i_zwykla_wz_na_pracownika_odrzucone(db):
+    _worker(name="VADYM TESTOWY")
+    _batch()
+    with pytest.raises(HTTPException) as e:
+        _wz({"workerId": "w1", "amount": 0})
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        _wz(None, nabywca="Vadym Testowy")
+    assert e.value.status_code == 409 and "pracownik" in e.value.detail
+    assert query_all("SELECT 1 FROM wz_documents") == []

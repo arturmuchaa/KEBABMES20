@@ -112,8 +112,9 @@ const lewa: CSSProperties = { textAlign: 'left', paddingLeft: 0 }
 export function WzDocumentView({ doc: dane, draft, bezCen }: { doc: WzDocData; draft?: boolean
   /** Dla kontroli weterynaryjnej: bez cen, zapłaty i salda klienta. */
   bezCen?: boolean }) {
-  const doc = bezCen ? { ...dane, valued: false } : dane
-  const wm = doc.doc_series === 'WM'
+  // WM ma zawsze same ilości (właściciel 28.12.2026), także zakup pracownika i stare WM z cenami.
+  const wm = dane.doc_series === 'WM'
+  const doc = bezCen || wm ? { ...dane, valued: false } : dane
   // Odcinka nie ma na szkicu (nie jedzie do klienta) ani na WM (dokument
   // magazynowy, nie do zapłaty).
   const saldo = useSaldoWz(!draft && !bezCen && doc.id && !wm ? String(doc.id) : null)

@@ -87,6 +87,12 @@ def stock_raw():
     return svc.stock_raw()
 
 
+@router.get("/ceny-pracownicze")
+def ceny_pracownicze():
+    """Podpowiedź do okna „Zakup pracownika”: zakup partii + 1 zł za kg."""
+    return svc.ceny_pracownicze()
+
+
 @router.get("/stock/stan-surowca")
 def stan_surowca(zuzyte: bool = False):
     """Magazyn surowca PROTRIMA: towary, partie, przychód, stan, termin, cena."""

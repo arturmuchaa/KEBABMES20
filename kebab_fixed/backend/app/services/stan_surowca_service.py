@@ -78,6 +78,13 @@ def _na_stanie() -> List[Dict[str, Any]]:
     return out
 
 
+def ceny_zakupu() -> Dict[str, float]:
+    """`typ|id` pozycji na stanie → cena zakupu partii (mięso z rozbioru: jego koszt)."""
+    poz = _na_stanie()
+    _uzupelnij(poz)
+    return {f"{p['typ']}|{p['id']}": float(p["cena"]) for p in poz if p["cena"]}
+
+
 def _zuzyte(od: date) -> List[Dict[str, Any]]:
     out = [_pozycja("raw", r, towar=r["material_name"] or "Ćwiartka z kurczaka", partia=r["internal_batch_no"],
                     przyjeto=_d(r["received_date"]), termin=_d(r["expiry_date"]), stanKg=0.0,

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Banknote, Coins, Printer, RefreshCw, Trash2, Undo2, Weight, X } from 'lucide-react'
+import { Banknote, Coins, Printer, RefreshCw, ShoppingBasket, Trash2, Undo2, Weight, X } from 'lucide-react'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { SzkieletWierszy } from '../../ui/Szkielet'
@@ -8,9 +8,10 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 import { openDocument, zalogaApi, type DzienPlacy, type GrupaPracy, type OsobaPlacy, type PotraceniePlacy, type RozliczeniePlacy } from '@/lib/api'
 import { GRUPA, JM, STATUS, bezKonca, dataPl, doZaplaty, dodajDni, domyslny, ileOsob, dzienTyg, dzisIso, koniec, krotko, liczba, poczMies, policz, przeszkoda, zakresPl, zl, type Tryb, type Wybor, type Wynik } from './model'
 import { Grupy, Tydzien, tenTydzien } from './Tydzien'
+import { ZakupPracownika } from './ZakupPracownika'
 
 type Props = { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }
-type Okno = { typ: 'rozlicz'; ids: string[] } | { typ: 'potracenie' | 'korekta'; id: string } | { typ: 'cofnij'; id: string; r: RozliczeniePlacy } | null
+type Okno = { typ: 'rozlicz'; ids: string[] } | { typ: 'potracenie' | 'korekta'; id: string } | { typ: 'cofnij'; id: string; r: RozliczeniePlacy } | { typ: 'zakup'; id?: string } | null
 const tekstBledu = (e: unknown, z = 'Nie udało się zapisać') => (e instanceof Error ? e.message : z)
 const KOLUMNY = <colgroup><col style={{ width: 40 }} /><col style={{ width: 92 }} /><col /><col style={{ width: 112 }} /><col style={{ width: 84 }} /></colgroup>
 const suma = (l: number[]) => Math.round(l.reduce((s, x) => s + x, 0) * 100) / 100
@@ -67,9 +68,10 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
   const klucz = doRozl.map(x => x.o.id).join(), paski = rozliczone.map(r => r.id).join()
   const cmds = useMemo<Cmd[]>(() => [
     { id: 'rozlicz', group: 1, primary: true, label: klucz ? `Rozlicz ${ileOsob(klucz.split(',').length)}…` : 'Rozlicz…', icon: <Banknote size={17} />, disabled: !klucz, tip: 'nikt nie jest zaznaczony', run: () => setOkno({ typ: 'rozlicz', ids: klucz.split(',') }) },
+    { id: 'zakup', group: 2, label: 'Zakup pracownika…', icon: <ShoppingBasket size={17} />, disabled: !osoby, run: () => setOkno({ typ: 'zakup', id: id ?? undefined }) },
     { id: 'paski', group: 2, label: 'Drukuj paski', icon: <Printer size={17} />, disabled: !paski, tip: 'w tym okresie nikt nie jest jeszcze rozliczony', run: () => void drukuj(paski.split(',')) },
     { id: 'reload', group: 4, label: 'Odśwież', icon: <RefreshCw size={17} />, run: () => void wczytaj() },
-  ], [klucz, paski, drukuj, wczytaj])
+  ], [klucz, paski, drukuj, wczytaj, osoby, id])
   useEffect(() => { if (active) setCmds(cmds) }, [active, cmds, setCmds])
   useEffect(() => { if (active) setCtx(<span>Zaznaczone do wypłaty: <b>{zl(razem)}</b></span>) }, [active, razem, setCtx])
   const ustaw = (o: OsobaPlacy, f: (w: Wybor) => Wybor) => setWybory(s => ({ ...s, [o.id]: f(s[o.id] ?? domyslny(o)) }))
@@ -102,6 +104,7 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
       </div>
       {okno?.typ === 'rozlicz' && <RozliczDialog od={od} do_={do_} osoby={wiersze.filter(x => okno.ids.includes(x.o.id))} onClose={() => setOkno(null)} onDruk={drukuj}
         onGotowe={ids => { setWybory(s => Object.fromEntries(Object.entries(s).filter(([k]) => !ids.includes(k)))); void wczytaj() }} />}
+      {okno?.typ === 'zakup' && osoby && <ZakupPracownika osoby={osoby} start={okno.id} onClose={() => setOkno(null)} onZapis={() => { setWybory({}); void wczytaj() }} />}
       {okno?.typ === 'potracenie' && <PotracenieDialog o={wiersze.find(x => x.o.id === okno.id)!.o} data={tygTrwa ? dzisIso() : do_} onClose={() => setOkno(null)}
         onZapis={() => { setWybory(({ [okno.id]: _, ...r }) => r); void wczytaj() }} />}
       {okno?.typ === 'korekta' && <KorektaDialog o={wiersze.find(x => x.o.id === okno.id)!.o} onClose={() => setOkno(null)} onZapis={() => void wczytaj()} />}
@@ -162,7 +165,7 @@ function Szczegoly({ o, wybor, w, onZamknij, onUstaw, onOkno, onDruk, onZmiana }
     <tr key={p.id}>
       <td className="pr-ch"><input type="checkbox" className="cbx" checked={wybor.potracenia.includes(p.id)} onChange={() => przel('potracenia', p.id)} aria-label={`${p.description} ${krotko(p.deductionDate)}`} /></td>
       <td>{dzienTyg(p.deductionDate)} {krotko(p.deductionDate)}</td>
-      <td style={{ whiteSpace: 'normal' }}>{p.description}{p.sourceType === 'wz' && <span className="muted"> z WZ</span>}</td>
+      <td style={{ whiteSpace: 'normal' }}>{p.description}{p.sourceType === 'wz' && <span className="muted"> zakup towaru</span>}</td>
       <td className="num strong">{p.kind === 'credit' ? '+' : '−'}{zl(p.amount)}</td>
       <td className="num">{p.sourceType !== 'wz' && <button className="btn ghost icon sm" aria-label={`Usuń: ${p.description}`} data-tip="Usuń" onClick={() => void usun(p)}><Trash2 size={14} /></button>}</td>
     </tr>)
@@ -175,6 +178,7 @@ function Szczegoly({ o, wybor, w, onZamknij, onUstaw, onOkno, onDruk, onZmiana }
       <div className="dk-akcje" role="toolbar" aria-label="Działania na wypłacie">
         <button className="btn sm primary" disabled={!!p} data-tip={p ?? undefined} onClick={() => onOkno({ typ: 'rozlicz', ids: [o.id] })}><Banknote size={14} />Rozlicz…</button>
         <button className="btn sm" onClick={() => onOkno({ typ: 'potracenie', id: o.id })}><Coins size={14} />Zaliczka, dodatek…</button>
+        {o.aktywny && <button className="btn sm" onClick={() => onOkno({ typ: 'zakup', id: o.id })}><ShoppingBasket size={14} />Zakup…</button>}
         {o.podstawa === 'kg' && o.dni.some(d => !d.rozliczony) && <button className="btn sm" onClick={() => onOkno({ typ: 'korekta', id: o.id })}><Weight size={14} />Popraw kg…</button>}
       </div>
       <div className="dock-body pr-szcz">

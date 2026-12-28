@@ -3903,6 +3903,7 @@ export interface OpisPozycjiWz {
   dokumenty: Array<{ id: string; number: string; doc_series: string; valued: boolean; lines: LiniaWz[] }>
 }
 
+export interface CenyPracownicze { partie: Record<string, { zakup: number; cena: number }>; ostatnie: Record<string, number> }
 export const wzApi = {
   generate: (body: {
     sourceType?: string; sourceId?: string;
@@ -3923,6 +3924,8 @@ export const wzApi = {
   stockFg: (clientId = '') =>
     get<any[]>(`/wz/stock/finished-goods${clientId ? `?client_id=${encodeURIComponent(clientId)}` : ''}`),
   stockRaw: () => get<any[]>('/wz/stock/raw'),
+  /** Domyślna cena pracownicza: zakup partii + 1 zł za kg (`typ|id`); reszta towarów — ostatnia cena po nazwie. */
+  cenyPracownicze: () => get<CenyPracownicze>('/wz/ceny-pracownicze'),
   stanSurowca: (zuzyte = false) => get<StanSurowca>(`/wz/stock/stan-surowca${zuzyte ? '?zuzyte=true' : ''}`),
   stockRawCard: (stockType: string, stockId: string) =>
     get<any>(`/wz/stock/raw/card?stock_type=${encodeURIComponent(stockType)}&stock_id=${encodeURIComponent(stockId)}`),
@@ -3939,7 +3942,7 @@ export const wzApi = {
     /** Liczba pojemników na dokumencie. null = weź sumę z pozycji;
      *  0 to ŚWIADOME zero i saldo wtedy stoi w miejscu. */
     containersTotal?: number | null;
-    /** Zakup pracownika na własny użytek — potrącenie powstaje razem z WZ. */
+    /** Zakup pracownika: serwer wystawia WM (nie WZ), a potrącenie powstaje razem z nim. */
     payrollDeduction?: { workerId: string; amount: number } | null;
   }) => post<WzDoc>('/wz/manual', body),
   /** Uzupełnienie cen. `currency`/`eurRate` opcjonalnie przestawiają walutę

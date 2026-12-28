@@ -91,7 +91,6 @@ export function WzNewPage() {
   // stanów, a potrącenie ma trafić prosto do ich rozliczenia. Dopasowanie
   // robi backend: tylko pusty NIP i DOKŁADNA nazwa aktywnego pracownika.
   const [empMatch, setEmpMatch]   = useState<{ workerId: string; name: string } | null>(null)
-  const [empDeduct, setEmpDeduct] = useState(true)
   const [empAmount, setEmpAmount] = useState('')
   const [err, setErr]         = useState('')
   const [savedDoc, setSavedDoc] = useState<WzDoc | null>(null)
@@ -424,7 +423,7 @@ export function WzNewPage() {
         valued,
         currency,
         eurRate: currency === 'EUR' && eurRate > 0 ? eurRate : null,
-        payrollDeduction: empMatch && empDeduct && (parseFloat(empAmount) || 0) > 0
+        payrollDeduction: empMatch && (parseFloat(empAmount) || 0) > 0
           ? { workerId: empMatch.workerId, amount: parseFloat(empAmount) }
           : null,
         place: place || undefined,
@@ -780,18 +779,16 @@ export function WzNewPage() {
           deductionDefault > 0 ? 'border-primary/40 bg-primary/5' : 'border-amber-300 bg-amber-50 text-amber-900')}>
           {deductionDefault > 0 ? (
             <div className="flex items-center gap-2 flex-wrap">
-              <input type="checkbox" className="w-4 h-4 rounded cursor-pointer"
-                     checked={empDeduct} onChange={e => setEmpDeduct(e.target.checked)} />
               <span className="flex-1 min-w-[220px]">
-                Odbiorca to pracownik <strong>{empMatch.name}</strong> — dopisz potrącenie
+                Odbiorca to pracownik <strong>{empMatch.name}</strong>. Powstanie WM, a kwota odejmie się z wypłaty
               </span>
               <Input className="w-24 h-8 text-right" type="number" step="0.01" min="0"
-                     value={empAmount} onChange={e => setEmpAmount(e.target.value)} disabled={!empDeduct} />
+                     value={empAmount} onChange={e => setEmpAmount(e.target.value)} />
               <span className="text-ink-4">zł</span>
             </div>
           ) : (
-            <>Odbiorca to pracownik <strong>{empMatch.name}</strong>, ale WZ jest bez wyceny —
-            uzupełnij ceny, żeby powstało potrącenie.</>
+            <>Odbiorca to pracownik <strong>{empMatch.name}</strong>. Wpisz ceny,
+            kwota odejmie się z wypłaty.</>
           )}
         </div>
       )}

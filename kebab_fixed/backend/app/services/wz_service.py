@@ -1071,6 +1071,39 @@ def zwroc_surowiec(conn, wz_id: str, line: Dict[str, Any], qty: Optional[float] 
             _pojemniki_ubocznych_cx(conn, sid, -cont)
 
 
+def _odmow_wz_na_pracownika(buyer: Dict[str, Any]) -> None:
+    """WZ bez potrącenia na nazwisko pracownika wpadłby do Rozrachunków jako dług odbiorcy."""
+    from app.services.workers_service import match_worker_by_name
+    nazwa = (buyer.get("name") or "").strip()
+    if not nazwa or not match_worker_by_name(nazwa, buyer.get("nip") or ""):
+        return
+    if query_one("SELECT 1 AS x FROM clients WHERE upper(btrim(name))=upper(%s) OR upper(btrim(display_name))=upper(%s)", (nazwa, nazwa)):
+        return
+    raise HTTPException(409, f"{nazwa} to pracownik. Zakup pracownika wychodzi na WM i schodzi z wypłaty. "
+                             "Wystaw go w PROTRIMIE: Wypłaty → Zakup pracownika, albo wpisz ceny do potrącenia.")
+
+
+NARZUT_PRACOWNICZY = 1.0
+
+
+def ceny_pracownicze() -> Dict[str, Any]:
+    """Domyślna cena dla pracownika: zakup TEJ partii + 1 zł za kg (właściciel 28.12.2026).
+
+    Mięso z rozbioru nie ma ceny zakupu, więc liczy się koszt mięsa z tej partii. Kości, grzbiety
+    i wyrób gotowy nie mają żadnej z nich: podpowiadamy ostatnią cenę pracowniczą (`ostatnie`)."""
+    from app.services.stan_surowca_service import ceny_zakupu
+    partie = {k: {"zakup": round(c, 2), "cena": round(c + NARZUT_PRACOWNICZY, 2)}
+              for k, c in ceny_zakupu().items()}
+    ostatnie = {r["name"]: float(r["price"]) for r in query_all(
+        "SELECT DISTINCT ON (l->>'name') l->>'name' AS name, (l->>'price')::numeric AS price "
+        "FROM worker_deductions d JOIN wz_documents w ON d.source_type='wz' AND w.id=d.source_id "
+        "CROSS JOIN LATERAL jsonb_array_elements(w.lines::jsonb) l "
+        "WHERE w.currency='PLN' AND (l->>'price')::numeric > 0 "
+        "AND l->>'stock_type' IN ('byproduct','fg') "
+        "ORDER BY l->>'name', w.created_at DESC")}
+    return {"partie": partie, "ostatnie": ostatnie}
+
+
 def create_manual_wz(
     buyer: Dict[str, Any],
     selections: List[Dict[str, Any]],
@@ -1096,9 +1129,20 @@ def create_manual_wz(
 
     payroll_deduction: {"workerId", "amount"} — zakup pracownika na własny
     użytek. Potrącenie powstaje W TEJ SAMEJ transakcji co rozchód, więc
-    nieudany WZ nie zostawia po sobie długu na pasku."""
+    nieudany WZ nie zostawia po sobie długu na pasku. Taki dokument to WM, nie
+    WZ (właściciel 28.12.2026): zdejmuje stan, nie zajmuje numeru WZ i nie
+    trafia do Rozrachunków, a kwota schodzi z wypłaty."""
     if not selections:
         raise HTTPException(400, "WZ wymaga co najmniej jednej pozycji")
+    pracownik_id = (payroll_deduction or {}).get("workerId")
+    if pracownik_id:
+        if order_id:
+            raise HTTPException(400, "Zakup pracownika nie może być z zamówienia klienta")
+        payroll_amount = round(float((payroll_deduction or {}).get("amount") or 0), 2)
+        if payroll_amount <= 0:
+            raise HTTPException(400, "Wpisz ceny. Bez kwoty nie ma czego odjąć z wypłaty")
+    elif not order_id:
+        _odmow_wz_na_pracownika(buyer or {})
 
     # Tożsamość wyrobu bierzemy z wierszy magazynu, które ten dokument za
     # chwilę rozchoduje — nazwę pozycji składa backend, nie przeglądarka
@@ -1159,7 +1203,8 @@ def create_manual_wz(
             currency=currency, eur_rate=eur_rate,
             pallets_h1=pallets_h1, pallets_other=pallets_other,
             containers_total=containers_total,
-            pallets_other_kind=pallets_other_kind)
+            pallets_other_kind=pallets_other_kind,
+            series="WM" if pracownik_id else "WZ")
 
         numery_zamowien: List[str] = []
         for sel in selections:
@@ -1211,31 +1256,29 @@ def create_manual_wz(
         # Zakup pracownika na własny użytek: potrącenie powstaje W TEJ SAMEJ
         # transakcji co rozchód, więc nieudany WZ nie zostawia po sobie długu
         # na pasku wypłaty.
-        if payroll_deduction and payroll_deduction.get("workerId"):
-            amount = round(float(payroll_deduction.get("amount") or 0), 2)
-            if amount > 0:
-                worker = cx_query_one(
-                    conn,
-                    "SELECT id, name FROM workers WHERE id=%s AND active=true",
-                    (payroll_deduction["workerId"],))
-                if not worker:
-                    raise HTTPException(400, "Pracownik do potrącenia nie istnieje")
-                number = cx_query_one(
-                    conn, "SELECT number FROM wz_documents WHERE id=%s", (wid,)
-                )["number"]
-                # Na pasku ma stać asortyment, nie numer dokumentu —
-                # pracownik czyta pasek, nie ewidencję WZ.
-                descr = deduction_description_from_lines(lines) or f"Zakup — {number}"
-                cx_execute(
-                    conn,
-                    """
-                    INSERT INTO worker_deductions
-                        (id, worker_id, deduction_date, description, amount,
-                         source_type, source_id, status, created_at)
-                    VALUES (%s,%s,%s,%s,%s,'wz',%s,'pending',%s)
-                    """,
-                    (cuid(), worker["id"], issued, descr,
-                     amount, wid, now_iso()))
+        if pracownik_id:
+            worker = cx_query_one(
+                conn,
+                "SELECT id, name FROM workers WHERE id=%s AND active=true",
+                (pracownik_id,))
+            if not worker:
+                raise HTTPException(400, "Pracownik do potrącenia nie istnieje")
+            number = cx_query_one(
+                conn, "SELECT number FROM wz_documents WHERE id=%s", (wid,)
+            )["number"]
+            # Na pasku ma stać asortyment, nie numer dokumentu —
+            # pracownik czyta pasek, nie ewidencję WZ.
+            descr = deduction_description_from_lines(lines) or f"Zakup — {number}"
+            cx_execute(
+                conn,
+                """
+                INSERT INTO worker_deductions
+                    (id, worker_id, deduction_date, description, amount,
+                     source_type, source_id, status, created_at)
+                VALUES (%s,%s,%s,%s,%s,'wz',%s,'pending',%s)
+                """,
+                (cuid(), worker["id"], issued, descr,
+                 payroll_amount, wid, now_iso()))
 
     # Poza transakcją: zamówienie, z którego wszystko już wyjechało, samo
     # przechodzi na „zrealizowane". Sprawdzamy zamówienia ostemplowane na
