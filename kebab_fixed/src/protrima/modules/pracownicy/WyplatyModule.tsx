@@ -5,7 +5,8 @@ import { Pusto } from '../../ui/Pusto'
 import { SzkieletWierszy } from '../../ui/Szkielet'
 import { FlagIcon } from '../../ui/Glyphs'
 import { useNaZywo } from '@/hooks/useNaZywo'
-import { openDocument, zalogaApi, type DzienPlacy, type GrupaPracy, type OsobaPlacy, type PotraceniePlacy, type RozliczeniePlacy } from '@/lib/api'
+import { zalogaApi, type DzienPlacy, type GrupaPracy, type OsobaPlacy, type PotraceniePlacy, type RozliczeniePlacy } from '@/lib/api'
+import { drukujPdfZSerwera } from '@/lib/druk/pdfZSerwera'
 import { GRUPA, JM, STATUS, bezKonca, dataPl, doZaplaty, dodajDni, domyslny, ileOsob, dzienTyg, dzisIso, koniec, krotko, liczba, poczMies, policz, przeszkoda, zakresPl, zl, type Tryb, type Wybor, type Wynik } from './model'
 import { Grupy, Tydzien, tenTydzien } from './Tydzien'
 import { ZakupPracownika } from './ZakupPracownika'
@@ -62,7 +63,7 @@ export function WyplatyModule({ active, setCtx, setCmds }: Props) {
   const tygTrwa = do_ >= dzisIso()
 
   const drukuj = useCallback(async (ids: string[]) => {
-    try { await openDocument(zalogaApi.paskiPdfUrl(ids), 'Paski.pdf') }
+    try { await drukujPdfZSerwera({ url: zalogaApi.paskiPdfUrl(ids), nazwa: 'Paski.pdf', tytul: 'Paski wypłat', rodzaj: 'paski-wyplat' }) }
     catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się przygotować pasków', detail: tekstBledu(e, '') }) }
   }, [app])
   const klucz = doRozl.map(x => x.o.id).join(), paski = rozliczone.map(r => r.id).join()

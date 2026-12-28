@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { useApp, Dialog } from '../../shell/context'
-import { openDocument, rozliczeniaPdf, zapiszDokumentPdf } from '@/lib/api'
+import { rozliczeniaPdf, zapiszDokumentPdf } from '@/lib/api'
+import { drukujPdfZSerwera } from '@/lib/druk/pdfZSerwera'
 import { folderPliku } from '@/lib/druk/zapis'
 import { dataPl } from '@/features/rozliczenia/druk'
 import { dzisIso, poprzedniMiesiac, zakresObrotu, type Karta } from './model'
@@ -15,7 +16,7 @@ const OKRESY_DRUKU = [['miesiac', 'Ten miesiąc'], ['poprzedni', 'Poprzedni mies
 /**
  * Drukuj saldo: „Zestawienie należności” na dzień (do wysłania klientowi)
  * albo „Historia rozliczeń” za okres (jak wyciąg — do wyjaśniania „już
- * zapłaciłem”). PDF renderuje serwer; podgląd otwiera go w czytniku. Fokus na
+ * zapłaciłem”). PDF renderuje serwer, drukuje okno druku PROTRIMY. Fokus na
  * „Podgląd / drukuj” — dzisiejsze zestawienie to: okno → Enter.
  */
 export function DrukSaldaDialog({ karta, onClose }: { karta: Karta; onClose: () => void; onZapisano?: () => void }) {
@@ -44,14 +45,15 @@ export function DrukSaldaDialog({ karta, onClose }: { karta: Karta; onClose: () 
     setKtory(jak)
     void zapis.zapisz(async () => {
       if (jak === 'podglad') {
-        await openDocument(wydruk.url, wydruk.nazwa)
-        app.toast({ kind: 'ok', title: `${wydruk.tytul} — PDF gotowy`, detail: `${k.nazwa} · ${wydruk.opis}` })
+        // Okno druku PROTRIMY ma swój podgląd i „Zapisz PDF”, więc to okno ustępuje mu miejsca (właściciel 28.12.2026).
+        const jakPoszlo = await drukujPdfZSerwera({ ...wydruk, rodzaj: 'rozrachunki', tytul: wydruk.nazwa.replace(/\.pdf$/, ''), przedOknem: onClose })
+        if (jakPoszlo === 'plik') app.toast({ kind: 'ok', title: `${wydruk.tytul} — PDF gotowy`, detail: `${k.nazwa} · ${wydruk.opis}` })
       } else {
         // Zapis od razu do Pobranych, bez okna druku (20.11.2026).
         const z = await zapiszDokumentPdf(wydruk.url, wydruk.nazwa)
         app.toast({ kind: 'ok', title: `${wydruk.tytul} — zapisano PDF`, detail: z.sciezka ? `${folderPliku(z.sciezka)}: ${z.sciezka.slice(folderPliku(z.sciezka).length + 1)}` : `${k.nazwa} · ${wydruk.opis}` })
       }
-      // Po podglądzie okno zostaje — można jeszcze zapisać PDF do maila; po zapisie PDF robota skończona.
+      // Gdy PDF otworzył się w programie systemowym, okno zostaje — można jeszcze zapisać PDF do maila; po zapisie PDF robota skończona.
       if (jak === 'pdf') onClose()
     })
   }

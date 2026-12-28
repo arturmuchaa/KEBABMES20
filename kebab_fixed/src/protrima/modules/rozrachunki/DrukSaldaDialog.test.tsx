@@ -7,7 +7,10 @@ import { SUROWA_KARTA } from './daneTestowe.fixture'
 import { mapujKarte } from './model'
 
 /** Drukuj saldo — zestawienie na dzień albo historia za okres; PDF z serwera (rozliczeniaPdf). */
-const dok = vi.hoisted(() => ({ openDocument: vi.fn(), zapiszDokumentPdf: vi.fn() }))
+const dok = vi.hoisted(() => ({ openDocument: vi.fn(), zapiszDokumentPdf: vi.fn(), fetchBlob: vi.fn() }))
+const druk = vi.hoisted(() => ({ dostepny: vi.fn(async () => false), drukuj: vi.fn() }))
+vi.mock('@/lib/print', () => ({ drukuj: druk.drukuj }))
+vi.mock('@/lib/druk/natywny', () => ({ natywny: { dostepny: druk.dostepny } }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), ...dok }))
 import { DrukSaldaDialog } from './DrukSaldaDialog'
 
@@ -44,6 +47,16 @@ describe('Rozrachunki — drukuj saldo', () => {
     fireEvent.click(przycisk('Zapisz PDF'))
     await waitFor(() => expect(dok.zapiszDokumentPdf).toHaveBeenCalledWith(url, nazwa))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('PROTRIMA na Windows: „Podgląd / drukuj” otwiera okno druku, a okno salda ustępuje mu miejsca', async () => {
+    druk.dostepny.mockResolvedValueOnce(true)
+    dok.fetchBlob.mockResolvedValue({ arrayBuffer: async () => new TextEncoder().encode('%PDF').buffer })
+    mount()
+    fireEvent.click(przycisk('Podgląd / drukuj'))
+    await waitFor(() => expect(druk.drukuj).toHaveBeenCalledWith(expect.objectContaining({ rodzaj: 'rozrachunki', tytul: 'Saldo RONDO GRILL 2026-11-09' })))
+    expect(onClose).toHaveBeenCalled()
+    expect(dok.openDocument).not.toHaveBeenCalled()
   })
 
   it('historia za poprzedni miesiąc → „Zapisz PDF” z od–do całego października', async () => {

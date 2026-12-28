@@ -182,9 +182,12 @@
 .nav-scroll > * + * { margin-top: 2px; }
 .nav-item .nav-strz { color: var(--ink-4); transition: transform .12s; }
 .nav-dzial.otw .nav-strz { transform: rotate(180deg); }
-.nav-item.tu { font-weight: 600; }
+/* Działy mocne, ekrany w środku lżejsze i mniejsze: od razu widać, co jest czym (właściciel 28.12.2026: „wszystko się zlewa”). */
+.nav-scroll > .nav-item, .nav-dzial > .nav-item { font-weight: 600; }
 .nav-pod { margin: 1px 0 8px 18px; padding-left: 9px; border-left: 1px solid var(--line); }
-.nav-pod .nav-item { height: 31px; }
+.nav-pod .nav-item { height: 30px; font-size: var(--fs-sm); font-weight: 400; color: var(--ink-2); }
+.nav-pod .nav-item[aria-current="page"] { font-weight: 500; color: var(--accent-ink); }
+.nav-pod .nav-item.ext { color: var(--ink-3); }
 .nav-pod .nav-item[aria-current="page"]::before { left: -10px; top: 6px; bottom: 6px; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce) { .nav-item .nav-strz { transition: none; } }
 /* Moduł jeszcze w starym MES: spokojniejszy tekst i znak „na zewnątrz” — wiadomo, zanim się kliknie. */

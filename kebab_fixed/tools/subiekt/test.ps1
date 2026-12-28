@@ -36,7 +36,7 @@ class Okno { [bool]$Widoczne = $true }
 class Sub { [object]$Okno = [Okno]::new(); [void] Zakoncz() { $global:zakonczone++ } [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new(); [object]$TowaryManager = [TowMen]::new() }
 class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { $global:uruchomiono++; if ($global:startuje) { $global:proc = @($global:startuje) }; if ($global:wolny) { $global:przesun = 10 }; if ($global:zamykane -and $global:uruchomiono -eq 1) { $global:znika = 2 }; return [Sub]::new() } }
 function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
-function Start-Sleep { }
+function Start-Sleep { if ($global:poSpaniu) { & $global:poSpaniu } }
 $global:proc = @(); $global:procPo = @(500)
 $global:przesun = 0; $global:znika = 0
 function Get-Date { param($Format) $t = [datetime]::Now.AddMinutes($global:przesun); if ($Format) { return $t.ToString($Format) }; return $t }
@@ -146,15 +146,34 @@ function BiegTlo($z, $obiegi = 1, $rodzic = $PID) {
 $global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo $null 3
 Sprawdz 'w tle: bez zlecenia nie otwiera Subiekta' ($global:uruchomiono -eq 0)
 $global:proc = @(400); $global:startuje = $null; BiegTlo $null 3
-Sprawdz 'w tle: do otwartego Subiekta podlacza sie od razu i go nie zamyka' ($global:uruchomiono -eq 1 -and $global:zakonczone -eq 0)
+Sprawdz 'w tle: biuro ma otwartego Subiekta, start PROTRIMY nie otwiera kolejnego' ($global:uruchomiono -eq 0 -and $global:zakonczone -eq 0)
 $global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo (Zlecenie @{}) 2
 Sprawdz 'w tle: zlecenie samo otwiera Subiekta i faktura powstaje' ($global:uruchomiono -eq 1 -and $global:zapisane.Count -eq 1 -and $global:odebrane[0].uri -match 'z1/wynik' -and $global:zakonczone -eq 1)
-$global:proc = @(400); $global:startuje = $null; $global:zamykane = $true; BiegTlo (Zlecenie @{}) 2; $global:zamykane = $false
-Sprawdz 'w tle: biuro zamknelo Subiekta, zlecenie otwiera go na nowo' ($global:uruchomiono -eq 2 -and $global:zapisane.Count -eq 1)
+$global:proc = @(); $global:krok = 0; $global:poSpaniu = { $global:krok++; if ($global:krok -eq 1) { $global:proc = @(); $global:startuje = 600; $global:kolejka = Zlecenie @{ id = 'z2' } } }
+BiegTlo (Zlecenie @{}) 2; $global:poSpaniu = $null
+Sprawdz 'w tle: biuro zamknelo Subiekta, zlecenie otwiera go na nowo' ($global:uruchomiono -eq 2 -and $global:zapisane.Count -eq 2)
 $global:proc = @(); $global:startuje = 500; $global:wolny = $true; BiegTlo (Zlecenie @{}) 1; $global:wolny = $false
 Sprawdz 'w tle: zbyt dlugie logowanie = faktura nie powstaje' ($global:zapisane.Count -eq 0 -and $global:odebrane[0].uri -match 'z1/blad' -and -not $global:odebrane[0].c.mogla_powstac)
 $global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo (Zlecenie @{}) 5 999999
 Sprawdz 'w tle: PROTRIMA zamknieta = program konczy prace i nie bierze zlecen' ($global:zapisane.Count -eq 0 -and $global:kolejka)
+# PROTRIMA zamknieta po fakturze i otwarta ponownie: ten sam zalogowany Subiekt, bez nowego logowania.
+function Protrima { Start-Process sleep 300 -PassThru }
+function Zamknij-Protrime($p) { $p.Kill(); $p.WaitForExit() }
+$spanie = {
+  $global:krok++
+  if ($global:krok -eq 1) { Zamknij-Protrime $global:p1 }
+  if ($global:krok -eq 3) { $global:zakonczonePrzed = $global:zakonczone; $global:p2 = Protrima; Set-Content "$global:prac/rodzic.txt" $global:p2.Id; if ($global:nowaWersja) { Add-Content "$global:prac/faktury.ps1" '# nowa' } else { $global:kolejka = Zlecenie @{ id = 'z2' } } } }
+$program = Get-Content "$global:prac/faktury.ps1" -Raw
+foreach ($nowa in $false, $true) {
+  $global:proc = @(); $global:startuje = 500; $global:krok = 0; $global:nowaWersja = $nowa; $global:p1 = Protrima; $global:poSpaniu = $spanie
+  BiegTlo (Zlecenie @{}) 4 $global:p1.Id; $global:poSpaniu = $null; Zamknij-Protrime $global:p2
+  if ($nowa) { Sprawdz 'w tle: po aktualizacji stary program oddaje miejsce i zamyka Subiekta' ($global:uruchomiono -eq 1 -and $global:zapisane.Count -eq 1 -and $global:zakonczone -eq 1) }
+  else { Sprawdz 'w tle: ponowne otwarcie PROTRIMY = ta sama sesja Subiekta, druga faktura bez logowania' ($global:uruchomiono -eq 1 -and $global:zapisane.Count -eq 2 -and $global:zakonczonePrzed -eq 0 -and $global:zakonczone -eq 1) }
+}
+Set-Content "$global:prac/faktury.ps1" $program -NoNewline
+$global:proc = @(); $global:krok = 0; $global:p1 = Protrima; $global:poSpaniu = { $global:krok++; if ($global:krok -eq 1) { Zamknij-Protrime $global:p1 }; if ($global:krok -eq 3) { $global:przesun += 601 } }
+BiegTlo (Zlecenie @{}) 9 $global:p1.Id; $global:poSpaniu = $null; $global:przesun = 0
+Sprawdz 'w tle: nikt nie otworzyl PROTRIMY przez 10 godzin = Subiekt zamkniety' ($global:zapisane.Count -eq 1 -and $global:zakonczone -eq 1 -and $global:krok -lt 6)
 $global:startuje = $null; $global:proc = @(400); $global:procPo = @()
 $ust = Get-Content "$global:prac/ustawienia.json" -Raw; '{"adres":"https://przyklad.test/"}' | Set-Content "$global:prac/ustawienia.json"; BiegTlo $null 1
 Sprawdz 'w tle: bez kodu konczy sie, o nic nie pyta' ($global:ekran -match 'Brak kodu')
@@ -166,11 +185,11 @@ $global:zlyKod = $true; Bieg $null 3; Sprawdz 'zly kod: program prosi o nowy' (-
 $global:dobryKod = $null; $global:zlyKod = $false; $ust | Set-Content "$global:prac/ustawienia.json"
 $global:kartoteka = @{ 'DE999999999' = 'DE 999-999-999' }; $global:proc = @(400)
 $pyt = @([pscustomobject]@{ id = 'd1'; numery = @('FS 074/12/2026', 'FS 74/12/2026') }, [pscustomobject]@{ id = 'd2'; numery = @('FS 9/12/2026') })
-$global:pytania = $pyt; BiegTlo $null 2; $a, $b = $global:odebrane
+$global:startuje = 500; $global:proc = @(); $global:procPo = @(); $global:otworz = $true; $global:pytania = $pyt; BiegTlo $null 2; $a, $b = $global:odebrane
 Sprawdz 'kwota z Subiekta: kwota, waluta, NIP i termin' ($a.uri -match 'd1/kwota$' -and $a.c.jest -and $a.c.brutto -eq '2500.5' -and $a.c.waluta -eq 'EUR' -and $a.c.nip -match '999-999' -and $a.c.termin -eq '2026-12-29')
 Sprawdz 'kwota: faktury nie ma, nic nie wystawia i niczego nie zapisuje' ($b.uri -match 'd2/kwota$' -and -not $b.c.jest -and $global:zapisane.Count -eq 0)
 Sprawdz 'mowi PROTRIMIE, ze Subiekt jest otwarty' ($global:zglosil.kwoty -eq $true)
-$global:innyNumer = $true; $global:pytania = @($pyt[0]); BiegTlo $null 2; $global:innyNumer = $false
+$global:proc = @(); $global:otworz = $true; $global:innyNumer = $true; $global:pytania = @($pyt[0]); BiegTlo $null 2; $global:innyNumer = $false
 Sprawdz 'kwota: podobny numer to nie ten numer' ($global:odebrane.Count -eq 1 -and -not $global:odebrane[0].c.jest)
 $global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo $null 2
 Sprawdz 'bez prosby biura nie otwiera Subiekta po kwoty' ($global:uruchomiono -eq 0 -and $global:zglosil.kwoty -eq $false)

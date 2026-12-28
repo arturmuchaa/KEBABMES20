@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Printer, ShoppingBasket, Trash2 } from 'lucide-react'
 import { Dialog, useApp } from '../../shell/context'
 import { FlagIcon } from '../../ui/Glyphs'
-import { openDocument, wzApi, type CenyPracownicze, type OsobaPlacy } from '@/lib/api'
+import { wzApi, type CenyPracownicze, type OsobaPlacy } from '@/lib/api'
+import { drukujPdfZSerwera } from '@/lib/druk/pdfZSerwera'
 import { nazwaPliku } from '../wysylki/kurs'
 import { dzisIso, krotko, liczba, zl } from './model'
 
@@ -65,7 +66,7 @@ export function ZakupPracownika({ osoby, start, onClose, onZapis }: { osoby: Oso
       })
       app.toast({ kind: 'ok', title: `${wm.number}: ${osoba.nazwa}`, detail: `z wypłaty odejmie się ${zl(razem)}` })
       onZapis(); onClose()
-      if (druk) await openDocument(wzApi.pdfUrl(wm.id), nazwaPliku(osoba.nazwa, 'WM', wm.number)).catch(e => app.toast({ kind: 'warn', title: `${wm.number} jest zapisany, ale nie otworzył się wydruk`, detail: e instanceof Error ? e.message : '' }))
+      if (druk) await drukujPdfZSerwera({ url: wzApi.pdfUrl(wm.id), nazwa: nazwaPliku(osoba.nazwa, 'WM', wm.number), rodzaj: 'wm', dokumentId: wm.id }).catch(e => app.toast({ kind: 'warn', title: `${wm.number} jest zapisany, ale nie otworzył się wydruk`, detail: e instanceof Error ? e.message : '' }))
     } catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się zapisać'); lock.current = false; setBusy(false) }
   }
   return (

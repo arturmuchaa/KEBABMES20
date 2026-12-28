@@ -981,7 +981,13 @@ div.pstage { cursor: default; }
 .rr-wiek :is(th, td):first-child { text-align: left; }
 .rr-wiek tbody tr > * { border-top: 1px solid var(--line-soft); }
 .rr-wiek td.faint { font-weight: 400; }
-.rr-fvwz .seg { display: grid; grid-template-columns: repeat(3, auto); height: auto; width: 100%; }
+.rr-fvwz .seg { display: grid; grid-template-columns: auto auto auto; height: auto; width: 100%; }
+/* Panel ma 360 px: przyciski okresu ciaśniejsze, daty jedna obok drugiej z podpisem nad polem — nic nie wychodzi za ramkę. */
+.rr-fvwz .seg button { justify-content: center; min-width: 0; padding: 0 4px; font-size: var(--fs-sm); }
+.rr-fvwz .rr-okres { width: 100%; }
+.rr-fvwz .rr-zakres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.rr-fvwz .rr-okres-data { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
+.rr-fvwz .rr-okres-data .field { width: 100%; padding: 0 8px; font-size: var(--fs-sm); }
 .rr-fvwz .rr-panel-b { padding: 12px 14px 14px; gap: 10px; }
 .rr-podz-pas { display: flex; gap: 2px; height: 8px; margin-bottom: 8px; }
 .rr-podz-pas i { display: block; border-radius: 2px; }
@@ -1063,7 +1069,7 @@ div.pstage { cursor: default; }
 .rr-przel { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); cursor: pointer; user-select: none; }
 .rr-link { font: inherit; color: var(--accent-ink); text-decoration: underline; cursor: pointer; padding: 0; }
 /* Karta: po lewej pieniądze (dokumenty, historia konta), po prawej sprzedaż i notatki. */
-.rr-uklad { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.rr-uklad { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
 .rr-kol { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .rr-bezkw { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); color: var(--ink-2); }
 .rr-bezkw .rr-zsub { margin-top: 0; }

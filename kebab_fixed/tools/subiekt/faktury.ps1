@@ -434,17 +434,47 @@ function Uruchom-Subiekta {
         $script:wlasny = $sub
         try { $sub.Okno.Widoczne = $false } catch { }
     }
+    Zapisz-Dziennik $(if ($nowe.Count) { 'Otwarto wlasna, ukryta kopie Subiekta.' } else { 'Podlaczono do otwartego Subiekta.' })
     $baza = ''; try { $baza = [string]$gt.Baza } catch { }
     return @{ sub = $sub; podmiot = $baza; procesy = $(if ($nowe.Count) { $nowe } else { $po }) }
 }
 
 # --- Praca w tle (-Rodzic) ---
-function Rodzic-Zyje { try { return -not [Diagnostics.Process]::GetProcessById($Rodzic).HasExited } catch { return $false } }
+$plikRodzica = Join-Path $folder 'rodzic.txt'
+function Proces-Zyje([int]$nr) { try { return -not [Diagnostics.Process]::GetProcessById($nr).HasExited } catch { return $false } }
+function Rodzic-Zyje { return (Proces-Zyje $script:rodzicNr) }
+function Skrot-Programu { try { return (Get-FileHash (Join-Path $folder 'faktury.ps1')).Hash } catch { return '' } }
 
-# Po aktualizacji PROTRIMY poprzedni program moze jeszcze konczyc fakture - czekamy na niego.
-function Zajmij-Miejsce {
+# Pracuje jeden program naraz. Poprzedni moze konczyc fakture albo trzymac zalogowanego Subiekta:
+# zostawiamy mu numer nowej PROTRIMY (przejmie ja razem z zalogowanym Subiektem) i czekamy w zapasie.
+function Zajmij-Miejsce([int]$co = 2000) {
     $script:miejsce = [Threading.Mutex]::new($false, 'Local\PROTRIMA-Subiekt')
-    try { return $script:miejsce.WaitOne(180000) } catch { return $true }
+    $pierwszy = $true
+    while (Rodzic-Zyje) {
+        try { if ($script:miejsce.WaitOne($(if ($pierwszy) { 0 } else { $co }))) { return $true } } catch { return $true }
+        if ($pierwszy) { Set-Content $plikRodzica $script:rodzicNr; $pierwszy = $false }
+    }
+    return $false
+}
+
+# PROTRIMA zamknieta: zalogowanego Subiekta trzymamy do jej ponownego otwarcia, zeby biuro
+# nie logowalo sie od nowa. Po 10 godzinach, po aktualizacji albo bez Subiekta program sie konczy.
+function Czekaj-Na-Protrime($s) {
+    if (-not $script:wlasny -or -not (Subiekt-Zyje $s)) { return $false }
+    Zapisz-Dziennik 'PROTRIMA zamknieta, Subiekt zostaje zalogowany i czeka na nia.'
+    $od = Get-Date
+    while (((Get-Date) - $od).TotalHours -lt 10 -and (Subiekt-Zyje $s)) {
+        $nr = 0; try { $nr = [int](Get-Content $plikRodzica -Raw -ErrorAction Stop) } catch { }
+        if ($nr -and (Proces-Zyje $nr)) {
+            Remove-Item $plikRodzica -Force -ErrorAction SilentlyContinue
+            if ((Skrot-Programu) -ne $script:wersja) { return $false }
+            $script:rodzicNr = $nr
+            Zapisz-Dziennik 'PROTRIMA otwarta ponownie, Subiekt jest juz zalogowany.'
+            return $true
+        }
+        Start-Sleep -Seconds 1
+    }
+    return $false
 }
 
 function Subiekt-Zyje($s) {
@@ -538,9 +568,11 @@ function Praca {
     Zaufaj-Certyfikatowi $u.certyfikat $u.adres
     $s = $null
     if ($tlo) {
-        if (-not (Zajmij-Miejsce)) { throw 'Poprzedni program do faktur jeszcze pracuje' }
-        # Zamknietego Subiekta otworzy dopiero pierwsza faktura - rano nie wyskakuje okno logowania.
-        if (@(Procesy-Subiekta).Count) { try { $s = Uruchom-Subiekta } catch { Zapisz-Dziennik "Subiekt nie odpowiada: $($_.Exception.Message)" } }
+        $script:rodzicNr = $Rodzic; $script:wersja = Skrot-Programu; $script:wlasny = $null
+        if (-not (Zajmij-Miejsce)) { return }
+        $u = Wczytaj-Ustawienia
+        # Subiekta otwiera dopiero faktura albo prosba o kwoty, NIGDY sam start PROTRIMY: Sfera nie wchodzi
+        # w okno otwarte przez biuro, tylko otwiera druga kopie z logowaniem (wlasciciel 28.12.2026).
         Zapisz-Dziennik 'Program do faktur dziala w tle.'
     } else {
         $s = Uruchom-Subiekta
@@ -548,7 +580,10 @@ function Praca {
     }
     $cisza = $false; $obieg = 0
     while ($true) {
-        if ($tlo -and -not (Rodzic-Zyje)) { Zapisz-Dziennik 'PROTRIMA zamknieta, koncze prace.'; return }
+        if ($tlo -and -not (Rodzic-Zyje)) {
+            if (-not (Czekaj-Na-Protrime $s)) { Zapisz-Dziennik 'PROTRIMA zamknieta, koncze prace.'; return }
+            $u = Wczytaj-Ustawienia
+        }
         try {
             Wyslij-Zalegle $u
             $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; towary = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
