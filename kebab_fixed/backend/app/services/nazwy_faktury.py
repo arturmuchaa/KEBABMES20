@@ -12,6 +12,8 @@ NAZWY: Dict[str, Dict[str, str]] = {
     "kurczak": {"symbol": "KEBAB KURCZAK", "nazwa": "Kebab mrożony kurczak / Frozen kebab chicken"},
     # Udo z filetem (właściciel 24.12.2026); pełny angielski opis nie mieści się w 50 znakach.
     "kurczak-mix": {"symbol": "KEBAB KURCZAK MIX", "nazwa": "Kebab mrożony kurczak mix udo/filet / Chicken mix"},
+    # Sebzeli osobno od zwykłego kurczaka (właściciel 28.12.2026); pełny angielski opis ma 60 znaków.
+    "sebzeli": {"symbol": "KEBAB SEBZELI", "nazwa": "Kebab mrożony kurczak sebzeli / Chicken sebzeli"},
     # „Frozen kebab chicken-turkey” nie mieści się w 50 znakach nazwy towaru.
     "kurczak-indyk": {"symbol": "KEBAB KURCZAK-INDYK", "nazwa": "Kebab mrożony kurczak-indyk/Frozen chicken-turkey"},
     "indyk": {"symbol": "KEBAB INDYK", "nazwa": "Kebab mrożony indyk / Frozen kebab turkey"},
@@ -27,6 +29,8 @@ def nazwa_na_fakturze(nazwa_rodzaju: Any, skladniki: Any) -> Optional[Dict[str, 
     """Kurczak z indykiem, udo z filetem z kurczaka i dana-hindi (indyk z wołowiną) mają własne nazwy; poza tym mięso, którego jest najwięcej. None = nie wiadomo, nie zgadujemy."""
     if "yaprak" in str(nazwa_rodzaju or "").lower():
         return NAZWY["yaprak"]
+    if "sebzeli" in str(nazwa_rodzaju or "").lower():
+        return NAZWY["sebzeli"]
     if isinstance(skladniki, str):
         skladniki = json.loads(skladniki or "[]")
     udzial: Dict[str, float] = {}

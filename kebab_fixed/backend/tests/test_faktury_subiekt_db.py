@@ -175,6 +175,7 @@ def test_trasy_programu_wymagaja_kodu_a_biura_logowania(kurs):
 @pytest.mark.parametrize("rodzaj,sklad,symbol", [
     ("KEBAB MIX", [("Mięso z/s", 80), ("Filet z kurczaka", 20)], "KEBAB KURCZAK MIX"),
     ("KEBAB UDO", [("MIĘSO Z/S", 100)], "KEBAB KURCZAK"),
+    ("KEBAB SEBZELI", [("Mięso z/s", 100)], "KEBAB SEBZELI"),
     ("KEBAB FILET", [("Filet z kurczaka", 100)], "KEBAB KURCZAK"),
     ("KEBAB TAVUK HINDI", [("Mięso z/s", 90), ("Mięso z indyka", 10)], "KEBAB KURCZAK-INDYK"),
     ("KEBAB HINDI-DANA", [("Mięso z indyka", 95), ("Filet z mostka wołowego", 5)], "KEBAB DANA-HINDI"),
