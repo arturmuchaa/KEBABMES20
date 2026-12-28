@@ -119,7 +119,9 @@ describe('mroźnia — ważenie pełnego kartonu', () => {
     fireEvent.click(screen.getByRole('button', { name: /Zatwierdź/ }))
     await screen.findByRole('dialog', { name: /Rzut mroźni · 63 stałe miejsca/ })
     expect((screen.getByPlaceholderText('Skanuj kartkę palety…') as HTMLInputElement).disabled).toBe(true)
-    fireEvent.click(await screen.findByRole('button', { name: 'A1 · wolne' }))
+    // Miejsca są zablokowane, dopóki rzut się wczytuje: klik za wcześnie nic nie wybiera.
+    await waitFor(() => expect((screen.getByRole('button', { name: 'A1 · wolne' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'A1 · wolne' }))
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz miejsce' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(s.wazenia).toEqual([{ code: PELNY.code, palletTypeId: 'euro', grossKg: 780, mode: 'auto' }])
