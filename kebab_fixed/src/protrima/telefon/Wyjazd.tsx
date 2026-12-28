@@ -97,5 +97,5 @@ function Odbiorca({ p, d, zmien, kursId, przed, faktury, vat, zablokowane, zwin 
 
 function Gotowe({ p, onOtworz, onZmiana }: { onZmiana: () => void; p: PozycjaKursu; onOtworz: (d: PapierKursu) => void }) {
   return <section className="t-p" aria-label={`Dokumenty ${p.client_name ?? ''}`}><h2>{p.client_name}<small>{kg(p.kg_zaladowane)}</small></h2>
-    <Paczka papiery={papieryPozycji(p)} nazwa={`${p.client_name ?? ''} ${p.order_no ?? ''}`} onOtworz={onOtworz} onZmiana={onZmiana} /></section>
+    <Paczka papiery={papieryPozycji(p)} nazwa={p.client_name ?? ''} onOtworz={onOtworz} onZmiana={onZmiana} /></section>
 }

@@ -224,6 +224,9 @@ def from_order(body: dict):
 @router.get("/{wz_id}")
 def get(wz_id: str):
     doc = svc.get_wz(wz_id)
+    # Zakup pracownika schodzi z wypłaty — na wydruku nie ma ramki „do zapłaty gotówką”.
+    doc["z_wyplaty"] = bool(query_one(
+        "SELECT 1 FROM worker_deductions WHERE source_type='wz' AND source_id=%s AND status<>'cancelled'", (wz_id,)))
     if doc.get("split_scope") == "wz_klienta":
         # Zapamiętane ceny klienta — podpowiedź w oknie cen (komputer i telefon).
         o = query_one("SELECT client_id FROM client_orders WHERE id=%s", (doc.get("source_id"),)) or {}

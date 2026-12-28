@@ -10,7 +10,15 @@ import { wyslijPliki } from './PodgladPdf'
 
 /** Wewnętrzny WM nie idzie do klienta, chyba że ktoś go sam zaznaczy. */
 export const domyslnie = (d: PapierKursu) => !d.etykieta.startsWith('WM')
-const nazwaPliku = (t: string) => `${t.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'dokumenty'}.pdf`
+const MAKS_NAZWA = 120
+/** Kilka papierów w jednym PDF: „POLAT WZ 50-12-26, HDI 120-12-26.pdf”; przy długiej liście „POLAT 9 dokumentów.pdf”. */
+export function nazwaPaczki(klient: string, d: PapierKursu[]): string {
+  if (d.length === 1) return d[0].plik
+  const k = klient.replace(/[\\/:*?"<>|\s]+/g, ' ').trim(), nazwy = d.map(x => x.plik.replace(/\.pdf$/i, ''))
+  const wspolny = !!k && nazwy.every(n => n.startsWith(`${k} `))
+  const pelna = wspolny ? `${k} ${nazwy.map(n => n.slice(k.length + 1)).join(', ')}` : nazwy.join(', ')
+  return `${pelna.length <= MAKS_NAZWA ? pelna : `${k} ${ile(d.length, 'dokument', 'dokumenty', 'dokumentów')}`.trim()}.pdf`
+}
 
 /** Paczka do wysłania: ptaszek przy każdym dokumencie, jeden PDF albo osobne pliki. Dotknięcie nazwy otwiera podgląd. */
 export function Paczka({ papiery, nazwa, onOtworz, onZmiana }: { /** Po zapisaniu cen: wczytaj dokumenty od nowa. */ onZmiana: (key: string) => void; papiery: PapierKursu[]; nazwa: string; onOtworz: (d: PapierKursu) => void }) {
@@ -28,7 +36,7 @@ export function Paczka({ papiery, nazwa, onOtworz, onZmiana }: { /** Po zapisani
     const raz = wybrane.map(d => ({ ...d, kopie: 1 }))
     try {
       if (osobno) { const out: File[] = []; for (const d of raz) { out.push(new File([await fetchBlob(d.url)], d.plik, { type: 'application/pdf' })); setN(out.length) } setPliki(out) }
-      else setPliki([new File([await polaczPdf(raz, setN)], nazwaPliku(nazwa), { type: 'application/pdf' })])
+      else setPliki([new File([await polaczPdf(raz, setN)], nazwaPaczki(nazwa, wybrane), { type: 'application/pdf' })])
     } catch (e) { setBlad(e instanceof Error ? e.message : 'Nie udało się przygotować PDF') } finally { setN(null) }
   }
   const zajete = n !== null

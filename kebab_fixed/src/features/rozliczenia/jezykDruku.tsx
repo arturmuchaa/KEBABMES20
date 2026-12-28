@@ -146,6 +146,7 @@ export const TEKSTY = {
   d_ta_wz: w('Bieżąca WZ', 'Aktueller Lieferschein', 'Current delivery note', 'Aktuálny dodací list', 'Aktuální dodací list', 'Trenutna dobavnica', 'Bon de livraison actuel'),
   d_zalegle_wz: w('Zaległe WZ', 'Offene Lieferscheine', 'Earlier unpaid delivery notes', 'Neuhradené dodacie listy', 'Neuhrazené dodací listy', 'Neplačane dobavnice', 'Bons de livraison impayés'),
   d_razem_gotowka: w('Razem do zapłaty gotówką', 'Gesamt bar zu zahlen', 'Total due in cash', 'Spolu na úhradu v hotovosti', 'Celkem k úhradě hotově', 'Skupaj za plačilo v gotovini', 'Total à payer en espèces'),
+  d_gotowka_za_wz: w('Do zapłaty gotówką za tę WZ', 'Bar zu zahlen für diesen Lieferschein', 'Due in cash for this delivery note', 'Na úhradu v hotovosti za tento dodací list', 'K úhradě hotově za tento dodací list', 'Za plačilo v gotovini za to dobavnico', 'À payer en espèces pour ce bon de livraison'),
   d_zalegle_fv: w('Zaległe faktury, płatne przelewem', 'Überfällige Rechnungen, per Überweisung', 'Overdue invoices, payable by bank transfer', 'Faktúry po splatnosti, úhrada prevodom', 'Faktury po splatnosti, úhrada převodem', 'Zapadli računi, plačilo z nakazilom', 'Factures échues, à régler par virement'),
   d_rachunek: w('Rachunek', 'Konto', 'Account', 'Účet', 'Účet', 'Račun', 'Compte'),
   // ── historia rozliczeń ──

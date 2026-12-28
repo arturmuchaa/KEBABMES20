@@ -4,6 +4,8 @@ import { useApi } from '@/hooks/useApi'
 import { hdiApi, sledzenieApi, wzApi, type SledzenieTrafienie, type SledzenieWynik } from '@/lib/api'
 import { kg, num } from '../data/model'
 import { dataPl } from '../modules/opakowania/model'
+import { useClientNames } from '@/lib/clientNames'
+import { nazwaPliku } from '../modules/wysylki/kurs'
 import { PodgladPdf } from './PodgladPdf'
 
 /** Skąd jest mięso i do kogo pojechało: to samo śledzenie co w biurze, na czas kontroli albo telefonu od klienta. */
@@ -22,7 +24,7 @@ export function Sledzenie() {
 
 function Wynik({ t }: { t: SledzenieTrafienie }) {
   const res = useApi<SledzenieWynik>(() => sledzenieApi.wynik(t.typ, t.klucz)), w = res.data
-  const [otwarty, setOtwarty] = useState<Papier | null>(null)
+  const [otwarty, setOtwarty] = useState<{ d: Papier; klient: string } | null>(null), klientNa = useClientNames()
   if (!w) return <p className="t-czeka">{res.error ? 'Nie udało się prześledzić partii' : 'Sprawdzam drogę partii…'}</p>
   const b = w.doPrzodu.bilans
   return <>
@@ -33,10 +35,10 @@ function Wynik({ t }: { t: SledzenieTrafienie }) {
     <section className="t-p" aria-label="Do kogo pojechało"><h2>Do kogo pojechało</h2>{!w.doPrzodu.klienci.length ? <p className="t-czeka">Jeszcze do nikogo</p> : w.doPrzodu.klienci.map((k, i) => <div key={k.clientId ?? i} className="t-odb">
       <div className="t-w"><span><b>{k.name}</b>{k.bezHdi && <small><em>bez HDI</em></small>}</span>
         <span className="r"><b>{num(k.szt)} szt.</b><small>{kg(k.kg)}</small></span>{k.phone && <a className="t-ikona" href={`tel:${k.phone.replace(/[^\d+]/g, '')}`} aria-label={`Zadzwoń, ${k.name}`}><Phone size={18} aria-hidden="true" /></a>}</div>
-      {(k.papiery ?? []).map(d => <button type="button" key={d.rodzaj + d.id} className="t-w t-dok-odb" aria-label={`Otwórz ${nazwaPapieru(d)}`} onClick={() => setOtwarty(d)}>
+      {(k.papiery ?? []).map(d => <button type="button" key={d.rodzaj + d.id} className="t-w t-dok-odb" aria-label={`Otwórz ${nazwaPapieru(d)}`} onClick={() => setOtwarty({ d, klient: klientNa(k.name) })}>
         <span><b>{nazwaPapieru(d)}</b><small>{[RODZAJ(d), d.data && dataPl(d.data)].filter(Boolean).join(', ')}</small></span><ChevronRight size={16} aria-hidden="true" /></button>)}</div>)}</section>
-    {otwarty && <PodgladPdf tytul={nazwaPapieru(otwarty)} url={otwarty.rodzaj === 'hdi' ? hdiApi.pdfUrl(otwarty.id) : wzApi.pdfUrl(otwarty.id)}
-      plik={`${nazwaPapieru(otwarty).replace(/[^\p{L}\p{N}]+/gu, '_')}.pdf`} onClose={() => setOtwarty(null)} />}
+    {otwarty && <PodgladPdf tytul={nazwaPapieru(otwarty.d)} url={otwarty.d.rodzaj === 'hdi' ? hdiApi.pdfUrl(otwarty.d.id) : wzApi.pdfUrl(otwarty.d.id)}
+      plik={nazwaPliku(otwarty.klient, otwarty.d.rodzaj === 'hdi' ? 'HDI' : otwarty.d.numer.startsWith('WM') ? 'WM' : 'WZ', otwarty.d.numer)} onClose={() => setOtwarty(null)} />}
   </>
 }
 

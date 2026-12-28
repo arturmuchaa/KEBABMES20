@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { OdcinekWz, useSaldoWz } from '@/features/rozliczenia/OdcinekWz'
+import { OdcinekWz, RamkaTejWz, useSaldoWz } from '@/features/rozliczenia/OdcinekWz'
 import { DRUK, KROJ_DRUKU, NaglowekDruku } from '@/features/rozliczenia/NaglowekDruku'
 import { Dw, jezykKlienta, obcy, pl, type Klucz } from '@/features/rozliczenia/jezykDruku'
 import { dataPl } from '@/features/rozliczenia/druk'
@@ -40,6 +40,8 @@ export type WzDocData = {
    *  o zaległości kontrahenta. Nieobecny na szkicu (dokument jeszcze
    *  nie istnieje), więc blok się wtedy nie rysuje. */
   id?: string
+  /** Zakup pracownika potrącany z wypłaty — nie płaci gotówką. */
+  z_wyplaty?: boolean
   /** Tylko WM: numer zamówienia i auto (wzór 1, właściciel 25.12.2026). */
   order_no?: string | null
   vehicle_plate?: string | null
@@ -251,7 +253,8 @@ export function WzDocumentView({ doc: dane, draft, bezCen }: { doc: WzDocData; d
 
         <TabelaHdi lines={doc.lines} />
       </div>
-      {saldo && <OdcinekWz z={saldo} j={j} />}
+      {saldo ? <OdcinekWz z={saldo} j={j} />
+        : saldo === null && doc.valued && !wm && !draft && doc.id && !doc.z_wyplaty && <RamkaTejWz n={pokazVat ? vat.brutto : totalValue} waluta={isEur ? 'EUR' : 'PLN'} j={j} />}
         {/* ── Miejsce na pieczątkę i podpis (właściciel 14.11.2026: więcej miejsca;
             25.12.2026: na samym dole, pod kwotami) ── */}
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${wm ? 3 : 2}, 1fr)`, gap: wm ? '9mm' : '10mm', padding: '0 40px 20px', breakInside: 'avoid', fontSize: '7.9pt' }}>

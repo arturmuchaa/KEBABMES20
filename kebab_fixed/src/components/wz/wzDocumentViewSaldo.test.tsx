@@ -7,7 +7,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 
 vi.mock('@/features/rozliczenia/OdcinekWz', () => ({
-  useSaldoWz: (id: string | null) => (id ? { id, klient: { nazwa: 'ODBIORCA', nip: '', adres: '' }, wz: { pozycje: [{ termin: '2026-11-16', ten_dokument: true }] } } : null),
+  useSaldoWz: (id: string | null) => (id === 'czeka' ? undefined : id && id !== 'bez' ? { id, klient: { nazwa: 'ODBIORCA', nip: '', adres: '' }, wz: { pozycje: [{ termin: '2026-11-16', ten_dokument: true }] } } : null),
+  RamkaTejWz: ({ n, waluta }: { n: number; waluta: string }) => <div data-testid="ramka-tej-wz">{n} {waluta}</div>,
   OdcinekWz: ({ z }: { z: { id: string } }) => <div data-testid="blok-salda-wz">{z.id}</div>,
 }))
 
@@ -51,6 +52,14 @@ describe('WzDocumentView — tabelka salda', () => {
       { ...l, name: 'KEBAB A 15kg', kg_per_unit: 15, batch_no: '031226 951' }, { ...l, name: 'KEBAB A 30kg', kg_per_unit: 30, batch_no: '041226 952' }] }} />)
     expect(container.textContent).toContain('031226 951')
     expect(container.textContent).toContain('041226 952')
+  })
+
+  it('klient bez salda otwarcia: kwota tej WZ i tak w ramce; bez cen, na WM, szkicu i przed odpowiedzią — nie', () => {
+    const d = { ...DOC, id: 'bez', valued: true, currency: 'EUR', total_value: 9671.25 }
+    render(<WzDocumentView doc={d} />)
+    expect(screen.getByTestId('ramka-tej-wz').textContent).toBe('9671.25 EUR'); cleanup()
+    render(<><WzDocumentView doc={{ ...d, valued: false }} /><WzDocumentView doc={{ ...d, doc_series: 'WM' }} /><WzDocumentView doc={d} draft /><WzDocumentView doc={d} bezCen /><WzDocumentView doc={{ ...d, id: 'czeka' }} /><WzDocumentView doc={{ ...d, z_wyplaty: true }} /><WzDocumentView doc={{ ...d, id: 'w1' }} /></>)
+    expect(screen.queryByTestId('ramka-tej-wz')).toBeNull()
   })
 
   it('szkic nie dostaje odcinka', () => {

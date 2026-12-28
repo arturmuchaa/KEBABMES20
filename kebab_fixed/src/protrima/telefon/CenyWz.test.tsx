@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({ byId: vi.fn(), updatePrices: vi.fn(), eurRate: vi.
 vi.mock('@/lib/api', async orig => ({ ...(await orig() as object), wzApi: { byId: m.byId, updatePrices: m.updatePrices, pdfUrl: (x: string) => x }, fxApi: { eurRate: m.eurRate } }))
 vi.mock('@/features/auth/AuthContext', () => ({ useAuth: () => ({ user: m.user }) }))
 import { AppCtx, type AppApi } from '../shell/context'
-import { Paczka } from './Paczka'
+import { nazwaPaczki, Paczka } from './Paczka'
 
 const zmiana = vi.fn()
 const pokaz = (bezCen: boolean) => render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><Paczka nazwa="BAR" onOtworz={() => {}} onZmiana={zmiana}
@@ -32,4 +32,11 @@ it('ceny na wystawionym WZ z telefonu: podpowiedź klienta, kurs NBP, brakująca
 it('wycenione WZ można poprawić; konto tylko do podglądu nie widzi cen', () => {
   pokaz(false); expect(screen.getByRole('button', { name: 'Popraw ceny, WZ/1/12/26' })).toBeTruthy(); cleanup()
   m.user = { role: 'podglad' }; pokaz(true); expect(screen.queryByRole('button', { name: /ceny/i })).toBeNull()
+})
+it('nazwa jednego PDF z kilku papierów: skrót klienta, rodzaje i numery', () => {
+  const p = (plik: string) => ({ key: plik, etykieta: '', numer: '', url: '', plik })
+  expect(nazwaPaczki('BAR', [p('BAR WZ 1-12-26.pdf'), p('BAR HDI 5-12-26.pdf')])).toBe('BAR WZ 1-12-26, HDI 5-12-26.pdf')
+  expect(nazwaPaczki('BAR', [p('BAR WZ 1-12-26.pdf')])).toBe('BAR WZ 1-12-26.pdf')
+  expect(nazwaPaczki('', [p('BAR WZ 1-12-26.pdf'), p('SMAK WZ 2-12-26.pdf')])).toBe('BAR WZ 1-12-26, SMAK WZ 2-12-26.pdf')
+  expect(nazwaPaczki('BAR', Array.from({ length: 9 }, (_, i) => p(`BAR HDI do faktury ${i}-12-26.pdf`)))).toBe('BAR 9 dokumentów.pdf')
 })

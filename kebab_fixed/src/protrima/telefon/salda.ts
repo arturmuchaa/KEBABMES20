@@ -12,10 +12,10 @@ export function listaSald(l: Kontrahent[], kto: KtoSaldo, szukaj: string): Kontr
     .sort((a, b) => (b.poTerminie > 0.004 ? b.najstarszaDni : 0) - (a.poTerminie > 0.004 ? a.najstarszaDni : 0) || dalej(a) - dalej(b) || a.nazwa.localeCompare(b.nazwa, 'pl'))
 }
 
-/** `Saldo FIRMA SP. Z O.O. 24.12.2026.pdf`: klient od razu widzi, czyje to saldo i z którego dnia. */
-export const plikSalda = (nazwa: string, dzien: string) => `Saldo ${nazwa.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'klienta'} ${dataPl(dzien)}.pdf`
+/** `POLAT Saldo 24.12.2026.pdf`: jak przy WZ i HDI najpierw klient, potem co to i z którego dnia. */
+export const plikSalda = (nazwa: string, dzien: string) => `${nazwa.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'Klient'} Saldo ${dataPl(dzien)}.pdf`
 
-export const plikHistorii = (nazwa: string, od: string, do_: string) => plikSalda(nazwa, do_).replace(/^Saldo /, 'Rozliczenia ').replace(/ [\d.]+\.pdf$/, ` ${dataPl(od)}-${dataPl(do_)}.pdf`)
+export const plikHistorii = (nazwa: string, od: string, do_: string) => plikSalda(nazwa, do_).replace(/ Saldo [\d.]+\.pdf$/, ` Rozliczenia ${dataPl(od)}-${dataPl(do_)}.pdf`)
 
 /** Dwóch klientów o tej samej nazwie nie może nadpisać sobie pliku. */
 export function nazwyPlikow(klienci: { id: string; nazwa: string }[], dzien: string): Map<string, string> {

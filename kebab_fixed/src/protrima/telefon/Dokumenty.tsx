@@ -34,7 +34,7 @@ export function Dokumenty() {
     <Lista key={`${r}${wersja}`} klientNa={klientNa} r={r} wybrane={new Set(paczka.map(x => x.d.key))} przelacz={przelacz} onOtworz={setOtwarty} />
     {paczka.length > 0 && <div className="t-koszyk"><button type="button" className="btn" onClick={() => setPaczka([])}>Odznacz</button><button type="button" className="btn primary" onClick={() => setOkno(true)}>Paczka: {ile(paczka.length, 'dokument', 'dokumenty', 'dokumentów')}</button></div>}
     {okno && <Dialog title="Paczka dokumentów" onClose={() => setOkno(false)}>{klienci.size > 1 && <p className="note warn">W paczce są dokumenty różnych klientów: {[...klienci].join(', ')}</p>}
-      <div className="t-paczka"><Paczka papiery={paczka.map(x => x.d)} nazwa={klienci.size === 1 ? [...klienci][0] : 'dokumenty'} onOtworz={setOtwarty} onZmiana={poCenach} /></div></Dialog>}
+      <div className="t-paczka"><Paczka papiery={paczka.map(x => x.d)} nazwa={klienci.size === 1 ? [...klienci][0] : ''} onOtworz={setOtwarty} onZmiana={poCenach} /></div></Dialog>}
     {otwarty && <PodgladPdf tytul={`${otwarty.etykieta} ${otwarty.numer}`} url={otwarty.url} plik={otwarty.plik} onClose={() => setOtwarty(null)} />}
   </>
 }

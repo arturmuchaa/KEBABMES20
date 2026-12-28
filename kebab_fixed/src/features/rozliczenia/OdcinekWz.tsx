@@ -14,11 +14,12 @@ import { numerRachunku } from './KontoDoWplat'
 /** Saldo do wydruku tej WZ. Odcinek jest dodatkiem do dokumentu, nie warunkiem:
  *  gdy backend nie ma zestawienia (WM, WZ bez kontrahenta, sprzed startu → 404)
  *  albo zapytanie padnie, WZ drukuje się bez niego. */
-export function useSaldoWz(wzId: string | null): Zestawienie | null {
-  const [z, setZ] = useState<Zestawienie | null>(null)
+export function useSaldoWz(wzId: string | null): Zestawienie | null | undefined {
+  // undefined = jeszcze pyta; null = saldo się nie drukuje (wtedy zostaje sama kwota tej WZ).
+  const [z, setZ] = useState<Zestawienie | null | undefined>(wzId ? undefined : null)
   useEffect(() => {
     let porzucone = false
-    setZ(null)
+    setZ(wzId ? undefined : null)
     if (!wzId) return
     rozliczeniaApi.naWz(wzId)
       .then(w => { if (!porzucone) setZ(w) })
@@ -60,6 +61,24 @@ function Lista({ pozycje, waluta, j }: { pozycje: PozycjaZestawienia[]; waluta: 
   )
 }
 
+const odcinek: CSSProperties = { borderTop: `0.75pt solid ${DRUK.liniaMocna}`, background: '#f4f5f7', padding: '18px 40px 22px', color: DRUK.tusz, fontSize: '7.65pt', lineHeight: 1.4 }
+const panel: CSSProperties = { background: '#fff', border: `1.1pt solid ${DRUK.liniaMocna}`, padding: '12px 15px', alignSelf: 'start' }
+
+function DuzaKwota({ k, n, waluta, j }: { k: Klucz; n: number; waluta: string; j: Jezyk }) {
+  return <>
+    <div style={{ fontSize: '9pt', fontWeight: 600 }}><Dw k={k} j={j} pod /></div>
+    <div style={{ ...LICZBOWA, fontSize: '21pt', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{kwota(n, waluta)}</div>
+  </>
+}
+
+/** Klient bez salda otwarcia: zaległości nie znamy, ale kwota tej WZ ma być
+ *  w ramce zawsze (właściciel 28.12.2026) — podpis mówi, że to tylko ta WZ. */
+export function RamkaTejWz({ n, waluta, j }: { n: number; waluta: string; j: Jezyk }) {
+  return <section data-testid="ramka-tej-wz" style={{ ...odcinek, display: 'flex', justifyContent: 'flex-end' }}>
+    <div className="druk-panel" style={{ ...panel, minWidth: 270 }}><DuzaKwota k="d_gotowka_za_wz" n={n} waluta={waluta} j={j} /></div>
+  </section>
+}
+
 export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
   const ta = z.wz.pozycje.find(p => p.ten_dokument)
   const zalegleWz = z.wz.pozycje.filter(p => !p.ten_dokument)
@@ -73,7 +92,7 @@ export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
   const skladniki = ta && kwotaZaleglych > 0 ? ([['d_ta_wz', ta.pozostalo], ['d_zalegle_wz', kwotaZaleglych]] as const) : []
   const wplaty = <div style={{ marginTop: '.9em', fontSize: '6.6pt', color: DRUK.szary }}><Dw k="wplaty_do" j={j} d={dataPl(z.na_dzien)} pod /></div>
   return (
-    <section data-testid="odcinek-salda" style={{ borderTop: `0.75pt solid ${DRUK.liniaMocna}`, background: '#f4f5f7', padding: '18px 40px 22px', color: DRUK.tusz, fontSize: '7.65pt', lineHeight: 1.4 }}>
+    <section data-testid="odcinek-salda" style={odcinek}>
       {nicDoZaplaty ? <div style={{ fontSize: '11pt', fontWeight: 600 }}><Dw k="brak_naleznosci" j={j} /></div> : <>
         {ramka && <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 270px', gap: 20 }}>
           <div>
@@ -83,7 +102,7 @@ export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
             </div>}
             {wplaty}
           </div>
-          <div data-testid="panel-sumy" className="druk-panel" style={{ background: '#fff', border: `1.1pt solid ${DRUK.liniaMocna}`, padding: '12px 15px', alignSelf: 'start' }}>
+          <div data-testid="panel-sumy" className="druk-panel" style={panel}>
             {skladniki.map(([k, n]) => (
               <div key={k} data-testid={`suma-${k}`} style={{ marginBottom: 7 }}>
                 <div style={{ fontSize: '8.6pt', lineHeight: 1.3 }}><Dw k={k} j={j} pod /></div>
@@ -91,8 +110,7 @@ export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
               </div>
             ))}
             {z.wz.razem > 0 && <div data-testid="suma-razem" style={skladniki.length ? { borderTop: `1.1pt solid ${DRUK.liniaMocna}`, paddingTop: 8 } : undefined}>
-              <div style={{ fontSize: '9pt', fontWeight: 600 }}><Dw k="d_razem_gotowka" j={j} pod /></div>
-              <div style={{ ...LICZBOWA, fontSize: '21pt', fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{kwota(z.wz.razem, z.waluta)}</div>
+              <DuzaKwota k="d_razem_gotowka" n={z.wz.razem} waluta={z.waluta} j={j} />
             </div>}
             {nadplaty.map(([k, n]) => (
               <div key={k} data-testid={`suma-${k}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '1em', fontSize: '8.25pt', marginTop: 6 }}>

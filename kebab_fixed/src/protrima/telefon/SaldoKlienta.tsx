@@ -6,6 +6,8 @@ import { fakturySubiektApi, rozliczeniaApi, rozliczeniaPdf, wzApi } from '@/lib/
 import { dataPl, kwota } from '@/features/rozliczenia/druk'
 import { dni, dzisIso, etykietaStanu, FORMA_SLOWEM, kwotaDlugu, mapujKarte, najblizszyTermin, numerZSeria, poprzedniMiesiac, zakresObrotu, type Dok, type Ksiega } from '../modules/rozrachunki/model'
 import { Dialog } from '../shell/context'
+import { useClientNames } from '@/lib/clientNames'
+import { nazwaPliku } from '../modules/wysylki/kurs'
 import { PodgladPdf } from './PodgladPdf'
 import { brakiSalda, plikHistorii, plikSalda } from './salda'
 
@@ -17,6 +19,7 @@ export function SaldoKlienta({ id }: { id: string }) {
   const res = useApi(() => rozliczeniaApi.karta(id).then(mapujKarte), [id])
   useNaZywo(['zaladunek'], res.refetch, { aktywny: true, minOdstepMs: 5000 })
   const [pdf, setPdf] = useState<Papier | null>(null), [okres, setOkres] = useState(false)
+  const klientNa = useClientNames()
   const [wszystkie, setWszystkie] = useState(false), [ilu, setIlu] = useState(PORCJA)
   const k = res.data
   if (!k) return <p className="t-czeka">{res.error ? 'Nie udało się pobrać klienta' : 'Wczytuję…'}</p>
@@ -26,7 +29,7 @@ export function SaldoKlienta({ id }: { id: string }) {
   const dokumenty = !wszystkie ? dlug : (['fv', 'wz'] as Ksiega[]).flatMap(ks => k.dokumenty[ks].map(d => ({ d, ks }))).sort((a, b) => b.d.data.localeCompare(a.d.data) || b.d.numer.localeCompare(a.d.numer, 'pl', { numeric: true }))
   const widac = dokumenty.slice(0, ilu), dzis = dzisIso()
   const okresy = [['Ten miesiąc', zakresObrotu({ okres: 'miesiac', od: '', do: '' }, dzis)], ['Poprzedni miesiąc', poprzedniMiesiac(dzis)], ['Od początku rozliczeń', { od: k.start, do: dzis }]] as const
-  const historia = (z: { od: string; do: string }) => { setOkres(false); setPdf({ tytul: 'Historia rozliczeń', url: rozliczeniaPdf.historia(id, z.od, z.do), plik: plikHistorii(k.klient.nazwa, z.od, z.do) }) }
+  const historia = (z: { od: string; do: string }) => { setOkres(false); setPdf({ tytul: 'Historia rozliczeń', url: rozliczeniaPdf.historia(id, z.od, z.do), plik: plikHistorii(klientNa(k.klient.nazwa), z.od, z.do) }) }
   const wplaty = [...k.wplaty].sort((a, b) => b.data.localeCompare(a.data)).slice(0, WPLAT)
   return <>
     <section className="t-p t-saldo" aria-label="Saldo">
@@ -37,11 +40,11 @@ export function SaldoKlienta({ id }: { id: string }) {
         {nadplata > 0.004 && <div><dt>Nadpłata</dt><dd className="dobrze">{kwota(nadplata, w)}</dd></div>}
         {termin && <div><dt>Najbliższy termin</dt><dd>{dataPl(termin.data)}, {kwota(termin.kwota, w)}</dd></div>}
         {k.jakPlaci && <div><dt>Zwykle płaci</dt><dd>{k.jakPlaci.dni === 0 ? 'w terminie' : `${dni(Math.abs(k.jakPlaci.dni))} ${k.jakPlaci.dni > 0 ? 'po terminie' : 'przed terminem'}`}</dd></div>}</dl>
-      <div className="t-akcje">{braki.map(b => <em key={b}>{b}</em>)}<button type="button" className="t-glowny" onClick={() => setPdf({ tytul: 'Saldo', url: rozliczeniaPdf.zestawienie(id, dzis), plik: plikSalda(k.klient.nazwa, dzis) })}><FileText size={18} aria-hidden="true" />Saldo w PDF</button>
+      <div className="t-akcje">{braki.map(b => <em key={b}>{b}</em>)}<button type="button" className="t-glowny" onClick={() => setPdf({ tytul: 'Saldo', url: rozliczeniaPdf.zestawienie(id, dzis), plik: plikSalda(klientNa(k.klient.nazwa), dzis) })}><FileText size={18} aria-hidden="true" />Saldo w PDF</button>
         <button type="button" className="btn" onClick={() => setOkres(true)}><History size={18} aria-hidden="true" />Historia w PDF</button></div></section>
     <div className="t-filtry" role="group" aria-label="Które dokumenty">{([[false, 'Niezapłacone'], [true, 'Wszystkie']] as const).map(([v, n]) => <button type="button" key={n} aria-pressed={wszystkie === v} onClick={() => { setWszystkie(v); setIlu(PORCJA) }}>{n}</button>)}</div>
     <section className="t-p" aria-label={wszystkie ? 'Wszystkie dokumenty' : 'Niezapłacone'}><h2>{wszystkie ? 'Wszystkie dokumenty' : 'Niezapłacone'}{dokumenty.length > 0 && <small>{dokumenty.length}</small>}</h2>
-      {!dokumenty.length ? <p className="t-czeka">{wszystkie ? 'Brak dokumentów' : 'Wszystko zapłacone'}</p> : widac.map(({ d, ks }) => <Dokument key={d.id} d={d} ks={ks} w={w} wszystkie={wszystkie} onOtworz={setPdf} />)}
+      {!dokumenty.length ? <p className="t-czeka">{wszystkie ? 'Brak dokumentów' : 'Wszystko zapłacone'}</p> : widac.map(({ d, ks }) => <Dokument key={d.id} klient={klientNa(k.klient.nazwa)} d={d} ks={ks} w={w} wszystkie={wszystkie} onOtworz={setPdf} />)}
       {dokumenty.length > ilu && <div className="t-akcje"><button type="button" className="btn" onClick={() => setIlu(x => x + PORCJA)}>Pokaż więcej</button></div>}
       {widac.some(x => !x.d.pdf) && <p className="t-czeka">Dokumenty bez strzałki nie mają PDF w PROTRIMIE</p>}</section>
     {wplaty.length > 0 && <section className="t-p" aria-label="Ostatnie wpłaty"><h2>Ostatnie wpłaty</h2>{wplaty.map(p => <div key={p.id} className="t-w"><span><b>{dataPl(p.data)}</b><small>{FORMA_SLOWEM[p.forma] ?? p.forma}, {p.ksiega === 'wz' ? 'za WZ' : 'za faktury'}</small></span><span className="r"><b>{kwota(p.kwota, w)}</b></span></div>)}</section>}
@@ -51,12 +54,12 @@ export function SaldoKlienta({ id }: { id: string }) {
   </>
 }
 
-function Dokument({ d, ks, w, wszystkie, onOtworz }: { d: Dok; ks: Ksiega; w: string; wszystkie: boolean; onOtworz: (p: Papier) => void }) {
+function Dokument({ klient, d, ks, w, wszystkie, onOtworz }: { klient: string; d: Dok; ks: Ksiega; w: string; wszystkie: boolean; onOtworz: (p: Papier) => void }) {
   const st = etykietaStanu(d.stan), nr = d.otwarcie ? 'Saldo otwarcia' : numerZSeria(d.numer, ks)
   const tresc = <><span><b>{nr}</b><small>{wszystkie ? `${dataPl(d.data)}, ${/^(za |dziś|jutro)/.test(st.tekst) ? 'termin ' : ''}` : d.termin ? `termin ${dataPl(d.termin)}, ` : ''}<span className={st.ton === 'late' ? 'zle' : ''}>{st.tekst.replace(' · ', ', ')}</span></small></span>
     <span className="r"><b>{d.bezKwoty ? 'bez kwoty' : wszystkie ? kwota(d.kwota, w) : kwotaDlugu(d.zostalo, w)}</b>{!wszystkie && d.zaplacono > 0.004 && <small>z {kwota(d.kwota, w)}</small>}{wszystkie && d.zostalo > 0.004 && d.zaplacono > 0.004 && <small>zostało {kwota(d.zostalo, w)}</small>}</span></>
   const p = d.pdf
   if (!p) return <div className="t-w">{tresc}</div>
   const url = p.rodzaj === 'wz' ? wzApi.pdfUrl(p.id) : fakturySubiektApi.pdfUrl(p.id)
-  return <button type="button" className="t-w" aria-label={`Otwórz ${nr}`} onClick={() => onOtworz({ tytul: nr, url, plik: `${nr.replace(/[\\/:*?"<>|\s]+/g, '-')}.pdf` })}>{tresc}<ChevronRight size={20} aria-hidden="true" /></button>
+  return <button type="button" className="t-w" aria-label={`Otwórz ${nr}`} onClick={() => onOtworz({ tytul: nr, url, plik: nazwaPliku(klient, ks === 'wz' ? 'WZ' : 'FAKTURA', nr) })}>{tresc}<ChevronRight size={20} aria-hidden="true" /></button>
 }

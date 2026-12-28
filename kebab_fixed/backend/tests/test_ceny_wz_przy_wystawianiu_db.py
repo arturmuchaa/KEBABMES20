@@ -106,3 +106,13 @@ def test_okno_cen_dostaje_zapamietane_ceny_klienta(zam):  # noqa: F811
     doc = get(d["wz"]["id"])
     assert doc["cennik"]["ceny"]["EUR"][doc["lines"][0]["rodzaj"]] == 3.2 and doc["cennik"]["waluta"] == "EUR"
     assert "cennik" not in get(d["wm"]["id"])
+
+
+def test_wz_potracana_z_wyplaty_jest_oznaczona(zam):  # noqa: F811
+    from app.routes.wz import get
+    wz = wystaw_z_kursu(_kurs(), _dec(0), FORMA)["orders"][0]["wz"]["id"]
+    assert get(wz)["z_wyplaty"] is False
+    execute("INSERT INTO workers (id, name, role, active) VALUES ('wp', 'Osoba Testowa', 'BIURO', true) ON CONFLICT DO NOTHING")
+    execute("INSERT INTO worker_deductions (id, worker_id, deduction_date, description, amount, source_type, source_id, status) "
+            "VALUES ('pt', 'wp', '2026-12-28', 'zakup', 10, 'wz', %s, 'pending')", (wz,))
+    assert get(wz)["z_wyplaty"] is True

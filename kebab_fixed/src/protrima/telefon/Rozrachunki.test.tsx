@@ -34,8 +34,8 @@ describe('Rozrachunki na telefonie', () => {
     expect(listaSald(l, 'wszyscy', '')).toHaveLength(l.length); expect(nazwy(listaSald(l, 'wszyscy', 'przykladowy'))).toEqual(['BAR PRZYKŁADOWY']); expect(nazwy(listaSald(l, 'wszyscy', 'hu9900'))).toEqual(['RONDO GRILL'])
   })
   it('nazwa pliku mówi, czyje saldo i z którego dnia; bez znaków zakazanych i bez powtórek', () => {
-    expect(plikSalda('DÖNER A/B "TEST" SP. Z O.O.', '2026-12-24')).toBe('Saldo DÖNER A B TEST SP. Z O.O. 24.12.2026.pdf')
-    expect([...nazwyPlikow([{ id: '1', nazwa: 'BAR' }, { id: '2', nazwa: 'Bar' }], '2026-12-24').values()]).toEqual(['Saldo BAR 24.12.2026.pdf', 'Saldo Bar 24.12.2026 (2).pdf'])
+    expect(plikSalda('DÖNER A/B "TEST" SP. Z O.O.', '2026-12-24')).toBe('DÖNER A B TEST SP. Z O.O. Saldo 24.12.2026.pdf')
+    expect([...nazwyPlikow([{ id: '1', nazwa: 'BAR' }, { id: '2', nazwa: 'Bar' }], '2026-12-24').values()]).toEqual(['BAR Saldo 24.12.2026.pdf', 'Bar Saldo 24.12.2026 (2).pdf'])
   })
   it('lista: euro i złotówki osobno, zaległość słowami, przejście do klienta', async () => {
     render(<Rozrachunki />)
@@ -48,9 +48,9 @@ describe('Rozrachunki na telefonie', () => {
     fireEvent.click(await screen.findByLabelText('Zaznacz RONDO GRILL')); fireEvent.click(screen.getByLabelText('Zaznacz TESTOWA GASTRONOMIA'))
     fireEvent.click(screen.getByRole('button', { name: 'PDF: 2 salda' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Pobierz 2 pliki' }))
-    expect((wys.pobierzPliki.mock.calls as unknown as File[][][])[0][0].map(f => f.name).sort()).toEqual(['Saldo RONDO GRILL 09.11.2026.pdf', 'Saldo TESTOWA GASTRONOMIA 09.11.2026.pdf'])
+    expect((wys.pobierzPliki.mock.calls as unknown as File[][][])[0][0].map(f => f.name).sort()).toEqual(['RONDO GRILL Saldo 09.11.2026.pdf', 'TESTOWA GASTRONOMIA Saldo 09.11.2026.pdf'])
     fireEvent.click(screen.getByRole('button', { name: 'Wyślij saldo RONDO GRILL' }))
-    expect((wys.wyslijPliki.mock.calls as unknown as File[][][])[0][0].map(f => f.name)).toEqual(['Saldo RONDO GRILL 09.11.2026.pdf'])
+    expect((wys.wyslijPliki.mock.calls as unknown as File[][][])[0][0].map(f => f.name)).toEqual(['RONDO GRILL Saldo 09.11.2026.pdf'])
   })
   it('błąd jednego klienta nie zatrzymuje reszty, ponowienie robi tylko brakujący; braki widać przed wysłaniem', async () => {
     api.karta.mockResolvedValue({ ...SUROWA_KARTA, rozliczenia_otwarte: false, fv_bez_kwoty: 2 })
@@ -65,7 +65,7 @@ describe('Rozrachunki na telefonie', () => {
     render(<SaldoKlienta id="c1" />)
     const n = await screen.findByRole('region', { name: 'Niezapłacone' }); expect(within(n).getAllByText(/po terminie|termin/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Saldo w PDF' }))
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/^Saldo .* 09\.11\.2026\.pdf\|\/pdf\/c1\/2026-11-09$/))
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/^.+ Saldo 09\.11\.2026\.pdf\|\/pdf\/c1\/2026-11-09$/))
   })
   it('dokument otwiera się po dotknięciu, wszystkie dokumenty także zapłacone, historia za okres', async () => {
     const fv = (SUROWA_KARTA.dokumenty.fv as object[]).map((d, i) => ({ ...d, pdf: i === 0 ? { rodzaj: 'faktura', id: 'f1' } : null }))
@@ -74,8 +74,8 @@ describe('Rozrachunki na telefonie', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Wszystkie' })); const r = screen.getByRole('region', { name: 'Wszystkie dokumenty' })
     expect(within(r).getByText('Dokumenty bez strzałki nie mają PDF w PROTRIMIE')).toBeTruthy()
     const otworz = within(r).getAllByRole('button', { name: /^Otwórz/ }); expect(otworz).toHaveLength(1); fireEvent.click(otworz[0])
-    expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/\.pdf\|\/fv\/f1$/)
+    expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/^.+ FAKTURA .+\.pdf\|\/fv\/f1$/)
     fireEvent.click(screen.getByRole('button', { name: 'Historia w PDF' })); fireEvent.click(screen.getByRole('button', { name: /^Poprzedni miesiąc/ }))
-    expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/^Rozliczenia .* 01\.10\.2026-31\.10\.2026\.pdf\|\/hist\/c1\/2026-10-01\/2026-10-31$/)
+    expect(screen.getByRole('dialog', { name: 'Podgląd' }).textContent).toMatch(/^.+ Rozliczenia 01\.10\.2026-31\.10\.2026\.pdf\|\/hist\/c1\/2026-10-01\/2026-10-31$/)
   })
 })
