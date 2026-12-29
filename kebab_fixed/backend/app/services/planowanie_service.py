@@ -142,6 +142,12 @@ def _grupy_receptur() -> Dict[str, Tuple[str, int]]:
             for r in query_all("SELECT id, name, grupa_kolejnosci FROM recipes")}
 
 
+def _rodzaje_mix() -> set:
+    """Rodzaje kebaba z więcej niż jednego mięsa (np. udko 95 / filet 5)."""
+    return {r['id'] for r in query_all("SELECT id, components FROM product_types")
+            if len(mrs.normalize_components(mrs._parse_components(r['components']), None)) > 1}
+
+
 def _masowanie_otwarte(dzis: date) -> Tuple[Dict[str, Dict[date, float]], Dict[date, float]]:
     """(wyrób per receptura i dzień z niewykonanej części, kg mięsa zajęte per dzień)."""
     wyrob: Dict[str, Dict[date, float]] = defaultdict(lambda: defaultdict(float))
@@ -257,6 +263,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
                     WHERE p.order_id = ANY(%s)""", (list({k[0] for k in surowe}),)):
             palety[r['order_id']].append((int(r['pallet_no']), r['order_line_id'], int(r['qty'])))
 
+    mix = _rodzaje_mix()
     wynik: List[Potrzeba] = []
     ostrz: List[dict] = []
     skladniki: Dict[str, list] = {}
@@ -267,7 +274,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[str, float]] =
         t = termin(w['wyjazd'], kal, dzis)
         # Po dacie wyjazdu zamówienie pojedzie, gdy będzie gotowe — pasuje każde masowanie.
         pokryte += pokryj_masowaniem(wyrob_mas.get(rid, {}), w['kg'] - pokryte, t if w['wyjazd'] >= dzis else None)
-        bloki = zdejmij_pokryte(bloki_z_rozpisu(w['linie'], palety.get(w['order']['id'], [])), pokryte)
+        bloki = zdejmij_pokryte(bloki_z_rozpisu(w['linie'], palety.get(w['order']['id'], [])), pokryte, mix)
         kg = sum(b.kg_wyrobu for b in bloki)
         if kg <= 0.05:
             continue
@@ -325,18 +332,31 @@ def _kg_zamowienia(o: dict) -> float:
     return sum(float(l.get('qty') or 0) * float(l.get('kg_per_unit') or 0) for l in (o.get('lines') or []))
 
 
+def _kg_wg_rodzaju(p: Przydzial) -> Dict[str, float]:
+    """kg wyrobu przydziału per rodzaj kebaba, z palet tego dnia (bez rozpisu: z pozycji zamówienia)."""
+    wagi: Dict[str, float] = defaultdict(float)
+    for l in ([l for b in p.bloki for l in b.linie] or p.potrzeba.linie):
+        wagi[l.get('product_type_id') or ''] += float(l.get('qty') or 0) * float(l.get('kg_per_unit') or 0)
+    suma = sum(wagi.values())
+    if suma <= 0:
+        return {'': p.kg_wyrobu}
+    return {pt: p.kg_wyrobu * kg / suma for pt, kg in wagi.items()}
+
+
 def _mieso_wg_dni(prz: List[Przydzial], dzis: date, dni_mas: List[date]) -> Tuple[Dict[date, dict], List[dict]]:
     """Bilans mięsa per rodzaj dla dni masowania: zlecenia już zaplanowane + przydziały."""
     from app.services.settings_service import get_deboning_yield_pct
     uzysk = get_deboning_yield_pct()
     nazwy = mrs.material_names()
-    cache: Dict[str, tuple] = {}
+    cache: Dict[Tuple[str, str], tuple] = {}
 
     def rozbij(rid: str, ptid: Optional[str], kg_wyrobu: float) -> List[dict]:
-        if rid not in cache:
+        # Skład mięsa zależy od rodzaju kebaba, nie od receptury: KIRMIZI robi się z samego udka i jako mix z filetem.
+        k = (rid, ptid or '')
+        if k not in cache:
             prim, fb = mrs.components_for(ptid or '', rid)
-            cache[rid] = (mrs.recipe_ingredients(rid), prim, fb)
-        ing, prim, fb = cache[rid]
+            cache[k] = (mrs.recipe_ingredients(rid), prim, fb)
+        ing, prim, fb = cache[k]
         if not ing:
             return []
         return mrs.requirements_for_line(kg_wyrobu, ing, prim, fb, uzysk, nazwy)
@@ -352,9 +372,9 @@ def _mieso_wg_dni(prz: List[Przydzial], dzis: date, dni_mas: List[date]) -> Tupl
         for row in rozbij(r['recipe_id'], r['product_type_id'], float(r['planned_output_kg'] or 0) * reszta):
             potrz[_d(r['plan_date'])][row['meat_type_id']] += row['kg_meat']
     for p in prz:
-        pt = (p.potrzeba.linie[0].get('product_type_id') if p.potrzeba.linie else None)
-        for row in rozbij(p.potrzeba.recipe_id, pt, p.kg_wyrobu):
-            potrz[p.dzien_masowania][row['meat_type_id']] += row['kg_meat']
+        for ptid, kg in _kg_wg_rodzaju(p).items():
+            for row in rozbij(p.potrzeba.recipe_id, ptid, kg):
+                potrz[p.dzien_masowania][row['meat_type_id']] += row['kg_meat']
 
     stan_all = mrs._stock_by_type()
     surowce = {raw: mt for mt, raw in mrs.MEAT_RAW_SOURCE.items()}

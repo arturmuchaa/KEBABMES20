@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Collection, Dict, List, Optional, Tuple
 
 from .kalendarz import Kalendarz
 from .terminy import MAKS_WSTECZ, Termin, _poprzedni
@@ -236,14 +236,19 @@ def bloki_z_rozpisu(linie: List[dict], palety: List[Tuple[int, str, int]]) -> Li
     return out
 
 
-def zdejmij_pokryte(bloki: List[Blok], kg_wyrobu: float) -> List[Blok]:
+def zdejmij_pokryte(bloki: List[Blok], kg_wyrobu: float, mix: Collection[str] = ()) -> List[Blok]:
     """Wyrób już pokryty (przyprawione, plany, masowanie w toku) zdejmuje palety
     od pierwszej — one wejdą do produkcji najpierw. Ostatnia zdejmowana częściowo
-    (sztuki w górę)."""
+    (sztuki w górę).
+
+    `mix`: rodzaje kebaba z kilku mięs. Przyprawione jest zwykle z samego udka, więc
+    palety z mixem zdejmujemy dopiero na końcu, inaczej znika potrzeba na filet (29.12.2026)."""
     import math
-    out: List[Blok] = []
+    kolejnosc = sorted(range(len(bloki)), key=lambda i: any(l.get('product_type_id') in mix for l in bloki[i].linie))
+    wynik: Dict[int, Blok] = {}
     zostalo = kg_wyrobu
-    for b in bloki:
+    for i in kolejnosc:
+        b = bloki[i]
         if zostalo >= b.kg_wyrobu - EPS:
             zostalo -= b.kg_wyrobu
             continue
@@ -254,8 +259,8 @@ def zdejmij_pokryte(bloki: List[Blok], kg_wyrobu: float) -> List[Blok]:
             b = Blok(b.etykieta, b.pallet_no, round(sum(l['qty'] * float(l['kg_per_unit']) for l in linie), 3),
                      0.0, linie)
             zostalo = 0.0
-        out.append(b)
-    return out
+        wynik[i] = b
+    return [wynik[i] for i in sorted(wynik)]
 
 
 def _podziel_blok(blok: Blok, kgs: List[float]) -> List[Blok]:

@@ -113,3 +113,38 @@ def test_potrzeby_z_paletami_z_rozpisu(db, dzis):
     assert [(b.etykieta, b.kg_wyrobu, b.kg_miesa) for b in pot[0].bloki] == [
         ('P1', 600, 400), ('P2', 600, 400), ('bez palety', 300, 200)]
     assert pot[0].kg_wyrobu == 1500 and pot[0].kg_miesa == 1000
+
+
+def test_mieso_wg_rodzaju_kebaba_nie_receptury(db, dzis):
+    """Ta sama receptura jako mix 95/5 i jako samo udko: filet tylko do sztuk mix,
+    także gdy mix jest pierwszą pozycją, a udko w drugim zamówieniu (29.12.2026)."""
+    execute("INSERT INTO product_types(id, name, components) VALUES "
+            "('ptm','MIX 95/5','[{\"materialTypeId\":\"mat-mieso-zs\",\"name\":\"Mieso z/s\",\"pct\":95},"
+            "{\"materialTypeId\":\"mat-filet-kurczak\",\"name\":\"Filet\",\"pct\":5}]'),"
+            "('ptu','UDO','[{\"materialTypeId\":\"mat-mieso-zs\",\"name\":\"Mieso z/s\",\"pct\":100}]')")
+    seed(qty=40)                        # mix: 600 kg wyrobu = 400 kg mięsa
+    execute("UPDATE client_order_lines SET product_type_id='ptm' WHERE id='l1'")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id, product_type_id, position) "
+            "VALUES ('l2','o1',60,15,'rb','ptu',1)")
+    execute("INSERT INTO client_orders(id, order_no, client_name, delivery_date, status) "
+            "VALUES ('o2','Z/2','KLIENT B','2026-12-18','confirmed')")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id, product_type_id) "
+            "VALUES ('l3','o2',100,15,'rb','ptu')")
+    r = {x['rodzaj']: x['potrzeba'] for x in _dzien(svc.widok(DZIS, 5), '2026-12-14')['mieso']['rodzaje']}
+    assert r == {'mat-filet-kurczak': 20, 'mat-mieso-zs': 1980}
+
+
+def test_przyprawione_najpierw_na_samo_udko_mix_zostaje(db, dzis):
+    """Przyprawione z samego udka nie zdejmuje potrzeby na filet, choć mix jest pierwszy na zamówieniu."""
+    execute("INSERT INTO product_types(id, name, components) VALUES "
+            "('ptm','MIX 95/5','[{\"materialTypeId\":\"mat-mieso-zs\",\"name\":\"Mieso z/s\",\"pct\":95},"
+            "{\"materialTypeId\":\"mat-filet-kurczak\",\"name\":\"Filet\",\"pct\":5}]'),"
+            "('ptu','UDO','[{\"materialTypeId\":\"mat-mieso-zs\",\"name\":\"Mieso z/s\",\"pct\":100}]')")
+    seed(qty=40)                        # mix 600 kg, udko 900 kg
+    execute("UPDATE client_order_lines SET product_type_id='ptm' WHERE id='l1'")
+    execute("INSERT INTO client_order_lines(id, order_id, qty, kg_per_unit, recipe_id, product_type_id, position) "
+            "VALUES ('l2','o1',60,15,'rb','ptu',1)")
+    execute("INSERT INTO seasoned_meat(id, batch_no, recipe_id, kg_produced, kg_available, production_day) "
+            "VALUES ('sm1','PP/1','rb',900,900,'2026-12-13')")
+    r = {x['rodzaj']: x['potrzeba'] for x in _dzien(svc.widok(DZIS, 5), '2026-12-14')['mieso']['rodzaje']}
+    assert r == {'mat-filet-kurczak': 20, 'mat-mieso-zs': 380}
