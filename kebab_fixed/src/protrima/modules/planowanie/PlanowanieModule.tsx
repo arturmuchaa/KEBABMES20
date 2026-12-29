@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal, FilePlus2, AlertTriangle, CalendarRange, Truck, Beef, Factory, Layers } from 'lucide-react'
-import { inneMieso, opisWsadow } from '../plan-masowania/model'
+import { inneMieso } from '../plan-masowania/model'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { useNaZywo } from '@/hooks/useNaZywo'
@@ -122,7 +122,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                           <ul className="pl-wsady" data-testid={`wsady-${d.data}`}>
                             {(dane.masowanieDnia ?? []).filter(x => x.dzien === d.data).map(x => (
                               <li key={`${x.recipeId}|${x.materialTypeId ?? ''}`} className={x.grupa === 1 ? 'biale' : x.grupa === 2 ? 'zolte' : ''}>
-                                <div className="n"><b>{x.recipeName}</b> <span className="tnum">{kg(x.kgMiesa)}</span></div><div className="w muted tnum">{inneMieso(x) || `wsady ${opisWsadow(x.kgMiesa)}`}</div>
+                                <div className="n"><b>{x.recipeName}</b> <span className="tnum">{kg(x.kgMiesa)}</span></div>{inneMieso(x) && <div className="w muted">{inneMieso(x)}</div>}
                               </li>))}
                           </ul>)}
                         {d.masowanieDoZaplanowaniaKg > 0 && !przeszly && (

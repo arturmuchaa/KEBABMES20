@@ -4,8 +4,8 @@
  * Port „Planowania masowania” ze starego MES. Rachunki puli mięsa, FEFO i
  * podziału na partie przy potwierdzeniu są TE SAME (wspólne biblioteki
  * `features/products/lib`) — tu dochodzi to, czego tam nie było:
- * potrzeby z zamówień liczone na żywo razem ze szkicem, podział na wsady
- * masownic, uwagi dla operatora, wpisywanie z klawiatury (zawsze jeden pusty
+ * potrzeby z zamówień liczone na żywo razem ze szkicem,
+ * uwagi dla operatora, wpisywanie z klawiatury (zawsze jeden pusty
  * wiersz na końcu) i błędy przy polu zamiast jednego zdania pod tabelą.
  */
 import type { IngredientStock, Recipe } from '@/features/ingredients/types'
@@ -159,34 +159,6 @@ export function polprodukt(r: Recipe | undefined, miesoKg: number): number {
     .filter(i => ['kg', 'l'].includes((i.unit || '').toLowerCase()) || i.isUnlimited)
     .reduce((s, i) => s + (i.qtyPer100kg * miesoKg) / 100, 0)
   return Math.round((miesoKg + dod) * 100) / 100
-}
-
-/**
- * Podział pozycji na wsady masownic: 600 kg (maks. 700) i 200 kg (maks. 250).
- * Resztę dolewamy do ostatniego wsadu, gdy mieści się w jego maksimum —
- * 650 kg to jeden wsad, nie 600 + 50. Podpowiedź dla planisty i na wydruk,
- * nie rozkaz: operator i tak wybiera maszynę na panelu.
- */
-export function wsady(kg: number): number[] {
-  if (!(kg > 0)) return []
-  const out: number[] = []
-  let r = Math.round(kg * 10) / 10
-  while (r >= 600) { out.push(600); r = Math.round((r - 600) * 10) / 10 }
-  while (r >= 200) { out.push(200); r = Math.round((r - 200) * 10) / 10 }
-  if (r > 0) {
-    const i200 = out.lastIndexOf(200), i600 = out.lastIndexOf(600)
-    if (i200 >= 0 && r <= 50) out[i200] += r
-    else if (i600 >= 0 && r <= 100 && i200 < 0) out[i600] += r
-    else out.push(r)
-  }
-  return out
-}
-export function opisWsadow(kg: number): string {
-  const w = wsady(kg)
-  if (!w.length) return ''
-  const grupy: Array<{ kg: number; n: number }> = []
-  w.forEach(x => { const g = grupy.find(y => y.kg === x); if (g) g.n++; else grupy.push({ kg: x, n: 1 }) })
-  return grupy.map(g => (g.n > 1 ? `${g.n}×${fmt(g.kg)}` : fmt(g.kg))).join(' + ')
 }
 
 const nf0 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 })

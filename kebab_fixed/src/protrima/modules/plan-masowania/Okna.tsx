@@ -11,7 +11,7 @@ import { buildSplit, proposeMixingSplit, splitToBatches, validateMixingSplit, ty
 import { buildLotRows, roundIngredientDose } from '@/lib/mixingPlanPrint'
 import { logoDokumentu } from '../../zaklad/zaklad'
 import {
-  dataPl, dzisIso, fmt, fmt2, inneMieso, inneMiesoWiersza, kgWiersza, liczba, nazwaDnia, opisWsadow, polprodukt, przesunDzien, przyprawyPlanu, zPlanu,
+  dataPl, dzisIso, fmt, fmt2, inneMieso, inneMiesoWiersza, kgWiersza, liczba, nazwaDnia, polprodukt, przesunDzien, przyprawyPlanu, zPlanu,
   type PozycjaSerwera, type Przyprawa, type Wiersz,
 } from './model'
 
@@ -181,7 +181,7 @@ const STATUS_DRUK: Record<string, string> = { planned: 'w kolejce', confirmed: '
 
 /**
  * Plan dla operatora (na masowni nie ma monitora przy każdej maszynie): kolejka
- * z partiami i wsadami, przepisy na wsad 200 i 600 kg, przyprawy łącznie.
+ * z partiami, przepisy na wsad 200 i 600 kg, przyprawy łącznie.
  * Drukuje ZAPISANY plan z serwera — to samo, co widzi panel masowni.
  */
 export function DrukPlanuDialog({ dzien, receptury, onClose }: { dzien: string; receptury: Map<string, Recipe>; onClose: () => void }) {
@@ -239,7 +239,7 @@ export function KartkaPlanu({ dzien, plan, receptury, firma }: { dzien: string; 
 
       <h2>Kolejka masowania</h2>
       <table>
-        <thead><tr><th className="c" style={{ width: 24 }}>Lp.</th><th>Receptura</th><th className="num" style={{ width: 58 }}>Mięso kg</th><th style={{ width: 96 }}>Wsady</th><th style={{ width: 62 }}>Partia</th><th className="num" style={{ width: 56 }}>Kg</th><th>Rodzaj · dostawca</th><th style={{ width: 62 }}>Stan</th></tr></thead>
+        <thead><tr><th className="c" style={{ width: 24 }}>Lp.</th><th>Receptura</th><th className="num" style={{ width: 58 }}>Mięso kg</th><th style={{ width: 62 }}>Partia</th><th className="num" style={{ width: 56 }}>Kg</th><th>Rodzaj · dostawca</th><th style={{ width: 62 }}>Stan</th></tr></thead>
         <tbody>
           {lotRows.map(row => (
             <React.Fragment key={row.rowKey}>
@@ -248,7 +248,6 @@ export function KartkaPlanu({ dzien, plan, receptury, firma }: { dzien: string; 
                   <td className="c" rowSpan={row.rowSpan}><b>{row.lp}</b></td>
                   <td rowSpan={row.rowSpan}><b>{row.recipeName}</b>{inne.get(row.positionId) && <div><b>{inne.get(row.positionId)}</b></div>}{uwagi.has(row.positionId) && <div className="pmd-uwagi">Uwaga: {uwagi.get(row.positionId)}</div>}</td>
                   <td className="num" rowSpan={row.rowSpan}><b>{fmt(row.meatKg)}</b></td>
-                  <td rowSpan={row.rowSpan}>{opisWsadow(row.meatKg)}</td>
                 </>}
                 <td><b>{row.lotNo}</b></td>
                 <td className="num">{row.lotKg == null ? '—' : fmt(row.lotKg)}</td>
@@ -258,7 +257,7 @@ export function KartkaPlanu({ dzien, plan, receptury, firma }: { dzien: string; 
             </React.Fragment>
           ))}
         </tbody>
-        <tfoot><tr><td colSpan={2}>Razem</td><td className="num">{fmt(mieso)}</td><td colSpan={5} /></tr></tfoot>
+        <tfoot><tr><td colSpan={2}>Razem</td><td className="num">{fmt(mieso)}</td><td colSpan={4} /></tr></tfoot>
       </table>
 
       <div className="pmd-przepisy">

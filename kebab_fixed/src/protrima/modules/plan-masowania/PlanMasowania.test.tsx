@@ -15,8 +15,8 @@ const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import
 vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { PlanMasowaniaModule } from './PlanMasowaniaModule'
 import {
-  bilans, bledy, doZapisu, dzisIso, nazwaDnia, inneMiesoWiersza, odcisk, opisWsadow, polprodukt, potrzebyNaZywo, przesun, przesunDzien, przyprawyPlanu, rodzajDnia,
-  stanPartii, wsady, zOgonem, zPlanu, type PartiaMiesa, type Wiersz,
+  bilans, bledy, doZapisu, dzisIso, nazwaDnia, inneMiesoWiersza, odcisk, polprodukt, potrzebyNaZywo, przesun, przesunDzien, przyprawyPlanu, rodzajDnia,
+  stanPartii, zOgonem, zPlanu, type PartiaMiesa, type Wiersz,
 } from './model'
 
 const DZIS = dzisIso()
@@ -35,11 +35,6 @@ const PARTIE: PartiaMiesa[] = [
 ]
 
 describe('Plan masowania — logika', () => {
-  it('wsady masownic: 600 i 200, reszta dolewana do ostatniego wsadu w granicach maksimum', () => {
-    expect(wsady(600)).toEqual([600]); expect(wsady(650)).toEqual([650]); expect(wsady(800)).toEqual([600, 200])
-    expect(wsady(850)).toEqual([600, 250]); expect(wsady(742)).toEqual([600, 142]); expect(wsady(120)).toEqual([120]); expect(wsady(0)).toEqual([])
-    expect(opisWsadow(1000)).toBe('600 + 2×200'); expect(opisWsadow(1800)).toBe('3×600')
-  })
   it('półprodukt jak serwer: mięso + składniki w kg/l i woda', () => {
     expect(polprodukt(KIRMIZI, 600)).toBe(750)
     expect(polprodukt({ ...KIRMIZI, ingredients: [{ ...KIRMIZI.ingredients[0], unit: 'g', qtyPer100kg: 500 }] }, 600)).toBe(600)

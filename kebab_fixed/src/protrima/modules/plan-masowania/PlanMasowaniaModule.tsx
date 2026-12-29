@@ -11,7 +11,7 @@ import { Wybor, type WyborItem } from '../../ui/Wybor'
 import type { StaleMixingOrder } from '@/lib/api'
 import { AnulujDialog, AnulujZbiorczoDialog, CofnijDialog, DrukPlanuDialog, PotwierdzDialog, PrzeniesDialog } from './Okna'
 import {
-  ETYKIETA_STATUSU, bilans, dataPl, fmt, fmt2, inneMieso, inneMiesoWiersza, kgPartii, kgWiersza, liczba, nazwaDnia, nietykalny, opisWsadow, polprodukt, wsady, przelaczPartie, przesun, przesunDzien,
+  ETYKIETA_STATUSU, bilans, dataPl, fmt, fmt2, inneMieso, inneMiesoWiersza, kgPartii, kgWiersza, liczba, nazwaDnia, nietykalny, polprodukt, przelaczPartie, przesun, przesunDzien,
   przyprawyPlanu, stanPartii, sumaPartii, toZs, wypelniony, zPlanu, type LotPlanu, type PartiaMiesa, type PozycjaSerwera, type Potrzeba, type Przyprawa,
   type Wiersz,
 } from './model'
@@ -28,7 +28,7 @@ const KOLUMN = 7
  * Plan masowania — kolejka dnia dla masowni (port ze starego MES, ulepszony):
  * potrzeby z zamówień dodawane jednym kliknięciem, zaległe zlecenia z minionych
  * dni do przeniesienia albo anulowania, wpisywanie z klawiatury, partie mięsa
- * z żywym saldem i FEFO, przyprawy z brakami, podział na wsady, uwagi dla
+ * z żywym saldem i FEFO, przyprawy z brakami, uwagi dla
  * operatora, potwierdzanie wykonania z podziałem na partie. Rezerwacje i
  * księgowania robi serwer tymi samymi ścieżkami co dotąd.
  */
@@ -155,7 +155,7 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
           <div className="tbl-wrap pm-tbl-wrap">
             <table className="tbl pm-tbl" aria-label="Pozycje planu masowania">
               <thead><tr>
-                <th style={{ width: 62 }}>Lp.</th><th>Receptura</th><th className="num" style={{ width: 118 }} data-tip="Kilogramy mięsa; pod spodem podział na wsady masownic 600 i 200 kg">Mięso · wsady</th>
+                <th style={{ width: 62 }}>Lp.</th><th>Receptura</th><th className="num" style={{ width: 118 }} data-tip="Kilogramy mięsa">Mięso</th>
                 <th className="num" style={{ width: 104 }}>Półprodukt</th><th>Partie mięsa</th><th style={{ width: 150 }}>Stan</th><th style={{ width: 176 }} />
               </tr></thead>
               <tbody>
@@ -192,7 +192,7 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
                           : <span className="pm-kg"><input id={`pm-kg-${w.klucz}`} className={`field num${e?.kg || e?.partie ? ' invalid' : ''}`} inputMode="decimal" value={w.kg} aria-label={`Mięso kg ${i + 1}`}
                             onChange={ev => ustaw(w.klucz, { kg: ev.target.value.replace(/[^\d.,]/g, '') })} onFocus={ev => ev.target.select()}
                             onKeyDown={ev => { if (ev.key === 'Enter') { ev.preventDefault(); const n = wiersze[i + 1]; if (n) fokus(`pm-rec-${n.klucz}`) } }} /><span>kg</span></span>}
-                        {(e?.kg || e?.partie) ? <span className="fld-err">{e.kg ?? e.partie}</span> : wsady(kg).length > 1 && <span className="pm-wsady tnum" data-tip="Podział na wsady masownic">{opisWsadow(kg)}</span>}
+                        {(e?.kg || e?.partie) ? <span className="fld-err">{e.kg ?? e.partie}</span> : null}
                       </td>
                       <td className="num">{kg > 0 && r ? <>{fmt(polprodukt(r, kg))} <span className="sub">kg</span></> : ''}</td>
                       <td>{!ogon && <PartieWiersza w={w} kg={kg} stan={sp} stale={stale} onClick={() => { setSel(w.klucz); setZakladka('partie') }} />}</td>
@@ -308,7 +308,7 @@ function Potrzeby({ lista, laduje, blad, tylkoPodglad, onDodaj, onZamowienie }: 
         <div key={kl(p)} className="pm-potrzeba">
           <div className="l1"><b>{p.recipeName}{inneMieso(p) && <span className="pm-mieso">{inneMieso(p)}</span>}</b>{p.nearestDelivery && <span className="sub">wyjazd {dataPl(p.nearestDelivery)}</span>}</div>
           <div className="l2"><span className="pm-brak">brakuje <b>{fmt(p.brakKg)} kg</b> półproduktu</span>
-            {!tylkoPodglad && <button className="btn sm primary" onClick={() => onDodaj(p)} data-tip={`Doda pozycję ${fmt(p.proponowaneMiesoKg)} kg mięsa (${opisWsadow(p.proponowaneMiesoKg)}) na koniec planu`}><Plus size={14} />{fmt(p.proponowaneMiesoKg)} kg mięsa</button>}</div>
+            {!tylkoPodglad && <button className="btn sm primary" onClick={() => onDodaj(p)} data-tip={`Doda pozycję ${fmt(p.proponowaneMiesoKg)} kg mięsa na koniec planu`}><Plus size={14} />{fmt(p.proponowaneMiesoKg)} kg mięsa</button>}</div>
           <button type="button" className="pm-rozwin" aria-expanded={otwarta === kl(p)} onClick={() => setOtwarta(o => o === kl(p) ? null : kl(p))}>
             zamówione {fmt(p.orderedKg)} · na stanie {fmt(p.seasonedFreeKg)}{p.productionPlanKg > 0 ? ` · w produkcji ${fmt(p.productionPlanKg)}` : ''} · w planach masowania {fmt(Math.max(0, p.plannedMixingKg - p.plannedMixingThisDayKg) + p.wSzkicuKg)} kg</button>
           {otwarta === kl(p) && <ul className="pm-zam">{p.orders.map(z => <li key={z.id}><button type="button" className="accent-ink" onClick={() => onZamowienie(z.id)}>{z.orderNo}</button>

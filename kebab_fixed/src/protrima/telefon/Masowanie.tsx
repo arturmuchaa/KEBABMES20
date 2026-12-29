@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { Dialog } from '../shell/context'
 import { ile } from '../data/tekst'
-import { ETYKIETA_STATUSU, dataPl, dzisIso, fmt2, inneMieso, inneMiesoWiersza, kgPartii, kgWiersza, nietykalny, nowyKlucz, opisWsadow, przelaczPartie, przesun, stanPartii, sumaPartii, toZs, wypelniony, zOgonem, type Wiersz } from '../modules/plan-masowania/model'
+import { ETYKIETA_STATUSU, dataPl, dzisIso, fmt2, inneMieso, inneMiesoWiersza, kgPartii, kgWiersza, nietykalny, nowyKlucz, przelaczPartie, przesun, stanPartii, sumaPartii, toZs, wypelniony, zOgonem, type Wiersz } from '../modules/plan-masowania/model'
 import { usePlanMasowania } from '../modules/plan-masowania/usePlanMasowania'
 import { useStraz } from './Kontekst'
 import { fmt } from './liczby'
@@ -24,7 +24,7 @@ export function Masowanie({ dzien }: { dzien: string }) {
     {m.bladPlanu ? <div className="pusto zle">Nie udało się pobrać planu. {m.bladPlanu}<button type="button" className="btn" onClick={() => void m.wczytaj(dzien)}>Spróbuj ponownie</button></div>
       : m.wczytano !== dzien ? <p className="pusto">Wczytuję plan…</p> : <>
         {!stale && szkic.length > 0 && <section className="t-p" aria-label="Szkic z planowania"><h2>Szkic z planowania</h2>
-          {szkic.map(z => <div key={z.id} className="t-w"><span><b>{z.recipeName}</b><small>{inneMieso(z) || `wsady ${opisWsadow(z.meatKg)}`}</small></span><span className="r"><b>{fmt(z.meatKg)} kg</b></span></div>)}
+          {szkic.map(z => <div key={z.id} className="t-w"><span><b>{z.recipeName}</b>{inneMieso(z) && <small>{inneMieso(z)}</small>}</span><span className="r"><b>{fmt(z.meatKg)} kg</b></span></div>)}
           <div className="t-akcje dwie"><button type="button" className="btn" onClick={() => void m.odrzucSzkic()}>Odrzuć</button><button type="button" className="btn primary" onClick={m.przeniesSzkic}>Przenieś do planu</button></div></section>}
         <section className="t-p" aria-label="Pozycje planu"><h2>Pozycje<b>{fmt(m.b.miesoKg)} kg</b></h2>
           {!m.pelne.length ? <p className="t-czeka">Plan na ten dzień jest pusty</p> : m.pelne.map((x, i) => <Pozycja key={x.klucz} x={x} nr={i + 1} nazwa={m.nazwa(x)} blad={m.pokazBledy ? Object.values(m.bl[x.klucz] ?? {})[0] : undefined}
@@ -51,7 +51,7 @@ export function Masowanie({ dzien }: { dzien: string }) {
         <button type="button" className="btn" aria-label="Mniej o 200 kg" disabled={kgWiersza(w) <= 200} onClick={() => m.ustaw(w.klucz, { kg: String(Math.max(200, kgWiersza(w) - 200)) })}><Minus size={18} /></button>
         <input id="t-kg" className="field num" inputMode="decimal" value={w.kg} onChange={e => m.ustaw(w.klucz, { kg: e.target.value.replace(/[^\d.,]/g, '') })} />
         <button type="button" className="btn" aria-label="Więcej o 200 kg" onClick={() => m.ustaw(w.klucz, { kg: String(kgWiersza(w) + 200) })}><Plus size={18} /></button></div>
-        {kgWiersza(w) > 0 && <small>wsady {opisWsadow(kgWiersza(w))}</small>}</div>
+        </div>
       <div className="t-dwa"><button type="button" className="btn" disabled={m.pelne[0]?.klucz === w.klucz} onClick={() => m.setWiersze(s => przesun(s, w.klucz, -1))}><ArrowUp size={18} aria-hidden="true" />Wcześniej</button>
         <button type="button" className="btn" disabled={m.pelne[m.pelne.length - 1]?.klucz === w.klucz} onClick={() => m.setWiersze(s => przesun(s, w.klucz, 1))}><ArrowDown size={18} aria-hidden="true" />Później</button></div>
       <div className="t-lista"><h3>Partie mięsa<span>{fmt(sumaPartii(w))} z {fmt(kgWiersza(w))} kg</span></h3>
@@ -69,7 +69,7 @@ export function Masowanie({ dzien }: { dzien: string }) {
 
 function Pozycja({ x, nr, nazwa, blad, onClick }: { x: Wiersz; nr: number; nazwa: string; blad?: string; onClick?: () => void }) {
   const kg = kgWiersza(x), lots = x.lots.filter(l => kgPartii(l) > 0), sp = stanPartii(x)
-  const srodek = <><i className="t-nr">{nr}</i><span><b>{nazwa || 'Bez receptury'}</b><small>{inneMiesoWiersza(x) || (kg > 0 && `wsady ${opisWsadow(kg)}`)}</small>
+  const srodek = <><i className="t-nr">{nr}</i><span><b>{nazwa || 'Bez receptury'}</b>{inneMiesoWiersza(x) && <small>{inneMiesoWiersza(x)}</small>}
     <small>{lots.length ? `${ile(lots.length, 'partia', 'partie', 'partii')} ${lots.map(l => l.lotNo ?? '?').join(', ')}` : <em>bez partii mięsa</em>}{lots.length > 0 && sp === 'czesc' && <>, <em>brakuje {fmt(kg - sumaPartii(x))} kg</em></>}</small>
     {blad && <small className="zle">{blad}</small>}</span>
     <span className="r"><b>{fmt(kg)} kg</b><small className={x.status === 'done' ? 'dobrze' : ''}>{x.status === 'in_progress' ? `${fmt(x.kgDone ?? 0)} zrobione` : ETYKIETA_STATUSU[x.status].toLowerCase()}</small></span></>

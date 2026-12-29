@@ -52,14 +52,13 @@ describe('Planowanie', () => {
     expect(screen.queryByTestId('szkic-2026-12-14')).toBeNull()      // nic do zaplanowania
   })
 
-  it('masowanie dnia pełnymi wsadami: białe, potem żółte, rozkład na masownice', async () => {
+  it('masowanie dnia: białe, potem żółte, same kilogramy bez podziału na masownice', async () => {
     mount()
     await waitFor(() => expect(screen.getByTestId('wsady-2026-12-15')).toBeTruthy())
     const t = screen.getByTestId('wsady-2026-12-15').textContent ?? ''
     expect(t.indexOf('BEYAZ AFIYET')).toBeLessThan(t.indexOf('KIRMIZI'))
     expect(t).toContain('6 000 kg')
-    expect(t).toContain('10×600')
-    expect(t).toContain('3×600 + 200')
+    expect(t).not.toMatch(/wsad|×/)     // o masownicach decyduje hala
   })
 
   it('wskaźniki i zagrożenia od najpilniejszych', async () => {

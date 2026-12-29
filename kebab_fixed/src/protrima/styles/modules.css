@@ -1477,7 +1477,6 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .pm-kolej button { display: flex; height: 13px; align-items: center; color: var(--ink-3); border-radius: 3px; cursor: pointer; }
 .pm-kolej button:hover:not(:disabled) { color: var(--ink-1); background: var(--surface-sunk); }
 .pm-kolej button:disabled { opacity: .25; cursor: default; }
-.pm-wsady { display: block; margin-top: 2px; color: var(--ink-3); font-size: var(--fs-xs); text-align: right; white-space: nowrap; }
 .pm-zal-glowa { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; }
 .pm-zal-bez { font-weight: 400; }   /* bez opacity — kontrast na żółtym banerze musi zostać ≥ 4,5:1 */
 /* Rozwinięta lista nie może zabrać tabeli planu (1366×768): ok. 5 wierszy, dalej przewijanie w banerze. */
