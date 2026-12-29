@@ -26,6 +26,7 @@ const stan = vi.hoisted(() => ({
 vi.mock('@/lib/api', () => ({
   magazynApi: {
     przyjecia: () => Promise.resolve({ czekaja: stan.czekaja, przyjete: [] }),
+    przyjeciaHistoria: () => Promise.resolve([]),
     przyjeciaOsoby: () => Promise.resolve([{ id: 'w1', name: 'Jan Testowy' }, { id: 'w2', name: 'Ola Testowa' }]),
     przyjmij: (...a: unknown[]) => stan.przyjmij(...a),
     podsumowanie: () => Promise.resolve(stan.podsumowanie),

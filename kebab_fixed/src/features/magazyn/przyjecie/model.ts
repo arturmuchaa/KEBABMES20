@@ -29,6 +29,10 @@ export function liczba(t: string): number | null {
 export const poprawnyWpis = (p: PoleLiczby, t: string) =>
   czyTemperatura(p) ? /^-?\d{0,2}(,\d?)?$/.test(t) : p.endsWith('H1') ? /^\d{0,3}$/.test(t) : /^\d{0,4}$/.test(t)
 
+export const kgPl = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 1 })
+export const dzien = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—')
+export const godzina = (iso: string) => new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+
 export const nazwaInnych = (kind: string | null) => OTHER_CARRIER_KINDS.find(k => k.value === kind)?.label ?? 'Inne palety'
 
 export const POLA: PoleLiczby[] = ['tempMeat', 'tempChamber', 'retE2', 'retH1']

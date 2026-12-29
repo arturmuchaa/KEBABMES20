@@ -109,6 +109,38 @@ def lista() -> Dict[str, Any]:
     return {"czekaja": [_dostawa(r) for r in _czekajace()], "przyjete": dolacz_hale(out, czeka=False)}
 
 
+#: Ile dni wstecz magazyn widzi zapisane przyjęcia; starsze są w biurze.
+HISTORIA_DNI = 14
+
+
+def historia() -> List[Dict[str, Any]]:
+    """Zapisane przyjęcia do podglądu na panelu: dostawa, partie i wynik kontroli. Bez czekających."""
+    czekaja = [r["id"] for r in _czekajace()]
+    wiersze = query_all(
+        """SELECT r.*, c.temp_meat, c.temp_chamber, c.visual, c.kg_match, c.verdict,
+                  c.nc_description, c.nc_action
+             FROM receptions r
+             LEFT JOIN reception_checks c ON c.reception_id = r.id
+             LEFT JOIN reception_hall h ON h.reception_id = r.id
+            WHERE r.received_date BETWEEN CURRENT_DATE - %s::int AND CURRENT_DATE + 1
+              AND r.id <> ALL(%s)
+              AND EXISTS (SELECT 1 FROM raw_batches b WHERE b.reception_id = r.id
+                             AND COALESCE(b.status,'') <> 'cancelled')
+            ORDER BY r.received_date DESC, COALESCE(h.accepted_at, r.created_at::timestamptz) DESC""",
+        (HISTORIA_DNI, czekaja))
+    out = []
+    for r in wiersze:
+        d = _dostawa(r)
+        d["check"] = {
+            "tempMeat": None if r["temp_meat"] is None else float(r["temp_meat"]),
+            "tempChamber": None if r["temp_chamber"] is None else float(r["temp_chamber"]),
+            "visual": r["visual"], "kgMatch": r["kg_match"], "verdict": r["verdict"],
+            "ncDescription": r["nc_description"] or "", "ncAction": r["nc_action"] or "",
+        }
+        out.append(d)
+    return dolacz_hale(out, czeka=False)
+
+
 def dolacz_hale(dostawy: List[Dict[str, Any]], czeka: bool = True) -> List[Dict[str, Any]]:
     """Dokłada wynik przyjęcia na magazynie — jednym zapytaniem na całą listę."""
     if not dostawy:

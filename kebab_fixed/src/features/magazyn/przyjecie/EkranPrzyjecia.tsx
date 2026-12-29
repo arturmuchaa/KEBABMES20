@@ -10,33 +10,42 @@ import { useEffect, useState } from 'react'
 import { magazynApi, type DostawaHala } from '@/lib/api'
 import { NumPad } from '@/features/masownia/components/NumPad'
 import { KlawiaturaHmi } from '../KlawiaturaHmi'
+import { KartaDostawy } from './KartaDostawy'
 import { PodpisPrzyjecia } from './PodpisPrzyjecia'
+import { ZapisanePrzyjecia } from './ZapisanePrzyjecia'
 import {
-  czegoBrakuje, czyTemperatura, doZapisu, forma, liczba, nazwaInnych, POLA, poprawnyWpis, progDostawy, pustySzkic, wymagaOpisu,
+  czegoBrakuje, czyTemperatura, doZapisu, kgPl, liczba, POLA, poprawnyWpis, progDostawy, pustySzkic, wymagaOpisu,
   type PoleLiczby, type Szkic,
 } from './model'
 
 /** Zaczęte pomiary przeżywają wyjście na inny ekran (np. szybki skan kartonu). */
 const szkice = new Map<string, Szkic>()
 
-const kgPl = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 1 })
-const dzien = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—')
-const godzina = (iso: string) => new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
-
 export function EkranPrzyjecia({ czekaja, przyjete, wczytane, blad, onZmiana }: {
   czekaja: DostawaHala[]; przyjete: DostawaHala[]; wczytane: boolean; blad: boolean; onZmiana: () => Promise<void> | void
 }) {
   const [wybrana, setWybrana] = useState<string | null>(null)
   const [zapisano, setZapisano] = useState('')
+  /** Bez wyboru: czeka dostawa → przyjmowanie, nic nie czeka → zapisane. */
+  const [widok, setWidok] = useState<'czekaja' | 'zapisane' | null>(null)
   const d = czekaja.find(x => x.id === wybrana) ?? czekaja[0]
 
   if (!wczytane) return <Srodek tytul={blad ? 'Brak połączenia z serwerem' : 'Wczytuję dostawy…'} opis={blad ? 'Lista pojawi się sama, gdy wróci sieć.' : ''} />
+  const zapisane = (widok ?? (d ? 'czekaja' : 'zapisane')) === 'zapisane'
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {blad ? <div role="status" className="px-6 py-2 font-bold" style={{ background: 'var(--redSoft)', color: 'var(--red)' }}>Brak połączenia — lista może być nieaktualna.</div> : null}
       {zapisano ? <div role="status" className="px-6 py-3 text-[18px] font-bold" style={{ background: 'var(--successSoft)', borderBottom: '1px solid var(--successLine)', color: '#166534' }}>{zapisano}</div> : null}
-      {czekaja.length > 1 ? (
-        <div className="flex shrink-0 gap-3 overflow-x-auto px-6 pt-4" role="group" aria-label="Dostawy do przyjęcia">
+      <div className="flex shrink-0 gap-3 px-6 pt-4" role="group" aria-label="Widok przyjęć">
+        {([['czekaja', czekaja.length ? `Do przyjęcia: ${czekaja.length}` : 'Do przyjęcia'], ['zapisane', 'Zapisane przyjęcia']] as const).map(([v, t]) => {
+          const aktywny = zapisane === (v === 'zapisane')
+          return <button key={v} type="button" aria-pressed={aktywny} onClick={() => { setWidok(v); setZapisano('') }}
+            className={`min-h-14 shrink-0 rounded-xl px-6 text-[17px] font-bold${v === 'czekaja' && !aktywny && czekaja.length ? ' hmi-mruga' : ''}`}
+            style={{ background: aktywny ? 'var(--accentSoft)' : 'var(--panel)', border: `2px solid ${aktywny ? 'var(--accent)' : 'var(--line)'}` }}>{t}</button>
+        })}
+      </div>
+      {!zapisane && czekaja.length > 1 ? (
+        <div className="flex shrink-0 gap-3 overflow-x-auto px-6 pt-3" role="group" aria-label="Dostawy do przyjęcia">
           {czekaja.map(x => (
             <button key={x.id} type="button" aria-pressed={x.id === d.id} onClick={() => setWybrana(x.id)}
               className="min-h-14 shrink-0 rounded-xl px-5 text-left"
@@ -47,8 +56,9 @@ export function EkranPrzyjecia({ czekaja, przyjete, wczytane, blad, onZmiana }: 
           ))}
         </div>
       ) : null}
-      {d ? <Dostawa key={d.id} d={d} onGotowe={async t => { setZapisano(t); setWybrana(null); await onZmiana() }} onZmiana={onZmiana} />
-        : <Pusto przyjete={przyjete} />}
+      {zapisane ? <ZapisanePrzyjecia wersja={przyjete.map(x => x.id).join(',')} />
+        : d ? <Dostawa key={d.id} d={d} onGotowe={async t => { setZapisano(t); setWybrana(null); setWidok(null); await onZmiana() }} onZmiana={onZmiana} />
+          : <Srodek tytul="Żadna dostawa nie czeka" opis="Gdy biuro wpisze nową dostawę, panel zagra i zacznie mrugać." />}
     </div>
   )
 }
@@ -57,29 +67,6 @@ function Srodek({ tytul, opis }: { tytul: string; opis: string }) {
   return <div className="grid min-h-0 flex-1 place-items-center p-6 text-center"><div>
     <div className="text-[30px] font-extrabold">{tytul}</div>
     {opis ? <p className="mt-2 text-[18px]" style={{ color: 'var(--mut)' }}>{opis}</p> : null}</div></div>
-}
-
-function Pusto({ przyjete }: { przyjete: DostawaHala[] }) {
-  if (!przyjete.length) return <Srodek tytul="Żadna dostawa nie czeka" opis="Gdy biuro wpisze nową dostawę, panel zagra i zacznie mrugać." />
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-6">
-      <h2 className="mb-3 text-[24px] font-extrabold">Przyjęte dzisiaj</h2>
-      <div className="overflow-hidden rounded-2xl" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
-        {przyjete.map((x, i) => {
-          const h = x.hall!
-          return (
-            <div key={x.id} className="flex flex-wrap items-center gap-x-8 gap-y-1 px-6 py-4 text-[17px]" style={{ borderTop: i ? '1px solid var(--lineSoft)' : undefined }}>
-              <span className="min-w-[260px] flex-1"><b className="block text-[20px]">{x.supplier}</b><span style={{ color: 'var(--mut)' }}>Przyjęcie {x.no}</span></span>
-              <span className="hmi-v10-mono font-bold">{kgPl(x.kg)} kg</span>
-              <span>podpis: <b>{h.acceptedBy}</b></span>
-              <span>oddano pustych <b>{h.retE2}</b> i palet <b>{h.retH1}</b></span>
-              <b style={{ color: h.verdict === 'K' ? '#166534' : 'var(--red)' }}>{h.verdict === 'K' ? 'Przyjęta' : 'Odmowa'} o {godzina(h.acceptedAt)}</b>
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
 }
 
 function Dostawa({ d, onGotowe, onZmiana }: { d: DostawaHala; onGotowe: (t: string) => Promise<void>; onZmiana: () => Promise<void> | void }) {
@@ -143,48 +130,7 @@ function Dostawa({ d, onGotowe, onZmiana }: { d: DostawaHala; onGotowe: (t: stri
   const opisPotrzebny = odmowa || wymagaOpisu(d, s)
   return (
     <div className="grid min-h-0 flex-1 gap-5 p-5 px-6" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(560px, 940px)' }}>
-      <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
-        <div className="shrink-0 px-6 py-5" style={{ borderBottom: '1px solid var(--line)' }}>
-          <h2 className="text-[clamp(22px,1.8vw,32px)] font-extrabold leading-tight">{d.supplier}</h2>
-          <p className="mt-1 text-[16px]" style={{ color: 'var(--mut)' }}>
-            Przyjęcie {d.no}{d.hdiNo ? `, HDI ${d.hdiNo}` : ''}{d.documentNo ? `, dokument ${d.documentNo}` : ''}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
-            {([['Masa', `${kgPl(d.kg)} kg`], ['Pojemniki', String(d.containers || '—')], ['Palety H1', String(d.palletsH1 || '—')],
-              ...(d.palletsOther ? [[nazwaInnych(d.otherKind), String(d.palletsOther)]] : [])]).map(([n, w]) => (
-              <div key={n}><div className="text-[14px] font-semibold" style={{ color: 'var(--mut)' }}>{n}</div>
-                <div className="hmi-v10-mono text-[clamp(24px,2vw,36px)] font-bold leading-tight">{w}</div></div>
-            ))}
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {d.batches.map((b, i) => (
-            <div key={b.id} className="px-6 py-4" style={{ borderTop: i ? '1px solid var(--line)' : undefined }}>
-              <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-                <b className="hmi-v10-mono text-[28px] leading-none">{b.no}</b>
-                <span className="min-w-0 flex-1 text-[18px] font-semibold">{b.material}</span>
-                <b className="hmi-v10-mono text-[24px]">{kgPl(b.kg)} kg</b>
-              </div>
-              <p className="mt-1.5 text-[16px]" style={{ color: 'var(--mut)' }}>
-                {b.containers ? `${b.containers} ${forma(b.containers, 'pojemnik', 'pojemniki', 'pojemników')}, ` : ''}
-                {b.palletsH1 ? `${b.palletsH1} ${forma(b.palletsH1, 'paleta', 'palety', 'palet')} H1, ` : ''}ważne do <b style={{ color: 'var(--ink)' }}>{dzien(b.expiryDate)}</b>
-              </p>
-              {b.supplierBatches.length ? (
-                <table className="mt-2 w-full text-[16px]">
-                  <thead><tr style={{ color: 'var(--mut)' }}><th className="py-1 text-left text-[14px] font-semibold">Partia dostawcy</th><th className="text-right text-[14px] font-semibold">Masa</th><th className="text-right text-[14px] font-semibold">Ważne do</th></tr></thead>
-                  <tbody>{b.supplierBatches.map((p, j) => (
-                    <tr key={j} style={{ borderTop: '1px solid var(--lineSoft)' }}>
-                      <td className="hmi-v10-mono py-1.5 font-bold">{p.no}</td>
-                      <td className="hmi-v10-mono text-right">{p.kg === null ? '—' : `${kgPl(p.kg)} kg`}</td>
-                      <td className="hmi-v10-mono text-right">{dzien(p.expiryDate)}</td>
-                    </tr>))}</tbody>
-                </table>
-              ) : null}
-            </div>
-          ))}
-          {d.notes ? <p className="px-6 py-4 text-[16px]" style={{ borderTop: '1px solid var(--line)' }}><b>Uwagi biura:</b> {d.notes}</p> : null}
-        </div>
-      </section>
+      <KartaDostawy d={d} />
 
       <section className="flex min-h-0 flex-col gap-3">
         {/* Przewijają się pola; przyciski na dole są widoczne zawsze, także na niskim monitorze. */}

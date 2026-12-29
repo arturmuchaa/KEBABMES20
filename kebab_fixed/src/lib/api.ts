@@ -5264,10 +5264,16 @@ export interface DostawaHala {
   }>
   hall?: PrzyjecieHala | null
 }
+/** Zapisane przyjęcie do podglądu na panelu — dostawa razem z wynikiem kontroli. */
+export interface DostawaZapisana extends DostawaHala {
+  check: { tempMeat: number | null; tempChamber: number | null; visual: 'bz' | 'N' | null; kgMatch: 'bz' | 'N' | null; verdict: 'K' | 'N' | null; ncDescription: string; ncAction: string }
+}
 
 export const magazynApi = {
   /** Dostawy z biura, które czekają na magazyn, i przyjęte dzisiaj. */
   przyjecia: () => get<{ czekaja: DostawaHala[]; przyjete: DostawaHala[] }>('/magazyn/przyjecia'),
+  /** Przyjęcia zapisane w ostatnich 14 dniach, najnowsze pierwsze. */
+  przyjeciaHistoria: () => get<DostawaZapisana[]>('/magazyn/przyjecia/historia'),
   przyjeciaOsoby: () => get<Array<{ id: string; name: string }>>('/magazyn/przyjecia/osoby'),
   przyjmij: (id: string, dto: Record<string, unknown>) =>
     post<DostawaHala>(`/magazyn/przyjecia/${encodeURIComponent(id)}`, dto),

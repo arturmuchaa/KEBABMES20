@@ -132,6 +132,12 @@ def przyjecia():
     return przyjecie_hala_service.lista()
 
 
+@router.get("/przyjecia/historia")
+def przyjecia_historia():
+    """Przyjęcia zapisane w ostatnich dniach — tylko podgląd."""
+    return przyjecie_hala_service.historia()
+
+
 @router.get("/przyjecia/osoby")
 def przyjecia_osoby():
     return przyjecie_hala_service.osoby()

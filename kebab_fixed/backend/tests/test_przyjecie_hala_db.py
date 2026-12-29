@@ -83,6 +83,23 @@ def test_przyjecie_zapisuje_haccp_puste_i_podpis_bez_ruszania_stanu_i_salda(db):
     assert svc.lista()["przyjete"][0]["hall"]["checked"]
 
 
+def test_historia_pokazuje_zapisane_z_partiami_i_wynikiem_bez_czekajacych(db):
+    _osoba()
+    rid = _dostawa()
+    _dostawa("rec-czeka")
+    _dostawa("rec-biuro", dni=5)                                          # kontrola tylko z biura
+    _dostawa("rec-anul", status="cancelled")
+    _dostawa("rec-dawna", dni=svc.HISTORIA_DNI + 1)
+    svc.przyjmij(rid, _dto(kgMatch="N", ncDescription="Brak 1 palety", ncAction="Przyjęto warunkowo"))
+    h = svc.historia()
+    assert [d["id"] for d in h] == [rid, "rec-biuro"]
+    assert h[0]["batches"][0]["supplierBatches"][0]["no"] == "112819" and h[0]["batches"][0]["containers"] == 400
+    assert (h[0]["check"]["tempMeat"], h[0]["check"]["tempChamber"], h[0]["check"]["ncDescription"]) == (0.0, 2.5, "Brak 1 palety")
+    assert h[0]["hall"]["acceptedBy"] == "Jan Testowy"
+    assert h[1]["hall"] is None and h[1]["check"]["tempMeat"] is None
+    assert permission_for_path("/api/magazyn/przyjecia/historia") == "wydanie"
+
+
 def test_zly_pin_i_brak_uprawnienia_nic_nie_zapisuja(db):
     _osoba(); _osoba("w-bez", wykonal=False)
     rid = _dostawa()
