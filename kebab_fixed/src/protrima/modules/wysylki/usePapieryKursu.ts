@@ -94,6 +94,16 @@ export function usePapieryKursu(kursId: string, active: boolean) {
       return zmiana ? n : s
     })
   }, [faktury.lista, kurs])
+  // Faktura wystawiona po papierach (zmiana podziału) dochodzi do listy sama: jej PDF, CMR z numerem
+  // i rozrachunki są już na serwerze. Każdą pobieramy raz — bez PDF-a z Subiekta nie wejdzie na listę.
+  const pobrane = useRef(new Set<string>())
+  useEffect(() => {
+    const nowe = faktury.lista.filter(f => f.status === 'wystawiona' && !pobrane.current.has(f.id)
+      && kurs?.pozycje.some(p => p.order_id === f.orderId && p.faktura?.id !== f.id))
+    if (!nowe.length) return
+    nowe.forEach(f => pobrane.current.add(f.id))
+    void wczytaj()
+  }, [faktury.lista, kurs, wczytaj])
   // Podział zmieniony po wystawieniu: stara faktura do korekty, nowa czeka na numer.
   const [zmiany, setZmiany] = useState<Record<string, PoZmianie>>({})
   const wystawione = faktury.lista.filter(f => f.status === 'wystawiona').map(f => f.id).join()
