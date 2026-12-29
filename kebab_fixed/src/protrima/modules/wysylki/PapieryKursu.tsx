@@ -14,7 +14,7 @@ import { Kolko, Praca } from '../../ui/Praca'
 import { PapierChip, PracaPapierow, useZaznaczonePapiery } from './Papiery'
 import { PodzialPozycji } from './PodzialPozycji'
 import { SaldoNaWz } from './SaldoNaWz'
-import { FakturaOdbiorcy, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
+import { FakturaOdbiorcy, PdfPonownie, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
 import { opisUkladu, usePapieryKursu, useRozklad } from './usePapieryKursu'
 import { TowaryOdbiorcy } from './TowaryOdbiorcy'
 import { CenyNaWz } from './CenyNaWz'
@@ -140,6 +140,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
               <tbody>{wLiscie.map((p, i) => {
                 const papiery = papieryPozycji(p)
                 const saldo = saldoPozycji(p, dzisIso())
+                const fv = zmiany[p.order_id]?.czeka ? undefined : faktury.lista.find(f => f.status === 'wystawiona' && (p.faktura ? f.id === p.faktura.id : f.orderId === p.order_id))
                 return (
                   <tr key={p.order_id} className={`row${i % 2 ? ' zebra' : ''}`}>
                     <td className="strong">{p.client_id ? <button type="button" className="linkish" onClick={() => otworzKontrahenta(app.openModule, p.client_id!)} aria-label={`Karta kontrahenta: ${p.client_name || p.order_no}`}>{p.client_name || '—'}</button> : (p.client_name || '—')}{p.wz_status === 'rozjazd' && <span className="tag warn" style={{ marginLeft: 8 }}>rozjazd — sprawdź przed wydrukiem</span>}
@@ -157,6 +158,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                         wlaczone={saldoWz[p.client_id!] ?? p.saldo_na_wz ?? true} zablokowany={!!busy}
                         onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} onZapisuje={t => setBusy(t ? 'saldo' : null)} />}
                       {!papiery.length && <span className="muted">{p.wz_status === 'do_wystawienia' ? 'czeka na wystawienie' : 'brak dokumentów'}</span>}
+                      {fv && <PdfPonownie faktura={fv} faktury={faktury} klient={p.client_name || p.order_no || ''} blad />}
                       {!przed && p.wz.length > 0 && <button className="btn sm ghost" disabled={!!busy} onClick={() => setDopisz((p.wz.find(w => w.doc_series !== 'WM') ?? p.wz[0]).id)}
                         data-tip="Zbiorczo albo wszystkie pozycje, własne nazwy, dopisanie towaru (np. jogurt)" aria-label={`Pozycje i nazwy — ${p.client_name || p.order_no}`}><ListPlus size={15} />Pozycje i nazwy…</button>}
                       {!przed && mozeZmienicPodzial(p) && <button type="button" className="btn sm ghost" disabled={!!busy} onClick={() => setPodzial(p)}

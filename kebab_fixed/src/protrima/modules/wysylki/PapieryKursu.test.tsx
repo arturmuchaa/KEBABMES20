@@ -48,6 +48,26 @@ const run = (id: string) => cmds.find(c => c.id === id)!.run!()
 afterEach(cleanup)
 beforeEach(() => { Object.values(api).forEach(f => f.mockReset()); pdf.mockClear(); refresh.mockClear(); api.get.mockResolvedValue(KURS); api.wystaw.mockResolvedValue({}); Object.values(vatUe).forEach(f => f.mockReset()); vatUe.sprawdzKurs.mockResolvedValue([]) })
 
+describe('Papiery kursu — wydruk faktury jeszcze raz', () => {
+  it('po wystawieniu kompletu i wydruku widać „Pobierz PDF ponownie”', async () => {
+    const { fakturySubiektApi } = await import('@/lib/api')
+    vi.spyOn(fakturySubiektApi, 'stan').mockResolvedValue({ wlaczone: true, skonfigurowany: true, polaczony: true, podmiot: '', ostatnio: null })
+    vi.spyOn(fakturySubiektApi, 'kurs').mockResolvedValue([{ id: 'f1', orderId: 'o1', status: 'wystawiona', hasPdf: true, pdfCzeka: false, error: '' } as never])
+    // Podział zmieniony wcześniej, nowa faktura już jest — przycisk ma zostać.
+    const { podzialApi } = await import('@/lib/api')
+    const zm = vi.spyOn(podzialApi, 'kurs').mockResolvedValue({ o1: { czeka: false, stare: ['FS 9'], kg: 100 } } as never)
+    const ponow = vi.spyOn(fakturySubiektApi, 'pdfPonownie').mockResolvedValue({} as never)
+    api.get.mockResolvedValue({ ...KURS_SALDO, pozycje: [{ ...KURS_SALDO.pozycje[0], faktura: { id: 'f1', number: 'FS 1' } }] })
+    render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><PapieryKursu kursId="k2" active setCmds={() => {}} onDone={() => {}} /></AppCtx.Provider>)
+    await screen.findByText(/FS 9/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pobierz PDF ponownie, ODBIORCA PIERWSZY' }))
+    await waitFor(() => expect(ponow).toHaveBeenCalledWith('f1'))
+    expect(zm).toHaveBeenCalled()
+    expect(screen.getByText(/FS 9/)).toBeTruthy()
+    vi.restoreAllMocks()
+  })
+})
+
 describe('Papiery kursu — saldo na WZ', () => {
   it('dwa zamówienia jednego klienta mają jeden ptaszek „z saldem”', async () => {
     const poz = (oid: string, wz: string) => ({ order_id: oid, order_no: oid, client_id: 'c1', rozliczenia_otwarte: true, saldo_na_wz: true, client_name: 'KEVN', wz_status: 'wystawiony', kg_zaladowane: 100, zaladowano: [],

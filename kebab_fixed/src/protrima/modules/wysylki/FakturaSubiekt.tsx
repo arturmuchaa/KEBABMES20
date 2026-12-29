@@ -110,6 +110,19 @@ function PostepFaktury({ wToku, kolejka, zwarta, onWycofaj }: { wToku: boolean; 
   )
 }
 
+/** Ten sam wydruk z Subiekta jeszcze raz. Jest też przy wystawionych papierach — wtedy najczęściej widać, że wydruk wyszedł źle. */
+export function PdfPonownie({ faktura, faktury, klient, blad }: { faktura: FakturaSubiekt; faktury: Faktury; klient?: string; /** Pokaż, dlaczego Subiekt nie dał wydruku. */ blad?: boolean }) {
+  const app = useApp()
+  const pobierz = () => { fakturySubiektApi.pdfPonownie(faktura.id).then(() => faktury.odswiez()).catch(e => app.toast({ kind: 'warn', title: 'Nie pobrano PDF', detail: komunikat(e, '') })) }
+  const napis = faktura.hasPdf ? 'Pobierz PDF ponownie' : 'Pobierz PDF z Subiekta'
+  if (faktura.pdfCzeka) return <span className="fs-stan" role="status"><Kolko maly />Subiekt przygotowuje PDF…</span>
+  return <>
+    <button type="button" className="btn sm ghost" onClick={pobierz} aria-label={klient ? `${napis}, ${klient}` : undefined}
+      data-tip="gdy wydruk faktury wyszedł źle; numer i kwota się nie zmienią">{napis}</button>
+    {blad && faktura.error && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>{faktura.error}</div></div>}
+  </>
+}
+
 /** Przy odbiorcy: przycisk „Wystaw w Subiekcie” albo stan jego faktury. */
 export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, szt, liczy, zwarta, faktura, faktury, onOdlaczona }: { kursId: string; orderId: string; klient: string; celKg: number; /** Sztuki na fakturę przy podziale pozycji. */ szt?: Record<string, number>; /** Podział jeszcze się liczy. */ liczy?: boolean; /** Linijka jednego z kilku odbiorców. */ zwarta?: boolean; faktura?: FakturaSubiekt; faktury: Faktury; /** Tylko przed załadunkiem: pozwala odłączyć fakturę usuniętą w Subiekcie. */ onOdlaczona?: () => void }) {
   const app = useApp()
@@ -117,7 +130,6 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, szt, liczy, zw
   if (!(faktury.stan?.wlaczone && faktury.stan.skonfigurowany) && !faktura) return null
   const zamknij = () => { setOkno(null); void faktury.odswiez() }
   const wycofaj = () => { fakturySubiektApi.anuluj(faktura!.id).then(() => faktury.odswiez()).catch(e => { app.toast({ kind: 'warn', title: 'Nie wycofano faktury', detail: komunikat(e, '') }); void faktury.odswiez() }) }
-  const pdfPonownie = () => { fakturySubiektApi.pdfPonownie(faktura!.id).then(() => faktury.odswiez()).catch(e => app.toast({ kind: 'warn', title: 'Nie pobrano PDF', detail: komunikat(e, '') })) }
   const st = faktura?.status
   const brakuje = st === 'blad' && !!faktura!.brakTowarow?.length
   return <>
@@ -125,8 +137,7 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, szt, liczy, zw
       {(!faktura || st === 'blad') && <button type="button" className="btn" disabled={!faktury.stan?.polaczony || liczy} onClick={() => setOkno('wystaw')} aria-label={`Wystaw fakturę w Subiekcie, ${klient}`}
         data-tip={faktury.stan?.polaczony ? 'ceny z cennika klienta, można je zmienić' : 'na komputerze z Subiektem włącz PROTRIMĘ'}><FileText size={15} />{st === 'blad' ? 'Wystaw ponownie' : 'Wystaw w Subiekcie'}</button>}
       {st === 'wystawiona' && <span className="tag ok fs-gotowa">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (bez PDF)'}</span>}
-      {st === 'wystawiona' && (faktura!.pdfCzeka ? <span className="fs-stan" role="status"><Kolko maly />Subiekt przygotowuje PDF…</span>
-        : <button type="button" className="btn sm ghost" onClick={pdfPonownie} data-tip="gdy wydruk wyszedł źle; numer i kwota faktury się nie zmienią">{faktura!.hasPdf ? 'Pobierz PDF ponownie' : 'Pobierz PDF z Subiekta'}</button>)}
+      {st === 'wystawiona' && <PdfPonownie faktura={faktura!} faktury={faktury} />}
       {st === 'wystawiona' && onOdlaczona && <button type="button" className="btn sm ghost" onClick={() => setOkno('odlacz')} data-tip="gdy fakturę trzeba wystawić od nowa, np. zmieniło się zamówienie">Odłącz fakturę…</button>}
       {st === 'do_sprawdzenia' && <button type="button" className="btn" onClick={() => setOkno('sprawdz')}><FlagIcon level="warn" size={15} />Sprawdź fakturę w Subiekcie</button>}
     </span>}
