@@ -5,7 +5,7 @@ import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
 /** Faktury z papierów kursu przez Subiekta (22.12.2026). Dane fikcyjne. */
-const fs = vi.hoisted(() => ({ stan: vi.fn(), polacz: vi.fn(), propozycja: vi.fn(), zlec: vi.fn(), kurs: vi.fn(), anuluj: vi.fn(), rozstrzygnij: vi.fn(), zalozTowary: vi.fn(), pdfUrl: (id: string) => `/fv/${id}` }))
+const fs = vi.hoisted(() => ({ stan: vi.fn(), polacz: vi.fn(), propozycja: vi.fn(), zlec: vi.fn(), kurs: vi.fn(), anuluj: vi.fn(), rozstrzygnij: vi.fn(), zalozTowary: vi.fn(), pdfPonownie: vi.fn(), pdfUrl: (id: string) => `/fv/${id}` }))
 const strona = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true })))
 const ustawCene = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true })))
 const JOG = vi.hoisted(() => ({ id: 'j1', nazwa: 'Jogurt', jednostka: 'szt', symbol: 'JOGURT', nazwaFaktury: 'Jogurt', vat: null }))
@@ -31,6 +31,14 @@ beforeEach(() => {
 })
 
 describe('Faktura w Subiekcie', () => {
+  it('zły wydruk: PDF można pobrać z Subiekta jeszcze raz, bez nowej faktury', async () => {
+    fs.kurs.mockResolvedValue([F]); fs.pdfPonownie.mockResolvedValue({ ...F, pdfCzeka: true })
+    mount(); const b = await screen.findByRole('button', { name: 'Pobierz PDF ponownie' })
+    fs.kurs.mockResolvedValue([{ ...F, pdfCzeka: true }]); fireEvent.click(b)
+    await waitFor(() => expect(fs.pdfPonownie).toHaveBeenCalledWith('f1'))
+    expect(await screen.findByText('Subiekt przygotowuje PDF…')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Pobierz PDF ponownie' })).toBeNull(); expect(fs.zlec).not.toHaveBeenCalled()
+  })
   it('ceny z cennika, brakującą trzeba wpisać; ceny zapamiętują się przy kliencie', async () => {
     mount(); fireEvent.click(await wystawBtn())
     const okno = await screen.findByRole('dialog')

@@ -167,7 +167,7 @@ def test_trasy_programu_wymagaja_kodu_a_biura_logowania(kurs):
     kod = svc.polacz("test")["token"]
     assert kod not in str(query_one("SELECT * FROM subiekt_polaczenie"))
     r = c.post("/api/subiekt-agent/pobierz", json={"podmiot": "TEST"}, headers={"X-Subiekt-Token": kod})
-    assert r.status_code == 200 and r.json() == {"zlecenie": None, "kwoty": [], "otworz": False}
+    assert r.status_code == 200 and r.json() == {"zlecenie": None, "kwoty": [], "otworz": False, "pdfy": []}
     assert c.get("/api/faktury-subiekt/stan").status_code == 401
     assert svc.stan()["polaczony"] is True
 
@@ -239,4 +239,54 @@ def test_starszy_program_przy_subiekcie_nie_dostanie_gotowki(db, kurs):
     svc.pobierz("TEST")
     with pytest.raises(HTTPException) as e:
         svc.zlec(kurs, "o1", 300.0, "EUR", [{**_poz(kurs, 300.0), "price": 3.2}], "biuro", gotowka=True)
+    assert e.value.status_code == 409 and "PROTRIM" in e.value.detail
+
+
+# ── PDF ułożony na drukarce etykiet (29.12.2026) ──
+def _strona(w, h):
+    return base64.b64encode(f"%PDF-1.4\n13 0 obj\n[0 0 1 1 ]\nendobj\n3 0 obj\n[0 0 {w} {h} ]\nendobj\n/MediaBox 3 0 R".encode()).decode()
+
+
+def _wystawiona(kurs, pdf):
+    f = _zlec(kurs); svc.pobierz()
+    svc.wynik(f["id"], {"numer": "FS 1/12/2026", "netto": 960, "brutto": 960, "pdf": pdf})
+    return svc.faktury_kursu(kurs)[0]
+
+
+def test_pdf_w_rozmiarze_etykiety_nie_trafia_do_papierow(kurs):
+    f = _wystawiona(kurs, _strona(216, 144))
+    assert (f["status"], f["invoice_no"], f["has_pdf"]) == ("wystawiona", "FS 1/12/2026", False)
+    assert "PDF" in f["error"]
+
+
+def test_pdf_ponownie_podmienia_plik_i_nie_wystawia_drugiej_faktury(kurs):
+    f = _wystawiona(kurs, _strona(216, 144))
+    svc.pobierz("TEST", pdfy=True)
+    svc.popros_o_pdf(f["id"])
+    assert svc.faktury_kursu(kurs)[0]["pdf_czeka"] is True
+    assert svc.pdfy_do_zrobienia() == [{"id": f["id"], "numer": "FS 1/12/2026", "waluta": "EUR"}]
+    assert svc.pdfy_do_zrobienia() == []            # program dostaje prośbę raz
+    svc.nowy_pdf(f["id"], "FS 1/12/2026", _strona(595, 841), "")
+    [w] = svc.faktury_kursu(kurs)
+    assert (w["has_pdf"], w["pdf_czeka"], w["error"], w["status"]) == (True, False, "", "wystawiona")
+    assert len(query_all("SELECT id FROM faktury_subiekt")) == 1 and svc.pobierz() is None
+
+
+@pytest.mark.parametrize("numer,pdf,uwaga", [("FS 1/12/2026", None, "w Subiekcie nie ma tej faktury"),
+                                             ("FS 1/12/2026", _strona(216, 144), ""), ("FS 2/12/2026", _strona(595, 841), "")])
+def test_nieudany_pdf_ponownie_zostawia_stary_plik_i_mowi_dlaczego(kurs, numer, pdf, uwaga):
+    f = _wystawiona(kurs, _strona(595, 841)); svc.pobierz("TEST", pdfy=True); svc.popros_o_pdf(f["id"])
+    svc.nowy_pdf(f["id"], numer, pdf, uwaga)
+    [w] = svc.faktury_kursu(kurs)
+    assert w["has_pdf"] and not w["pdf_czeka"] and "PDF" in w["error"]
+
+
+def test_pdf_ponownie_wymaga_nowego_programu_i_wystawionej_faktury(kurs):
+    f = _zlec(kurs); svc.pobierz("TEST", pdfy=True)
+    with pytest.raises(HTTPException) as e:
+        svc.popros_o_pdf(f["id"])
+    assert e.value.status_code == 409
+    svc.wynik(f["id"], {"numer": "FS 1/12/2026", "netto": 960, "brutto": 960}); svc.pobierz("TEST")
+    with pytest.raises(HTTPException) as e:
+        svc.popros_o_pdf(f["id"])
     assert e.value.status_code == 409 and "PROTRIM" in e.value.detail

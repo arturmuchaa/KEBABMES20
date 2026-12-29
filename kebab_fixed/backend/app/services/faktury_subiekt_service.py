@@ -44,7 +44,8 @@ _MAX_PDF = 10 * 1024 * 1024
 _ZAJMUJE = ("czeka", "w_toku", "wystawiona", "do_sprawdzenia")
 _POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, szt, lines, net_value, status, "
          "invoice_no, invoice_net, invoice_vat, invoice_gross, due_date, error, (pdf IS NOT NULL) AS has_pdf, przed_zaladunkiem, "
-         "created_at, created_by, issued_at, brak_towarow")
+         "created_at, created_by, issued_at, brak_towarow, "
+         "COALESCE(pdf_prosba_at > now() - interval '5 minutes', false) AS pdf_czeka")
 
 
 # ── Faktura przed załadunkiem ───────────────────────────────────────────
@@ -419,10 +420,10 @@ def pdf(faktura_id: str) -> Dict[str, Any]:
 
 # ── Program przy Subiekcie ─────────────────────────────────────────────
 
-def pobierz(podmiot: str = "", gotowka: bool = False, towary: bool = False) -> Optional[Dict[str, Any]]:
+def pobierz(podmiot: str = "", gotowka: bool = False, towary: bool = False, pdfy: bool = False) -> Optional[Dict[str, Any]]:
     """Znak życia programu i — jeśli czeka — jedno zlecenie. Każde wydajemy tylko raz."""
-    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s, gotowka=%s, towary=%s WHERE id=1",
-            ((podmiot or "")[:120], gotowka, towary))
+    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s, gotowka=%s, towary=%s, pdfy=%s WHERE id=1",
+            ((podmiot or "")[:120], gotowka, towary, pdfy))
     r = query_one("""UPDATE faktury_subiekt SET status='w_toku', claimed_at=now()
                       WHERE id=(SELECT id FROM faktury_subiekt WHERE status='czeka' ORDER BY created_at, id
                                  LIMIT 1 FOR UPDATE SKIP LOCKED)
@@ -448,6 +449,77 @@ def _kwota(v: Any, co: str) -> Decimal:
     return d.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
+def _plik_pdf(b64: str) -> bytes:
+    try:
+        plik = base64.b64decode(b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(400, "Nieprawidłowy plik PDF")
+    if not plik.startswith(b"%PDF") or len(plik) > _MAX_PDF:
+        raise HTTPException(400, "Nieprawidłowy plik PDF")
+    return plik
+
+
+_POLE = rb"\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]"
+_ZLA_STRONA = "strona ma rozmiar etykiety, a nie A4"
+#: Początek uwagi o PDF: po udanym pobraniu znika, inne uwagi (np. skutek magazynowy) zostają.
+_BEZ_PDF = "Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: "
+
+
+def _na_etykiecie(plik: bytes) -> bool:
+    """Subiekt układa stronę według drukarki domyślnej — przy drukarce etykiet tnie fakturę na kawałki.
+    Rozmiaru, którego nie da się odczytać, nie oceniamy."""
+    m = re.search(rb"/MediaBox\s*" + _POLE, plik)
+    if not m:
+        r = re.search(rb"/MediaBox\s+(\d+)\s+(\d+)\s+R", plik)
+        m = r and re.search(rb"(?<!\d)" + r[1] + rb"\s+" + r[2] + rb"\s+obj\s*" + _POLE, plik)
+    if not m:
+        return False
+    try:
+        a, b, c, d = (float(x) for x in m.groups())
+    except ValueError:
+        return False
+    krotszy, dluzszy = sorted((abs(c - a), abs(d - b)))
+    return krotszy < 560 or dluzszy < 780
+
+
+def popros_o_pdf(faktura_id: str) -> Dict[str, Any]:
+    """Biuro chce ten sam wydruk jeszcze raz. Faktura w Subiekcie zostaje bez zmian."""
+    if not stan()["polaczony"]:
+        raise HTTPException(409, "Na komputerze z Subiektem włącz PROTRIMĘ")
+    if not query_one("SELECT 1 AS ok FROM subiekt_polaczenie WHERE id=1 AND pdfy"):
+        raise HTTPException(409, "Zaktualizuj PROTRIMĘ na komputerze z Subiektem i spróbuj jeszcze raz")
+    if not query_one("UPDATE faktury_subiekt SET pdf_prosba_at=now(), pdf_wydano=false "
+                     "WHERE id=%s AND status='wystawiona' RETURNING id", (faktura_id,)):
+        _faktura(faktura_id)
+        raise HTTPException(409, "Ta faktura nie jest jeszcze wystawiona")
+    return _faktura(faktura_id)
+
+
+def pdfy_do_zrobienia() -> List[Dict[str, Any]]:
+    """Świeże prośby biura; program dostaje każdą raz."""
+    return query_all("""UPDATE faktury_subiekt SET pdf_wydano=true
+                         WHERE status='wystawiona' AND NOT pdf_wydano AND pdf_prosba_at > now() - interval '5 minutes'
+                     RETURNING id, invoice_no AS numer, currency AS waluta""")
+
+
+def nowy_pdf(faktura_id: str, numer: str, pdf_b64: Optional[str], uwaga: str) -> Dict[str, Any]:
+    """Dobry plik podmienia stary. Zły zostawia stary i mówi biuru dlaczego."""
+    f = _faktura(faktura_id)
+    plik = _plik_pdf(pdf_b64) if pdf_b64 else None
+    powod = ""
+    if re.sub(r"\s", "", numer or "") != re.sub(r"\s", "", f["invoice_no"]):
+        powod = "Subiekt podał inny numer faktury"
+    elif plik is None:
+        powod = uwaga or "Subiekt nie zrobił pliku"
+    elif _na_etykiecie(plik):
+        powod = _ZLA_STRONA
+    inne = f["error"].split(_BEZ_PDF)[0]
+    execute("UPDATE faktury_subiekt SET pdf=COALESCE(%s, pdf), error=%s, pdf_prosba_at=NULL WHERE id=%s AND status='wystawiona'",
+            (None if powod else plik, (inne + (_BEZ_PDF + powod if powod else ""))[:500].strip(), faktura_id))
+    logger.info("faktura_subiekt.pdf_ponownie", extra={"faktura_id": faktura_id, "powod": powod})
+    return {"ok": True, "podmieniony": not powod}
+
+
 def wynik(faktura_id: str, dane: Dict[str, Any]) -> Dict[str, Any]:
     """Faktura powstała. Powtórzone zgłoszenie tego samego numeru niczego nie zmienia."""
     numer = str(dane.get("numer") or "").strip()
@@ -463,12 +535,9 @@ def wynik(faktura_id: str, dane: Dict[str, Any]) -> Dict[str, Any]:
             raise HTTPException(400, "Nieprawidłowy termin płatności")
     plik = None
     if dane.get("pdf"):
-        try:
-            plik = base64.b64decode(dane["pdf"], validate=True)
-        except (binascii.Error, ValueError):
-            raise HTTPException(400, "Nieprawidłowy plik PDF")
-        if not plik.startswith(b"%PDF") or len(plik) > _MAX_PDF:
-            raise HTTPException(400, "Nieprawidłowy plik PDF")
+        plik = _plik_pdf(dane["pdf"])
+        if _na_etykiecie(plik):
+            plik, dane = None, {**dane, "uwaga": f"{dane.get('uwaga') or ''}{_BEZ_PDF}{_ZLA_STRONA}"}
     r = query_one("""UPDATE faktury_subiekt SET status='wystawiona', invoice_no=%s, invoice_net=%s, invoice_gross=%s,
                             invoice_vat=%s, due_date=%s, pdf=COALESCE(%s, pdf), error=%s, issued_at=COALESCE(issued_at, now())
                       WHERE id=%s AND (status IN ('w_toku','do_sprawdzenia') OR (status='wystawiona' AND invoice_no=%s)) RETURNING id""",

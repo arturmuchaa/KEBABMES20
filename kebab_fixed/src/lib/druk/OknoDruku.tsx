@@ -109,7 +109,10 @@ export function OknoDruku({ rodzaj, tytul, zrodlo, onZamknij }: {
         if (!zyje) return
         setDrukarki(lista); setKolory(u.koloryZasobnikow)
         const zapis = u.dokumenty[rodzaj]
-        const domyslna = lista.find(d => d.domyslna)?.nazwa ?? lista[0]?.nazwa ?? ''
+        // Drukarką domyślną Windows bywa Zebra do etykiet: dokument A4 startuje wtedy z drukarki innych dokumentów.
+        const dokumentow = rodzaj === 'etykiety' ? undefined
+          : (['faktura', 'wz', 'cmr', 'hdi', 'wm'] as const).map(r => u.dokumenty[r]?.drukarka).find(n => n && lista.some(d => d.nazwa === n))
+        const domyslna = dokumentow ?? lista.find(d => d.domyslna)?.nazwa ?? lista[0]?.nazwa ?? ''
         const jest = zapis && lista.some(d => d.nazwa === zapis.drukarka)
         if (zapis && !jest) setUwaga(`Zapisana drukarka „${zapis.drukarka}” jest niedostępna — wybrano domyślną`)
         const nazwa = jest ? zapis!.drukarka : domyslna

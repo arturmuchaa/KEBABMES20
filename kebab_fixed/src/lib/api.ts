@@ -2179,6 +2179,8 @@ export interface OrderDocuments {
   saldo_na_wz?: boolean
   wz: OrderDocumentRow[]; hdi: OrderDocumentRow[]; cmr: OrderDocumentRow[]
   palety?: DrukPalet[]
+  /** Ostatni kurs zamówienia, także zdjęty z pulpitu. */
+  kurs?: { id: string; plate: string | null } | null
   /** Faktury z Subiekta, których PDF jest w PROTRIMIE. */
   faktury?: OrderDocumentRow[]
 }
@@ -3485,14 +3487,14 @@ export const cennikApi = {
 }
 /** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
 export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana' | 'korygowana'
-export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; error: string; /** Symbole innych towarów, których Subiekt nie zna. */ brakTowarow: string[] }
+export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; /** Subiekt robi PDF jeszcze raz. */ pdfCzeka?: boolean; error: string; /** Symbole innych towarów, których Subiekt nie zna. */ brakTowarow: string[] }
 export interface PozycjaFaktury { productTypeId: string; recipeId: string; name: string; invoiceName: string; kg: number; price: number | null; /** Inny towar: ilość w jednostce `jm` zamiast kilogramów. */ ilosc?: number; jm?: string; /** Cena zakupu innego towaru w obu walutach. */ zakup?: Partial<Record<WalutaCennika, number | null>> }
 export interface PropozycjaFaktury { clientName: string; currency: WalutaCennika; wdt: boolean; powod: string; terminDni: number; kg: number; lines: PozycjaFaktury[] }
 export interface PlatnoscFaktury { gotowka: boolean; terminDni: number }
 export interface StanSubiekta { wlaczone: boolean; skonfigurowany: boolean; polaczony: boolean; podmiot: string; ostatnio: string | null }
 const mapFakturaSubiekt = (r: any): FakturaSubiekt => ({ id: r.id, orderId: r.order_id, clientName: r.client_name ?? '', currency: r.currency, wdt: !!r.wdt,
   celKg: Number(r.cel_kg ?? 0), kg: Number(r.kg ?? 0), szt: r.szt ?? null, netValue: Number(r.net_value ?? 0), status: r.status, invoiceNo: r.invoice_no ?? '',
-  gross: r.invoice_gross == null ? null : Number(r.invoice_gross), hasPdf: !!r.has_pdf, error: r.error ?? '', brakTowarow: Array.isArray(r.brak_towarow) ? r.brak_towarow : [] })
+  gross: r.invoice_gross == null ? null : Number(r.invoice_gross), hasPdf: !!r.has_pdf, pdfCzeka: !!r.pdf_czeka, error: r.error ?? '', brakTowarow: Array.isArray(r.brak_towarow) ? r.brak_towarow : [] })
 export const fakturySubiektApi = {
   stan: () => get<any>('/faktury-subiekt/stan').then((r): StanSubiekta => ({ wlaczone: !!r.wlaczone, skonfigurowany: !!r.skonfigurowany, polaczony: !!r.polaczony, podmiot: r.podmiot ?? '', ostatnio: r.ostatnio ?? null })),
   polacz: () => post<{ token: string }>('/faktury-subiekt/polacz', {}),
@@ -3507,6 +3509,8 @@ export const fakturySubiektApi = {
       lines: lines.map(l => ({ product_type_id: l.productTypeId, recipe_id: l.recipeId, price: l.price, zapisz: l.zapisz })) }).then(mapFakturaSubiekt),
   kurs: (loadingId: string) => get<any[]>(`/faktury-subiekt/kurs/${encodeURIComponent(loadingId)}`).then(r => (Array.isArray(r) ? r : []).map(mapFakturaSubiekt)),
   anuluj: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/anuluj`, {}).then(mapFakturaSubiekt),
+  /** Ten sam wydruk jeszcze raz z Subiekta; faktura zostaje bez zmian. */
+  pdfPonownie: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/pdf-ponownie`, {}).then(mapFakturaSubiekt),
   /** Biuro zgodziło się założyć brakujące towary; faktura idzie z tymi samymi cenami. */
   zalozTowary: (id: string, celKg: number, towary: Array<{ id: string; nazwa: string; vat: number }>, szt?: Record<string, number>) =>
     post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/zaloz-towary`, { cel_kg: celKg, szt_fv: szt, towary }).then(mapFakturaSubiekt),

@@ -19,7 +19,7 @@ import { DocumentsTab } from './Documents'
 const order = (status = 'confirmed') => mapujZamowienie(mapClientOrder({ id: 'o1', order_no: 'T/Z/1', client_name: 'T', status, lines: [
   { id: 'a', qty: 20, kg_per_unit: 40, recipe_id: 'k', recipe_name: 'KIRMIZI', product_type_name: 'UDO', qty_stock: 10 },
 ] }), { clients: [], pallets: {}, wz: [], planByLine: {} })
-const app = { genHdi: vi.fn(), issueWz: vi.fn(), openCmr: vi.fn(), splitOrder: vi.fn(), printOrder: vi.fn(), printPicking: vi.fn(), printPallets: vi.fn(), toast: vi.fn() }
+const app = { genHdi: vi.fn(), issueWz: vi.fn(), openCmr: vi.fn(), splitOrder: vi.fn(), printOrder: vi.fn(), printPicking: vi.fn(), printPallets: vi.fn(), openKurs: vi.fn(), toast: vi.fn() }
 const mount = (status?: string) => render(<AppCtx.Provider value={app as unknown as AppApi}><DocumentsTab order={order(status)} /></AppCtx.Provider>)
 afterEach(cleanup)
 beforeEach(() => { Object.values(app).forEach(f => f.mockReset()); dokumenty.mockReset(); dokumenty.mockRejectedValue(new Error('brak')); otworzBlob.mockClear() })
@@ -28,6 +28,20 @@ const drukPalet = (status = 'oczekuje') => ({ id: 'd1', number: '7/12/26', date:
   lines: [{ asset_type: 'pallet_euro', in_qty: 15, out_qty: 0 }], balance_after: { pallet_euro: -27 } })
 const zPaletami = (status?: string) => ({ order_id: 'o1', order_no: 'T/Z/1', client_id: null, client_name: 'T', rozliczenia_otwarte: false,
   wz: [], hdi: [], cmr: [], palety: [drukPalet(status)] })
+
+describe('zakładka Dokumenty — papiery kursu', () => {
+  it('zrealizowane zamówienie: papiery kursu otwierają się także po zdjęciu wyjazdu z pulpitu', async () => {
+    dokumenty.mockResolvedValue({ ...zPaletami(), kurs: { id: 'k9', plate: 'KR1' } })
+    mount('done')
+    fireEvent.click(await screen.findByRole('button', { name: 'Papiery kursu, zmiana podziału…' }))
+    expect(app.openKurs).toHaveBeenCalledWith('k9', 'KR1')
+  })
+  it('bez kursu nie ma przycisku', async () => {
+    dokumenty.mockResolvedValue({ ...zPaletami(), kurs: null })
+    mount('done'); await screen.findByText('7/12/26')
+    expect(screen.queryByRole('button', { name: /Papiery kursu/ })).toBeNull()
+  })
+})
 
 describe('zakładka Dokumenty — palety zwrotne', () => {
   it('druk palet na liście jako „WZ na palety” z wydanymi i saldem, z akcjami, dopóki czeka na zwrot', async () => {

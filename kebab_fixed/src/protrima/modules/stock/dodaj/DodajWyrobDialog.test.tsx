@@ -164,6 +164,16 @@ describe('Dodaj wyrób — partie i zapis', () => {
     expect(api.fg.createBulk).not.toHaveBeenCalled()
   })
 
+  it('w masowni było za mało: wyrób zapisany, biuro widzi, ile brakło', async () => {
+    api.fg.createBulk.mockResolvedValue([{ id: 'g1', seasoned_brak_kg: 150 }])
+    const onClose = mount()
+    zaznacz41()
+    fireEvent.change(screen.getByLabelText('Partia 1, 41/11 KIRMIZI'), { target: { value: '111' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Zapisz/ }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ kind: 'warn', title: expect.stringMatching(/brakowało 150/) }))
+  })
+
   it('zerwane połączenie — nie obiecujemy, że nic nie zapisano', async () => {
     api.fg.createBulk.mockRejectedValue(new TypeError('Failed to fetch'))
     mount()

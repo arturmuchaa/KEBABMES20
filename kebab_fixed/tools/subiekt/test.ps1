@@ -12,8 +12,8 @@ class Dok {
   [void] PobierzKursWaluty() { throw 'nie uzywamy' }
   [void] Przelicz() { $n = 0; $b = 0; foreach ($p in $this.Pozycje.l) { $w = $p.IloscJm * $p.CenaNettoPrzedRabatem * $global:mnoznik; $n += $w; $b += $w * $(if ($p.VatId -eq 7) { 1 } else { 1.05 }) }; $this.WartoscNetto = $n; $this.WartoscBrutto = $b }
   [void] Zapisz() { if ($global:awaria) { throw 'padl prad' }; $global:zapisane += $this; $this.SkutekMagazynowy = $global:rusza; $this.NumerPelny = "FS $($global:zapisane.Count)/12/2026" }
-  [void] DrukujDoPliku([string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, '%PDF-1.4') }
-  [void] DrukujDoPlikuWgWzorca([int]$w, [string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, "%PDF-wzorzec-$w") }
+  [void] DrukujDoPliku([string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; [IO.File]::WriteAllText($p, '%PDF-1.4' + $(if ($global:drukarka -in $global:etykiety) { ' 3 0 obj [0 0 216 144 ] endobj /MediaBox 3 0 R' })) }
+  [void] DrukujDoPlikuWgWzorca([int]$w, [string]$p, [int]$t) { if ($global:bezPdf) { throw 'drukarka' }; $global:drukowano += $global:drukarka; [IO.File]::WriteAllText($p, "%PDF-wzorzec-$w" + $(if ($global:drukarka -in $global:etykiety) { ' 13 0 obj [0 0 595 841 ] endobj 3 0 obj [0 0 216 144 ] endobj /MediaBox 3 0 R' } else { ' 3 0 obj [0 0 595 841 ] endobj /MediaBox 3 0 R' })) }
   [void] Zamknij() { $global:zamkniete++ }
 }
 class Pole { [object]$Value; [string]$Name }
@@ -35,7 +35,10 @@ class TowMen { [object] DodajTowar() { return [NowyTowar]::new() } }
 class Okno { [bool]$Widoczne = $true }
 class Sub { [object]$Okno = [Okno]::new(); [void] Zakoncz() { $global:zakonczone++ } [object]$Baza = [Baza]::new(); [object]$SuDokumentyManager = [Men]::new(); [object]$Kontrahenci = [Khs]::new(); [object]$Towary = [Tow]::new(); [object]$TowaryManager = [TowMen]::new() }
 class Gt { [int]$Produkt; [string]$Baza = 'TEST'; [object] Uruchom($a, $b) { $global:uruchomiono++; if ($global:startuje) { $global:proc = @($global:startuje) }; if ($global:wolny) { $global:przesun = 10 }; if ($global:zamykane -and $global:uruchomiono -eq 1) { $global:znika = 2 }; return [Sub]::new() } }
-function New-Object { param($TypeName, $ComObject) if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
+class Siec { [void] SetDefaultPrinter([string]$n) { if ($global:bezZmiany) { throw 'odmowa' }; $global:drukarka = $n } }
+$global:drukarka = 'biuro'; $global:drukarki = @('biuro', 'Zebra', 'Microsoft Print to PDF'); $global:etykiety = @('Zebra'); $global:drukowano = @(); $global:bezZmiany = $false
+function Get-CimInstance { param($ClassName) $global:drukarki | ForEach-Object { [pscustomobject]@{ Name = $_; Default = ($_ -eq $global:drukarka) } } }
+function New-Object { param($TypeName, $ComObject) if ($ComObject -eq 'WScript.Network') { return [Siec]::new() } if ($ComObject) { return [Gt]::new() } Microsoft.PowerShell.Utility\New-Object $TypeName }
 function Start-Sleep { if ($global:poSpaniu) { & $global:poSpaniu } }
 $global:proc = @(); $global:procPo = @(500)
 $global:przesun = 0; $global:znika = 0
@@ -50,7 +53,7 @@ function Invoke-RestMethod { param($Method, $Uri, $Body, $ContentType, $Headers,
   if ($global:zlyKod) { $w = [Exception]::new('401'); $w | Add-Member Response ([pscustomobject]@{ StatusCode = 401 }); throw $w }
   if ($global:bezSieci -gt 0 -and $Uri -notmatch 'pobierz') { $global:bezSieci--; throw 'siec' }
   $c = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
-  if ($Uri -match 'pobierz') { $global:zglosil = $c; $z = $global:kolejka; $global:kolejka = $null; $q = $global:pytania; $global:pytania = $null; $ot = [bool]$global:otworz; $global:otworz = $false; return [pscustomobject]@{ zlecenie = $z; kwoty = $q; otworz = $ot } }
+  if ($Uri -match 'pobierz') { $global:zglosil = $c; $z = $global:kolejka; $global:kolejka = $null; $q = $global:pytania; $global:pytania = $null; $ot = [bool]$global:otworz; $global:otworz = $false; $pp = $global:pdfy; $global:pdfy = $null; return [pscustomobject]@{ zlecenie = $z; kwoty = $q; otworz = $ot; pdfy = $pp } }
   $global:odebrane += [pscustomobject]@{ uri = $Uri; c = $c; kod = $Headers['X-Subiekt-Token'] }; return $c }
 $kur = "Kebab mro$([char]0x17C)ony kurczak / Frozen kebab chicken"; $global:jm = 'Kg'; $global:vatProc = 5
 $global:rusza = $false; $global:bezCofania = $false; $global:towary = @{ 'KEBAB KURCZAK' = $kur.ToUpper(); 'KEBAB YAPRAK' = 'Kebab yaprak' }
@@ -195,4 +198,20 @@ $global:proc = @(); $global:procPo = @(); $global:startuje = 500; BiegTlo $null 
 Sprawdz 'bez prosby biura nie otwiera Subiekta po kwoty' ($global:uruchomiono -eq 0 -and $global:zglosil.kwoty -eq $false)
 $global:proc = @(); $global:startuje = 500; $global:otworz = $true; BiegTlo $null 3
 Sprawdz 'prosba biura otwiera Subiekta raz' ($global:uruchomiono -eq 1 -and $global:zglosil.kwoty -eq $true)
+# PDF na drukarce etykiet (29.12.2026): Subiekt uklada strone wedlug drukarki domyslnej Windows.
+function Tresc($o) { return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($o.c.pdf)) }
+$global:startuje = $null; $global:proc = @(400); $global:drukowano = @(); Bieg (Zlecenie @{ waluta = 'EUR' })
+Sprawdz 'dobra drukarka: jeden wydruk, domyslnej nie rusza' (($global:drukowano -join ',') -eq 'biuro' -and $global:drukarka -eq 'biuro')
+$global:drukarka = 'Zebra'; $global:drukowano = @(); Bieg (Zlecenie @{ waluta = 'EUR' })
+Sprawdz 'domyslna Zebra: PDF powstaje na A4, a Zebra zostaje domyslna' (($global:drukowano -join ',') -eq 'Zebra,Microsoft Print to PDF' -and (Tresc $global:odebrane[0]) -match '595 841 \] endobj /MediaBox' -and $global:drukarka -eq 'Zebra' -and $global:zapisane.Count -eq 1)
+$bylo = $env:APPDATA; $env:APPDATA = "$global:prac/appdata"; New-Item -ItemType Directory -Force "$env:APPDATA/KebabMES" | Out-Null
+'{"dokumenty":{"etykiety":{"drukarka":"Zebra"},"wz":{"drukarka":"biuro"}}}' | Set-Content "$env:APPDATA/KebabMES/druk.json"
+$global:drukowano = @(); Bieg (Zlecenie @{ waluta = 'EUR' })
+Sprawdz 'najpierw drukarka, na ktorej biuro drukuje WZ' (($global:drukowano -join ',') -eq 'Zebra,biuro' -and $global:drukarka -eq 'Zebra'); $env:APPDATA = $bylo
+$global:etykiety = @('Zebra', 'Microsoft Print to PDF'); Bieg (Zlecenie @{ waluta = 'EUR' }); $o = $global:odebrane[0]
+Sprawdz 'zadna drukarka nie daje A4: numer wraca, zlego PDF nie ma' ($o.c.numer -and -not $o.c.pdf -and $o.c.uwaga -match 'Zebra' -and $global:drukarka -eq 'Zebra'); $global:etykiety = @('Zebra')
+$global:bezZmiany = $true; Bieg (Zlecenie @{ waluta = 'EUR' }); Sprawdz 'Windows nie pozwala zmienic drukarki: numer i tak wraca' ($global:odebrane[0].c.numer -and -not $global:odebrane[0].c.pdf); $global:bezZmiany = $false
+$global:proc = @(); $global:procPo = @(); $global:startuje = 500; $global:pdfy = @([pscustomobject]@{ id = 'f1'; numer = 'FS 74/12/2026'; waluta = 'EUR' }, [pscustomobject]@{ id = 'f2'; numer = 'FS 9/12/2026'; waluta = 'EUR' }); BiegTlo $null 2; $a, $b = $global:odebrane
+Sprawdz 'PDF ponownie: dobry plik wraca, nowej faktury nie ma' ($a.uri -match 'f1/pdf$' -and (Tresc $a) -match 'wzorzec-17' -and $a.c.numer -eq 'FS 74/12/2026' -and $global:zapisane.Count -eq 0 -and $global:uruchomiono -eq 1)
+Sprawdz 'PDF ponownie: faktury nie ma w Subiekcie' ($b.uri -match 'f2/pdf$' -and -not $b.c.pdf -and $b.c.uwaga -match 'nie ma'); Sprawdz 'program mowi, ze umie PDF ponownie' ($global:zglosil.pdfy -eq $true)
 Write-Host "razem: $script:ile"; if ($global:zle) { exit 1 }

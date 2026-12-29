@@ -142,7 +142,62 @@ function Wzorce($sub, [string]$maska) {
     return , $w
 }
 
+# Rozmiar pierwszej strony PDF w punktach (krotszy bok, dluzszy bok); $null = nie da sie odczytac.
+function Rozmiar-Strony([byte[]]$bajty) {
+    $t = [Text.Encoding]::GetEncoding(28591).GetString($bajty)
+    $pole = '\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]'
+    $m = [regex]::Match($t, "/MediaBox\s*$pole")
+    if (-not $m.Success) {
+        $r = [regex]::Match($t, '/MediaBox\s+(\d+)\s+(\d+)\s+R')
+        if (-not $r.Success) { return $null }
+        $m = [regex]::Match($t, "(?<!\d)$($r.Groups[1].Value)\s+$($r.Groups[2].Value)\s+obj\s*$pole")
+        if (-not $m.Success) { return $null }
+    }
+    $l = @(1..4 | ForEach-Object { [double]::Parse($m.Groups[$_].Value, $kultura) })
+    return @([Math]::Abs($l[2] - $l[0]), [Math]::Abs($l[3] - $l[1])) | Sort-Object
+}
+function Strona-Dokumentu([byte[]]$bajty) {
+    $r = Rozmiar-Strony $bajty
+    return ($null -eq $r) -or ($r[0] -ge 560 -and $r[1] -ge 780)
+}
+
+function Ustaw-Drukarke([string]$nazwa) { (New-Object -ComObject 'WScript.Network').SetDefaultPrinter($nazwa) }
+
+# Drukarki do sprobowania, gdy domyslna jest drukarka etykiet: ta z ustawien, potem te, na ktorych biuro
+# drukuje dokumenty w PROTRIMIE, na koncu "Microsoft Print to PDF" (jest w kazdym Windows).
+function Drukarki-Dokumentow($u, $drukarki) {
+    $n = @($u.drukarka)
+    try {
+        $j = Get-Content (Join-Path $env:APPDATA 'KebabMES/druk.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($r in 'faktura', 'wz', 'cmr', 'hdi', 'wm') { $n += $j.dokumenty.$r.drukarka }
+    } catch { }
+    $n += 'Microsoft Print to PDF'
+    $sa = @($drukarki | ForEach-Object { $_.Name })
+    return @($n | Where-Object { $_ -and $sa -contains $_ } | Select-Object -Unique)
+}
+
+# Subiekt uklada strone wedlug drukarki domyslnej Windows. Gdy jest nia drukarka etykiet, faktura wychodzi
+# pocieta na etykiety: robimy ja wtedy jeszcze raz na drukarce A4 i od razu przywracamy domyslna.
 function Pdf-Faktury($sub, $u, $d, [string]$waluta) {
+    $b = Pdf-Raz $sub $u $d $waluta
+    if (Strona-Dokumentu $b) { return , $b }
+    $drukarki = @(Get-CimInstance -ClassName Win32_Printer)
+    $domyslna = [string]@($drukarki | Where-Object { $_.Default } | ForEach-Object { $_.Name })[0]
+    Zapisz-Dziennik "PDF wyszedl w rozmiarze etykiety (drukarka domyslna: $domyslna). Robie go jeszcze raz."
+    foreach ($nazwa in (Drukarki-Dokumentow $u $drukarki)) {
+        if ($nazwa -eq $domyslna) { continue }
+        try {
+            Ustaw-Drukarke $nazwa
+            $b = Pdf-Raz $sub $u $d $waluta
+            if (Strona-Dokumentu $b) { Zapisz-Dziennik "PDF zrobiony na drukarce: $nazwa"; return , $b }
+            Zapisz-Dziennik "Drukarka $nazwa tez dala zly rozmiar strony"
+        } catch { Zapisz-Dziennik "Drukarka ${nazwa}: $($_.Exception.Message)" }
+        finally { if ($domyslna) { try { Ustaw-Drukarke $domyslna } catch { Zapisz-Dziennik "Nie przywrocono drukarki domyslnej $domyslna" } } }
+    }
+    throw "Subiekt uklada strone na drukarce etykiet ($domyslna). Ustaw w Windows drukarke A4 jako domyslna"
+}
+
+function Pdf-Raz($sub, $u, $d, [string]$waluta) {
     $nazwa = [string]$(if ($waluta -eq 'EUR') { $u.wzorzec_eur } else { $u.wzorzec_pln })
     $plik = Join-Path ([IO.Path]::GetTempPath()) ("protrima-{0}.pdf" -f [Guid]::NewGuid().ToString('N'))
     try {
@@ -233,6 +288,19 @@ function Odczytaj-Kwote($sub, $p) {
         } finally { try { $d.Zamknij() } catch { } }
     }
     return @{ jest = $false }
+}
+
+# PDF faktury, ktora juz jest w Subiekcie, zrobiony na prosbe biura jeszcze raz. Niczego nie zapisuje.
+function Pdf-Ponownie($sub, $u, $p) {
+    $w = @{ numer = [string]$p.numer; pdf = $null; uwaga = '' }
+    if (-not $sub.SuDokumentyManager.Istnieje($p.numer)) { $w.uwaga = 'w Subiekcie nie ma faktury o tym numerze'; return $w }
+    $d = $sub.SuDokumentyManager.Wczytaj($p.numer)
+    try {
+        $w.numer = [string]$d.NumerPelny
+        $w.pdf = [Convert]::ToBase64String((Pdf-Faktury $sub $u $d $p.waluta))
+    } catch { if (Zerwane-Polaczenie $_) { throw }; $w.uwaga = $_.Exception.Message }
+    finally { try { $d.Zamknij() } catch { } }
+    return $w
 }
 
 # Pole jednostki podstawowej: w roznych wersjach Subiekta lezy w innym miejscu, wiec probujemy po kolei
@@ -586,7 +654,7 @@ function Praca {
         }
         try {
             Wyslij-Zalegle $u
-            $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; towary = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
+            $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; towary = $true; pdfy = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
             $z = $o.zlecenie
             if ($cisza) { Zapisz-Dziennik 'Polaczenie z PROTRIMA wrocilo.'; $cisza = $false }
             if ($z) {
@@ -603,6 +671,17 @@ function Praca {
                     if ($tlo -and (Zerwane-Polaczenie $_)) { $script:wlasny = $null; $s = $null }
                 }
                 Wyslij-Zalegle $u
+            }
+            foreach ($p in @($o.pdfy | Where-Object { $_ })) {
+                try {
+                    if ($tlo) { $s = Subiekt-Do-Zlecenia $s }
+                    $k = Pdf-Ponownie $s.sub $u $p
+                } catch {
+                    $k = @{ numer = [string]$p.numer; pdf = $null; uwaga = $_.Exception.Message }
+                    if ($tlo) { if (Zerwane-Polaczenie $_) { $script:wlasny = $null }; $s = $null }
+                }
+                [void](Wyslij $u "$($p.id)/pdf" $k)
+                Zapisz-Dziennik "PDF $($p.numer): $(if ($k.pdf) { 'wyslany ponownie' } else { $k.uwaga })"
             }
             if ($o.otworz -and $tlo) { try { $s = Subiekt-Do-Zlecenia $s } catch { Zapisz-Dziennik "Kwoty faktur: $($_.Exception.Message)"; $s = $null } }
             foreach ($p in @($o.kwoty | Where-Object { $_ })) {

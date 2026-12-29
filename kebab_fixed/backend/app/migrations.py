@@ -2459,6 +2459,10 @@ _DDL: list[str] = [
             ALTER TABLE faktury_subiekt ADD CONSTRAINT faktury_subiekt_status_check
                 CHECK (status IN ('czeka','w_toku','wystawiona','blad','do_sprawdzenia','anulowana','korygowana'));
         END IF; END $$""",
+    # „Pobierz PDF ponownie” (29.12.2026): prośba biura i czy program przy Subiekcie już ją dostał.
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS pdf_prosba_at TIMESTAMPTZ",
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS pdf_wydano BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS pdfy BOOLEAN NOT NULL DEFAULT false",
     # Ślad zmiany: numery papierów zostają te same, więc poprzednia treść musi być do odtworzenia.
     """CREATE TABLE IF NOT EXISTS zmiany_podzialu (
         id         TEXT PRIMARY KEY,

@@ -64,6 +64,20 @@ describe('okno druku', () => {
     expect(sel('Kolor').value).toBe(PSK + 'Monochrome')
   })
 
+  it('faktura pierwszy raz: drukarka dokumentów i zasobnik 1, nie domyślna drukarka etykiet', async () => {
+    n.drukarki.mockResolvedValue([{ nazwa: 'Zebra', domyslna: true }, { nazwa: 'bizhub', domyslna: false }])
+    plik.tresc = JSON.stringify({ dokumenty: { wz: { drukarka: 'bizhub', ticket: 'TWZ', kopie: 3 } } })
+    await otworz({ rodzaj: 'faktura', tytul: 'Faktura' })
+    expect(sel('Drukarka').value).toBe('bizhub')
+    expect(sel('Zasobnik papieru').value).toBe(KM + 'Tray1')
+    expect((screen.getByLabelText(/Kopie|Liczba kopii/) as HTMLInputElement).value).toBe('1')
+  })
+  it('etykiety nadal startują z domyślnej drukarki', async () => {
+    n.drukarki.mockResolvedValue([{ nazwa: 'Zebra', domyslna: true }, { nazwa: 'bizhub', domyslna: false }])
+    plik.tresc = JSON.stringify({ dokumenty: { wz: { drukarka: 'bizhub', ticket: 'TWZ', kopie: 3 } } })
+    await otworz({ rodzaj: 'etykiety', tytul: 'Etykiety' })
+    expect(sel('Drukarka').value).toBe('Zebra')
+  })
   it('startuje z zapisanych ustawień rodzaju', async () => {
     plik.tresc = JSON.stringify({ dokumenty: { 'kartki-palet': { drukarka: 'HP biuro', ticket: 'T-zapis', kopie: 3 } } })
     n.mozliwosci.mockImplementation(async (_d: string, t?: string | null) => ({ ...mozliwosci({ [PSK + 'PageInputBin']: KM + 'Tray3' }), ticket: t ?? 'T0' }))

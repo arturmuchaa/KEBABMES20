@@ -54,3 +54,13 @@ def test_faktury_z_subiekta_tylko_wystawione_z_pdf(db):
     _faktura_subiekt('f3', 'FS 3/11/2026', pdf=None); _faktura_subiekt('f4', '', status='anulowana'); _faktura_subiekt('f5', 'FS 5/11/2026', order='inne')
     assert [(f['id'], f['number'], f['date']) for f in orders_service.order_documents('o1')['faktury']] == [
         ('f1', 'FS 1/11/2026', '2026-11-12'), ('f2', 'FS 2/11/2026', '2026-11-12')]
+
+
+def test_kurs_zamowienia_takze_po_wydrukowaniu_najnowszy(db):
+    """Biuro zdjęło wyjazd z pulpitu, a klient zmienił zdanie — do papierów kursu nadal da się wejść."""
+    _klient(); _receptura(); _zamowienie()
+    assert orders_service.order_documents('o1')['kurs'] is None
+    execute("INSERT INTO loadings (id, plate, finished_at, printed_at) VALUES "
+            "('k1','KR1','2026-11-10 10:00+00','2026-11-10 11:00+00'),('k2','KR2','2026-11-12 10:00+00','2026-11-12 11:00+00')")
+    execute("INSERT INTO loading_orders (loading_id, order_id) VALUES ('k1','o1'),('k2','o1')")
+    assert orders_service.order_documents('o1')['kurs'] == {"id": "k2", "plate": "KR2"}

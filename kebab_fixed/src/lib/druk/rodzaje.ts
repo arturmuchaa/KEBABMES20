@@ -1,10 +1,11 @@
 /** Rodzaje dokumentów — każdy ma osobne zapamiętane ustawienia druku na komputerze. */
 export type RodzajDruku =
-  | 'kartki-palet' | 'wz' | 'wm' | 'cmr' | 'hdi' | 'lista-kompletacji' | 'zamowienie'
+  | 'kartki-palet' | 'faktura' | 'wz' | 'wm' | 'cmr' | 'hdi' | 'lista-kompletacji' | 'zamowienie'
   | 'rozrachunki' | 'rozliczenie-dostawy' | 'paski-wyplat' | 'plan-masowania' | 'karta-produkcji' | 'karta-pk' | 'raport-sledzenia' | 'raport-wycofania' | 'karta-dostawy' | 'wz-pojemniki' | 'etykiety' | 'inne'
 
 export const NAZWA_RODZAJU: Record<RodzajDruku, string> = {
   'kartki-palet': 'Kartki palet',
+  faktura: 'Faktura',
   wz: 'WZ',
   wm: 'WM',
   cmr: 'CMR',

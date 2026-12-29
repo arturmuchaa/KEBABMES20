@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { CheckCircle2, CircleDashed, Truck, FileText, Printer, Split, ScanLine, Route, Ban, PencilLine } from 'lucide-react'
 import { useApp } from '../../../shell/context'
-import { zaladunkiApi } from '@/lib/api'
+import { clientOrdersApi } from '@/lib/api'
 import { computeMetrics, etapZamowienia, kg, kursCzeka as czekaNaPapiery, num, palletKg, dueText, type Order } from '../../../data/model'
 import { odm } from '../../../data/tekst'
 import { FlagIcon, PalletStatusLabel } from '../../../ui/Glyphs'
@@ -35,16 +35,14 @@ export function ShippingTab({ order }: { order: Order }) {
   const reczne = !closed && !draft && !kursCzeka
   const palet = (n: number) => odm(n, 'palety', 'palet', 'palet')
   // Papiery kursu = papiery KURSU, na którym jest to zamówienie (po załadunku).
-  // Kursów czekających na papiery jest zwykle kilka — szukamy wśród nich tego zamówienia.
+  // Także kurs zdjęty już z pulpitu: klient może zmienić zdanie po wysyłce (29.12.2026).
   const [szukam, setSzukam] = useState(false)
   const papieryKursu = async () => {
     setSzukam(true)
     try {
-      for (const k of await zaladunkiApi.doWydruku()) {
-        const d = await zaladunkiApi.get(k.id)
-        if ((d?.pozycje ?? []).some((p: { order_id: string }) => p.order_id === order.id)) { app.openKurs(k.id, k.plate); return }
-      }
-      app.toast({ kind: 'info', title: 'To zamówienie nie czeka na papiery kursu', detail: 'Kurs pojawia się, gdy magazynier zakończy załadunek auta. Gdy towar wyjeżdża bez skanowania, wystaw WZ ręcznie („Wystaw WZ…”).' })
+      const { kurs } = await clientOrdersApi.documents(order.id)
+      if (kurs) { app.openKurs(kurs.id, kurs.plate ?? ''); return }
+      app.toast({ kind: 'info', title: 'To zamówienie nie ma jeszcze papierów kursu', detail: 'Kurs pojawia się, gdy magazynier zakończy załadunek auta. Gdy towar wyjeżdża bez skanowania, wystaw WZ ręcznie („Wystaw WZ…”).' })
     } catch (e) {
       app.toast({ kind: 'warn', title: 'Nie udało się sprawdzić kursów', detail: e instanceof Error ? e.message : '' })
     } finally { setSzukam(false) }

@@ -4,8 +4,8 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import React from 'react'
 import { AppCtx, type AppApi } from '../../../shell/context'
 
-const kursy = vi.hoisted(() => ({ doWydruku: vi.fn(), get: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), zaladunkiApi: kursy }))
+const dokumenty = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api', async (orig) => { const o = await orig() as Record<string, unknown>; return { ...o, clientOrdersApi: { ...(o.clientOrdersApi as object), documents: dokumenty } } })
 import { mapClientOrder } from '@/lib/api'
 import { mapujZamowienie, type KontekstZamowien } from '../../../data/mapuj'
 import { ShippingTab } from './Shipping'
@@ -25,12 +25,11 @@ const app = { issueWz: vi.fn(), splitOrder: vi.fn(), openKurs: vi.fn(), toast: v
 const mount = (ctx?: Partial<KontekstZamowien>) => render(<AppCtx.Provider value={app as unknown as AppApi}><ShippingTab order={order(ctx)} /></AppCtx.Provider>)
 const kursBtn = () => screen.queryByRole('button', { name: /Papiery kursu/ })
 afterEach(cleanup)
-beforeEach(() => { Object.values(app).forEach(f => f.mockReset()); kursy.doWydruku.mockReset(); kursy.get.mockReset() })
+beforeEach(() => { Object.values(app).forEach(f => f.mockReset()); dokumenty.mockReset() })
 
 describe('zakładka Wysyłka', () => {
   it('kurs czeka na papiery (auto zamknięte, WZ brak): Papiery kursu jako jedyny przycisk główny, bez ręcznej drogi', async () => {
-    kursy.doWydruku.mockResolvedValue([{ id: 'k9', plate: 'KR1' }])
-    kursy.get.mockResolvedValue({ id: 'k9', plate: 'KR1', pozycje: [{ order_id: 'o1' }] })
+    dokumenty.mockResolvedValue({ kurs: { id: 'k9', plate: 'KR1' } })
     const { container } = mount({ pallets: { o1: palety('shipped') as never }, zaladunki: { o1: { plate: 'KR1' } } })
     expect(kursBtn()!.className).toContain('primary')
     expect(container.querySelectorAll('.btn.primary')).toHaveLength(1)

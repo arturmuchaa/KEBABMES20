@@ -124,6 +124,52 @@ def test_brak_partii_w_masowni_nie_blokuje_wpisu(db):
     assert int(item["qty"]) == 10
 
 
+@pytest.fixture
+def bilans(db):
+    """Produkcja pilnuje w bazie: wyprodukowane − zużyte = dostępne. Baza testowa tego nie ma."""
+    execute("ALTER TABLE seasoned_meat DROP CONSTRAINT IF EXISTS seasoned_balance_ck")
+    execute("ALTER TABLE seasoned_meat ADD CONSTRAINT seasoned_balance_ck CHECK "
+            "(abs(COALESCE(kg_produced,0) - COALESCE(kg_used,0) - COALESCE(kg_available,0)) < 0.01) NOT VALID")
+    yield
+    execute("ALTER TABLE seasoned_meat DROP CONSTRAINT IF EXISTS seasoned_balance_ck")
+
+
+def _wsad(sid, recipe_id, kg, dzien="2026-08-24"):
+    """Drugi wsad o tym samym numerze partii (ten sam surowiec, inna receptura)."""
+    execute("INSERT INTO seasoned_meat (id, batch_no, recipe_id, kg_produced, kg_available, kg_reserved, kg_used, status, production_day) "
+            "VALUES (%s,'802',%s,%s,%s,0,0,'available',%s)", (sid, recipe_id, kg, kg, dzien))
+
+
+def _wsad_stan(sid):
+    r = query_one("SELECT kg_available, kg_used FROM seasoned_meat WHERE id=%s", (sid,))
+    return float(r["kg_available"]), float(r["kg_used"])
+
+
+def test_ta_sama_partia_na_dwie_receptury_schodzi_z_wlasciwej(bilans):
+    """Prod 29.12.2026: 802 była w KIRMIZI i w WROCŁAWIU, serwer brał pierwszą z brzegu i zapis padał."""
+    _wsad("sm-inna", "r2", 200); _wsad("sm-ta", "r1", 1000)
+    create_finished_good(_wpis(seasoned_batch_nos=["802"], consume_seasoned=True))
+    assert _wsad_stan("sm-inna") == (200.0, 0.0)
+    assert _wsad_stan("sm-ta") == (650.0, 350.0)
+
+
+def test_kilka_wsadow_tej_receptury_schodzi_po_kolei(bilans):
+    _wsad("sm-a", "r1", 100); _wsad("sm-b", "r1", 1000, "2026-08-25")
+    create_finished_good(_wpis(seasoned_batch_nos=["802"], consume_seasoned=True))
+    assert _wsad_stan("sm-a") == (0.0, 100.0)
+    assert _wsad_stan("sm-b") == (750.0, 250.0)
+
+
+def test_za_malo_przyprawionego_nie_blokuje_wyrobu(bilans):
+    """Wyrób powstał, więc zapis przechodzi; schodzi tyle, ile jest, a biuro dowiaduje się, ile brakło."""
+    _wsad("sm-ta", "r1", 200)
+    item = create_finished_good(_wpis(seasoned_batch_nos=["802"], consume_seasoned=True))
+    assert int(item["qty"]) == 10 and item["seasoned_brak_kg"] == 150.0
+    assert _wsad_stan("sm-ta") == (0.0, 200.0)
+    ruchy = query_all("SELECT qty FROM stock_movements WHERE product_type='seasoned'")
+    assert [float(r["qty"]) for r in ruchy] == [-200.0]
+
+
 # ── Powiązanie z zamówieniem ─────────────────────────────────────────────
 
 def _zamowienie(order_no="ZAM/1", qty=20):

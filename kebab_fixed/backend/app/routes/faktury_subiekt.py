@@ -101,6 +101,11 @@ def rozstrzygnij(faktura_id: str, dto: Rozstrzygniecie):
     return svc.rozstrzygnij(faktura_id, dto.numer, dto.brutto)
 
 
+@router.post("/{faktura_id}/pdf-ponownie")
+def pdf_ponownie(faktura_id: str):
+    return svc.popros_o_pdf(faktura_id)
+
+
 @router.post("/{faktura_id}/odlacz")
 def odlacz(faktura_id: str):
     return svc.odlacz(faktura_id)
@@ -163,6 +168,7 @@ class Zgloszenie(BaseModel):
     podmiot: str = ""
     gotowka: bool = False
     towary: bool = False            # program umie pozycje w sztukach i opakowaniach
+    pdfy: bool = False              # program umie zrobić PDF gotowej faktury jeszcze raz
     kwoty: Optional[bool] = None    # czy program może teraz czytać gotowe faktury; None = starszy program, nie umie
 
 
@@ -183,6 +189,12 @@ class Wynik(BaseModel):
     uwaga: str = ""
 
 
+class NowyPdf(BaseModel):
+    numer: str = ""
+    pdf: Optional[str] = None
+    uwaga: str = ""
+
+
 class Blad(BaseModel):
     komunikat: str
     mogla_powstac: bool
@@ -191,15 +203,21 @@ class Blad(BaseModel):
 
 @agent_router.post("/pobierz")
 def pobierz(dto: Zgloszenie):
-    z = svc.pobierz(dto.podmiot, dto.gotowka, dto.towary)
+    z = svc.pobierz(dto.podmiot, dto.gotowka, dto.towary, dto.pdfy)
     # Wystawienie faktury ma pierwszeństwo — odczyt kwot tylko, gdy nic nie czeka.
     return {"zlecenie": z, "kwoty": svc.kwoty_do_sprawdzenia() if dto.kwoty and not z else [],
-            "otworz": dto.kwoty is False and not z and svc.prosba_o_kwoty()}
+            "otworz": dto.kwoty is False and not z and svc.prosba_o_kwoty(),
+            "pdfy": svc.pdfy_do_zrobienia() if dto.pdfy and not z else []}
 
 
 @agent_router.post("/{dokument_id}/kwota")
 def kwota(dokument_id: str, dto: KwotaFaktury):
     return svc.kwota_z_subiekta(dokument_id, dto.model_dump())
+
+
+@agent_router.post("/{faktura_id}/pdf")
+def nowy_pdf(faktura_id: str, dto: NowyPdf):
+    return svc.nowy_pdf(faktura_id, dto.numer, dto.pdf, dto.uwaga)
 
 
 @agent_router.post("/{faktura_id}/wynik")

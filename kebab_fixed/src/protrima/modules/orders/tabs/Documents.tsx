@@ -104,7 +104,9 @@ export function DocumentsTab({ order }: { order: Order }) {
         <div className="sect-h"><h3>Wszystkie dokumenty zamówienia</h3><span className="sub">zaznacz ptaszkiem — drukujesz raz albo zapisujesz każdy w osobnym pliku</span>
           <span style={{ marginLeft: 'auto' }} className="row-wrap">
             {ptaszekSalda(dok) && <SaldoNaWz clientId={dok.client_id!} klient={dok.client_name || order.client.name} wlaczone={saldoWz} onZmiana={setSaldoWz} onZapisuje={setZapisSalda} zablokowany={!!z.busy} />}
-            <PasekAkcji akcje={[{ id: 'wszystkie', label: z.zaznaczone.length === papiery.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie', ukryta: !papiery.length, disabled: !!z.busy,
+            <PasekAkcji akcje={[
+              { id: 'kurs', label: 'Papiery kursu, zmiana podziału…', krotko: 'Papiery kursu', icon: <Split size={15} />, ukryta: !dok.kurs, tip: 'Klient zmienił zdanie po wysyłce: faktura, WZ, HDI i CMR zmieniają się naraz', run: () => app.openKurs(dok.kurs!.id, dok.kurs!.plate ?? '') },
+              { id: 'wszystkie', label: z.zaznaczone.length === papiery.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie', ukryta: !papiery.length, disabled: !!z.busy,
               run: () => z.ustaw(papiery.map(p => p.key), z.zaznaczone.length !== papiery.length) }]} />
           </span></div>
         <PasekZaznaczenia ile={z.zaznaczone.length} rzeczownik={['dokument', 'dokumenty', 'dokumentów']} onOdznacz={() => z.ustaw(papiery.map(p => p.key), false)} akcje={zaznaczoneAkcje} />

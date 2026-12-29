@@ -322,7 +322,7 @@ export async function drukujZaznaczone(papiery: PapierKursu[], nazwa: string, on
   if (await natywny.dostepny()) {
     const rodzaje = new Set(papiery.map(p => p.key.split('-')[0]))
     const jeden = rodzaje.size === 1 ? [...rodzaje][0] : ''
-    const rodzaj: RodzajDruku = jeden === 'wz' || jeden === 'cmr' || jeden === 'hdi' ? jeden : 'inne'
+    const rodzaj: RodzajDruku = jeden === 'wz' || jeden === 'cmr' || jeden === 'hdi' ? jeden : jeden === 'fv' ? 'faktura' : 'inne'
     const dokumentId = papiery.length === 1 ? papiery[0].key.slice(papiery[0].key.indexOf('-') + 1) : undefined
     const bajty = await polaczPdfBajty(papiery, undefined, onPostep)
     onPostep?.(null)

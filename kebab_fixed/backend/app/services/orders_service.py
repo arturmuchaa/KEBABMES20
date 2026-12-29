@@ -866,6 +866,10 @@ def order_documents(order_id: str) -> Dict[str, Any]:
         "faktury": query_all(
             "SELECT id, invoice_no AS number, to_char(issued_at,'YYYY-MM-DD') AS date FROM faktury_subiekt WHERE order_id=%s "
             "AND status='wystawiona' AND pdf IS NOT NULL ORDER BY created_at, id", (order_id,)),
+        # Ostatni kurs zamówienia, także zdjęty z pulpitu: stąd biuro wraca do papierów i zmienia podział.
+        "kurs": query_one(
+            "SELECT l.id, l.plate FROM loading_orders lo JOIN loadings l ON l.id=lo.loading_id "
+            "WHERE lo.order_id=%s ORDER BY l.finished_at DESC NULLS LAST, l.id LIMIT 1", (order_id,)),
         # Druk „WZ na PALETY” z kursów tego zamówienia (saldo palet zwrotnych).
         "palety": _druki_palet(order_id),
     }

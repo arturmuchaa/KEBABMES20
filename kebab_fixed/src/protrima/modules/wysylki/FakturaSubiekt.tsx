@@ -28,7 +28,7 @@ export function useFakturyKursu(kursId: string, active: boolean) {
     if (f) setLista(f)
     if (s) setStan(s)
   }, [kursId])
-  const trwa = lista.some(f => f.status === 'czeka' || f.status === 'w_toku')
+  const trwa = lista.some(f => f.status === 'czeka' || f.status === 'w_toku' || f.pdfCzeka)
   useEffect(() => { if (active) void odswiez() }, [active, odswiez])
   useEffect(() => {
     if (!active) return
@@ -117,13 +117,16 @@ export function FakturaOdbiorcy({ kursId, orderId, klient, celKg, szt, liczy, zw
   if (!(faktury.stan?.wlaczone && faktury.stan.skonfigurowany) && !faktura) return null
   const zamknij = () => { setOkno(null); void faktury.odswiez() }
   const wycofaj = () => { fakturySubiektApi.anuluj(faktura!.id).then(() => faktury.odswiez()).catch(e => { app.toast({ kind: 'warn', title: 'Nie wycofano faktury', detail: komunikat(e, '') }); void faktury.odswiez() }) }
+  const pdfPonownie = () => { fakturySubiektApi.pdfPonownie(faktura!.id).then(() => faktury.odswiez()).catch(e => app.toast({ kind: 'warn', title: 'Nie pobrano PDF', detail: komunikat(e, '') })) }
   const st = faktura?.status
   const brakuje = st === 'blad' && !!faktura!.brakTowarow?.length
   return <>
     {st !== 'czeka' && st !== 'w_toku' && <span className="fs-stan" aria-live="polite">
       {(!faktura || st === 'blad') && <button type="button" className="btn" disabled={!faktury.stan?.polaczony || liczy} onClick={() => setOkno('wystaw')} aria-label={`Wystaw fakturę w Subiekcie, ${klient}`}
         data-tip={faktury.stan?.polaczony ? 'ceny z cennika klienta, można je zmienić' : 'na komputerze z Subiektem włącz PROTRIMĘ'}><FileText size={15} />{st === 'blad' ? 'Wystaw ponownie' : 'Wystaw w Subiekcie'}</button>}
-      {st === 'wystawiona' && <span className="tag ok fs-gotowa">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (wydrukuj z Subiekta)'}</span>}
+      {st === 'wystawiona' && <span className="tag ok fs-gotowa">wystawiona{faktura!.gross != null && `, ${kwota(faktura!.gross, faktura!.currency)}`}{!faktura!.hasPdf && ' (bez PDF)'}</span>}
+      {st === 'wystawiona' && (faktura!.pdfCzeka ? <span className="fs-stan" role="status"><Kolko maly />Subiekt przygotowuje PDF…</span>
+        : <button type="button" className="btn sm ghost" onClick={pdfPonownie} data-tip="gdy wydruk wyszedł źle; numer i kwota faktury się nie zmienią">{faktura!.hasPdf ? 'Pobierz PDF ponownie' : 'Pobierz PDF z Subiekta'}</button>)}
       {st === 'wystawiona' && onOdlaczona && <button type="button" className="btn sm ghost" onClick={() => setOkno('odlacz')} data-tip="gdy fakturę trzeba wystawić od nowa, np. zmieniło się zamówienie">Odłącz fakturę…</button>}
       {st === 'do_sprawdzenia' && <button type="button" className="btn" onClick={() => setOkno('sprawdz')}><FlagIcon level="warn" size={15} />Sprawdź fakturę w Subiekcie</button>}
     </span>}

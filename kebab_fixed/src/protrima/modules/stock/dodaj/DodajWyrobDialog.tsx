@@ -152,9 +152,11 @@ export function DodajWyrobDialog({ onClose }: { onClose: () => void }) {
     if (Object.keys(bledyKoszyka(koszyk, data)).length) return
     lock.current = true; setSaving(true); setBlad(null)
     try {
-      await finishedGoodsApi.createBulk(payloadKoszyka(koszyk, data, nrWsadow))
+      const zapisane = await finishedGoodsApi.createBulk(payloadKoszyka(koszyk, data, nrWsadow))
+      const brakKg = (Array.isArray(zapisane) ? zapisane : []).reduce((s, w) => s + Number(w?.seasoned_brak_kg ?? w?.seasonedBrakKg ?? 0), 0)
       await refresh()
       app.toast({ kind: 'ok', title: 'Dodano wyrób gotowy', detail: `${fmtNum(sumy.sztuki)} szt. · ${kg(sumy.kg)} · ${sumy.partie} ${sumy.partie === 1 ? 'partia' : sumy.partie < 5 ? 'partie' : 'partii'} · produkcja ${fmtDate(new Date(data))}` })
+      if (brakKg > 0.01) app.toast({ kind: 'warn', title: `W przyprawionym brakowało ${kg(brakKg)}`, detail: 'Wyrób jest zapisany. Z tej partii zeszło tyle, ile było w masowni. Sprawdź, czy numer partii jest dobry.' })
       onClose()
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Nie udało się zapisać wyrobu'

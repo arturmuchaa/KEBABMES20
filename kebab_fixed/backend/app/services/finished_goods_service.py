@@ -120,7 +120,8 @@ def _consume_seasoned_for_entry(
     entry_qty: int,
     total_kg: float,
     seasoned_batch_nos: List[str],
-) -> None:
+    recipe_id: str = "",
+) -> float:
     """Zdejmij seasoned_meat odpowiadające ``entry_qty`` sztuk z linii planu.
 
     Strategia:
@@ -135,10 +136,13 @@ def _consume_seasoned_for_entry(
         * dekrementuje kg_reserved i kg_available, inkrementuje kg_used,
         * emituje ``stock_movements`` OUT (źródło: plan).
 
+    Zdejmuje najwyżej tyle, ile partia ma: wyrób już powstał, więc brak
+    w masowni nie blokuje zapisu. Zwraca kilogramy, których zabrakło.
+
     Funkcja musi działać wewnątrz transakcji wywołującego.
     """
     if total_kg <= 0:
-        return
+        return 0.0
 
     per_batch: Dict[str, Dict[str, Any]] = {}
 
@@ -190,11 +194,22 @@ def _consume_seasoned_for_entry(
     if not per_batch and seasoned_batch_nos and not gated:
         share = round(total_kg / max(1, len(seasoned_batch_nos)), 3)
         for bno in seasoned_batch_nos:
-            sm = cx_query_one(
-                conn, "SELECT id FROM seasoned_meat WHERE batch_no=%s", (bno,)
+            # Ten sam surowiec przyprawiony na dwie receptury daje dwa wsady
+            # o jednym numerze (802 w KIRMIZI i w WROCŁAWIU, prod 29.12.2026).
+            wsady = cx_query_all(
+                conn,
+                """SELECT id, kg_available FROM seasoned_meat
+                    WHERE batch_no=%s AND (%s='' OR COALESCE(recipe_id,'') IN ('', %s))
+                    ORDER BY production_day NULLS LAST, created_at, id""",
+                (bno, recipe_id or "", recipe_id or ""),
             )
-            if sm and sm.get("id"):
-                per_batch[sm["id"]] = {"kg": share, "batch_no": bno}
+            zostalo = share
+            for i, sm in enumerate(wsady):
+                # Ostatni wsad bierze resztę — brak wyjdzie niżej, przy zdejmowaniu.
+                kg = zostalo if i == len(wsady) - 1 else min(zostalo, float(sm.get("kg_available") or 0))
+                if kg > 0:
+                    per_batch[sm["id"]] = {"kg": round(kg, 3), "batch_no": bno}
+                    zostalo = round(zostalo - kg, 3)
 
     # Skany zdjęły już swoje kg z partii z etykiety — tu tylko reszta.
     if plan_line_id and per_batch:
@@ -214,18 +229,29 @@ def _consume_seasoned_for_entry(
                 "seasoned_batch_nos": seasoned_batch_nos,
             },
         )
-        return
+        return 0.0
 
     # Lock all touched rows in deterministic order first to avoid deadlocks
+    dostepne: Dict[str, float] = {}
     for bid in sorted(per_batch.keys()):
-        cx_query_one(
+        sm = cx_query_one(
             conn,
-            "SELECT id FROM seasoned_meat WHERE id=%s FOR UPDATE",
+            "SELECT id, kg_available FROM seasoned_meat WHERE id=%s FOR UPDATE",
             (bid,),
         )
+        dostepne[bid] = float((sm or {}).get("kg_available") or 0)
 
+    brak = 0.0
     for bid, payload in per_batch.items():
-        take = float(payload["kg"])
+        potrzeba = float(payload["kg"])
+        if potrzeba <= 0:
+            continue
+        # Baza na produkcji pilnuje: wyprodukowane − zużyte = dostępne.
+        take = round(min(potrzeba, dostepne[bid]), 3)
+        if potrzeba - take > 0.01:
+            brak = round(brak + potrzeba - take, 3)
+            logger.warning("seasoned_consume.za_malo", extra={
+                "batch_no": payload["batch_no"], "potrzeba": potrzeba, "bylo": dostepne[bid], "source_id": plan_id})
         if take <= 0:
             continue
         # Konsumpcja: zdejmij z kg_available, dodaj do kg_used.
@@ -252,6 +278,7 @@ def _consume_seasoned_for_entry(
             source_type="plan",
             source_id=plan_id,
         )
+    return brak
 
 
 def _consume_packaging(conn, packaging_id: str, qty: int, source_id: str) -> None:
@@ -702,10 +729,11 @@ def _create_finished_good(conn, dto: FinishedGoodCreate) -> Dict:
         # `plan_id` służy tu wyłącznie jako źródło ruchu magazynowego —
         # przy wpisie ręcznym wskazujemy wiersz wyrobu, żeby OUT mięsa
         # dało się powiązać z tym, co z niego powstało.
-        _consume_seasoned_for_entry(
+        item["seasoned_brak_kg"] = _consume_seasoned_for_entry(
             conn, plan_id=item["id"], plan_line_id="",
             entry_qty=qty, total_kg=total_kg,
             seasoned_batch_nos=dto.seasoned_batch_nos or [],
+            recipe_id=dto.recipe_id or "",
         )
 
     logger.info(
@@ -1013,6 +1041,7 @@ def _process_finish_day_entry(
             conn, plan_id=plan["id"], plan_line_id=entry.plan_line_id,
             entry_qty=entry.qty, total_kg=total_kg,
             seasoned_batch_nos=entry.seasoned_batch_nos or [],
+            recipe_id=entry.recipe_id or "",
         )
 
     # Opakowania — RAZ na cały wpis, i TYLKO to, czego hala nie zdjęła już
