@@ -37,6 +37,9 @@ export interface Wiersz {
   orderNo?: string
   kgDone?: number
   lots: LotPlanu[]
+  /** Rodzaj mięsa z potrzeb albo szkicu; przypisane partie mają pierwszeństwo. */
+  miesoId?: string
+  miesoNazwa?: string
   /** Partie mięsa przyprawionego, które już powstały z tej pozycji. */
   partie?: Array<{ batchNo: string; kgMeat: number; kgOutput: number }>
 }
@@ -58,6 +61,18 @@ export const pustyWiersz = (): Wiersz => ({ klucz: nowyKlucz(), recipeId: '', kg
 
 const ZS = 'mat-mieso-zs'
 export const toZs = (l: { materialTypeId?: string }) => (l.materialTypeId || ZS) === ZS
+
+/** Mięso pozycji: udko i filet masuje się osobno, więc pozycja ma jedno mięso. */
+export function miesoWiersza(w: Wiersz): { id: string; nazwa: string } {
+  const l = [...w.lots].sort((a, b) => kgPartii(b) - kgPartii(a)).find(x => x.materialTypeId)
+  return l ? { id: l.materialTypeId!, nazwa: l.materialName ?? '' } : { id: w.miesoId || ZS, nazwa: w.miesoNazwa ?? '' }
+}
+/** Pozycja dodana ręcznie, bez partii, nie ma jeszcze mięsa — serwer przyjmie główne mięso receptury. */
+const znaneMieso = (w: Wiersz) => (w.lots.some(l => l.materialTypeId) ? miesoWiersza(w).id : w.miesoId || undefined)
+/** Dopisek przy recepturze — tylko gdy to nie zwykłe udko („filet z kurczaka”). */
+export const inneMieso = (m: { materialTypeId?: string; materialName?: string }) =>
+  toZs(m) ? '' : (m.materialName || m.materialTypeId || '').toLocaleLowerCase('pl')
+export const inneMiesoWiersza = (w: Wiersz) => { const m = miesoWiersza(w); return inneMieso({ materialTypeId: m.id, materialName: m.nazwa }) }
 
 // ─── Dni ─────────────────────────────────────────────────────────────────────
 
@@ -88,7 +103,7 @@ export const rodzajDnia = (iso: string, dzis = dzisIso()): RodzajDnia => (iso < 
 // ─── Wiersze ─────────────────────────────────────────────────────────────────
 
 export interface PozycjaSerwera {
-  id: string; recipeId: string; meatKg: number; status: string; orderNo?: string; kgDone?: number; notes?: string | null
+  id: string; recipeId: string; meatKg: number; status: string; orderNo?: string; kgDone?: number; notes?: string | null; materialTypeId?: string; materialName?: string
   meatLots?: Array<{ meatLotId: string; meatLotNo?: string; kgPlanned: number; kgActual?: number; materialTypeId?: string; materialName?: string; supplierName?: string }>
   sessions?: Array<{ batchNo?: string | null; kgMeat: number; kgOutput: number }>
 }
@@ -97,7 +112,7 @@ export function zPlanu(items: PozycjaSerwera[]): Wiersz[] {
   return items.map(o => ({
     klucz: o.id, id: o.id, recipeId: o.recipeId, kg: String(o.meatKg).replace('.', ','), uwagi: o.notes ?? '',
     status: (['planned', 'confirmed', 'in_progress', 'done'].includes(o.status) ? o.status : 'planned') as StatusWiersza,
-    orderNo: o.orderNo, kgDone: o.kgDone,
+    orderNo: o.orderNo, kgDone: o.kgDone, miesoId: o.materialTypeId || undefined, miesoNazwa: o.materialName || undefined,
     lots: (o.meatLots ?? []).map(l => ({
       meatLotId: l.meatLotId, kgPlanned: l.kgPlanned, kgActual: l.kgActual, lotNo: l.meatLotNo,
       materialTypeId: l.materialTypeId, materialName: l.materialName, supplierName: l.supplierName,
@@ -212,7 +227,7 @@ export function pierwszyBlad(wiersze: Wiersz[], b: Record<string, BledyWiersza>)
 
 export function doZapisu(wiersze: Wiersz[]) {
   return wiersze.filter(wypelniony).map((w, i) => ({
-    id: w.id, recipeId: w.recipeId, meatKg: kgWiersza(w), seq: i + 1, notes: w.uwagi.trim(),
+    id: w.id, recipeId: w.recipeId, meatKg: kgWiersza(w), seq: i + 1, notes: w.uwagi.trim(), ...(znaneMieso(w) ? { materialTypeId: znaneMieso(w) } : {}),
     meatLots: w.lots.filter(l => l.kgPlanned > 0).map(l => ({ meatLotId: l.meatLotId, kgPlanned: l.kgPlanned })),
   }))
 }
@@ -263,7 +278,10 @@ export function bilans(wiersze: Wiersz[], receptury: Map<string, Recipe>, partie
   const inne = new Set(partie.filter(p => !toZs(p)).map(p => p.id))
   const pulaZs = partie.filter(toZs).reduce((s, p) => s + p.kgAvailable, 0)
   // Kilogramy bez przypisanej partii liczą się do zapotrzebowania na z/s — tak rozdziela je FEFO.
-  const naInne = otwarte.reduce((s, w) => s + w.lots.filter(l => inne.has(l.meatLotId)).reduce((a, l) => a + (l.kgPlanned || 0), 0), 0)
+  // Pozycja na filet nie potrzebuje udka także wtedy, gdy nie ma jeszcze partii.
+  const naInne = otwarte.reduce((s, w) => s + (toZs({ materialTypeId: miesoWiersza(w).id })
+    ? w.lots.filter(l => inne.has(l.meatLotId)).reduce((a, l) => a + (l.kgPlanned || 0), 0)
+    : Math.max(0, kgWiersza(w) - (w.kgDone ?? 0))), 0)
   // Pozycja w masownicy: zmasowana część zeszła już z magazynu, pula potrzebuje tylko reszty.
   const potrzebaOtwartych = otwarte.reduce((s, w) => s + Math.max(0, kgWiersza(w) - (w.kgDone ?? 0)), 0)
   const potrzebaZs = Math.max(0, potrzebaOtwartych - naInne)
@@ -283,16 +301,20 @@ export interface Potrzeba extends MixingDemandRow {
 }
 
 export function potrzebyNaZywo(wiersze: Wiersz[], dane: MixingDemandRow[], receptury: Map<string, Recipe>): Potrzeba[] {
+  const mat = (d: MixingDemandRow) => d.materialTypeId || ZS
+  // Pozycja bez wskazanego mięsa to główne mięso receptury: udko, a gdy receptura go nie używa — pierwsze z potrzeb.
+  const domyslne = new Map<string, string>()
+  dane.forEach(d => { if (!domyslne.has(d.recipeId) || mat(d) === ZS) domyslne.set(d.recipeId, mat(d)) })
   return dane.map(d => {
     const r = receptury.get(d.recipeId)
     // Szkic: niewykonana część pozycji tego dnia (wykonana jest już półproduktem na stanie).
-    const wSzkicuKg = wiersze.filter(w => w.recipeId === d.recipeId && w.status !== 'done')
+    const wSzkicuKg = wiersze.filter(w => w.recipeId === d.recipeId && (znaneMieso(w) ?? domyslne.get(w.recipeId)) === mat(d) && w.status !== 'done')
       .reduce((s, w) => s + polprodukt(r, Math.max(0, kgWiersza(w) - (w.kgDone ?? 0))), 0)
     const inneDni = Math.max(0, d.plannedMixingKg - d.plannedMixingThisDayKg)
     const brakKg = Math.max(0, Math.round((d.orderedKg - d.seasonedFreeKg - d.productionPlanKg - inneDni - wSzkicuKg) * 10) / 10)
     const na100 = polprodukt(r, 100) || 100
     const mieso = brakKg > 0 ? (brakKg * 100) / na100 : 0
-    return { ...d, wSzkicuKg: Math.round(wSzkicuKg * 10) / 10, brakKg, proponowaneMiesoKg: mieso > 0 ? Math.ceil(mieso / 200 - 1e-9) * 200 : 0 }
+    return { ...d, wSzkicuKg: Math.round(wSzkicuKg * 10) / 10, brakKg, proponowaneMiesoKg: mieso <= 0 ? 0 : d.pelneWsady === false ? Math.ceil(mieso - 0.05) : Math.ceil(mieso / 200 - 1e-9) * 200 }
   })
 }
 

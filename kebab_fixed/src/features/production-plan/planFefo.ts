@@ -20,7 +20,7 @@
  */
 import { fefoLotCompare } from '@/lib/utils/fefo'
 import { allocatePlanMeat } from './planMeatAllocation'
-import { lineComponents, type CompositionCatalog } from './planComponents'
+import { jedyneMieso, lineComponents, type CompositionCatalog } from './planComponents'
 
 export interface FefoLine {
   productTypeId?: string
@@ -92,11 +92,13 @@ export function assignFefo<T extends FefoLine>(
       return { ...line, seasonedBatchIds: selected, seasonedBatchId: selected[0] ?? '', batchesManual: false }
     }
 
+    const mieso = jedyneMieso(line, opts.catalog)
     let zostaloSztuk = qty
     const przydzielone: string[] = []
     for (const b of pula) {
       if (zostaloSztuk <= 0) break
       if (b.recipeId !== line.recipeId) continue
+      if (mieso && b.materialTypeId && b.materialTypeId !== mieso) continue
       const sztuk = Math.min(zostaloSztuk, Math.floor(b.rem / kgPu))
       if (sztuk <= 0) continue
       b.rem -= sztuk * kgPu

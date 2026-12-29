@@ -48,6 +48,25 @@ def _production_day(plan_date: Any, today: str) -> str:
 
 # ── Serialization helpers ─────────────────────────────────────────────
 
+def _mieso_zlecenia(o: Dict, lots: List[Dict]) -> Dict[str, Any]:
+    """Rodzaj mięsa zlecenia: z przypisanych partii, a gdy ich jeszcze nie ma — z planu."""
+    z_partii = max((l for l in lots if l.get("material_type_id")), default=None,
+                   key=lambda l: max(float(l.get("kg_planned") or 0), float(l.get("kg_actual") or 0)))
+    zrodlo = z_partii or o
+    return {"materialTypeId": zrodlo.get("material_type_id") or "", "materialName": zrodlo.get("material_name") or ""}
+
+
+def _mieso_pozycji_cx(conn, item: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+    """(id, nazwa) rodzaju mięsa z pozycji planu; stary ekran go nie wysyła → (None, None) = nie ruszaj."""
+    mat = str(item.get("materialTypeId") or item.get("material_type_id") or "")
+    if not mat:
+        return None, None
+    r = cx_query_one(conn, "SELECT id, name FROM raw_material_types WHERE id=%s", (mat,))
+    if not r:
+        raise HTTPException(400, "Nieznany rodzaj mięsa w pozycji planu.")
+    return r["id"], r["name"]
+
+
 def build_mixing_order(o: Dict) -> Dict:
     """Transform a mixing_orders row into the camelCase DTO the frontend expects."""
     oid = o["id"]
@@ -123,6 +142,7 @@ def build_mixing_order(o: Dict) -> Dict:
         "recipeName": o.get("recipe_name") or "",
         "productTypeId": o.get("product_type_id"),
         "productTypeName": o.get("product_type_name"),
+        **_mieso_zlecenia(o, meat_lots),
         "meatKg": meat_kg,
         "kgDone": kg_done,
         "kgRemaining": kg_remaining,
@@ -1513,11 +1533,12 @@ def save_day_plan(
                     """
                     UPDATE mixing_orders
                     SET day_seq=%s, recipe_id=%s, recipe_name=%s, meat_kg=%s,
-                        planned_output_kg=%s, notes=COALESCE(%s, notes)
+                        planned_output_kg=%s, notes=COALESCE(%s, notes),
+                        material_type_id=COALESCE(%s, material_type_id), material_name=COALESCE(%s, material_name)
                     WHERE id=%s AND status IN ('planned','confirmed')
                     """,
                     (seq, recipe["id"], recipe["name"], meat_kg,
-                     calc_kg_output(recipe["id"], meat_kg), _uwagi(it), oid),
+                     calc_kg_output(recipe["id"], meat_kg), _uwagi(it), *_mieso_pozycji_cx(conn, it), oid),
                 )
                 # Re-rezerwacja: zwolnij stare loty, zarezerwuj nowe
                 _release_order_lots_cx(conn, oid)
@@ -1539,12 +1560,12 @@ def save_day_plan(
                 INSERT INTO mixing_orders
                     (id, order_no, recipe_id, recipe_name, meat_kg,
                      planned_output_kg, kg_done, machine_id, status,
-                     day_seq, plan_date, created_at, notes)
-                VALUES (%s,%s,%s,%s,%s,%s,0,NULL,'confirmed',%s,%s,%s,%s)
+                     day_seq, plan_date, created_at, notes, material_type_id, material_name)
+                VALUES (%s,%s,%s,%s,%s,%s,0,NULL,'confirmed',%s,%s,%s,%s,%s,%s)
                 """,
                 (new_oid, order_no, recipe["id"], recipe["name"], meat_kg,
                  calc_kg_output(recipe["id"], meat_kg), seq, pd, now_iso(),
-                 _uwagi(it) or None),
+                 _uwagi(it) or None, *_mieso_pozycji_cx(conn, it)),
             )
             _reserve_order_lots_cx(conn, new_oid, lots)
 

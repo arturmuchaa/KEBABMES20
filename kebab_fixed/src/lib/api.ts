@@ -4862,6 +4862,8 @@ function mapMixingOrder(raw: any): MixingOrder {
     orderNo:        raw.order_no         ?? raw.orderNo         ?? '',
     productTypeId:  raw.product_type_id  ?? raw.productTypeId,
     productTypeName:raw.product_type_name ?? raw.productTypeName,
+    materialTypeId: raw.material_type_id  ?? raw.materialTypeId,
+    materialName:   raw.material_name     ?? raw.materialName,
     recipeId:       raw.recipe_id        ?? raw.recipeId        ?? '',
     recipeName:     raw.recipe_name      ?? raw.recipeName      ?? '',
     meatKg:         Number(raw.meat_kg          ?? raw.meatKg          ?? 0),
@@ -4904,6 +4906,8 @@ export const mixingOrdersApi = {
     meatLots: { meatLotId: string; kgPlanned: number }[]
     /** Uwagi dla operatora. `undefined` = nie ruszaj (stary ekran), '' = skasuj. */
     notes?: string
+    /** Rodzaj mięsa pozycji (udko / filet), zanim dobierzesz partie. */
+    materialTypeId?: string
   }[], date?: string) =>
     put<any>('/mixing-orders/day-plan', {
       date,
@@ -4913,6 +4917,7 @@ export const mixingOrdersApi = {
         meatKg: i.meatKg,
         seq: i.seq,
         ...(i.notes !== undefined ? { notes: i.notes } : {}),
+        ...(i.materialTypeId ? { materialTypeId: i.materialTypeId } : {}),
         meatLots: i.meatLots.map(l => ({
           meatLotId: l.meatLotId,
           kgPlanned: l.kgPlanned,
@@ -4974,6 +4979,11 @@ export const mixingOrdersApi = {
 export interface MixingDemandRow {
   recipeId: string
   recipeName: string
+  /** Każde mięso masuje się osobno — mix ma wiersz na udko i wiersz na filet. */
+  materialTypeId?: string
+  materialName?: string
+  /** false = dodatek do mixu: tyle kg, ile trzeba, bez zaokrąglania do 200. */
+  pelneWsady?: boolean
   /** Niezrobiona część otwartych zamówień (kg wyrobu = kg półproduktu). */
   orderedKg: number
   seasonedFreeKg: number
@@ -5967,7 +5977,7 @@ export interface PlanOstrzezenie { typ: string; tekst: string; kg?: number; orde
 export interface PlanWidok {
   dzis: string; od: string; dni: PlanDzien[]; przydzialy: PlanPrzydzial[]; ostrzezenia: PlanOstrzezenie[]
   /** Masowanie dnia pełnymi wsadami (kg mięsa, wielokrotność 200) — białe, potem żółte. */
-  masowanieDnia?: Array<{ dzien: string; recipeId: string; recipeName: string; grupa: number; kgMiesa: number }>
+  masowanieDnia?: Array<{ dzien: string; recipeId: string; recipeName: string; materialTypeId?: string; materialName?: string; grupa: number; kgMiesa: number }>
   ustawienia: { celKg: number; maxKg: number }
 }
 export interface PlanZagrozenie { typ: string; waga: number; tekst: string; mixingOrderId?: string; orderId?: string; planId?: string; dzien?: string }

@@ -1377,6 +1377,7 @@ div.pstage { cursor: default; }
 .pm-kg { display: inline-flex; align-items: center; gap: 6px; }
 .pm-kg .field { width: 78px; font-weight: 600; }
 .pm-kg > span { color: var(--ink-3); font-size: var(--fs-sm); }
+.pm-mieso { display: block; margin-top: 2px; color: var(--accent-ink); font-weight: 600; font-size: var(--fs-sm); }
 .pm-uwaga { display: flex; gap: 5px; align-items: center; margin-top: 3px; color: var(--ink-3); font-size: var(--fs-sm); white-space: normal; }
 .pm-uwaga svg { flex: none; }
 .pm-partie { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; text-align: left; white-space: normal; }

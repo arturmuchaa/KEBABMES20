@@ -15,7 +15,7 @@ const kanal = vi.hoisted(() => ({ l: null as unknown as ReturnType<typeof import
 vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); kanal.l = fakeLive(); return { live: kanal.l } })
 import { PlanMasowaniaModule } from './PlanMasowaniaModule'
 import {
-  bilans, bledy, doZapisu, dzisIso, nazwaDnia, odcisk, opisWsadow, polprodukt, potrzebyNaZywo, przesun, przesunDzien, przyprawyPlanu, rodzajDnia,
+  bilans, bledy, doZapisu, dzisIso, nazwaDnia, inneMiesoWiersza, odcisk, opisWsadow, polprodukt, potrzebyNaZywo, przesun, przesunDzien, przyprawyPlanu, rodzajDnia,
   stanPartii, wsady, zOgonem, zPlanu, type PartiaMiesa, type Wiersz,
 } from './model'
 
@@ -91,6 +91,19 @@ describe('Plan masowania — logika', () => {
     expect(potrzebyNaZywo([], dane, REC)[0]).toMatchObject({ brakKg: 1000, proponowaneMiesoKg: 800 })
     // 742 kg braku → 593,6 kg mięsa → 600.
     expect(potrzebyNaZywo([], [{ ...dane[0], orderedKg: 742, seasonedFreeKg: 0, plannedMixingKg: 0, plannedMixingThisDayKg: 0 }], REC)[0].proponowaneMiesoKg).toBe(600)
+  })
+  it('każde mięso osobno: filet w szkicu nie zdejmuje potrzeby na udko, a dodatek nie jest zaokrąglany do 200', () => {
+    const baza = { recipeId: 'r1', recipeName: 'KIRMIZI', seasonedFreeKg: 0, productionPlanKg: 0, plannedMixingKg: 0, plannedMixingThisDayKg: 0, missingOutputKg: 0, missingMeatKg: 0, nearestDelivery: null, orders: [] }
+    const dane = [{ ...baza, materialTypeId: 'mat-mieso-zs', materialName: 'Mięso z/s', pelneWsady: true, orderedKg: 1425 },
+      { ...baza, materialTypeId: 'mat-filet-kurczak', materialName: 'Filet z kurczaka', pelneWsady: false, orderedKg: 75 }]
+    expect(potrzebyNaZywo([], dane, REC).map(p => p.proponowaneMiesoKg)).toEqual([1200, 60])
+    const filet = w({ kg: '60', miesoId: 'mat-filet-kurczak', miesoNazwa: 'Filet z kurczaka' })
+    expect(potrzebyNaZywo([filet], dane, REC).map(p => p.brakKg)).toEqual([1425, 0])
+    expect(potrzebyNaZywo([w({ kg: '1200' })], dane, REC).map(p => p.brakKg)).toEqual([0, 75])
+    expect(potrzebyNaZywo([w({ kg: '60' })], [{ ...dane[1], materialTypeId: 'mat-wolowina-mostek' }], REC)[0].brakKg).toBe(0)
+    expect(doZapisu([filet])[0].materialTypeId).toBe('mat-filet-kurczak'); expect(doZapisu([w({})])[0]).not.toHaveProperty('materialTypeId')
+    expect(inneMiesoWiersza(filet)).toBe('filet z kurczaka'); expect(inneMiesoWiersza(w({}))).toBe('')
+    expect(bilans([filet, w({ kg: '600' })], REC, PARTIE).potrzebaZs).toBe(600)
   })
   it('plan z serwera: gotowa pozycja pokazuje zużyte kg i numer partii przyprawionego', () => {
     const [x] = zPlanu([{ id: 'o1', recipeId: 'r1', meatKg: 600, status: 'done', notes: 'x', meatLots: [{ meatLotId: 'ms1', meatLotNo: '712', kgPlanned: 0, kgActual: 600 }],
@@ -252,15 +265,17 @@ describe('Plan masowania — szkic z Planowania', () => {
   it('przenosi szkic do planu, a po zapisie usuwa go z serwera', async () => {
     ;[...Object.values(mix), rec.list, ing.stock, meat.list].forEach(f => f.mockReset())
     rec.list.mockResolvedValue([KIRMIZI, BEYAZ]); ing.stock.mockResolvedValue([])
-    meat.list.mockResolvedValue({ data: [{ id: 'ms1', lotNo: '712', kgAvailable: 1000, expiryDate: '2026-11-15', materialTypeId: 'mat-mieso-zs', status: 'AVAILABLE' }] })
+    meat.list.mockResolvedValue({ data: [{ id: 'ms1', lotNo: '712', kgAvailable: 1000, expiryDate: '2026-11-15', materialTypeId: 'mat-mieso-zs', status: 'AVAILABLE' },
+      { id: 'ms4', lotNo: '715', kgAvailable: 300, expiryDate: '2026-11-10', materialTypeId: 'mat-filet-kurczak', materialName: 'Filet z kurczaka', status: 'AVAILABLE' }] })
     mix.dayPlan.mockResolvedValue({ items: [], rev: 'a', planDate: DZIS })
     mix.saveDayPlan.mockResolvedValue({ items: [], rev: 'b', planDate: DZIS })
     mix.demand.mockResolvedValue({ planDate: DZIS, items: [] }); mix.stale.mockResolvedValue([])
-    plw.szkiceMasowania.mockReset().mockResolvedValue([{ id: 'd1', recipeId: 'r2', recipeName: 'BEYAZ', meatKg: 400 }])
+    plw.szkiceMasowania.mockReset().mockResolvedValue([{ id: 'd1', recipeId: 'r2', recipeName: 'BEYAZ', meatKg: 400 },
+      { id: 'd2', recipeId: 'r2', recipeName: 'BEYAZ', meatKg: 60, materialTypeId: 'mat-filet-kurczak', materialName: 'Filet z kurczaka' }])
     plw.usunSzkic.mockReset().mockResolvedValue({ ok: true })
     render(<AppCtx.Provider value={app2}><PlanMasowaniaModule active setCtx={vi.fn()} setCmds={cmds2} /></AppCtx.Provider>)
     const baner = await screen.findByTestId('szkic-planowania')
-    expect(baner.textContent).toContain('BEYAZ 400 kg')
+    expect(baner.textContent).toContain('BEYAZ 400 kg'); expect(baner.textContent).toContain('BEYAZ, filet z kurczaka 60 kg')
     fireEvent.click(within(baner).getByTestId('szkic-przenies'))
     await waitFor(() => expect(cmds2.mock.lastCall![0].find((c: { id: string }) => c.id === 'save').disabled).toBe(false))
     cmds2.mock.lastCall![0].find((c: { id: string }) => c.id === 'save').run()
@@ -268,6 +283,8 @@ describe('Plan masowania — szkic z Planowania', () => {
     const wyslane = mix.saveDayPlan.mock.calls[0][0]
     expect(wyslane[0]).toMatchObject({ recipeId: 'r2', meatKg: 400 })
     expect(wyslane[0].meatLots).toEqual([{ meatLotId: 'ms1', kgPlanned: 400 }])
+    // Filet to osobna pozycja i dostaje partie fileta, nie udka.
+    expect(wyslane[1]).toMatchObject({ meatKg: 60, materialTypeId: 'mat-filet-kurczak', meatLots: [{ meatLotId: 'ms4', kgPlanned: 60 }] })
     await waitFor(() => expect(plw.usunSzkic).toHaveBeenCalledWith('d1'))
   })
 })

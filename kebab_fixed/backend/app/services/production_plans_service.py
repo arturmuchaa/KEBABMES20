@@ -565,7 +565,7 @@ def _apply_reservations(conn, allocation: dict) -> None:
 
 
 def _check_plan_shortfalls(
-    conn, valid_lines: List[PlanLineCreate], locked: Dict[str, Dict]
+    conn, valid_lines: List[PlanLineCreate], locked: Dict[str, Dict], szkic: bool = False,
 ) -> List[str]:
     """Sekwencyjnie symulujemy alokację mięsa między liniami planu.
     Zwraca listę komunikatów o niedoborach (puste = OK).
@@ -595,6 +595,8 @@ def _check_plan_shortfalls(
         if _is_remainders_pm(line):
             continue  # waga końcówek sprawdzona w _prepare_line_pallets / _remainders_allocation
         components = _line_components(conn, line)
+        if components and szkic and not (line.seasoned_batch_ids or line.seasoned_batch_id):
+            continue  # szkic mixu przed masowaniem: mięsa jeszcze nie ma, pilnuje aktywacja
         if components:
             _, allocation, _, _ = _compute_component_allocation(
                 conn, line, components, locked=locked, remaining=remaining,
@@ -1034,7 +1036,7 @@ def create_plan(dto: ProductionPlanCreate) -> Dict:
 
         # Walidacja: czy zaznaczone partie mają wystarczająco kg na wszystkie linie?
         # Jeśli nie — rzuć 400 PRZED nadaniem numeru planu i utworzeniem rekordu.
-        shortfalls = _check_plan_shortfalls(conn, valid_lines, locked)
+        shortfalls = _check_plan_shortfalls(conn, valid_lines, locked, szkic=True)
         if shortfalls:
             raise HTTPException(
                 400,
@@ -1225,7 +1227,7 @@ def update_plan(plan_id: str, dto: ProductionPlanCreate) -> Dict:
 
         # Walidacja braków tylko dla pozycji edytowalnych — zamrożone mają
         # rezerwacje utrzymane (nie zwalniamy ich), więc ich partie nie są tu liczone.
-        shortfalls = _check_plan_shortfalls(conn, editable_lines, locked)
+        shortfalls = _check_plan_shortfalls(conn, editable_lines, locked, szkic=not aktywny)
         if shortfalls:
             raise HTTPException(
                 400,

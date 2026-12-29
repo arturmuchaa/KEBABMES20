@@ -56,6 +56,10 @@ describe('podpowiedź palet', () => {
     const E = pal({ id: 'E', status: 'on_hall', mixedAt: '2026-11-20T08:00:00+01:00' })
     expect(podpowiedzPalet(poz({ qty: 10 }), [], [D, E, A], new Map())).toEqual(['A'])
   })
+  it('samo udko nie bierze palety fileta tej samej receptury', () => {
+    const F = pal({ id: 'F', materialTypeId: 'filet', mixedAt: '2026-11-20T08:00:00+01:00' }), U = pal({ id: 'U', materialTypeId: 'udo' })
+    expect(podpowiedzPalet(poz({ qty: 10 }), [], [F, U], new Map(), 'udo')).toEqual(['U'])
+  })
   it('kebab mix: palety każdego składnika na jego udział', () => {
     const U1 = pal({ id: 'U1', materialTypeId: 'udo', kgWeighed: 600 })
     const F1 = pal({ id: 'F1', materialTypeId: 'filet', kgWeighed: 200, mixedAt: '2026-11-25T08:00:00+01:00' })

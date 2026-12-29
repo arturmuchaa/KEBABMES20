@@ -913,6 +913,9 @@ _DDL: list[str] = [
     # zanim surowiec fizycznie trafi na magazyn. Bez tego "dzień planu"
     # był zawsze created_at::date (tylko dziś).
     "ALTER TABLE mixing_orders ADD COLUMN IF NOT EXISTS plan_date DATE",
+    # Rodzaj mięsa zlecenia, zanim biuro przypisze partie (udko i filet masuje się osobno, 29.12.2026).
+    "ALTER TABLE mixing_orders ADD COLUMN IF NOT EXISTS material_type_id TEXT",
+    "ALTER TABLE mixing_orders ADD COLUMN IF NOT EXISTS material_name TEXT",
     "UPDATE mixing_orders SET plan_date = created_at::date WHERE plan_date IS NULL",
     # Żywy licznik pojemników na locie ubocznych (grzbiety/kości) — do tej
     # pory "containers" na WZ było tylko wyliczane z palet ważenia (zawsze

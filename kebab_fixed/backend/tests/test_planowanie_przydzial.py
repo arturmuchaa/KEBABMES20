@@ -190,7 +190,7 @@ def test_pokrycie_zdejmuje_od_pierwszej_palety():
 
 # ── Pełne wsady po 200 kg mięsa (21.12.2026) ──────────────────────────────
 
-from app.services.planowanie.przydzial import Przydzial, zaokraglij_wsady  # noqa: E402
+from app.services.planowanie.przydzial import ZS, Przydzial, zaokraglij_wsady  # noqa: E402
 
 PT = date(2026, 12, 18)
 
@@ -203,25 +203,25 @@ def prz_na(dzien, kg, wyjazd, recipe='rk'):
 
 def test_611_w_gore_do_800_gdy_nadwyzka_ma_zamowienie():
     kg, braki = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(WT, 300, date(2026, 12, 23))])
-    assert kg == {(DZIS, 'rk'): 800, (WT, 'rk'): 200}
+    assert kg == {(DZIS, 'rk', ZS): 800, (WT, 'rk', ZS): 200}
     assert braki == {}          # wtorek ma 189 kg z poniedziałku — palety wtorku mają mięso
 
 
 def test_w_dol_gdy_nadwyzka_bez_zamowienia_a_nastepne_masowanie_zdazy():
     # Nadwyżka z pon nie dożyje piątku (3 dni); piątek jest przed terminem zamówienia (pon 21).
     kg, braki = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 23)), prz_na(PT, 300, date(2026, 12, 23))])
-    assert kg == {(DZIS, 'rk'): 600, (PT, 'rk'): 400}
-    assert braki == {(DZIS, 'rk'): 11}
+    assert kg == {(DZIS, 'rk', ZS): 600, (PT, 'rk', ZS): 400}
+    assert braki == {(DZIS, 'rk', ZS): 11}
 
 
 def test_w_gore_gdy_w_dol_zabraloby_mieso():
     kg, _ = zaokraglij_wsady([prz_na(DZIS, 611, date(2026, 12, 16))])
-    assert kg == {(DZIS, 'rk'): 800}
+    assert kg == {(DZIS, 'rk', ZS): 800}
 
 
 def test_rowne_wsady_bez_zmian_i_receptury_osobno():
     kg, _ = zaokraglij_wsady([prz_na(DZIS, 6000, date(2026, 12, 16)), prz_na(DZIS, 2000, date(2026, 12, 16), 'rb')])
-    assert kg == {(DZIS, 'rk'): 6000, (DZIS, 'rb'): 2000}
+    assert kg == {(DZIS, 'rk', ZS): 6000, (DZIS, 'rb', ZS): 2000}
 
 
 # ── Poprawki po przeglądzie (21.12.2026) ──────────────────────────────────
@@ -244,7 +244,7 @@ def test_brak_z_zaokraglenia_w_dol_niesie_swoj_termin():
     kg, _ = zaokraglij_wsady([pa, pb, pc])
     # mięso A musi być zamasowane najpóźniej w dniu swojego terminu
     ost_a = pa.potrzeba.termin.masowanie
-    zamasowane_do_terminu = sum(v for (d, _r), v in kg.items() if d <= ost_a)
+    zamasowane_do_terminu = sum(v for (d, _r, _m), v in kg.items() if d <= ost_a)
     assert zamasowane_do_terminu >= 100
 
 
@@ -253,3 +253,12 @@ def test_przytnij_do_wsadu_zdejmuje_ostatnie_palety():
     assert przytnij_do_wsadu([300, 300, 11], 600) == [True, True, False]
     assert przytnij_do_wsadu([300, 300], 800) == [True, True]
     assert przytnij_do_wsadu([700], 600) == [False]
+
+
+# ── Każde mięso osobno (29.12.2026) ───────────────────────────────────────
+
+def test_paleta_mix_z_gotowym_udkiem_czeka_na_filet():
+    sklad = {'mix': {ZS: 0.95, 'filet': 0.05}, 'udo': {ZS: 1.0}}
+    b = bloki_z_rozpisu([L('mix', 20, 20), L('udo', 20, 20)], [(1, 'mix', 20), (2, 'udo', 20)])
+    zostaje = zdejmij_pokryte(b, {ZS: 780}, lambda l: sklad[l['line_id']])
+    assert [(x.etykieta, x.linie[0]['qty'], x.wyrob_wg_miesa) for x in zostaje] == [('P1', 20, {'filet': 20.0})]

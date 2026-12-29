@@ -9,7 +9,7 @@ import { liveFreeByLot, reservedByLot, withDayPool } from '@/features/products/l
 import { fefoLotCompare } from '@/lib/utils/fefo'
 import {
   bilans, bledy, doZapisu, dzisIso, fmt, kgWiersza, nazwaDnia, nietykalny, nowyKlucz, odcisk, pierwszyBlad, potrzebyNaZywo, przyprawyPlanu, rodzajDnia,
-  toZs, wypelniony, zOgonem, zPlanu, type LotPlanu, type PartiaMiesa, type PozycjaSerwera, type Potrzeba, type Wiersz,
+  inneMieso, miesoWiersza, toZs, wypelniony, zOgonem, zPlanu, type LotPlanu, type PartiaMiesa, type PozycjaSerwera, type Potrzeba, type Wiersz,
 } from './model'
 
 const opisz = (l: { meatLotId: string; kgPlanned: number }, partie: PartiaMiesa[]): LotPlanu => {
@@ -49,11 +49,12 @@ export function usePlanMasowania({ active, start, zablokuj = false, naBlad }: { 
   const [pokazBledy, setPokazBledy] = useState(false)
   // Szkic z modułu Planowanie (status draft — hala go nie widzi). Przeniesiony do planu
   // staje się zwykłymi pozycjami; po zapisie planu szkic znika z serwera.
-  const [szkice, setSzkice] = useState<Array<{ id: string; recipeId: string; recipeName: string; meatKg: number }>>([])
+  const [szkice, setSzkice] = useState<Array<{ id: string; recipeId: string; recipeName: string; meatKg: number; materialTypeId?: string; materialName?: string }>>([])
   const zeSzkicu = useRef<string[]>([])
   const wczytajSzkice = useCallback((d: string) => {
     planowanieApi.szkiceMasowania(d)
-      .then(r => { if (dzienRef.current === d) setSzkice((r ?? []).map((x: Record<string, unknown>) => ({ id: String(x.id), recipeId: String(x.recipeId ?? ''), recipeName: String(x.recipeName ?? ''), meatKg: Number(x.meatKg) || 0 }))) })
+      .then(r => { if (dzienRef.current === d) setSzkice((r ?? []).map((x: Record<string, unknown>) => ({ id: String(x.id), recipeId: String(x.recipeId ?? ''), recipeName: String(x.recipeName ?? ''), meatKg: Number(x.meatKg) || 0,
+        materialTypeId: String(x.materialTypeId ?? '') || undefined, materialName: String(x.materialName ?? '') || undefined }))) })
       .catch(() => setSzkice([]))
   }, [])
 
@@ -123,14 +124,14 @@ export function usePlanMasowania({ active, start, zablokuj = false, naBlad }: { 
   const usun = (klucz: string) => { setWiersze(s => zOgonem(s.filter(w => w.klucz !== klucz))) }
   const zPotrzeby = (p: Potrzeba): string => {
     const klucz = nowyKlucz()
-    setWiersze(s => zOgonem([...s.filter(wypelniony), { klucz, recipeId: p.recipeId, kg: String(p.proponowaneMiesoKg), uwagi: '', status: 'new', lots: [] }]))
-    app.toast({ kind: 'ok', title: `${p.recipeName}: ${fmt(p.proponowaneMiesoKg)} kg mięsa w planie`, detail: `pokrywa brak ${fmt(p.brakKg)} kg półproduktu — zapisz plan, żeby trafił na masownię` })
+    setWiersze(s => zOgonem([...s.filter(wypelniony), { klucz, recipeId: p.recipeId, kg: String(p.proponowaneMiesoKg), uwagi: '', status: 'new', lots: [], miesoId: p.materialTypeId, miesoNazwa: p.materialName }]))
+    app.toast({ kind: 'ok', title: `${[p.recipeName, inneMieso(p)].filter(Boolean).join(', ')}: ${fmt(p.proponowaneMiesoKg)} kg mięsa w planie`, detail: `pokrywa brak ${fmt(p.brakKg)} kg półproduktu — zapisz plan, żeby trafił na masownię` })
     return klucz
   }
   const przeniesSzkic = () => {
     const nowe = szkice.filter(z => !zeSzkicu.current.includes(z.id))
     if (!nowe.length) return
-    setWiersze(s => zOgonem([...s.filter(wypelniony), ...nowe.map(z => ({ klucz: nowyKlucz(), recipeId: z.recipeId, kg: String(z.meatKg), uwagi: '', status: 'new' as const, lots: [] }))]))
+    setWiersze(s => zOgonem([...s.filter(wypelniony), ...nowe.map(z => ({ klucz: nowyKlucz(), recipeId: z.recipeId, kg: String(z.meatKg), uwagi: '', status: 'new' as const, lots: [], miesoId: z.materialTypeId, miesoNazwa: z.materialName }))]))
     zeSzkicu.current = [...zeSzkicu.current, ...nowe.map(z => z.id)]
     fefo()
     app.toast({ kind: 'ok', title: `Szkic przeniesiony do planu: ${nowe.length} poz.`, detail: 'Partie mięsa dobrane FEFO — sprawdź i zapisz plan, żeby trafił na masownię.' })
@@ -140,20 +141,27 @@ export function usePlanMasowania({ active, start, zablokuj = false, naBlad }: { 
     zeSzkicu.current = []; wczytajSzkice(dzien)
     app.toast({ kind: 'ok', title: 'Szkic odrzucony' })
   }
-  // FEFO: partie z/s po wierszach w kolejności; pozycje w masownicy trzymają swoje.
+  // FEFO: każda pozycja dostaje partie swojego mięsa (udko albo filet). Partie po wierszach w kolejności; pozycje w masownicy trzymają swoje.
   const fefo = useCallback((tylko?: string) => {
     setWiersze(s => {
       const cele = s.filter(w => wypelniony(w) && !nietykalny(w) && kgWiersza(w) > 0 && (!tylko || w.klucz === tylko))
       const zajete = new Map<string, number>()
       s.forEach(w => { if (cele.includes(w)) return; w.lots.forEach(l => zajete.set(l.meatLotId, (zajete.get(l.meatLotId) ?? 0) + (l.kgPlanned || 0))) })
-      // Filet i inne dobrane ręcznie zostają przy pozycji — automat rozdaje tylko mięso z/s.
+      // Filet i inne dobrane ręcznie zostają przy pozycji — automat przestawia tylko mięso z/s.
       const inne = new Set(partie.filter(p => !toZs(p)).map(p => p.id))
       cele.forEach(w => w.lots.filter(l => inne.has(l.meatLotId)).forEach(l => zajete.set(l.meatLotId, (zajete.get(l.meatLotId) ?? 0) + (l.kgPlanned || 0))))
-      const dist = autoFefoDistribute(
-        cele.map(w => ({ rowKey: w.klucz, kg: Math.max(0, kgWiersza(w) - w.lots.filter(l => inne.has(l.meatLotId)).reduce((a, l) => a + (l.kgPlanned || 0), 0)) })),
-        partie.filter(toZs).map(p => ({ id: p.id, expiryDate: p.expiryDate, kgFree: Math.max(0, p.kgAvailable - (zajete.get(p.id) ?? 0)) })),
-      )
-      return s.map(w => cele.includes(w) ? { ...w, lots: [...w.lots.filter(l => inne.has(l.meatLotId)), ...(dist[w.klucz] ?? []).map(l => opisz(l, partie))] } : w)
+      const dist: ReturnType<typeof autoFefoDistribute> = {}
+      const mieso = new Map(cele.map(w => [w.klucz, miesoWiersza(w).id]))
+      new Set(mieso.values()).forEach(rodzajMiesa => Object.assign(dist, autoFefoDistribute(
+        cele.filter(w => mieso.get(w.klucz) === rodzajMiesa).map(w => ({ rowKey: w.klucz, kg: Math.max(0, kgWiersza(w) - w.lots.filter(l => inne.has(l.meatLotId)).reduce((a, l) => a + (l.kgPlanned || 0), 0)) })),
+        partie.filter(p => toZs(p) ? toZs({ materialTypeId: rodzajMiesa }) : p.materialTypeId === rodzajMiesa)
+          .map(p => ({ id: p.id, expiryDate: p.expiryDate, kgFree: Math.max(0, p.kgAvailable - (zajete.get(p.id) ?? 0)) })),
+      )))
+      const polacz = (a: LotPlanu[], b: LotPlanu[]) => b.reduce((o, l) => {
+        const i = o.findIndex(x => x.meatLotId === l.meatLotId)
+        return i < 0 ? [...o, l] : o.map((x, j) => j === i ? { ...x, kgPlanned: x.kgPlanned + l.kgPlanned } : x)
+      }, a)
+      return s.map(w => cele.includes(w) ? { ...w, lots: polacz(w.lots.filter(l => inne.has(l.meatLotId)), (dist[w.klucz] ?? []).map(l => opisz(l, partie))) } : w)
     })
   }, [partie])
 

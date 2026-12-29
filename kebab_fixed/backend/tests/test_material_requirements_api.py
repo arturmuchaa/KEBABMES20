@@ -69,8 +69,8 @@ def test_summary_remaining_uses_qty_done_and_net_shortage_cascade(monkeypatch):
     })
     # magazyn: 10 kg gotowego mięsa z/s + 5 kg ćwiartki; brak przyprawionego/planów
     monkeypatch.setattr(mrs, "_stock_by_type", lambda: {"mat-mieso-zs": 10.0, "mat-cwiartka": 5.0})
-    monkeypatch.setattr(mrs, "seasoned_free_by_recipe", lambda: {})
-    monkeypatch.setattr(mrs, "active_plan_output_by_recipe", lambda: {})
+    monkeypatch.setattr(mrs, "seasoned_free", lambda: {})
+    monkeypatch.setattr(mrs, "active_plan_output", lambda: {})
 
     data = mrs.requirements_summary()
     total = {t["raw_type_id"]: t["kg_raw"] for t in data["total"]}
@@ -100,8 +100,8 @@ def test_summary_seasoned_and_planned_reduce_cwiartka(monkeypatch):
     })
     monkeypatch.setattr(mrs, "_stock_by_type", lambda: {})
     # 30 kg gotowego przyprawionego + 50 kg output aktywnego planu → zostaje 20 output
-    monkeypatch.setattr(mrs, "seasoned_free_by_recipe", lambda: {"r1": 30.0})
-    monkeypatch.setattr(mrs, "active_plan_output_by_recipe", lambda: {"r1": 50.0})
+    monkeypatch.setattr(mrs, "seasoned_free", lambda: {("r1", "mat-mieso-zs"): 30.0})
+    monkeypatch.setattr(mrs, "active_plan_output", lambda: {("r1", "mat-mieso-zs"): 50.0})
 
     net = {s["raw_type_id"]: s for s in mrs.requirements_summary()["net_shortage"]}
     # 100 - 30 - 50 = 20 output → 20 z/s → ćwiartka 20/0.5 = 40
@@ -130,7 +130,7 @@ def test_summary_skips_done_and_cancelled_orders(monkeypatch):
     # Bez tych dwóch podmian test schodził do prawdziwej bazy i padał na
     # maszynie bez PostgreSQL (CI). Dla tej asercji ich wynik jest obojętny —
     # wszystkie zamówienia są zamknięte, więc i tak nie ma czego bilansować.
-    monkeypatch.setattr(mrs, "seasoned_free_by_recipe", lambda: {})
-    monkeypatch.setattr(mrs, "active_plan_output_by_recipe", lambda: {})
+    monkeypatch.setattr(mrs, "seasoned_free", lambda: {})
+    monkeypatch.setattr(mrs, "active_plan_output", lambda: {})
     data = mrs.requirements_summary()
     assert data["total"] == [] and data["remaining"] == [] and data["net_shortage"] == []

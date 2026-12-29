@@ -27,3 +27,9 @@ export function lineComponents(
   return product.length >= 2 ? product
     : normalize(catalog.recipes?.find(r => r.id === line.recipeId)?.components)
 }
+
+/** Mięso rodzaju z jednego składnika (samo udko): półprodukt z fileta tej samej receptury się do niego nie nadaje. */
+export function jedyneMieso(line: { productTypeId?: string }, catalog: CompositionCatalog = {}): string | null {
+  const p = normalize(catalog.productTypes?.find(x => x.id === line.productTypeId)?.components).filter(c => c.materialTypeId)
+  return p.length === 1 ? p[0].materialTypeId : null
+}

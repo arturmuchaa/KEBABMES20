@@ -6,12 +6,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Collection, Dict, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Optional, Tuple, Union
 
 from .kalendarz import Kalendarz
 from .terminy import MAKS_WSTECZ, Termin, _poprzedni
 
 EPS = 0.05
+ZS = 'mat-mieso-zs'
 
 
 @dataclass
@@ -24,6 +25,10 @@ class Blok:
     kg_wyrobu: float
     kg_miesa: float
     linie: List[dict] = field(default_factory=list)
+    # Każde mięso masuje się osobno: rodzaj → kg wyrobu / kg mięsa do zamasowania.
+    # Puste = samo mięso z/s.
+    wyrob_wg_miesa: Dict[str, float] = field(default_factory=dict)
+    mieso: Dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -44,6 +49,8 @@ class Potrzeba:
     priorytet: int = 0          # 0 Normalny, 1 Wysoki, 2 Najwyższy (zamówienie)
     # Palety/pozycje w kolejności robienia; puste = potrzeba podzielna (stare wywołania).
     bloki: List[Blok] = field(default_factory=list)
+    # Mięsa będące tylko dodatkiem do mixu (filet, indyk): masuje się tyle, ile trzeba, nie pełne 200 kg.
+    dodatki: FrozenSet[str] = frozenset()
 
 
 @dataclass
@@ -55,6 +62,15 @@ class Przydzial:
     kg_wyrobu: float
     ponad_cel: bool = False
     bloki: List[Blok] = field(default_factory=list)
+
+
+def mieso_przydzialu(p: Przydzial) -> Dict[str, float]:
+    """kg mięsa przydziału per rodzaj (bez rozpisu na mięsa: samo z/s)."""
+    out: Dict[str, float] = {}
+    for b in p.bloki:
+        for m, kg in b.mieso.items():
+            out[m] = out.get(m, 0.0) + kg
+    return out or {ZS: p.kg_miesa}
 
 
 def _nastepna_produkcja(kal: Kalendarz, po: date) -> date:
@@ -236,31 +252,45 @@ def bloki_z_rozpisu(linie: List[dict], palety: List[Tuple[int, str, int]]) -> Li
     return out
 
 
-def zdejmij_pokryte(bloki: List[Blok], kg_wyrobu: float, mix: Collection[str] = ()) -> List[Blok]:
+def zdejmij_pokryte(bloki: List[Blok], pokryte: Union[float, Dict[str, float]],
+                    udzialy=lambda linia: {ZS: 1.0}) -> List[Blok]:
     """Wyrób już pokryty (przyprawione, plany, masowanie w toku) zdejmuje palety
     od pierwszej — one wejdą do produkcji najpierw. Ostatnia zdejmowana częściowo
     (sztuki w górę).
 
-    `mix`: rodzaje kebaba z kilku mięs. Przyprawione jest zwykle z samego udka, więc
-    palety z mixem zdejmujemy dopiero na końcu, inaczej znika potrzeba na filet (29.12.2026)."""
+    Każde mięso osobno: `pokryte` = rodzaj mięsa → kg wyrobu, `udzialy(linia)` = skład
+    kebaba. Udko nie zastąpi fileta: paleta mix z gotowym udkiem zostaje, póki brakuje fileta."""
     import math
-    kolejnosc = sorted(range(len(bloki)), key=lambda i: any(l.get('product_type_id') in mix for l in bloki[i].linie))
-    wynik: Dict[int, Blok] = {}
-    zostalo = kg_wyrobu
-    for i in kolejnosc:
-        b = bloki[i]
-        if zostalo >= b.kg_wyrobu - EPS:
-            zostalo -= b.kg_wyrobu
-            continue
-        if zostalo > EPS:
-            frac = (b.kg_wyrobu - zostalo) / b.kg_wyrobu
-            linie = [{**l, 'qty': math.ceil(l['qty'] * frac - 1e-9)} for l in b.linie]
-            linie = [l for l in linie if l['qty'] > 0]
-            b = Blok(b.etykieta, b.pallet_no, round(sum(l['qty'] * float(l['kg_per_unit']) for l in linie), 3),
-                     0.0, linie)
-            zostalo = 0.0
-        wynik[i] = b
-    return [wynik[i] for i in sorted(wynik)]
+    zostalo = dict(pokryte) if isinstance(pokryte, dict) else {ZS: float(pokryte)}
+    wynik: List[Blok] = []
+    for b in bloki:
+        potrzeba: Dict[str, float] = {}
+        for l in b.linie:
+            for m, u in udzialy(l).items():
+                potrzeba[m] = potrzeba.get(m, 0.0) + l['qty'] * float(l['kg_per_unit']) * u
+        brak: Dict[str, float] = {}         # jaka część potrzeby mięsa zostaje do zamasowania
+        for m, kg in potrzeba.items():
+            z = min(zostalo.get(m, 0.0), kg)
+            if z <= EPS:
+                brak[m] = 1.0
+                continue
+            zostalo[m] -= z
+            brak[m] = 0.0 if kg - z <= EPS else (kg - z) / kg
+        linie: List[dict] = []
+        wyrob: Dict[str, float] = {}
+        for l in b.linie:
+            u = udzialy(l)
+            frac = max(brak[m] for m in u)
+            qty = math.ceil(l['qty'] * frac - 1e-9)
+            if qty <= 0:
+                continue
+            linie.append({**l, 'qty': qty} if frac < 1.0 else l)
+            for m, x in u.items():
+                wyrob[m] = wyrob.get(m, 0.0) + qty * float(l['kg_per_unit']) * x * brak[m] / frac
+        if linie:
+            wynik.append(Blok(b.etykieta, b.pallet_no, round(sum(l['qty'] * float(l['kg_per_unit']) for l in linie), 3),
+                              0.0, linie, {m: kg for m, kg in wyrob.items() if kg > 0}))
+    return wynik
 
 
 def _podziel_blok(blok: Blok, kgs: List[float]) -> List[Blok]:
@@ -276,35 +306,48 @@ def _podziel_blok(blok: Blok, kgs: List[float]) -> List[Blok]:
             zostalo[i] -= q
             if q > 0:
                 linie.append({**l, 'qty': q})
-        out.append(Blok(blok.etykieta, blok.pallet_no, round(blok.kg_wyrobu * udzial, 1), round(kg, 1), linie))
+        out.append(Blok(blok.etykieta, blok.pallet_no, round(blok.kg_wyrobu * udzial, 1), round(kg, 1), linie,
+                        {m: x * udzial for m, x in blok.wyrob_wg_miesa.items()}, {m: x * udzial for m, x in blok.mieso.items()}))
     return out
 
 
 WSAD_KG = 200.0          # najmniejsza masownica; 600 = 3 × 200 (wsad = kg mięsa)
 
 
+KluczWsadu = Tuple[date, str, str]       # (dzień, receptura, rodzaj mięsa)
+
+
 def zaokraglij_wsady(prz: List[Przydzial], waznosc: int = 3
-                     ) -> Tuple[Dict[Tuple[date, str], float], Dict[Tuple[date, str], float]]:
-    """Kg mięsa do zamasowania per (dzień, receptura) — zawsze pełne 200 kg.
+                     ) -> Tuple[Dict[KluczWsadu, float], Dict[KluczWsadu, float]]:
+    """Kg mięsa do zamasowania per (dzień, receptura, rodzaj mięsa) — zawsze pełne 200 kg.
 
     W górę, a nadwyżka przyprawionego pokrywa następne masowanie tej receptury,
     jeśli to w ciągu `waznosc` dni. Gdy nadwyżka nie miałaby zamówienia —
     w dół, a brak dorabia następne masowanie tej receptury, ale tylko gdy ono
-    jest przed terminem zamówień tego dnia; inaczej zostaje w górę."""
+    jest przed terminem zamówień tego dnia; inaczej zostaje w górę.
+
+    Dodatek do mixu (filet 5%) idzie tyle, ile trzeba: 200 kg zamiast 60 zostałoby bez zamówienia."""
     import math
-    surowe: Dict[str, Dict[date, float]] = {}
-    termin_dnia: Dict[Tuple[date, str], date] = {}
+    surowe: Dict[Tuple[str, str], Dict[date, float]] = {}
+    termin_dnia: Dict[KluczWsadu, date] = {}
+    pelne: set = set()
     for x in prz:
-        rid = x.potrzeba.recipe_id
-        surowe.setdefault(rid, {})
-        surowe[rid][x.dzien_masowania] = surowe[rid].get(x.dzien_masowania, 0.0) + x.kg_miesa
-        ost = x.potrzeba.termin.masowanie or x.dzien_masowania
-        k = (x.dzien_masowania, rid)
-        termin_dnia[k] = min(termin_dnia.get(k, ost), ost)
-    wynik: Dict[Tuple[date, str], float] = {}
-    braki: Dict[Tuple[date, str], float] = {}     # kg mięsa dnia przeniesione (w dół) na następne masowanie
-    for rid, dni in surowe.items():
+        for mat, kg_m in mieso_przydzialu(x).items():
+            rm = (x.potrzeba.recipe_id, mat)
+            if mat not in x.potrzeba.dodatki:
+                pelne.add(rm)
+            dni = surowe.setdefault(rm, {})
+            dni[x.dzien_masowania] = dni.get(x.dzien_masowania, 0.0) + kg_m
+            ost = x.potrzeba.termin.masowanie or x.dzien_masowania
+            k = (x.dzien_masowania, *rm)
+            termin_dnia[k] = min(termin_dnia.get(k, ost), ost)
+    wynik: Dict[KluczWsadu, float] = {}
+    braki: Dict[KluczWsadu, float] = {}     # kg mięsa dnia przeniesione (w dół) na następne masowanie
+    for rm, dni in surowe.items():
         kolejne = sorted(dni)
+        if rm not in pelne:
+            wynik.update({(d, *rm): float(math.ceil(dni[d] - EPS)) for d in kolejne if dni[d] > EPS})
+            continue
         nadwyzka, z_dnia, brak = 0.0, None, 0.0
         brak_termin: Optional[date] = None      # brak niesie termin zamówień, z których powstał
         for i, d in enumerate(kolejne):
@@ -312,7 +355,7 @@ def zaokraglij_wsady(prz: List[Przydzial], waznosc: int = 3
                 nadwyzka = 0.0
             potrzeba = max(0.0, dni[d] + brak - nadwyzka)
             nadwyzka = max(0.0, nadwyzka - (dni[d] + brak))
-            termin_d = min(termin_dnia[(d, rid)], brak_termin) if brak > EPS and brak_termin else termin_dnia[(d, rid)]
+            termin_d = min(termin_dnia[(d, *rm)], brak_termin) if brak > EPS and brak_termin else termin_dnia[(d, *rm)]
             brak, brak_termin = 0.0, None
             w_gore = math.ceil(potrzeba / WSAD_KG - 1e-6) * WSAD_KG
             w_dol = math.floor(potrzeba / WSAD_KG + 1e-6) * WSAD_KG
@@ -321,11 +364,11 @@ def zaokraglij_wsady(prz: List[Przydzial], waznosc: int = 3
             if w_gore - potrzeba > EPS and not (nast and (nast - d).days <= waznosc) \
                     and nast and nast <= termin_d:
                 kg, brak, brak_termin = w_dol, potrzeba - w_dol, termin_d
-                braki[(d, rid)] = round(brak, 1)
+                braki[(d, *rm)] = round(brak, 1)
             if kg > potrzeba:
                 nadwyzka, z_dnia = nadwyzka + kg - potrzeba, d
             if kg > EPS:
-                wynik[(d, rid)] = kg
+                wynik[(d, *rm)] = kg
     return wynik, braki
 
 

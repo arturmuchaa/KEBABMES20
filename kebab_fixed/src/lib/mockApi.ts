@@ -1495,6 +1495,9 @@ export interface MixingOrder {
   readonly daySeq?:        number
   readonly productTypeId?: string
   readonly productTypeName?:string
+  /** Rodzaj mięsa zlecenia — udko i filet masuje się osobno. */
+  readonly materialTypeId?: string
+  readonly materialName?:  string
   readonly recipeId:       string
   readonly recipeName:     string
   readonly meatKg:         number      // planowane kg mięsa ŁĄCZNIE

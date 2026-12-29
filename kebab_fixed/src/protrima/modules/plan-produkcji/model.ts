@@ -82,15 +82,16 @@ function pasuje(p: Paleta, poz: Pozycja, s?: Skladnik): boolean {
 /**
  * Palety dla pozycji: dla każdego składnika (albo całej sztuki) palety tej
  * receptury w chłodni, w kolejności `kolejnoscPalet`, aż pokryją `qty` sztuk.
+ * `mieso` — kebab z jednego mięsa (samo udko): paleta fileta tej samej receptury się nie nadaje.
  * `zajete` — kg danej palety już przypisane innym pozycjom tego planu.
  */
-export function podpowiedzPalet(poz: Pozycja, sklad: Skladnik[], palety: Paleta[], zajete: Map<string, number>): string[] {
+export function podpowiedzPalet(poz: Pozycja, sklad: Skladnik[], palety: Paleta[], zajete: Map<string, number>, mieso?: string | null): string[] {
   const grupy: Array<Skladnik | undefined> = sklad.length ? sklad : [undefined]
   const wynik: string[] = []
   for (const s of grupy) {
     const kgSzt = kgNaSkladnik(poz.kgPerUnit, s)
     let brakuje = poz.qty
-    for (const p of palety.filter(x => pasuje(x, poz, s)).sort(kolejnoscPalet)) {
+    for (const p of palety.filter(x => pasuje(x, poz, s) && (s || !mieso || !x.materialTypeId || x.materialTypeId === mieso)).sort(kolejnoscPalet)) {
       if (brakuje <= 0) break
       const wolne = p.kgWeighed - (zajete.get(p.id) ?? 0)
       const szt = sztukZPalety(wolne, kgSzt)

@@ -45,10 +45,10 @@ def test_szkic_niewidoczny_i_zastepowany(dzis):
     mas = _szkice_mas()
     assert [(m['recipe_name'], float(m['meat_kg']), str(m['plan_date'])) for m in mas] == [
         ('BEYAZ TEST', 400.0, '2026-12-16'), ('KIRMIZI TEST', 1000.0, '2026-12-16')]
-    assert mixing_plan_service._masowania_otwarte_per_receptura() == {}
+    assert mixing_plan_service._masowania_otwarte() == {}
     plan = query_one("SELECT * FROM production_plans WHERE id=%s", (r['productionPlanId'],))
     assert plan['status'] == 'draft' and str(plan['plan_date']) == '2026-12-17'
-    assert mrs.active_plan_output_by_recipe() == {}
+    assert mrs.active_plan_output() == {}
     linie = query_all("SELECT * FROM production_plan_lines WHERE plan_id=%s ORDER BY position", (plan['id'],))
     assert [(l['recipe_name'], l['qty'], l['priorytet']) for l in linie] == [
         ('BEYAZ TEST', 20, True), ('KIRMIZI TEST', 100, True)]
@@ -63,10 +63,10 @@ def test_zatwierdzenie_liczy_sie_jako_pokrycie(dzis):
     svc.utworz_szkic(SR)
     mas = _szkice_mas()[0]
     execute("INSERT INTO meat_stock(id, lot_no, material_type_id, kg_available, kg_initial) "
-            "VALUES ('ms1','ROZ/1','mieso_zs',1000,1000)")
+            "VALUES ('ms1','ROZ/1','mat-mieso-zs',1000,1000)")
     zatwierdz_szkic(mas['id'], [{'meatLotId': 'ms1', 'kgPlanned': 400}])
     assert query_one("SELECT status FROM mixing_orders WHERE id=%s", (mas['id'],))['status'] == 'planned'
-    assert 'rb' in mixing_plan_service._masowania_otwarte_per_receptura()
+    assert ('rb', 'mat-mieso-zs') in mixing_plan_service._masowania_otwarte()
     with pytest.raises(HTTPException):
         zatwierdz_szkic(mas['id'], [])
 

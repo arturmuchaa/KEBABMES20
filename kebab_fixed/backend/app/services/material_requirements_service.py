@@ -5,7 +5,7 @@ Czysta logika (bez DB) + funkcje agregujące z zapytaniami. Łańcuch:
   components (70/30)  →  surowiec (ćwiartka po yield lub filet 1:1).
 """
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.db import query_all, query_one
 
@@ -198,14 +198,14 @@ def _sum_by_raw(line_rows: List[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
 
 
 def compute_reduced_need(
-    out_by_recipe: Dict[str, float],
-    recipe_meta: Dict[str, Dict[str, Any]],
-    seasoned_free: Dict[str, float],
-    planned_out: Dict[str, float],
+    out_by_recipe: Dict[Any, float],
+    recipe_meta: Dict[Any, Dict[str, Any]],
+    seasoned_free: Dict[Any, float],
+    planned_out: Dict[Any, float],
     yield_pct: float,
     name_of: Dict[str, str],
 ):
-    """Per receptura: od zapotrzebowania na wyrób (output) odejmij gotowe mięso
+    """Per klucz (receptura albo receptura + rodzaj mięsa): od zapotrzebowania na wyrób (output) odejmij gotowe mięso
     przyprawione (seasoned_free) i output aktywnych planów (planned_out), dopiero
     z reszty policz zapotrzebowanie na mięso. Zwraca (need_meat_by_type, rows)."""
     need: Dict[str, float] = {}
@@ -284,34 +284,103 @@ def _stock_by_type() -> Dict[str, float]:
     return out
 
 
-def seasoned_free_by_recipe() -> Dict[str, float]:
-    """Wolne mięso przyprawione per receptura (kg_available − kg_reserved)."""
-    out: Dict[str, float] = {}
+# ── Rodzaj mięsa: udko, filet i indyk masuje się OSOBNO, łączy je produkcja ──
+# (właściciel 29.12.2026). Dlatego półprodukt, masowania i potrzeby mają klucz
+# (receptura, rodzaj mięsa), a procenty bierzemy z rodzaju kebaba.
+
+Klucz = Tuple[str, str]
+
+WOLOWINA_8020 = "mat-wolowina-8020"
+# Z tych surowców masownia robi wołowinę 80/20 — tak nazywa ją skład rodzaju.
+_NA_8020 = {"mat-wolowina-zrazowa", "mat-loj-otokowy", "mat-loj-zwykly"}
+
+
+def rodzaj_miesa(material_type_id: Optional[str]) -> str:
+    """Rodzaj mięsa jak w składzie rodzaju kebaba; pusty zostaje pusty (nieznany)."""
+    m = material_type_id or ""
+    return WOLOWINA_8020 if m in _NA_8020 else m
+
+
+# Rodzaj mięsa zlecenia masowania `o`: z przypisanych partii, inaczej zapisany na zleceniu.
+SQL_MIESO_ZLECENIA = """COALESCE(
+    (SELECT ms.material_type_id FROM mixing_order_lots mol JOIN meat_stock ms ON ms.id = mol.meat_stock_id
+      WHERE mol.order_id = o.id
+      ORDER BY GREATEST(COALESCE(mol.kg_planned,0), COALESCE(mol.kg_actual,0)) DESC, mol.id LIMIT 1),
+    NULLIF(o.material_type_id, ''), '')"""
+
+
+class Sklady:
+    """Udziały mięs w rodzaju kebaba (suma = 1), z pamięcią na czas jednego liczenia."""
+
+    def __init__(self) -> None:
+        self._u: Dict[Klucz, Dict[str, float]] = {}
+
+    def udzialy(self, product_type_id: Optional[str], recipe_id: str) -> Dict[str, float]:
+        k = (product_type_id or "", recipe_id or "")
+        if k not in self._u:
+            suma: Dict[str, float] = {}
+            for c in normalize_components(*components_for(*k)):
+                m = rodzaj_miesa(c["material_type_id"])
+                suma[m] = suma.get(m, 0.0) + c["pct"]
+            razem = sum(suma.values())
+            self._u[k] = {m: p / razem for m, p in suma.items()}
+        return self._u[k]
+
+
+def glowne_mieso_receptur(sklady: Optional[Sklady] = None) -> Dict[str, str]:
+    """Mięso, którego receptura potrzebuje najwięcej — dla starych zapisów bez rodzaju mięsa."""
+    sklady = sklady or Sklady()
+    kg: Dict[str, Dict[str, float]] = {}
     for r in query_all(
-        "SELECT recipe_id, COALESCE(SUM(kg_available - COALESCE(kg_reserved,0)),0) AS kg "
-        "FROM seasoned_meat GROUP BY recipe_id"
+        "SELECT recipe_id, product_type_id, SUM(qty * kg_per_unit) AS kg FROM client_order_lines "
+        "WHERE recipe_id IS NOT NULL GROUP BY recipe_id, product_type_id"
+    ):
+        d = kg.setdefault(r["recipe_id"], {})
+        for m, u in sklady.udzialy(r["product_type_id"], r["recipe_id"]).items():
+            d[m] = d.get(m, 0.0) + float(r["kg"] or 0) * u
+    return {rid: max(sorted(d), key=lambda m: d[m]) for rid, d in kg.items() if d}
+
+
+def klucz_miesa(recipe_id: str, material_type_id: Optional[str], glowne: Dict[str, str]) -> Klucz:
+    return recipe_id, rodzaj_miesa(material_type_id) or glowne.get(recipe_id, MIESO_ZS)
+
+
+def seasoned_free(od: Any = None) -> Dict[Klucz, float]:
+    """Wolne mięso przyprawione per (receptura, rodzaj mięsa); `od` — tylko wyprodukowane od tego dnia."""
+    out: Dict[Klucz, float] = {}
+    glowne = glowne_mieso_receptur()
+    for r in query_all(
+        "SELECT recipe_id, material_type_id, COALESCE(SUM(kg_available - COALESCE(kg_reserved,0)),0) AS kg "
+        "FROM seasoned_meat"
+        + (" WHERE COALESCE(status,'') <> 'closed' AND (production_day IS NULL OR production_day >= %s)" if od else "")
+        + " GROUP BY recipe_id, material_type_id", (od,) if od else (),
     ):
         if r.get("recipe_id"):
-            out[r["recipe_id"]] = out.get(r["recipe_id"], 0.0) + float(r["kg"] or 0)
+            k = klucz_miesa(r["recipe_id"], r["material_type_id"], glowne)
+            out[k] = out.get(k, 0.0) + float(r["kg"] or 0)
     return out
 
 
-def active_plan_output_by_recipe() -> Dict[str, float]:
-    """Output (kg) zaplanowanej, niewykonanej produkcji z AKTYWNYCH planów
-    (status='active' = mięso zarezerwowane), per receptura."""
-    out: Dict[str, float] = {}
+def active_plan_output(od: Any = None) -> Dict[Klucz, float]:
+    """Niewykonany wyrób z AKTYWNYCH planów (mięso zarezerwowane) per (receptura, rodzaj mięsa),
+    wg procentów rodzaju kebaba; `od` — tylko plany od tego dnia."""
+    out: Dict[Klucz, float] = {}
+    sklady = Sklady()
     for r in query_all(
         """
-        SELECT pl.recipe_id,
+        SELECT pl.recipe_id, pl.product_type_id,
                COALESCE(SUM((pl.qty - pl.qty_done) * pl.kg_per_unit), 0) AS kg
         FROM production_plan_lines pl
         JOIN production_plans pp ON pp.id = pl.plan_id
-        WHERE pp.status = 'active' AND pl.qty > pl.qty_done
-        GROUP BY pl.recipe_id
-        """
+        WHERE pp.status = 'active' AND pl.qty > pl.qty_done"""
+        + (" AND (pp.plan_date IS NULL OR pp.plan_date >= %s)" if od else "")
+        + " GROUP BY pl.recipe_id, pl.product_type_id", (od,) if od else (),
     ):
-        if r.get("recipe_id"):
-            out[r["recipe_id"]] = out.get(r["recipe_id"], 0.0) + float(r["kg"] or 0)
+        if not r.get("recipe_id"):
+            continue
+        for m, u in sklady.udzialy(r["product_type_id"], r["recipe_id"]).items():
+            k = (r["recipe_id"], m)
+            out[k] = round(out.get(k, 0.0) + float(r["kg"] or 0) * u, 3)
     return out
 
 
@@ -322,9 +391,9 @@ def requirements_summary() -> Dict[str, Any]:
     names = material_names()
     total_lines: List[List[Dict[str, Any]]] = []
     remaining_lines: List[List[Dict[str, Any]]] = []
-    # Zapotrzebowanie na wyrób (output) per receptura — dla niedoboru netto z pipeline.
-    out_by_recipe: Dict[str, float] = {}
-    recipe_pt: Dict[str, str] = {}
+    # Zapotrzebowanie na wyrób (output) per (receptura, rodzaj mięsa) — dla niedoboru netto z pipeline.
+    out_by_meat: Dict[Klucz, float] = {}
+    sklady = Sklady()
     for o in list_orders(None):
         if (o.get("status") or "") in ("done", "cancelled"):
             continue
@@ -339,22 +408,20 @@ def requirements_summary() -> Dict[str, Any]:
             items_total.append({**base, "qty": qty})
             items_rem.append({**base, "qty": rem})
             if rid:
-                out_by_recipe[rid] = round(
-                    out_by_recipe.get(rid, 0.0) + rem * float(ln.get("kg_per_unit") or 0), 3)
-                recipe_pt.setdefault(rid, ln.get("product_type_id") or "")
+                for m, u in sklady.udzialy(ln.get("product_type_id"), rid).items():
+                    out_by_meat[(rid, m)] = round(
+                        out_by_meat.get((rid, m), 0.0) + rem * float(ln.get("kg_per_unit") or 0) * u, 3)
         _, pl_total = _rows_for_items(items_total, yield_pct, names)
         _, pl_rem = _rows_for_items(items_rem, yield_pct, names)
         total_lines.extend(pl_total)
         remaining_lines.extend(pl_rem)
-    # Pipeline: odejmij gotowe przyprawione + output aktywnych planów per receptura.
-    recipe_meta: Dict[str, Dict[str, Any]] = {}
-    for rid, pt in recipe_pt.items():
-        primary, fallback = components_for(pt, rid)
-        recipe_meta[rid] = {"ingredients": recipe_ingredients(rid),
-                            "primary": primary, "fallback": fallback}
+    # Pipeline: odejmij gotowe przyprawione + output aktywnych planów, każde mięso osobno.
+    meta: Dict[Klucz, Dict[str, Any]] = {
+        (rid, m): {"ingredients": recipe_ingredients(rid),
+                   "primary": [{"materialTypeId": m, "name": names.get(m, ""), "pct": 100}]}
+        for rid, m in out_by_meat}
     reduced_need, _ = compute_reduced_need(
-        out_by_recipe, recipe_meta,
-        seasoned_free_by_recipe(), active_plan_output_by_recipe(),
+        out_by_meat, meta, seasoned_free(), active_plan_output(),
         yield_pct, names,
     )
     net = compute_net_shortage(reduced_need, _stock_by_type(), yield_pct, names)

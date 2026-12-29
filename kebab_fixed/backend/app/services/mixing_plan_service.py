@@ -4,7 +4,7 @@ przeniesienie zlecenia na inny dzień.
 Stary ekran planowania pokazywał mięso i przyprawy, ale nie mówił, CO masować:
 planista przeliczał zamówienia na kilogramy mięsa w głowie albo na kartce.
 Tu liczy to serwer, tą samą drogą co „Zapotrzebowanie na surowiec"
-(`material_requirements_service`), tylko rozbite per receptura.
+(`material_requirements_service`), tylko rozbite per receptura i rodzaj mięsa.
 
 Księgowania (rezerwacje, finish, undo, cancel) zostają w `mixing_service` —
 ten moduł niczego w nich nie zmienia.
@@ -56,19 +56,20 @@ def bilans_receptury(
     return {"po_stanie": round(po_stanie, 3), "brak": round(brak, 3)}
 
 
-def _masowania_otwarte_per_receptura() -> Dict[str, Dict[str, float]]:
-    """Półprodukt, który DA niewykonana część otwartych zleceń masowania.
+def _masowania_otwarte() -> Dict[mrs.Klucz, Dict[str, Any]]:
+    """Półprodukt, który DA niewykonana część otwartych zleceń masowania, per (receptura, mięso).
 
     Tylko zlecenia na dziś i przyszłość (albo już w masownicy). Zaległe z
     minionych dni NIE są planem — produkcja 13.11.2026 miała 26 takich od
     września i każde udawało pokrycie zamówień, zaniżając brak do zera.
     """
-    out: Dict[str, Dict[str, float]] = {}
+    out: Dict[mrs.Klucz, Dict[str, Any]] = {}
+    glowne = mrs.glowne_mieso_receptur()
     for r in query_all(
-        """
-        SELECT recipe_id, plan_date,
+        f"""
+        SELECT recipe_id, plan_date, {mrs.SQL_MIESO_ZLECENIA} AS mat,
                planned_output_kg, meat_kg, COALESCE(kg_done, 0) AS kg_done
-        FROM mixing_orders
+        FROM mixing_orders o
         WHERE status IN ('planned', 'confirmed', 'in_progress') AND recipe_id IS NOT NULL
           AND (plan_date IS NULL OR plan_date >= %s OR status = 'in_progress')
         """,
@@ -79,7 +80,7 @@ def _masowania_otwarte_per_receptura() -> Dict[str, Dict[str, float]]:
             continue
         reszta = max(0.0, 1.0 - float(r["kg_done"] or 0) / meat)
         kg = float(r["planned_output_kg"] or 0) * reszta
-        d = out.setdefault(r["recipe_id"], {"razem": 0.0, "dni": {}})
+        d = out.setdefault(mrs.klucz_miesa(r["recipe_id"], r["mat"], glowne), {"razem": 0.0, "dni": {}})
         d["razem"] += kg
         dzien = _iso(r["plan_date"]) or ""
         d["dni"][dzien] = d["dni"].get(dzien, 0.0) + kg
@@ -87,7 +88,9 @@ def _masowania_otwarte_per_receptura() -> Dict[str, Dict[str, float]]:
 
 
 def mixing_demand(plan_date: Optional[str] = None) -> Dict[str, Any]:
-    """Potrzeby masowania z otwartych zamówień, per receptura.
+    """Potrzeby masowania z otwartych zamówień, per receptura i rodzaj mięsa.
+
+    Kebab mix ma dwa wiersze: udko i filet masuje się osobno, wg procentów rodzaju.
 
     Wiersz mówi planiście wprost: ile zamówiono, ile pokrywa stan i plany,
     ile półproduktu brakuje i ile to mięsa. Sortowanie: najbliższy wyjazd.
@@ -98,7 +101,8 @@ def mixing_demand(plan_date: Optional[str] = None) -> Dict[str, Any]:
     pd = plan_date or _today_iso()
     dzis = date.fromisoformat(_today_iso())
     kal = wczytaj_kalendarz(dzis, dzis + timedelta(days=60))
-    per: Dict[str, Dict[str, Any]] = {}
+    per: Dict[mrs.Klucz, Dict[str, Any]] = {}
+    sklady, nazwy = mrs.Sklady(), mrs.material_names()
     for o in list_orders(None):
         if (o.get("status") or "") in ("done", "cancelled"):
             continue
@@ -110,28 +114,31 @@ def mixing_demand(plan_date: Optional[str] = None) -> Dict[str, Any]:
             kg = zostalo * float(ln.get("kg_per_unit") or 0)
             if kg <= 0:
                 continue
-            w = per.setdefault(rid, {
-                "recipeId": rid, "recipeName": ln.get("recipe_name") or "",
-                "orderedKg": 0.0, "orders": {},
-            })
-            w["orderedKg"] += kg
-            z = w["orders"].setdefault(o["id"], {
-                "id": o["id"], "orderNo": o.get("order_no") or "",
-                "clientName": o.get("client_name") or "",
-                "deliveryDate": _iso(o.get("delivery_date")), "kg": 0.0,
-            })
-            z["kg"] += kg
+            udzialy = sklady.udzialy(ln.get("product_type_id"), rid)
+            for mat, u in udzialy.items():
+                w = per.setdefault((rid, mat), {
+                    "recipeName": ln.get("recipe_name") or "", "orderedKg": 0.0, "orders": {}, "pelne": False,
+                })
+                w["orderedKg"] += kg * u
+                w["pelne"] = w["pelne"] or mat == mrs.MIESO_ZS or len(udzialy) == 1
+                z = w["orders"].setdefault(o["id"], {
+                    "id": o["id"], "orderNo": o.get("order_no") or "",
+                    "clientName": o.get("client_name") or "",
+                    "deliveryDate": _iso(o.get("delivery_date")), "kg": 0.0,
+                })
+                z["kg"] += kg * u
 
-    wolne = mrs.seasoned_free_by_recipe()
-    plan_prod = mrs.active_plan_output_by_recipe()
-    masowania = _masowania_otwarte_per_receptura()
+    wolne = mrs.seasoned_free()
+    plan_prod = mrs.active_plan_output()
+    masowania = _masowania_otwarte()
 
     wiersze: List[Dict[str, Any]] = []
-    for rid, w in per.items():
-        mas = masowania.get(rid, {"razem": 0.0, "dni": {}})
+    for klucz, w in per.items():
+        rid, mat = klucz
+        mas = masowania.get(klucz, {"razem": 0.0, "dni": {}})
         zam = sorted(w["orders"].values(), key=lambda z: (z["deliveryDate"] or "9999", z["orderNo"]))
         # Liczą się tylko masowania, które zdążą na wyjazd (27.12 nie pokrywa 28.12).
-        na_stanie = max(0.0, wolne.get(rid, 0.0)) + max(0.0, plan_prod.get(rid, 0.0))
+        na_stanie = max(0.0, wolne.get(klucz, 0.0)) + max(0.0, plan_prod.get(klucz, 0.0))
         dni = {date.fromisoformat(d) if d else dzis: kg for d, kg in mas["dni"].items()}
         z_masowania = 0.0
         for z in zam:
@@ -140,14 +147,18 @@ def mixing_demand(plan_date: Optional[str] = None) -> Dict[str, Any]:
             wyjazd = date.fromisoformat(z["deliveryDate"]) if z["deliveryDate"] else None
             t = termin(wyjazd, kal, dzis) if wyjazd and wyjazd >= dzis else None
             z_masowania += pokryj_masowaniem(dni, z["kg"] - k, t)
-        b = bilans_receptury(w["orderedKg"], wolne.get(rid, 0.0), plan_prod.get(rid, 0.0), z_masowania)
+        b = bilans_receptury(w["orderedKg"], wolne.get(klucz, 0.0), plan_prod.get(klucz, 0.0), z_masowania)
         mieso = mrs.kg_meat_from_output(b["brak"], mrs.recipe_ingredients(rid)) if b["brak"] > 0 else 0.0
         wiersze.append({
             "recipeId": rid,
             "recipeName": w["recipeName"],
+            "materialTypeId": mat,
+            "materialName": nazwy.get(mat, mat),
+            # Udko masuje się pełnymi wsadami; dodatek do mixu — tyle, ile trzeba.
+            "pelneWsady": w["pelne"],
             "orderedKg": _r1(w["orderedKg"]),
-            "seasonedFreeKg": _r1(max(0.0, wolne.get(rid, 0.0))),
-            "productionPlanKg": _r1(plan_prod.get(rid, 0.0)),
+            "seasonedFreeKg": _r1(max(0.0, wolne.get(klucz, 0.0))),
+            "productionPlanKg": _r1(plan_prod.get(klucz, 0.0)),
             "plannedMixingKg": _r1(mas["razem"]),
             "plannedMixingThisDayKg": _r1(mas["dni"].get(pd, 0.0)),
             "missingOutputKg": _r1(b["brak"]),
@@ -155,7 +166,8 @@ def mixing_demand(plan_date: Optional[str] = None) -> Dict[str, Any]:
             "nearestDelivery": zam[0]["deliveryDate"] if zam else None,
             "orders": [{**z, "kg": _r1(z["kg"])} for z in zam],
         })
-    wiersze.sort(key=lambda x: (x["missingMeatKg"] <= 0, x["nearestDelivery"] or "9999", x["recipeName"]))
+    wiersze.sort(key=lambda x: (x["missingMeatKg"] <= 0, x["nearestDelivery"] or "9999", x["recipeName"],
+                                x["materialTypeId"] != mrs.MIESO_ZS))
     return {"planDate": pd, "items": wiersze}
 
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../shell/context'
 import { useApi } from '@/hooks/useApi'
 import { clientOrdersApi, finishedUnitsApi, packagingApi, planowanieApi, productionPlansApi, productTypesApi, recipesApi, seasonedPalletsApi, type PlanSummary } from '@/lib/api'
-import { lineComponents } from '@/features/production-plan/planComponents'
+import { jedyneMieso, lineComponents } from '@/features/production-plan/planComponents'
 import { pullableLines, type OrderLite, type ProgressByLine } from '@/features/production-plan/pullFromOrders'
 import { dataPl, dzisIso, nazwaDnia, przesunDzien } from '../plan-masowania/model'
 import { bledyPozycji, doDto, podpowiedzPalet, type Paleta, type Pozycja, type Skladnik } from './model'
@@ -148,7 +148,7 @@ export function usePlanProdukcji({ start, pokazZamowienia, naEtykiety }: { start
   }, [tylkoPodglad])
   const podpowiedz = (poz: Pozycja | null) => {
     if (!poz) return
-    const ids = podpowiedzPalet(poz, sklad(poz), palety, zajeteKg(pozycje, poz.klucz, mapaPalet, sklad))
+    const ids = podpowiedzPalet(poz, sklad(poz), palety, zajeteKg(pozycje, poz.klucz, mapaPalet, sklad), jedyneMieso(poz, katalog))
     ustaw(poz.klucz, { palety: ids })
     if (!ids.length) app.toast({ kind: 'warn', title: 'Brak palet dla tej pozycji', detail: 'W chłodni nie ma wolnych palet tej receptury' })
   }
@@ -157,7 +157,7 @@ export function usePlanProdukcji({ start, pokazZamowienia, naEtykiety }: { start
       let wynik = s
       for (const poz of s) {
         if (poz.palety.length || !poz.recipeId || poz.zKoncowek) continue
-        const ids = podpowiedzPalet(poz, sklad(poz), palety, zajeteKg(wynik, poz.klucz, mapaPalet, sklad))
+        const ids = podpowiedzPalet(poz, sklad(poz), palety, zajeteKg(wynik, poz.klucz, mapaPalet, sklad), jedyneMieso(poz, katalog))
         wynik = wynik.map(x => x.klucz === poz.klucz ? { ...x, palety: ids } : x)
       }
       return wynik

@@ -11,7 +11,7 @@ import { Wybor, type WyborItem } from '../../ui/Wybor'
 import type { StaleMixingOrder } from '@/lib/api'
 import { AnulujDialog, AnulujZbiorczoDialog, CofnijDialog, DrukPlanuDialog, PotwierdzDialog, PrzeniesDialog } from './Okna'
 import {
-  ETYKIETA_STATUSU, bilans, dataPl, fmt, fmt2, kgPartii, kgWiersza, liczba, nazwaDnia, nietykalny, opisWsadow, polprodukt, wsady, przelaczPartie, przesun, przesunDzien,
+  ETYKIETA_STATUSU, bilans, dataPl, fmt, fmt2, inneMieso, inneMiesoWiersza, kgPartii, kgWiersza, liczba, nazwaDnia, nietykalny, opisWsadow, polprodukt, wsady, przelaczPartie, przesun, przesunDzien,
   przyprawyPlanu, stanPartii, sumaPartii, toZs, wypelniony, zPlanu, type LotPlanu, type PartiaMiesa, type PozycjaSerwera, type Potrzeba, type Przyprawa,
   type Wiersz,
 } from './model'
@@ -138,7 +138,7 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
           {!tylkoPodglad && szkice.length > 0 && (
             <div className="note" role="status" data-testid="szkic-planowania">
               <FlagIcon level="info" size={15} />
-              <div><b>Szkic z Planowania:</b> {szkice.map(z => `${z.recipeName} ${fmt(z.meatKg)} kg`).join(' · ')}
+              <div><b>Szkic z Planowania:</b> {szkice.map(z => `${[z.recipeName, inneMieso(z)].filter(Boolean).join(', ')} ${fmt(z.meatKg)} kg`).join(' · ')}
                 {zeSzkicu.current.length > 0 ? <span className="muted"> — w planie, zapisz, żeby trafił na masownię</span>
                   : <> <button className="btn sm primary" onClick={przeniesSzkic} data-testid="szkic-przenies">Przenieś do planu</button>
                     <button className="btn sm ghost" onClick={() => void odrzucSzkic()}>Odrzuć</button></>}
@@ -184,6 +184,7 @@ export function PlanMasowaniaModule({ active, setCtx, setCmds }: { active: boole
                             onChange={v => ustaw(w.klucz, { recipeId: v })} onDalej={() => fokus(`pm-kg-${w.klucz}`)}
                             placeholder={ogon ? (pelne.length ? 'Następna receptura…' : 'Wpisz recepturę…') : 'Wybierz recepturę…'} pusto="Nie ma takiej receptury" />}
                         {e?.receptura && <span className="fld-err">{e.receptura}</span>}
+                        {!ogon && inneMiesoWiersza(w) && <span className="pm-mieso" data-tip="To mięso masuje się osobno, z udkiem łączy się dopiero w produkcji">{inneMiesoWiersza(w)}</span>}
                         {w.uwagi.trim() && <span className="pm-uwaga" data-tip="Uwaga dla operatora — będzie na wydruku"><MessageSquareText size={12} aria-hidden />{w.uwagi}</span>}
                       </td>
                       <td className={`num${e?.kg || e?.partie ? ' pm-blad' : ''}`}>
@@ -294,6 +295,7 @@ function StanWiersza({ w, kg }: { w: Wiersz; kg: number }) {
 function Potrzeby({ lista, laduje, blad, tylkoPodglad, onDodaj, onZamowienie }: {
   lista: Potrzeba[]; laduje: boolean; blad: string | null; tylkoPodglad: boolean; onDodaj: (p: Potrzeba) => void; onZamowienie: (id: string) => void
 }) {
+  const kl = (p: Potrzeba) => `${p.recipeId}|${p.materialTypeId ?? ''}`
   const [otwarta, setOtwarta] = useState<string | null>(null)
   if (laduje) return <p className="muted pm-pad">Liczę potrzeby z otwartych zamówień…</p>
   if (blad) return <div className="note crit pm-pad" role="alert"><FlagIcon level="crit" size={15} /><div>Nie udało się policzyć potrzeb: {blad}</div></div>
@@ -303,19 +305,19 @@ function Potrzeby({ lista, laduje, blad, tylkoPodglad, onDodaj, onZamowienie }: 
     <div className="pm-potrzeby">
       <p className="pm-opis muted">Ile półproduktu brakuje pod otwarte zamówienia — po odjęciu stanu, planu produkcji i masowań już zaplanowanych (także w tym szkicu).</p>
       {brakuje.map(p => (
-        <div key={p.recipeId} className="pm-potrzeba">
-          <div className="l1"><b>{p.recipeName}</b>{p.nearestDelivery && <span className="sub">wyjazd {dataPl(p.nearestDelivery)}</span>}</div>
+        <div key={kl(p)} className="pm-potrzeba">
+          <div className="l1"><b>{p.recipeName}{inneMieso(p) && <span className="pm-mieso">{inneMieso(p)}</span>}</b>{p.nearestDelivery && <span className="sub">wyjazd {dataPl(p.nearestDelivery)}</span>}</div>
           <div className="l2"><span className="pm-brak">brakuje <b>{fmt(p.brakKg)} kg</b> półproduktu</span>
             {!tylkoPodglad && <button className="btn sm primary" onClick={() => onDodaj(p)} data-tip={`Doda pozycję ${fmt(p.proponowaneMiesoKg)} kg mięsa (${opisWsadow(p.proponowaneMiesoKg)}) na koniec planu`}><Plus size={14} />{fmt(p.proponowaneMiesoKg)} kg mięsa</button>}</div>
-          <button type="button" className="pm-rozwin" aria-expanded={otwarta === p.recipeId} onClick={() => setOtwarta(o => o === p.recipeId ? null : p.recipeId)}>
+          <button type="button" className="pm-rozwin" aria-expanded={otwarta === kl(p)} onClick={() => setOtwarta(o => o === kl(p) ? null : kl(p))}>
             zamówione {fmt(p.orderedKg)} · na stanie {fmt(p.seasonedFreeKg)}{p.productionPlanKg > 0 ? ` · w produkcji ${fmt(p.productionPlanKg)}` : ''} · w planach masowania {fmt(Math.max(0, p.plannedMixingKg - p.plannedMixingThisDayKg) + p.wSzkicuKg)} kg</button>
-          {otwarta === p.recipeId && <ul className="pm-zam">{p.orders.map(z => <li key={z.id}><button type="button" className="accent-ink" onClick={() => onZamowienie(z.id)}>{z.orderNo}</button>
+          {otwarta === kl(p) && <ul className="pm-zam">{p.orders.map(z => <li key={z.id}><button type="button" className="accent-ink" onClick={() => onZamowienie(z.id)}>{z.orderNo}</button>
             <span className="ell">{z.clientName}</span><span className="tnum">{dataPl(z.deliveryDate)}</span><span className="tnum num">{fmt(z.kg)} kg</span></li>)}</ul>}
         </div>
       ))}
       {brakuje.length === 0 && <div className="note ok"><CheckCheck size={15} /><div><b>Zamówienia mają pokrycie.</b> Stan półproduktu i zaplanowane masowania wystarczą na wszystkie otwarte zamówienia.</div></div>}
       {pokryte.length > 0 && <details className="pm-pokryte"><summary>Pokryte receptury ({pokryte.length})</summary>
-        {pokryte.map(p => <div key={p.recipeId} className="pm-pokryta"><span>{p.recipeName}</span><span className="muted tnum">zamówione {fmt(p.orderedKg)} kg</span></div>)}</details>}
+        {pokryte.map(p => <div key={kl(p)} className="pm-pokryta"><span>{[p.recipeName, inneMieso(p)].filter(Boolean).join(', ')}</span><span className="muted tnum">zamówione {fmt(p.orderedKg)} kg</span></div>)}</details>}
     </div>
   )
 }

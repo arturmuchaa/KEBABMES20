@@ -11,7 +11,7 @@ import { buildSplit, proposeMixingSplit, splitToBatches, validateMixingSplit, ty
 import { buildLotRows, roundIngredientDose } from '@/lib/mixingPlanPrint'
 import { logoDokumentu } from '../../zaklad/zaklad'
 import {
-  dataPl, dzisIso, fmt, fmt2, kgWiersza, liczba, nazwaDnia, opisWsadow, polprodukt, przesunDzien, przyprawyPlanu, zPlanu,
+  dataPl, dzisIso, fmt, fmt2, inneMieso, inneMiesoWiersza, kgWiersza, liczba, nazwaDnia, opisWsadow, polprodukt, przesunDzien, przyprawyPlanu, zPlanu,
   type PozycjaSerwera, type Przyprawa, type Wiersz,
 } from './model'
 
@@ -29,7 +29,7 @@ const Odmowa = ({ blad }: { blad: string | null }) => (blad
   ? <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Serwer odmówił:</b> {blad}</div></div> : null)
 
 const Pozycja = ({ w, nazwa }: { w: Wiersz; nazwa: string }) => (
-  <div className="pm-okno-poz"><b>{nazwa || '—'}</b> · {fmt(kgWiersza(w))} kg mięsa{w.orderNo ? <> · <span className="code">{w.orderNo}</span></> : null}
+  <div className="pm-okno-poz"><b>{nazwa || '—'}</b> · {fmt(kgWiersza(w))} kg {inneMiesoWiersza(w) || 'mięsa'}{w.orderNo ? <> · <span className="code">{w.orderNo}</span></> : null}
     {w.lots.length > 0 && <div className="muted">partie: {w.lots.map(l => `${l.lotNo ?? '?'} (${fmt(l.kgPlanned || l.kgActual || 0)} kg)`).join(', ')}</div>}</div>
 )
 
@@ -227,6 +227,7 @@ export function KartkaPlanu({ dzien, plan, receptury, firma }: { dzien: string; 
   const mieso = plan.reduce((s, p) => s + (p.meatKg || 0), 0)
   const pol = plan.reduce((s, p) => s + polprodukt(receptury.get(p.recipeId), p.meatKg || 0), 0)
   const logo = logoDokumentu(firma as never)
+  const inne = new Map(plan.map(p => [p.id, inneMieso(p)]))
   const uwagi = new Map(plan.filter(p => (p.notes ?? '').trim()).map(p => [p.id, String(p.notes).trim()]))
   return (
     <article className="pm-druk" aria-label="Plan masowania do druku">
@@ -245,7 +246,7 @@ export function KartkaPlanu({ dzien, plan, receptury, firma }: { dzien: string; 
               <tr className={row.zebra ? 'z' : undefined}>
                 {row.isFirstRow && <>
                   <td className="c" rowSpan={row.rowSpan}><b>{row.lp}</b></td>
-                  <td rowSpan={row.rowSpan}><b>{row.recipeName}</b>{uwagi.has(row.positionId) && <div className="pmd-uwagi">Uwaga: {uwagi.get(row.positionId)}</div>}</td>
+                  <td rowSpan={row.rowSpan}><b>{row.recipeName}</b>{inne.get(row.positionId) && <div><b>{inne.get(row.positionId)}</b></div>}{uwagi.has(row.positionId) && <div className="pmd-uwagi">Uwaga: {uwagi.get(row.positionId)}</div>}</td>
                   <td className="num" rowSpan={row.rowSpan}><b>{fmt(row.meatKg)}</b></td>
                   <td rowSpan={row.rowSpan}>{opisWsadow(row.meatKg)}</td>
                 </>}

@@ -64,6 +64,13 @@ describe('assignFefo', () => {
     expect(l.seasonedBatchIds ?? []).toEqual([])
   })
 
+  it('samo udko nie dostaje przyprawionego fileta tej samej receptury', () => {
+    const partie = [{ ...PARTIE[0], materialTypeId: 'filet' }, { ...PARTIE[1], materialTypeId: 'udo' }]
+    const catalog = { productTypes: [{ id: 'pt-u', components: [{ materialTypeId: 'udo', pct: 100 }] }] }
+    const [l] = assignFefo([linia({ productTypeId: 'pt-u' })], partie, { catalog })
+    expect(l.seasonedBatchIds).toEqual(['b200'])
+  })
+
   it('nie bierze partii z innej receptury', () => {
     const obca: FefoBatch[] = [{ id: 'bx', recipeId: 'r9', kgFree: 900, expiryDate: '2026-09-01' }]
     const [l] = assignFefo([linia()], obca)

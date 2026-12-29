@@ -139,7 +139,8 @@ export function MasowanieHmiPage() {
         id: o.id, orderNo: o.orderNo, recipeName: o.recipeName,
         meatKg: Number(o.meatKg || 0), kgDone: Number(o.kgDone || 0),
         daySeq: o.daySeq, meatLots: o.meatLots ?? [],
-        rodzaj: rodzajZlecenia(o.meatLots),
+        // Bez partii od biura rodzaj mówi samo zlecenie — filet nie może iść do bębna z udkiem.
+        rodzaj: rodzajZlecenia(o.meatLots) ?? plakietkaSurowca(o.materialName, o.materialTypeId),
       })),
     [zlecenia, rodzajZlecenia],
   )
