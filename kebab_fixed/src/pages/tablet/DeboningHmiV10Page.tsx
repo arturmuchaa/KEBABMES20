@@ -344,6 +344,10 @@ const PendingBatchTile = memo(function PendingBatchTile({ rec, onOpen }: {
   )
 })
 
+/** Kafle pracowników: stała liczba kolumn, a wysokość rzędu z wolnego miejsca.
+ *  Kwadratowe nie mieściły się nad „Zważ słupek" i hala musiała przewijać. */
+const KAFLE_W_RZEDZIE = 4
+
 // ─── Kafel pracownika ──────────────────────────────────────────────
 const WorkerTileV10 = memo(function WorkerTileV10({ worker, selected, entryCount, kgToday, pendingKg, pendingWeighedKg, pendingBatchNo, pendingKind, settlementStage, otherKindKg, otherKind, blocked, disabled, onSelect, onLongPress }: {
   worker: User; selected: boolean; entryCount: number; kgToday: number
@@ -380,20 +384,20 @@ const WorkerTileV10 = memo(function WorkerTileV10({ worker, selected, entryCount
     <button type="button" disabled={disabled}
       onClick={() => { if (!disabled && !longRef.current) onSelect(worker) }}
       onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
-      className={cn('relative flex flex-col items-center justify-center gap-1 select-none transition-all px-2',
+      className={cn('relative flex flex-col items-center justify-center gap-1 select-none transition-all px-1.5 min-w-0 min-h-0 overflow-hidden',
         disabled ? 'cursor-not-allowed grayscale' : 'active:scale-[0.98]')}
       style={{
-        borderRadius: 10, aspectRatio: '1',
+        borderRadius: 10,
         background: selected ? 'var(--accent)' : disabled ? 'var(--bg)' : 'var(--panel)',
         border: `1px solid ${blocked ? 'var(--ambLine)' : selected ? 'var(--accent)' : 'var(--line)'}`,
         color: selected ? '#fff' : disabled ? 'var(--mut)' : 'var(--ink)',
         opacity: disabled ? 0.5 : blocked ? 0.55 : 1,
       }}>
-      {/* Duże imię, pod nim mniejszy numer pracownika — bez skrótu z liter („I8” mylił się w oczach, hala 2026-11-06). */}
-      <span className="font-extrabold leading-tight text-center w-full line-clamp-2 break-words text-[22px]">{label.name}</span>
-      {label.no ? <span className="hmi-v10-mono font-bold leading-none text-lg" style={{ opacity: 0.8 }}>{label.no}</span> : null}
+      {/* Duże imię i mniejszy numer pracownika — bez skrótu z liter („I8” mylił się w oczach, hala 2026-11-06). */}
+      <span className="font-extrabold leading-tight text-center w-full line-clamp-2 break-words" style={{ fontSize: Math.max(...label.name.split(/\s+/).map(x => x.length)) > 9 ? 16 : 20 }}>{label.name}
+        {label.no ? <span className="hmi-v10-mono font-bold text-base whitespace-nowrap" style={{ opacity: 0.8 }}> {label.no}</span> : null}</span>
       {pendingKg != null ? (
-        <span className="text-[10px] font-bold uppercase text-center leading-tight px-1 py-0.5 w-full"
+        <span className="text-[12px] font-bold uppercase text-center leading-tight px-0.5 py-0.5 w-full"
           style={{ borderRadius: 6, background: selected ? 'rgba(255,255,255,.2)' : 'var(--ambSoft)', color: selected ? '#fff' : 'var(--amb)', letterSpacing: '.02em' }}>
           ⏳ {pendingKind === 'bs' ? 'B/S · ' : ''}{pendingBatchNo ? `${pendingBatchNo} · ` : 'czeka '}
           {settlementStage && settlementStage !== 'meat'
@@ -403,7 +407,7 @@ const WorkerTileV10 = memo(function WorkerTileV10({ worker, selected, entryCount
             : `${fmtKg(pendingKg, 1)} kg`}
         </span>
       ) : kgToday > 0 && (
-        <span className="hmi-v10-mono text-[11px] font-bold" style={{ color: selected ? 'rgba(255,255,255,.75)' : 'var(--mut)' }}>{fmtKg(kgToday, 0)} kg</span>
+        <span className="hmi-v10-mono text-[13px] font-bold" style={{ color: selected ? 'rgba(255,255,255,.75)' : 'var(--mut)' }}>{fmtKg(kgToday, 0)} kg</span>
       )}
       {otherKindKg != null && otherKindKg > 0 && (
         <span className="hmi-v10-mono absolute top-2 left-2 h-5 px-1.5 rounded-full flex items-center justify-center text-[9px] font-bold"
@@ -2934,7 +2938,7 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
             ? <div className="flex items-center justify-center h-full"><Spinner size={32} /></div>
             : (
               <div className={cn('flex-1 min-h-0 overflow-y-auto', guided && !selBatch && 'opacity-40 pointer-events-none')}
-                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(126px, 1fr))', gap: 10, alignContent: 'start' }}>
+                style={{ display: 'grid', gridTemplateColumns: `repeat(${KAFLE_W_RZEDZIE}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${Math.max(1, Math.ceil(workers.length / KAFLE_W_RZEDZIE))}, minmax(78px, 150px))`, gap: 8, alignContent: 'start' }}>
                 {workers.map(w => {
                   const ws = perWorker.get(w.id)
                   // Kafelek pokazuje pobranie RODZAJU z suwaka; drugi rodzaj
@@ -2967,10 +2971,10 @@ export function DeboningHmiV10Page({ allowOperatorSwitch = false, guided = false
           }
           {/* Pod pracownikami, bo tam hala patrzy: w górnym pasku nikt go nie używał. */}
           {!(najpierwLaczony && !tileSt && !resumeId && !selWorker) && (
-            <div className="flex-shrink-0 mt-3 p-4 flex flex-col gap-3" style={{ borderRadius: 14, background: 'var(--panel)', border: '1px solid var(--line)' }}>
+            <div className="flex-shrink-0 mt-2.5 p-3 flex flex-col gap-2" style={{ borderRadius: 14, background: 'var(--panel)', border: '1px solid var(--line)' }}>
               <BezEtykiety wolne={bezEtykietyLoty} cwiartka={cwiartka} partia={selBatch?.internalBatchNo} />
               <button type="button" onClick={() => setSlupekOpen(true)} className="font-extrabold text-2xl flex items-center justify-center gap-3"
-                style={{ height: 80, borderRadius: 12, background: 'var(--accent)', color: '#fff' }}><Layers size={26} /> Zważ słupek</button>
+                style={{ height: 64, borderRadius: 12, background: 'var(--accent)', color: '#fff' }}><Layers size={26} /> Zważ słupek</button>
             </div>
           )}
         </div>
