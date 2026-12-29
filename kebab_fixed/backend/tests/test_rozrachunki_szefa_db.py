@@ -91,7 +91,7 @@ def test_niepewna_faktura_nie_wchodzi_do_salda(klient, bez_kwoty, zmiana, slowo)
 
 def test_stary_program_nie_dostaje_pytan_o_kwoty(bez_kwoty):
     from app.routes.faktury_subiekt import Zgloszenie, pobierz
-    assert pobierz(Zgloszenie(podmiot="T", gotowka=True)) == {"zlecenie": None, "kwoty": [], "otworz": False}
+    assert pobierz(Zgloszenie(podmiot="T", gotowka=True)) == {"zlecenie": None, "kwoty": [], "otworz": False, "pdfy": []}
     assert len(pobierz(Zgloszenie(podmiot="T", gotowka=True, kwoty=True))["kwoty"]) == 1
 
 
