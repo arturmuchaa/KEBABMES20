@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { NajpierwLaczony, SlupekEkran } from './SlupekPanel'
+import { BezEtykiety, NajpierwLaczony, SlupekEkran } from './SlupekPanel'
 
 afterEach(cleanup)
 const wolne = [{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 296 }]
@@ -45,10 +45,18 @@ describe('SlupekEkran: słupek bez wybierania pracownika', () => {
     fireEvent.click(guzik(/Drukuj etykietę/))
     expect(skladWydruku(onDrukuj)).toEqual([{ lotNo: '900', kg: 50 }, { lotNo: '901', kg: 150 }])
   })
-  it('partie rozbierane równolegle: można dodać kilogramy drugiej', () => {
-    const { onDrukuj } = ekran(200, { wRozbiorze: ['900', '901'] })
-    fireEvent.click(guzik(/Dodaj 10 kg z partii 900/)); fireEvent.click(guzik(/Drukuj etykietę/))
-    expect(skladWydruku(onDrukuj)).toEqual([{ lotNo: '900', kg: 10 }, { lotNo: '901', kg: 190 }])
+  it('stara partia ma jeszcze ćwiartkę: słupek czysty, nie da się jej dołożyć', () => {
+    const { onDrukuj } = ekran(200, { wRozbiorze: ['900', '901'], cwiartka: { '900': 300, '901': 4000 } })
+    expect(screen.queryByRole('button', { name: /z partii 900/ })).toBeNull()
+    expect(screen.getByTestId('odlozone').textContent).toContain('Partia 900 stoi osobno: 50,0 kg')
+    expect(screen.getByTestId('odlozone').textContent).toMatch(/jeszcze 300 kg ćwiartki/)
+    fireEvent.click(guzik(/Drukuj etykietę/))
+    expect(skladWydruku(onDrukuj)).toEqual([{ lotNo: '901', kg: 200 }])
+  })
+  it('po czystym słupku ze starej partii sam przechodzi na nową', () => {
+    const w = [{ lotNo: '900', kg: 79.5 }, { lotNo: '901', kg: 296 }]
+    const { onDrukuj } = ekran(200, { wolne: w, reszty: [w[0]], partiaStart: '900' }); fireEvent.click(guzik(/Drukuj etykietę/))
+    expect(skladWydruku(onDrukuj)).toEqual([{ lotNo: '900', kg: 79.5 }, { lotNo: '901', kg: 120.5 }])
   })
   it('więcej na wadze, niż zważono pracownikom: nie drukuje', () => {
     ekran(200, { wolne: [{ lotNo: '901', kg: 182 }] })
@@ -70,7 +78,22 @@ describe('SlupekEkran: słupek bez wybierania pracownika', () => {
   })
 })
 
+describe('BezEtykiety', () => {
+  it('przy dwóch partiach mówi, ile ćwiartki jeszcze jest', () => {
+    render(<BezEtykiety wolne={wolne} cwiartka={{ '900': 300 }} />)
+    expect(screen.getByTestId('bez-etykiety').textContent).toContain('odłóż osobno, jeszcze 300 kg ćwiartki'); cleanup()
+    render(<BezEtykiety wolne={[wolne[0]]} cwiartka={{ '900': 300 }} />)
+    expect(screen.getByTestId('bez-etykiety').textContent).not.toContain('ćwiartki')
+  })
+})
+
 describe('NajpierwLaczony', () => {
+  it('stara partia sama daje pełny słupek: bez słowa o łączeniu', () => {
+    const r = [{ lotNo: '900', kg: 240 }]
+    render(<NajpierwLaczony partia="901" wolne={[...r, wolne[1]]} reszty={r} onZwaz={() => {}} onBrakReszty={() => {}} />)
+    const t = screen.getByRole('alert').textContent
+    expect(t).toContain('Najpierw słupek ze starej partii'); expect(t).not.toContain('łączony')
+  })
   it('mówi, ile świeżego mięsa dołożyć, i prowadzi do ważenia', () => {
     const onZwaz = vi.fn()
     render(<NajpierwLaczony partia="901" wolne={wolne} reszty={[wolne[0]]} onZwaz={onZwaz} onBrakReszty={() => {}} />)

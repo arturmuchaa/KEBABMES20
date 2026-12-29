@@ -40,7 +40,7 @@ export function bezEtykiety(
     .map(({ lotNo, kg }) => ({ lotNo, kg }))
 }
 
-function zlicz(netKg: number, partia: string, pula: LotPick[]): SkladSlupka {
+function zlicz(netKg: number, partia: string, pula: LotPick[], luz = LUZ_PARTII_KG): SkladSlupka {
   const net = r1(netKg)
   const lots: LotPick[] = []
   let brak = net
@@ -50,7 +50,7 @@ function zlicz(netKg: number, partia: string, pula: LotPick[]): SkladSlupka {
     lots.push({ lotNo: l.lotNo, kg })
     brak = r1(brak - kg)
   }
-  if (brak > 0 && brak <= LUZ_PARTII_KG && lots.length) {
+  if (brak > 0 && brak <= luz && lots.length) {
     const cel = lots.find(l => l.lotNo === partia) ?? lots[lots.length - 1]
     cel.kg = r1(cel.kg + brak)
     brak = 0
@@ -67,19 +67,33 @@ export function resztyStarych(wolne: readonly LotPick[], wRozbiorze: readonly st
 }
 
 /** Reszta czeka, a mięsa starcza już na pełny słupek: pora go zrobić, zanim
- *  kolejny pracownik zważy mięso. */
-export function czasNaLaczony(wolne: readonly LotPick[], reszty: readonly LotPick[]): boolean {
-  return reszty.some(r => r1(wolne.filter(l => tenSamRodzaj(l, r.lotNo)).reduce((s, l) => s + l.kg, 0)) >= CEL_SLUPKA_KG)
+ *  kolejny pracownik zważy mięso. Zwraca partię, która daje świeże mięso (JEDNA,
+ *  najlepiej zaznaczona), albo '' gdy trzeba jeszcze czekać. */
+export function partiaLaczonego(wolne: readonly LotPick[], reszty: readonly LotPick[], wybrana = ''): string {
+  const stara = (l: LotPick) => reszty.some(r => r.lotNo === l.lotNo)
+  for (const r of reszty) {
+    const pula = wolne.filter(l => tenSamRodzaj(l, r.lotNo))
+    const zReszt = pula.filter(stara).reduce((s, l) => s + l.kg, 0)
+    const swieza = pula.filter(l => !stara(l) && r1(zReszt + l.kg) >= CEL_SLUPKA_KG)
+      .sort((a, b) => Number(b.lotNo === wybrana) - Number(a.lotNo === wybrana) || b.kg - a.kg)[0]
+    if (swieza) return swieza.lotNo
+    if (r1(zReszt) >= CEL_SLUPKA_KG) return pula.filter(stara).slice(-1)[0].lotNo
+  }
+  return ''
 }
 
-/** Kolejność: reszty zakończonych partii, partia z ekranu, dopiero potem inne
- *  partie rozbierane równolegle (tylko gdy z ekranowej nie starcza). */
-export function ulozSlupek(netKg: number, partia: string, wolne: readonly LotPick[], reszty: readonly LotPick[] = []): SkladSlupka | null {
+/** Kolejność: reszty zakończonych partii, potem partia z ekranu. Partia, która ma
+ *  jeszcze ćwiartkę w systemie, NIE dokłada się do cudzego słupka: jej końcówka
+ *  czeka i wchodzi raz, w całości (właściciel 29.12.2026: jeden słupek łączony na
+ *  przejściu, 28.12 zrobiły się cztery). Luz też wtedy nie działa, bo brakujące
+ *  kilogramy przyszłyby z pojemników obok. Koniec zmiany zbiera wszystko. */
+export function ulozSlupek(netKg: number, partia: string, wolne: readonly LotPick[], reszty: readonly LotPick[] = [], koniec = false): SkladSlupka | null {
   if (!partia || !(netKg > 0)) return null
   const jestReszta = (l: LotPick) => l.lotNo !== partia && reszty.some(r => r.lotNo === l.lotNo)
   const pula = wolne.filter(l => tenSamRodzaj(l, partia))
-  return zlicz(netKg, partia, [...pula.filter(jestReszta), ...pula.filter(l => l.lotNo === partia),
-    ...pula.filter(l => l.lotNo !== partia && !jestReszta(l))])
+  const rownolegle = pula.filter(l => l.lotNo !== partia && !jestReszta(l))
+  return zlicz(netKg, partia, [...pula.filter(jestReszta), ...pula.filter(l => l.lotNo === partia), ...(koniec ? rownolegle : [])],
+    rownolegle.length && !koniec ? 0 : LUZ_PARTII_KG)
 }
 
 export type StanSlupka = 'pusto' | 'za-malo' | 'rowno' | 'za-duzo' | 'koncowka'

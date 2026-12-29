@@ -8,7 +8,7 @@ import type { MeatPallet } from '@/lib/api'
 import type { LotPick } from './meatPallet'
 import type { ScaleState } from './useScale'
 import { E2_TARE_KG, byproductTareOptions } from './utils/weighing'
-import { CEL_SLUPKA_KG, stanSlupka, ulozSlupek, zmienKg, type SkladSlupka } from './slupek'
+import { CEL_SLUPKA_KG, partiaLaczonego, stanSlupka, ulozSlupek, zmienKg, type SkladSlupka } from './slupek'
 
 const suma = (l: readonly LotPick[]) => l.reduce((s, x) => s + x.kg, 0)
 const bs = (nr: string) => /-BS$/i.test(nr)
@@ -16,7 +16,11 @@ const bs = (nr: string) => /-BS$/i.test(nr)
 const E2_NA_SLUPKU = 9
 const E2_NAJWYZEJ = 10
 
-export function BezEtykiety({ wolne }: { wolne: readonly LotPick[] }) {
+/** Ćwiartka partii, która jest jeszcze w systemie (magazyn i otwarte pobrania). */
+export type Cwiartka = Readonly<Record<string, number>>
+const ileCwiartki = (c: Cwiartka, nr: string) => c[nr.replace(/-BS$/i, '')] ?? 0
+
+export function BezEtykiety({ wolne, cwiartka = {}, partia = '' }: { wolne: readonly LotPick[]; cwiartka?: Cwiartka; partia?: string }) {
   if (!wolne.length) return null
   return (
     <div data-testid="bez-etykiety" className="flex flex-col gap-1">
@@ -24,8 +28,13 @@ export function BezEtykiety({ wolne }: { wolne: readonly LotPick[] }) {
         <span>Mięso bez etykiety</span><span style={{ color: 'var(--ink)' }}>{fmtKg(suma(wolne), 1)} kg</span>
       </div>
       {wolne.map(l => (
-        <div key={l.lotNo} className="flex items-baseline justify-between text-base font-bold">
-          <span>Partia {l.lotNo}</span><span className="hmi-v10-mono">{fmtKg(l.kg, 1)} kg</span>
+        <div key={l.lotNo}>
+          <div className="flex items-baseline justify-between text-base font-bold">
+            <span>Partia {l.lotNo}</span><span className="hmi-v10-mono">{fmtKg(l.kg, 1)} kg</span>
+          </div>
+          {wolne.length > 1 && l.lotNo !== partia && ileCwiartki(cwiartka, l.lotNo) > 0 && (
+            <p className="text-sm font-bold" style={{ color: 'var(--amb)' }}>odłóż osobno, jeszcze {fmtKg(ileCwiartki(cwiartka, l.lotNo), 0)} kg ćwiartki</p>
+          )}
         </div>
       ))}
     </div>
@@ -38,19 +47,22 @@ export function NajpierwLaczony({ partia, wolne, reszty, onZwaz, onBrakReszty }:
   partia: string; wolne: readonly LotPick[]; reszty: readonly LotPick[]; onZwaz: () => void; onBrakReszty: () => void
 }) {
   const s = partia ? ulozSlupek(CEL_SLUPKA_KG, partia, wolne, reszty) : null
+  // Starej partii starcza na cały słupek: łączony będzie dopiero następny.
+  const samaStara = !!s && s.lots.every(l => reszty.some(r => r.lotNo === l.lotNo))
+  const tytul = samaStara ? 'Najpierw słupek ze starej partii' : 'Najpierw słupek łączony'
   return (
-    <div role="alert" aria-label="Najpierw słupek łączony" className="flex flex-col gap-5 p-6"
+    <div role="alert" aria-label={tytul} className="flex flex-col gap-5 p-6"
       style={{ borderRadius: 14, background: 'var(--panel)', border: '2px solid var(--amb)', color: 'var(--ink)' }}>
       <div className="flex items-center gap-3 font-extrabold text-2xl leading-tight">
-        <AlertTriangle size={28} className="flex-shrink-0" style={{ color: 'var(--amb)' }} /> Najpierw słupek łączony
+        <AlertTriangle size={28} className="flex-shrink-0" style={{ color: 'var(--amb)' }} /> {tytul}
       </div>
-      <p className="text-base font-semibold">Została reszta starej partii. Dołóż do niej świeże mięso, zważ razem i wydrukuj etykietę.</p>
+      <p className="text-base font-semibold">{samaStara ? 'Ze starej partii zostało mięso na cały słupek. Zważ je bez dokładania nowej.' : 'Została reszta starej partii. Dołóż do niej świeże mięso, zważ razem i wydrukuj etykietę.'}</p>
       {s ? (
         <div className="flex flex-col">
           {s.lots.map(l => (
             <div key={l.lotNo} className="flex items-baseline justify-between gap-3 py-3" style={{ borderTop: '1px solid var(--line)' }}>
               <span className="font-extrabold text-xl">Partia {l.lotNo}
-                <span className="block text-sm font-semibold" style={{ color: 'var(--mut)' }}>{reszty.some(r => r.lotNo === l.lotNo) ? 'reszta, całość' : 'świeże mięso'}</span></span>
+                <span className="block text-sm font-semibold" style={{ color: 'var(--mut)' }}>{!reszty.some(r => r.lotNo === l.lotNo) ? 'świeże mięso' : samaStara ? 'stara partia' : 'reszta, całość'}</span></span>
               <span className="hmi-v10-mono font-extrabold text-2xl whitespace-nowrap">{fmtKg(l.kg, 1)} kg</span>
             </div>
           ))}
@@ -60,7 +72,7 @@ export function NajpierwLaczony({ partia, wolne, reszty, onZwaz, onBrakReszty }:
         </div>
       ) : null}
       <button type="button" onClick={onZwaz} className="h-16 text-xl font-extrabold flex items-center justify-center gap-3"
-        style={{ borderRadius: 12, background: 'var(--accent)', color: '#fff' }}><Scale size={24} /> Zważ słupek łączony</button>
+        style={{ borderRadius: 12, background: 'var(--accent)', color: '#fff' }}><Scale size={24} /> {samaStara ? 'Zważ słupek' : 'Zważ słupek łączony'}</button>
       <p className="text-sm font-semibold" style={{ color: 'var(--mut)' }}>Pracownicy wrócą na ekran po wydruku etykiety.</p>
       <button type="button" onClick={onBrakReszty} className="h-12 text-sm font-bold"
         style={{ borderRadius: 10, border: '1px solid var(--line)', color: 'var(--mut)' }}>Nie ma tej reszty (kod serwisowy)</button>
@@ -70,13 +82,14 @@ export function NajpierwLaczony({ partia, wolne, reszty, onZwaz, onBrakReszty }:
 
 export interface SlupekDoDruku { partia: string; sklad: SkladSlupka; containers: number; tareLabel: string; tareKg: number }
 
-export function SlupekEkran({ scale, cartTares, wolne, reszty, wRozbiorze, partiaStart, koniec = false, busy, zjedz, slupki, onDrukuj, onDodruk, onZamknij }: {
+export function SlupekEkran({ scale, cartTares, wolne, reszty, wRozbiorze, cwiartka = {}, partiaStart, koniec = false, busy, zjedz, slupki, onDrukuj, onDodruk, onZamknij }: {
   scale: ScaleState; cartTares: number[]
   wolne: readonly LotPick[]
   /** Reszty zakończonych partii: wchodzą w całości, bez zmiany kilogramów. */
   reszty: readonly LotPick[]
   /** Partie, które hala teraz rozbiera: z nich jest świeże mięso. */
   wRozbiorze: readonly string[]
+  cwiartka?: Cwiartka
   partiaStart: string
   /** Koniec zmiany: wolno wydrukować etykietę na niepełny słupek. */
   koniec?: boolean
@@ -94,8 +107,9 @@ export function SlupekEkran({ scale, cartTares, wolne, reszty, wRozbiorze, parti
   const [lista, setLista] = useState(false)
   const swieze = wolne.filter(l => !reszty.some(r => r.lotNo === l.lotNo))
   // Partię podpowiada program: ta z ekranu, inaczej ta, z której leży najwięcej mięsa.
-  const partia = wolne.some(l => l.lotNo === wybrana) ? wybrana
-    : [...(swieze.length ? swieze : wolne)].sort((a, b) => b.kg - a.kg)[0]?.lotNo ?? ''
+  // Reszta starej partii wchodzi sama, więc świeże mięso bierzemy z nowej.
+  const partia = (swieze.length ? swieze : wolne).some(l => l.lotNo === wybrana) ? wybrana
+    : partiaLaczonego(wolne, reszty) || ([...(swieze.length ? swieze : wolne)].sort((a, b) => b.kg - a.kg)[0]?.lotNo ?? '')
   const opcje = useMemo(() => byproductTareOptions(cartTares), [cartTares])
   const tara = opcje.find(o => o.key === taraKey)
   const net = tara ? Math.max(0, Math.round((scale.gross - tara.kg - e2 * E2_TARE_KG) * 10) / 10) : 0
@@ -103,13 +117,14 @@ export function SlupekEkran({ scale, cartTares, wolne, reszty, wRozbiorze, parti
 
   const stan = stanSlupka(net, partia, wolne, koniec)
   const cel = koniec && stan === 'koncowka' ? net : CEL_SLUPKA_KG
-  const klucz = JSON.stringify([cel, partia, wolne, reszty])
+  const klucz = JSON.stringify([cel, partia, wolne, reszty, koniec])
   const [zmiana, setZmiana] = useState<{ klucz: string; s: SkladSlupka } | null>(null)
-  const s = zmiana?.klucz === klucz ? zmiana.s : ulozSlupek(cel, partia, wolne, reszty)
+  const s = zmiana?.klucz === klucz ? zmiana.s : ulozSlupek(cel, partia, wolne, reszty, koniec)
   const stala = (nr: string) => reszty.some(r => r.lotNo === nr)
-  const krok = (nr: string, o: number) => s && s.brakKg === 0 ? zmienKg(s, nr, o, partia, wolne) : null
+  const krok = (nr: string, o: number) => koniec && s && s.brakKg === 0 ? zmienKg(s, nr, o, partia, wolne) : null
   const wiersze = wolne.filter(l => bs(l.lotNo) === bs(partia) && (l.lotNo === partia || !!s?.lots.some(x => x.lotNo === l.lotNo) || !!krok(l.lotNo, 1)))
     .sort((a, b) => Number(a.lotNo === partia) - Number(b.lotNo === partia))
+  const odlozone = koniec ? [] : swieze.filter(l => l.lotNo !== partia && bs(l.lotNo) === bs(partia))
   const doWyboru = swieze.filter(l => wRozbiorze.includes(l.lotNo.replace(/-BS$/i, '')) || l.lotNo === partia)
 
   const gotowe = scale.connected && scale.stable && !busy && !zjedz && !!s && s.brakKg === 0 && (stan === 'rowno' || stan === 'koncowka')
@@ -171,7 +186,7 @@ export function SlupekEkran({ scale, cartTares, wolne, reszty, wRozbiorze, parti
                     <div className="flex-1">
                       <div className="font-extrabold text-3xl">Partia {l.lotNo}</div>
                       <div className="text-base font-semibold" style={{ color: stala(l.lotNo) ? 'var(--amb)' : 'var(--mut)' }}>
-                        {stala(l.lotNo) ? 'Reszta starej partii, musi wejść cała' : `Bez etykiety leży ${fmtKg(l.kg, 1)} kg`}
+                        {stala(l.lotNo) ? (kg < l.kg ? `Stara partia, leży ${fmtKg(l.kg, 1)} kg` : 'Reszta starej partii, musi wejść cała') : `Bez etykiety leży ${fmtKg(l.kg, 1)} kg`}
                       </div>
                     </div>
                     {zmienna && [-10, -1].map(o => <Krok key={o} o={o} nr={l.lotNo} wolno={!!krok(l.lotNo, o)} onClick={() => setZmiana({ klucz, s: krok(l.lotNo, o)! })} />)}
@@ -181,6 +196,17 @@ export function SlupekEkran({ scale, cartTares, wolne, reszty, wRozbiorze, parti
                 )
               })}
             </div>
+            {odlozone.length > 0 && (
+              <div data-testid="odlozone" className="flex flex-col gap-3 pt-4" style={{ borderTop: '1px solid var(--line)' }}>
+                {odlozone.map(l => (
+                  <div key={l.lotNo}>
+                    <div className="text-xl font-extrabold">Partia {l.lotNo} stoi osobno: {fmtKg(l.kg, 1)} kg</div>
+                    <div className="text-base font-semibold" style={{ color: 'var(--mut)' }}>
+                      Nie dokładaj jej tutaj{ileCwiartki(cwiartka, l.lotNo) > 0 ? `, jest jeszcze ${fmtKg(ileCwiartki(cwiartka, l.lotNo), 0)} kg ćwiartki` : ''}.</div>
+                  </div>
+                ))}
+              </div>
+            )}
             {!!s && s.brakKg > 0 && (
               <div role="alert" className="flex items-center gap-3 px-4 py-4 text-lg font-bold"
                 style={{ borderRadius: 10, background: 'var(--ambSoft)', border: '1px solid var(--ambLine)', color: 'var(--amb)' }}>

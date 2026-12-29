@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bezEtykiety, czasNaLaczony, resztyStarych, stanSlupka, ulozSlupek, zmienKg } from './slupek'
+import { bezEtykiety, partiaLaczonego, resztyStarych, stanSlupka, ulozSlupek, zmienKg } from './slupek'
 
 const L = (lotNo: string, kgBezEtykiety?: number, expiryDate = '2026-12-30') => ({ lotNo, kgBezEtykiety, expiryDate })
 const R = [{ lotNo: '900', kg: 50 }]
@@ -76,13 +76,50 @@ describe('reszta zakończonej partii musi wejść do następnego słupka', () =>
     expect(resztyStarych(wolne, ['901'], ['900'])).toEqual([])
   })
   it('wymusza słupek, gdy z resztą starcza mięsa na 200 kg', () => {
-    expect(czasNaLaczony([R[0], { lotNo: '901', kg: 149 }], R)).toBe(false)
-    expect(czasNaLaczony([R[0], { lotNo: '901', kg: 150 }], R)).toBe(true)
-    expect(czasNaLaczony(wolne, [])).toBe(false)
-    expect(czasNaLaczony([{ lotNo: '900-BS', kg: 50 }, { lotNo: '901', kg: 296 }], [{ lotNo: '900-BS', kg: 50 }])).toBe(false)
+    expect(partiaLaczonego([R[0], { lotNo: '901', kg: 149 }], R)).toBe('')
+    expect(partiaLaczonego([R[0], { lotNo: '901', kg: 150 }], R)).toBe('901')
+    expect(partiaLaczonego(wolne, [])).toBe('')
+    expect(partiaLaczonego([{ lotNo: '900-BS', kg: 50 }, { lotNo: '901', kg: 296 }], [{ lotNo: '900-BS', kg: 50 }])).toBe('')
   })
-  it('partie rozbierane równolegle nie wchodzą do siebie same', () => {
+  it('świeże mięso daje jedna partia: zaznaczona, a gdy z niej nie starcza, ta z największą ilością', () => {
+    const w = [R[0], { lotNo: '901', kg: 100 }, { lotNo: '902', kg: 160 }]
+    expect(partiaLaczonego(w, R, '901')).toBe('902')
+    expect(partiaLaczonego([...w.slice(0, 2), { lotNo: '902', kg: 110 }], R)).toBe('')
+    expect(partiaLaczonego([R[0], { lotNo: '901', kg: 155 }, w[2]], R, '901')).toBe('901')
+  })
+  it('sama reszta na pełny słupek nie czeka na nową partię', () => {
+    const r = [{ lotNo: '900', kg: 240 }]
+    expect(partiaLaczonego(r, r)).toBe('900')
+    expect(ulozSlupek(200, '901', [...r, { lotNo: '901', kg: 50 }], r)?.lots).toEqual([{ lotNo: '900', kg: 200 }])
+  })
+})
+
+describe('przejście z partii na partię: jeden słupek łączony', () => {
+  it('dopóki starą partię jeszcze ktoś rozbiera, słupki są czyste i bez luzu', () => {
     expect(ulozSlupek(200, '901', wolne)?.lots).toEqual([{ lotNo: '901', kg: 200 }])
-    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 80 }, { lotNo: '901', kg: 120 }])?.lots).toEqual([{ lotNo: '901', kg: 120 }, { lotNo: '900', kg: 80 }])
+    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 80 }, { lotNo: '901', kg: 120 }])).toEqual({ lots: [{ lotNo: '901', kg: 120 }], brakKg: 80, kg: 200 })
+    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 86.5 }, { lotNo: '901', kg: 198.5 }])?.brakKg).toBe(1.5)
+  })
+  it('na koniec zmiany całe mięso może iść razem', () => {
+    expect(ulozSlupek(200, '901', [{ lotNo: '900', kg: 80 }, { lotNo: '901', kg: 120 }], [], true)?.lots).toEqual([{ lotNo: '901', kg: 120 }, { lotNo: '900', kg: 80 }])
+  })
+  it('dzień 28.12.2026 odtworzony: jeden łączony zamiast czterech', () => {
+    // [partia, zważone mięso, czy stara partia ma jeszcze ćwiartkę w systemie]
+    const wazenia: [string, number, boolean][] = [['900', 86.5, true], ['901', 198.5, true], ['901', 167.5, true],
+      ['900', 97, true], ['901', 213.5, true], ['900', 96, false], ['901', 287, false], ['901', 67.5, false]]
+    const leży: Record<string, number> = { '900': 0, '901': 0 }, slupki: { lotNo: string; kg: number }[][] = []
+    for (const [nr, kg, rozbierana] of wazenia) {
+      leży[nr] += kg
+      for (;;) {
+        const w = Object.entries(leży).filter(([, k]) => k > 2).map(([lotNo, k]) => ({ lotNo, kg: k }))
+        const reszty = resztyStarych(w, rozbierana ? ['900', '901'] : ['901'])
+        const nr2 = partiaLaczonego(w, reszty) || w.find(l => l.kg >= 200 && !reszty.length)?.lotNo
+        const s = nr2 ? ulozSlupek(200, nr2, w, reszty) : null
+        if (!s || s.brakKg > 0) break
+        s.lots.forEach(l => { leży[l.lotNo] = Math.round((leży[l.lotNo] - l.kg) * 10) / 10 }); slupki.push(s.lots)
+      }
+    }
+    expect(slupki.filter(s => s.length > 1)).toEqual([[{ lotNo: '900', kg: 79.5 }, { lotNo: '901', kg: 120.5 }]])
+    expect(leży['900']).toBe(0)
   })
 })
