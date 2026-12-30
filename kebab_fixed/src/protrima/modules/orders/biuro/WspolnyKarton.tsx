@@ -19,10 +19,10 @@ export const opisCzesci = (c: CzescKartonu) => c.lines.map(l => `${num(l.qty)} �
 /** Kto i ile ma we wspólnym kartonie — w szczegółach palety i po zapisie. */
 export function SkladWspolnego({ czesci, orderId }: { czesci: CzescKartonu[]; orderId?: string }) {
   return (
-    <table className="tbl" aria-label="Kto ma ile w kartonie">
+    <table className="tbl wsp-tbl" aria-label="Kto ma ile w kartonie">
       <tbody>
         {czesci.map(c => <tr key={c.palletId} className="row">
-          <td style={{ whiteSpace: 'normal' }}><b>{c.clientName}</b><span className="sub" style={{ display: 'block' }}>{c.orderNo}{c.orderId === orderId ? ' · to zamówienie' : ''}</span>
+          <td style={{ whiteSpace: 'normal' }}><b>{c.clientName}</b><span className="sub" style={{ display: 'block', marginLeft: 0 }}>{c.orderNo}{c.orderId === orderId ? ' · to zamówienie' : ''}</span>
             <span style={{ display: 'block' }}>{opisCzesci(c)}</span></td>
           <td className="num" style={{ verticalAlign: 'top' }}>{kg(c.kg)}</td></tr>)}
         <tr className="row"><td><b>Razem {num(czesci.reduce((a, c) => a + c.qty, 0))} szt.</b></td><td className="num"><b>{kg(czesci.reduce((a, c) => a + c.kg, 0))}</b></td></tr>
@@ -142,7 +142,7 @@ export function DolozKlientaDialog({ p, onClose }: { p: Pallet; onClose: () => v
           {tried && !zam && <div className="crit-ink" style={{ fontSize: 'var(--fs-sm)', marginTop: 4 }}>Wybierz zamówienie.</div>}
         </div>
         <div>
-          <span className="label">2. Gdzie są te sztuki?</span>
+          <span className="label" style={{ display: 'block' }}>2. Gdzie są te sztuki?</span>
           <div className="seg" role="radiogroup" aria-label="Gdzie są te sztuki" style={{ marginTop: 4 }}>
             <button role="radio" aria-checked={sposob === 'z_kartonu'} aria-pressed={sposob === 'z_kartonu'} onClick={() => setSposob('z_kartonu')}>Już leżą w tym kartonie</button>
             <button role="radio" aria-checked={sposob === 'dokladam'} aria-pressed={sposob === 'dokladam'} onClick={() => setSposob('dokladam')}>Dokładam je do kartonu</button>
@@ -151,14 +151,14 @@ export function DolozKlientaDialog({ p, onClose }: { p: Pallet; onClose: () => v
             ? 'W kartonie nic się nie zmienia. Numer, miejsce w mroźni i ważenie zostają.'
             : p.status === 'created' ? 'Karton dostanie więcej sztuk, numer zostaje.' : 'Karton dostanie więcej sztuk, numer zostaje. Trzeba go będzie zważyć jeszcze raz.'}</p>
           <span className="label">3. Ile sztuk {zam ? `dla ${zam.clientName}` : 'dla drugiego klienta'}</span>
-          <div className="box" style={{ marginTop: 4 }}><table className="tbl">
+          <div className="box" style={{ marginTop: 4 }}><table className="tbl wsp-tbl">
             <thead><tr><th>{sposob === 'z_kartonu' ? 'W kartonie' : 'W zamówieniu'}</th><th className="num" style={{ width: 96 }}>{sposob === 'z_kartonu' ? 'Jest' : 'Bez palety'}</th><th className="num" style={{ width: 90 }}>Sztuk</th>
               {sposob === 'z_kartonu' && <th style={{ width: '40%' }}>Pozycja w zamówieniu</th>}</tr></thead>
             <tbody>
               {sposob === 'dokladam' && !zam && <tr><td colSpan={3}><span className="muted">Najpierw wybierz zamówienie.</span></td></tr>}
               {sposob === 'dokladam' && zam && !wolne.length && <tr><td colSpan={3}>Wszystkie sztuki tego zamówienia są już na paletach. Usuń je najpierw z tamtej palety.</td></tr>}
               {wiersze.map(({ it, max, te, b }) => <tr key={it.lineId} className="row editing">
-                <td style={{ whiteSpace: 'normal' }}><b>{nazwaPoz(it)}</b><span className="sub" style={{ display: 'block' }}>{[it.productTypeName, it.packagingName].filter(Boolean).join(' · ')}</span>
+                <td style={{ whiteSpace: 'normal' }}><b>{nazwaPoz(it)}</b><span className="sub" style={{ display: 'block', marginLeft: 0 }}>{[it.productTypeName, it.packagingName].filter(Boolean).join(' · ')}</span>
                   {b && <span className="crit-ink" style={{ display: 'block', fontSize: 'var(--fs-sm)' }}>{b}</span>}</td>
                 <td className="num">{num(max)}</td>
                 <td className="num"><input className={`field num${b ? ' invalid' : ''}`} inputMode="numeric" placeholder="0" value={ile[it.lineId] ?? ''} disabled={!zam}

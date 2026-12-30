@@ -34,7 +34,7 @@ export interface Kartka {
   headerLines?: string[]
   mainLines: string[]
   /** Wspólny karton: na kartce stoją wszyscy klienci, każdy ze swoimi sztukami. */
-  czesci?: Array<{ klient: string; linie: string[]; kg: number }>
+  czesci?: Array<{ klient: string; linie: string[]; kg: number; szt: number }>
   totalKg: number
   orderNo: string
   /** Lewy dół zamiast „ZAMÓWIENIE: …” — karton magazynowy ma tam „MAGAZYN” (jak stary MES). */
@@ -81,14 +81,14 @@ export function zbudujKartki(order: Order, numery: number[], klientNa: (n: strin
     })
     const { recipeHeader, lines } = buildCartonLabelContent(items)
     const nazwa = c.orderId === order.id ? klient : zapamietanaTresc(c.clientId).nazwa.trim() || klientNa(c.clientName)
-    return { klient: nazwa, linie: lines.map(l => (recipeHeader ? `${l} ${recipeHeader}` : l)), kg: cartonLabelTotalKg(items), items }
+    return { klient: nazwa, linie: lines.map(l => (recipeHeader ? `${l} ${recipeHeader}` : l)), kg: cartonLabelTotalKg(items), szt: c.qty }
   }
   return numery.map(nr => order.pallets.find(p => p.no === nr)).filter((p): p is NonNullable<typeof p> => !!p).map(p => {
     if ((p.wspolny?.length ?? 0) > 1) {
       // Jedna kartka na pudło: kod najstarszej części, skan liczy sztuki wszystkich klientów.
       const c0 = p.wspolny![0], czesci = p.wspolny!.map(czescNaKartce)
       return { palletNo: p.no, qr: palletQrPayload(c0.orderId, c0.palletNo), cornerNo: p.carton || `P${p.no}`,
-        clientName: czesci.map(c => c.klient).join(' + '), recipeHeader: null, mainLines: [], czesci: czesci.map(({ klient: n, linie: l, kg: m }) => ({ klient: n, linie: l, kg: m })),
+        clientName: czesci.map(c => c.klient).join(' + '), recipeHeader: null, mainLines: [], czesci,
         totalKg: czesci.reduce((a, c) => a + c.kg, 0), orderNo: p.wspolny!.map(c => c.orderNo).join(' + ') }
     }
     const items = p.items.map(it => {
@@ -150,7 +150,7 @@ export function Strona({ k, qr, pt, onPt, proba }: { k: Kartka; qr: string; pt?:
         </div>
       </div>
       <div className="kp-foot">
-        <div><div className="kp-wl">WAGA NETTO</div><div className="kp-wv">{formatKgCompact(k.totalKg)} KG</div><div className="kp-ord">{k.stopka ?? `${k.czesci ? 'ZAMÓWIENIA' : 'ZAMÓWIENIE'}: ${k.orderNo}`}</div></div>
+        <div><div className="kp-wl">WAGA NETTO</div><div className="kp-wv">{formatKgCompact(k.totalKg)} KG{k.czesci && ` · ${k.czesci.reduce((a, c) => a + c.szt, 0)} SZT`}</div><div className="kp-ord">{k.stopka ?? `${k.czesci ? 'ZAMÓWIENIA' : 'ZAMÓWIENIE'}: ${k.orderNo}`}</div></div>
         <div className="kp-qr">
           <div className="kp-qr-slot">{qr ? <img src={qr} alt="QR" /> : proba ? <span>QR wyłączony w próbie</span> : null}</div>
           <div className="kp-qr-cap">{k.cornerNo}{k.orderNo && !k.czesci ? ` · ${k.orderNo}` : ''}</div>

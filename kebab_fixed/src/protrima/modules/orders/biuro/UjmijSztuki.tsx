@@ -149,7 +149,7 @@ export function UjeciaPalety({ order, p, closed }: { order: Order; p: Pallet; cl
     <div className="note warn"><FlagIcon level="warn" size={15} /><div>
       <b>{dorob.length ? `W kartonie brakuje ${num(szt)} szt.` : !u.length ? 'Na kartonie jest stara kartka' : p.nowaKartka ? `Karton zmniejszony o ${num(szt)} szt. Wydrukuj nową kartkę` : `Karton zmniejszony o ${num(szt)} szt., czeka na ważenie`}</b>
       {pokaz.map(x => <div key={x.id}>{num(x.qty)} × {x.recipeName} {num(x.kgPerUnit)} kg dla {x.dlaKlienta} ({x.dlaZamowienia}), {x.kto}</div>)}
-      {p.nowaKartka && <div>Ma być na niej {num(palletQty(p))} szt., {kg(palletKg(order, p))}.{u.length > 0 && ' Magazyn ją naklei i zważy karton, dopiero wtedy wjedzie na auto.'}
+      {p.nowaKartka && <div>Ma być na niej {(p.wspolny?.length ?? 0) > 1 ? <>{p.wspolny!.map(c => `${c.clientName} ${num(c.qty)} szt.`).join(', ')}, razem {num(p.wspolny!.reduce((a, c) => a + c.qty, 0))} szt., {kg(p.wspolny!.reduce((a, c) => a + c.kg, 0))}</> : <>{num(palletQty(p))} szt., {kg(palletKg(order, p))}</>}.{u.length > 0 && ' Magazyn ją naklei i zważy karton, dopiero wtedy wjedzie na auto.'}
         <div style={{ marginTop: 8 }}><button className="btn sm primary" onClick={drukuj}><Printer size={14} />Drukuj nową kartkę</button></div></div>}
       {dorob.length > 0 && !closed && <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <button className="btn sm" onClick={() => setPytanie('dolozone')}>Sztuki dołożone</button>

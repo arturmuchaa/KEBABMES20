@@ -195,6 +195,6 @@ describe('Kartki palet — wspólny karton', () => {
     const o = { ...order, pallets: order.pallets.map(p => (p.no === 1 ? { ...p, wspolny: czesci } : p)) }
     const k = zbudujKartki(o, [1], nazwy.klient, nazwy.receptura)[0]
     expect(k).toMatchObject({ cornerNo: '000701', qr: 'PAL|o9|4\r', totalKg: 1000, orderNo: 'BETA/1 + POLAT GMBH/1',
-      czesci: [{ klient: 'BETA', linie: ['5 X 50KG BEYAZ'], kg: 250 }, { klient: 'POLAT', linie: ['15 X 50KG BEYAZ'], kg: 750 }] })
+      czesci: [{ klient: 'BETA', linie: ['5 X 50KG BEYAZ'], kg: 250, szt: 5 }, { klient: 'POLAT', linie: ['15 X 50KG BEYAZ'], kg: 750, szt: 15 }] })
   })
 })

@@ -2145,3 +2145,4 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .zpd-po.czeka { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .zpd-po .row-wrap > .field { width: 170px; }
 .pal-wsp { display: flex; flex-direction: column; gap: 1px; margin: 4px 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.tbl.wsp-tbl td { height: auto; padding-top: 7px; padding-bottom: 7px; }
