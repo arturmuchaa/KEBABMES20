@@ -55,6 +55,7 @@ class _Hala:
         self.proby = []
         monkeypatch.setattr(svc, "_sztuka", lambda uid: dict(self.units[uid]) if uid in self.units else None)
         monkeypatch.setattr(svc, "otwarte_kontenery", lambda: [dict(k) for k in self.kontenery])
+        monkeypatch.setattr(svc, "_wspolne_z", lambda ids: {})
         monkeypatch.setattr(svc, "query_one", self._query_one)
         monkeypatch.setattr(svc, "query_all", self._query_all)
         monkeypatch.setattr(svc, "_linie_palet",

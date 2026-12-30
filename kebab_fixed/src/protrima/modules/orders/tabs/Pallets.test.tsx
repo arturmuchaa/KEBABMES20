@@ -283,8 +283,8 @@ describe('zakładka Palety — odświeżenie po wydruku', () => {
     const grupa = screen.getByRole('group', { name: 'Działania na palecie 3' })
     const b = within(grupa).getAllByRole('button')
     expect(b.map(x => x.textContent)).toEqual(['Przenieś sztuki…', 'Dołóż innego klienta…', 'Zmień zawartość', 'Usuń paletę'])
-    expect(b[2].className).toContain('danger')
-    expect(b[2].closest('.akcje-rzeczy-danger')).toBeTruthy()
+    expect(b[3].className).toContain('danger')
+    expect(b[3].closest('.akcje-rzeczy-danger')).toBeTruthy()
   })
 
   it('zamówienie anulowane: brak paska akcji i Więcej', () => {

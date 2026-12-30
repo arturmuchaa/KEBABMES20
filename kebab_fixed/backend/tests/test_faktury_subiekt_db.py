@@ -1,6 +1,6 @@
 """Faktury przez Subiekta GT z papierów kursu (22.12.2026). Dane fikcyjne."""
 import base64
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -13,6 +13,7 @@ from tests.test_finalize_loading_db import _FORMA_CMR, _kurs_do_wystawienia
 
 FORMA = {**_FORMA_CMR, "invoice_no": ""}
 PDF = base64.b64encode(b"%PDF-1.4 test").decode()
+TERMIN = date.today() + timedelta(days=7)
 
 
 @pytest.fixture
@@ -65,7 +66,7 @@ def test_od_zlecenia_do_papierow_i_salda(kurs):
     z = svc.pobierz("TEST")
     assert z["id"] == f["id"] and z["wdt"] and z["klient"]["nip"] == "DE999999999" and z["pozycje"][0]["kg"] == 300.0
     assert svc.pobierz("TEST") is None                      # wydane tylko raz
-    dane = {"numer": "FS 1/12/2026", "netto": 960, "brutto": "960,00", "termin": "2026-12-29", "pdf": PDF}
+    dane = {"numer": "FS 1/12/2026", "netto": 960, "brutto": "960,00", "termin": TERMIN.isoformat(), "pdf": PDF}
     svc.wynik(f["id"], dane)
     svc.wynik(f["id"], dane)                                # powtórka po zerwanym połączeniu
     [w] = svc.faktury_kursu(kurs)
@@ -77,7 +78,17 @@ def test_od_zlecenia_do_papierow_i_salda(kurs):
     wystaw_z_kursu(kurs, [{"order_id": "o1", "cel_kg": 300.0, "invoice_no": "FS 1/12/2026"}], FORMA)
     [r] = query_all("SELECT numer, kwota, termin, stan_zrodla, kg FROM rozl_dokumenty WHERE zrodlo='kurs'")
     assert (r["numer"], float(r["kwota"]), r["termin"], r["stan_zrodla"], float(r["kg"])) == \
-        ("FS 1/12/2026", 960.0, date(2026, 12, 29), "aktywny", 300.0)
+        ("FS 1/12/2026", 960.0, TERMIN, "aktywny", 300.0)
+
+
+def test_faktura_gotowkowa_z_wczoraj_dostaje_kwote(kurs):
+    """Termin sprzed daty papierów odrzucał całą kwotę i faktura po cichu zostawała bez niej."""
+    execute("UPDATE clients SET settlement_currency='EUR' WHERE id='c1'")
+    f = _zlec(kurs); svc.pobierz()
+    svc.wynik(f["id"], {"numer": "FS 1/12/2026", "netto": 960, "brutto": 960, "termin": (date.today() - timedelta(days=1)).isoformat()})
+    wystaw_z_kursu(kurs, [{"order_id": "o1", "cel_kg": 300.0, "invoice_no": "FS 1/12/2026"}], FORMA)
+    r = query_one("SELECT kwota, termin, data_dok FROM rozl_dokumenty WHERE zrodlo='kurs'")
+    assert float(r["kwota"]) == 960.0 and r["termin"] == r["data_dok"]
 
 
 def test_kwota_w_innej_walucie_nie_trafia_do_salda(kurs):

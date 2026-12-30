@@ -608,7 +608,7 @@ def dopisz_kwoty(loading_id: str) -> None:
     for f in query_all("SELECT client_id, currency, invoice_no, invoice_gross, due_date FROM faktury_subiekt "
                        "WHERE loading_id=%s AND status='wystawiona' AND invoice_gross IS NOT NULL", (loading_id,)):
         try:
-            d = query_one("SELECT id, waluta FROM rozl_dokumenty WHERE client_id=%s AND numer=%s AND zrodlo='kurs' "
+            d = query_one("SELECT id, waluta, data_dok FROM rozl_dokumenty WHERE client_id=%s AND numer=%s AND zrodlo='kurs' "
                           "AND kwota IS NULL AND usuniety_at IS NULL", (f["client_id"], f["invoice_no"]))
             if not d:
                 continue
@@ -618,7 +618,8 @@ def dopisz_kwoty(loading_id: str) -> None:
                 continue
             zmiany: Dict[str, Any] = {"kwota": f["invoice_gross"]}
             if f["due_date"]:
-                zmiany["termin"] = f["due_date"].isoformat()
+                # Gotówka wczoraj, papiery dziś: termin sprzed dokumentu odrzuciłby całą kwotę (30.12.2026).
+                zmiany["termin"] = max(f["due_date"], d["data_dok"]).isoformat()
             edytuj_dokument(d["id"], zmiany, "Subiekt")
         except Exception:
             logger.exception("faktura_subiekt.kwota_do_salda", extra={"numer": f["invoice_no"]})
