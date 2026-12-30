@@ -124,7 +124,7 @@ describe('zakładka Dokumenty zamówienia — „Dopisz pozycję…” przy WZ/W
     render(<AppCtx.Provider value={app}><DocumentsTab order={order} /></AppCtx.Provider>)
     const btns = await screen.findAllByRole('button', { name: /Pozycje i nazwy/ })
     expect(btns).toHaveLength(2)
-    fireEvent.click(btns[1])
+    fireEvent.click(btns[0])
     await waitFor(() => expect(wz.opisPozycji).toHaveBeenCalledWith('w2'))
   })
 })

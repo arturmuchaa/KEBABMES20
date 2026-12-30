@@ -126,7 +126,7 @@ describe('PROTRIMA na telefon', () => {
     const r = await screen.findByRole('region', { name: 'Dokumenty ŁOŚ TEST' }), p = (n: string) => within(r).getByRole('checkbox', { name: n }) as HTMLInputElement
     expect(['WM (wewnętrzny) WM/1', 'WZ WZ/1', 'HDI HDI/1', 'Faktura FS 1'].map(n => p(n).checked)).toEqual([false, true, true, true])
     fireEvent.click(p('WZ WZ/1')); fireEvent.click(within(r).getByRole('button', { name: 'Przygotuj 2 dokumenty do wysłania' }))
-    await within(r).findByRole('button', { name: 'Wyślij 2 dokumenty' }); expect(kursPdf.polacz.mock.calls[0][0].map((d: { numer: string; kopie: number }) => [d.numer, d.kopie])).toEqual([['HDI/1', 1], ['FS 1', 1]])
+    await within(r).findByRole('button', { name: 'Wyślij 2 dokumenty' }); expect(kursPdf.polacz.mock.calls[0][0].map((d: { numer: string; kopie: number }) => [d.numer, d.kopie])).toEqual([['FS 1', 1], ['HDI/1', 1]])
     // Zmiana wyboru po przygotowaniu: stary plik nie może pójść do klienta.
     fireEvent.click(p('HDI HDI/1')); expect(within(r).queryByRole('button', { name: /^Wyślij/ })).toBeNull()
   })

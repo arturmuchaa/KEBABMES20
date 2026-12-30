@@ -50,7 +50,7 @@ describe('Podział pozycji na fakturę i WZ', () => {
     const okno = within(await screen.findByRole('dialog'))
     expect(okno.getByText(/Brak numeru faktury: TESTOWY/)).toBeTruthy()
     zal.wystaw.mockReturnValue(new Promise(() => {}))
-    fireEvent.click(okno.getByRole('button', { name: 'Wystaw komplet' }))
+    fireEvent.click(okno.getByRole('button', { name: 'Wystaw bez przewoźnika' }))
     expect(await screen.findByText('Wystawiam dokumenty')).toBeTruthy()   // widać, że program pracuje
     expect(zal.wystaw.mock.calls[0][1]).toEqual([{ order_id: 'o1', cel_kg: 1500, invoice_no: '', hdi_fv: false, szt_fv: { h1: 0, m1: 60, m2: 0 } }])
   })

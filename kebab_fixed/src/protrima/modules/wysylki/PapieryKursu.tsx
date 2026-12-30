@@ -143,6 +143,8 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
               <tbody>{wLiscie.map((p, i) => {
                 const papiery = papieryPozycji(p)
                 const saldo = saldoPozycji(p, dzisIso())
+                // Ptaszek „z saldem” stoi przy WZ klienta, nie przy WM na końcu.
+                const ostatniaWz = papiery.filter(d => d.etykieta === 'WZ').at(-1)?.key
                 const fv = zmiany[p.order_id]?.czeka ? undefined : faktury.lista.find(f => f.status === 'wystawiona' && (p.faktura ? f.id === p.faktura.id : f.orderId === p.order_id))
                 return (
                   <tr key={p.order_id} className={`row${i % 2 ? ' zebra' : ''}`}>
@@ -152,11 +154,11 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                     <td className="num">{kg(p.kg_zaladowane)}</td>
                     <td style={{ whiteSpace: 'normal' }}><div className="row-wrap">
                       {zSaldem(papiery, saldo).map(d => <React.Fragment key={d.key}><PapierChip p={d} z={z} zablokowany={!!busy} />
-                        {saldo?.doWszystkich && d.key === saldo.key && <span className="tag warn">do wydruku — brak WZ</span>}</React.Fragment>)}
-                      {p.wz.filter(w => w.doc_series !== 'WM' && w.valued === false).map(w => <button key={w.id} type="button" className="btn sm" disabled={!!busy} onClick={() => setCenyWz({ id: w.id, numer: w.number })}>Wpisz ceny na {w.number}</button>)}
-                      {ptaszekSalda(p) && <SaldoNaWz clientId={p.client_id!} klient={p.client_name || p.order_no || ''}
+                        {saldo?.doWszystkich && d.key === saldo.key && <span className="tag warn">do wydruku — brak WZ</span>}
+                      {ptaszekSalda(p) && d.key === ostatniaWz && <SaldoNaWz clientId={p.client_id!} klient={p.client_name || p.order_no || ''}
                         wlaczone={saldoWz[p.client_id!] ?? p.saldo_na_wz ?? true} zablokowany={!!busy}
-                        onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} onZapisuje={t => setBusy(t ? 'saldo' : null)} />}
+                        onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} onZapisuje={t => setBusy(t ? 'saldo' : null)} />}</React.Fragment>)}
+                      {p.wz.filter(w => w.doc_series !== 'WM' && w.valued === false).map(w => <button key={w.id} type="button" className="btn sm" disabled={!!busy} onClick={() => setCenyWz({ id: w.id, numer: w.number })}>Wpisz ceny na {w.number}</button>)}
                       {!papiery.length && <span className="muted">{p.wz_status === 'do_wystawienia' ? 'czeka na wystawienie' : 'brak dokumentów'}</span>}
                       {fv && <PdfPonownie faktura={fv} faktury={faktury} klient={p.client_name || p.order_no || ''} blad />}
                       {!przed && p.wz.length > 0 && <button className="btn sm ghost" disabled={!!busy} onClick={() => setDopisz((p.wz.find(w => w.doc_series !== 'WM') ?? p.wz[0]).id)}
