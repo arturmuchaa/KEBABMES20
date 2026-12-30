@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { zWz, zCmr, zHdi, filtruj, sortuj, dzialania, FILTR_DOMYSLNY, type Dok, type Filtr } from './model'
+import { zWz, zCmr, zHdi, filtruj, sortuj, zakladkaDok, dzialania, FILTR_DOMYSLNY, type Dok, type Filtr } from './model'
 
 const wz = (o: Record<string, unknown> = {}) => zWz({ id: 'w1', number: 'WZ/2/11/26', buyer_name: 'VATAN Sp. z o.o.', total_value: 8670.3, valued: true, status: 'wstepny',
   issued_date: '2026-11-14', release_date: '2026-11-14', currency: 'PLN', source_type: 'manual', doc_series: 'WZ', ...o })
@@ -45,7 +45,7 @@ describe('Dokumenty — filtr', () => {
   it('stan, seria, klient (wielkość liter i spacje), szukaj po numerze/zamówieniu', () => {
     expect(ids(filtruj(lista, F(), DZIS))).not.toContain('d')
     expect(ids(filtruj(lista, F({ stan: 'anulowane' }), DZIS))).toEqual(['d'])
-    expect(ids(filtruj(lista, F({ seria: 'WM' }), DZIS))).toEqual(['c'])
+    expect(lista.map(zakladkaDok)).toEqual(['wz', 'wz', 'wm', 'wz', 'wz'])
     expect(ids(filtruj(lista, F({ klient: 'VATAN SP. Z O.O.' }), DZIS))).toEqual(['a', 'b', 'c'])
     expect(ids(filtruj(lista, F({ szukaj: 'bey/z' }), DZIS))).toEqual(['e'])
     expect(ids(filtruj(lista, F({ szukaj: 'wm/3' }), DZIS))).toEqual(['c'])
@@ -57,6 +57,8 @@ describe('Dokumenty — sort', () => {
     const l = [wz({ id: '1', number: 'WZ/10/11/26' }), wz({ id: '2', number: 'WZ/2/11/26' }), wz({ id: '3', number: 'WZ/30/10/26' })]
     expect(sortuj(l, 'numer', 'asc').map(d => d.id)).toEqual(['3', '2', '1'])
     expect(sortuj(l, 'numer', 'desc').map(d => d.id)).toEqual(['1', '2', '3'])
+    const c = ['2/12/26', '10/12/26/1', '10/12/26'].map(n => zCmr({ id: n, number: n }))
+    expect(sortuj(c, 'numer', 'asc').map(x => x.id)).toEqual(['2/12/26', '10/12/26', '10/12/26/1'])   // CMR na drogę przy swoim do faktury
     const d = [wz({ id: 'x', release_date: '', issued_date: '' }), wz({ id: 'y', release_date: '2026-11-02' }), wz({ id: 'z', release_date: '2026-11-05' })]
     expect(sortuj(d, 'data', 'desc').map(x => x.id)).toEqual(['z', 'y', 'x'])
     expect(sortuj(d, 'data', 'asc').map(x => x.id)).toEqual(['y', 'z', 'x'])

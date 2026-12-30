@@ -56,7 +56,7 @@ describe('Dokumenty przed załadunkiem', () => {
     expect(within(okno).getByText(/Stan magazynu się nie zmieni/)).toBeTruthy()
     expect(within(okno).queryByText(/zdejmie towar ze stanu/)).toBeNull()
     fireEvent.click(within(okno).getByRole('button', { name: 'Wystaw komplet' }))
-    await waitFor(() => expect(przed.wystaw).toHaveBeenCalledWith('o1', { cel_kg: 600, invoice_no: 'FV 7', hdi_fv: true }, expect.objectContaining({ carrier_id: 'p1', plate: 'KR 1' })))
+    await waitFor(() => expect(przed.wystaw).toHaveBeenCalledWith('o1', { cel_kg: 600, invoice_no: 'FV 7', hdi_fv: false }, expect.objectContaining({ carrier_id: 'p1', plate: 'KR 1' })))
     expect(zal.wystaw).not.toHaveBeenCalled()
   })
   it('wystawione: lista do druku, a poprawka otwiera to samo z tym, co było wpisane', async () => {
@@ -73,7 +73,7 @@ describe('Dokumenty przed załadunkiem', () => {
   it('powód odmowy zostaje na ekranie, choć dane odświeżą się na żywo', async () => {
     przed.wystaw.mockRejectedValue(new Error('Brak wyprodukowanej produkcji')); mount()
     await screen.findByLabelText('Odbiorca TESTOWY GMBH'); run('issue')
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Wystaw komplet' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Wystaw bez przewoźnika' }))
     await screen.findByText(/Brak wyprodukowanej produkcji/)
     const n = przed.get.mock.calls.length; zywo.odswiez()
     await waitFor(() => expect(przed.get.mock.calls.length).toBe(n + 1)); await new Promise(r => setTimeout(r, 20))

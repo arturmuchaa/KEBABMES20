@@ -5,7 +5,7 @@ import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
 /** Papiery kursu: wystawienie zdejmuje towar ze stanu (WM) — test na danych w kształcie API. */
-const api = vi.hoisted(() => ({ get: vi.fn(), wystaw: vi.fn(), wydrukowano: vi.fn(), doWydruku: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), wystaw: vi.fn(), wydrukowano: vi.fn(), doWydruku: vi.fn(), numerAuta: vi.fn() }))
 const wzMock = vi.hoisted(() => ({ opisPozycji: vi.fn(() => new Promise(() => {})), list: vi.fn(() => Promise.resolve([])) }))
 const pdf = vi.hoisted(() => vi.fn((_u: string, n: string) => Promise.resolve({ nazwa: n, sciezka: null as string | null })))
 const otworzBlob = vi.hoisted(() => vi.fn((_b: Blob, _n: string) => Promise.resolve()))
@@ -17,7 +17,7 @@ vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), rozliczenia
 const refresh = vi.fn(() => Promise.resolve())
 vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh }) }))
 import { PapieryKursu } from './PapieryKursu'
-import { papieryPozycji, papieryKursu, polaczPdfBajty, zamowieniaDoWystawienia, wpiszKg, calosc, PUSTA_DECYZJA, kgSprzedazy, uklad, type Kurs, type PozycjaKursu } from './kurs'
+import { papieryPozycji, papieryKursu, polaczPdfBajty, zamowieniaDoWystawienia, zCmr, wpiszKg, calosc, PUSTA_DECYZJA, kgSprzedazy, uklad, type Kurs, type PozycjaKursu } from './kurs'
 
 const KURS_SALDO: Kurs = {
   id: 'k2', plate: 'KOL1', finished_at: '2026-10-30T07:08:40Z', printed_at: '2026-10-30T09:00:00Z',
@@ -83,8 +83,8 @@ describe('Papiery kursu — saldo na WZ', () => {
 })
 
 describe('Papiery kursu — logika', () => {
-  it('nic nie wpisano = całość na fakturę; HDI do faktury domyślnie', () => {
-    expect(zamowieniaDoWystawienia(KURS, {})).toEqual({ orders: [{ order_id: 'o1', cel_kg: 5200, invoice_no: '', hdi_fv: true }] })
+  it('nic nie wpisano = całość na fakturę; HDI do faktury domyślnie odznaczone', () => {
+    expect(zamowieniaDoWystawienia(KURS, {})).toEqual({ orders: [{ order_id: 'o1', cel_kg: 5200, invoice_no: '', hdi_fv: false }] })
   })
   it('pola połączone: wpis na WZ liczy fakturę i odwrotnie (9000 → WZ 3000 = FV 6000)', () => {
     const p = { ...KURS.pozycje[0], kg_zaladowane: 9000 }
@@ -105,9 +105,9 @@ describe('Papiery kursu — logika', () => {
   })
   it('dokumenty odbiorcy: WM, HDI na całość i do faktury, CMR — z adresami PDF', () => {
     const p = papieryPozycji(KURS.pozycje[1])
-    expect(p.map(d => `${d.etykieta} ${d.numer}`)).toEqual(['WM (wewnętrzny) WM/27/10/26', 'HDI 52/10/26', 'HDI do faktury 53/10/26', 'CMR na drogę 68/10/26'])
-    expect(p[0].url).toMatch(/\/wz\/w1\/pdf$/)
-    expect(p[0].plik).toBe('POLAT WM 27-10-26.pdf')
+    expect(p.map(d => `${d.etykieta} ${d.numer}`)).toEqual(['HDI 52/10/26', 'HDI do faktury 53/10/26', 'CMR na drogę 68/10/26', 'WM (wewnętrzny) WM/27/10/26'])
+    expect(p[3].url).toMatch(/\/wz\/w1\/pdf$/)
+    expect(p[3].plik).toBe('POLAT WM 27-10-26.pdf')
   })
   it('druk palet klienta z dwoma zamówieniami w kursie jest na liście raz (drukuje się raz)', () => {
     const druk = { id: 'd1', number: '7/12/26', date: '2026-12-19', status: 'oczekuje', kind: 'palety_kursu', lines: [], balance_after: {} }
@@ -160,7 +160,7 @@ describe('Papiery kursu — ekran', () => {
     await waitFor(() => expect(api.wystaw).toHaveBeenCalledTimes(1))
     const [id, orders, transport] = api.wystaw.mock.calls[0]
     expect(id).toBe('k1')
-    expect(orders).toEqual([{ order_id: 'o1', cel_kg: 4000, invoice_no: 'FV 11/10/2026', hdi_fv: true }])
+    expect(orders).toEqual([{ order_id: 'o1', cel_kg: 4000, invoice_no: 'FV 11/10/2026', hdi_fv: false }])
     expect(transport).toMatchObject({ carrier_id: 'c1', plate: 'KOL47267', instructions: 'TRANSPORT MROŻNICZY -22' })
     expect(refresh).toHaveBeenCalled()
   })
@@ -175,7 +175,7 @@ describe('Papiery kursu — ekran', () => {
     run('issue')
     const dlg = await screen.findByRole('dialog')
     expect(within(dlg).getByText(/na WZ — bez dokumentów do faktury/)).toBeTruthy()
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Wystaw komplet' }))
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Wystaw bez przewoźnika' }))
     await waitFor(() => expect(api.wystaw).toHaveBeenCalledTimes(1))
     expect(api.wystaw.mock.calls[0][1]).toEqual([{ order_id: 'o1', cel_kg: 0, invoice_no: '', hdi_fv: false }])
   })
@@ -216,6 +216,56 @@ describe('Papiery kursu — ekran', () => {
   })
 })
 
+describe('Papiery kursu — pytania przed wystawieniem (30.12.2026)', () => {
+  const PL: Kurs = { ...KURS, plate: '', pozycje: [{ ...KURS.pozycje[0], client_name: 'POLSKI TEST', cmr_pytanie: 'nie' }] }
+  const mount = () => render(<AppCtx.Provider value={app}><PapieryKursu kursId="k1" active setCmds={c => { cmds = c }} onDone={vi.fn()} /></AppCtx.Provider>)
+
+  it('klient z Polski: pyta o CMR, podpowiada „Bez CMR” i nie pyta wtedy o przewoźnika', async () => {
+    api.get.mockResolvedValue(PL); mount()
+    await screen.findByLabelText('Odbiorca POLSKI TEST'); run('issue')
+    const dlg = await screen.findByRole('dialog')
+    expect(within(dlg).getByRole('button', { name: 'Bez CMR' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(dlg).queryByText('Czy na pewno bez przewoźnika?')).toBeNull()
+    fireEvent.change(within(dlg).getByLabelText('Numer rejestracyjny auta'), { target: { value: 'KR 1TEST' } })
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Wystaw komplet' }))
+    await waitFor(() => expect(api.wystaw).toHaveBeenCalledTimes(1))
+    expect(api.wystaw.mock.calls[0][1]).toEqual([{ order_id: 'o1', cel_kg: 5200, invoice_no: '', hdi_fv: false, cmr: false }])
+    expect(api.wystaw.mock.calls[0][2]).toMatchObject({ carrier_id: '', plate: 'KR 1TEST' })
+  })
+  it('„Wystaw CMR”: pyta, czy na pewno bez przewoźnika; wybór w oknie zmienia przycisk', async () => {
+    api.get.mockResolvedValue(PL); mount()
+    await screen.findByLabelText('Odbiorca POLSKI TEST'); run('issue')
+    const dlg = await screen.findByRole('dialog')
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Wystaw CMR' }))
+    expect(within(dlg).getByText('Czy na pewno bez przewoźnika?')).toBeTruthy()
+    expect(within(dlg).getByRole('button', { name: 'Wystaw bez przewoźnika' })).toBeTruthy()
+    await within(dlg).findByRole('option', { name: 'TRANS-POL, Kraków' })
+    fireEvent.change(within(dlg).getByLabelText('Przewoźnik na CMR'), { target: { value: 'c1' } })
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Wystaw komplet' }))
+    await waitFor(() => expect(api.wystaw).toHaveBeenCalledTimes(1))
+    expect(api.wystaw.mock.calls[0][1][0]).not.toHaveProperty('cmr')
+  })
+  it('klient bez NIP-u: pyta, ale podpowiada wystawienie; zagraniczny bez pytania', () => {
+    expect(zCmr({ cmr_pytanie: 'tak' }, PUSTA_DECYZJA)).toBe(true)
+    expect(zCmr({ cmr_pytanie: null }, { ...PUSTA_DECYZJA, cmr: false })).toBe(true)
+  })
+  it('numer auta po wystawieniu zapisuje się na papiery kursu', async () => {
+    api.get.mockResolvedValue({ ...KURS_SALDO, plate: '' }); api.numerAuta.mockResolvedValue({ ok: true, plate: 'KR 2TEST' }); mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Wpisz numer auta…' }))
+    fireEvent.change(screen.getByLabelText('Nowy numer rejestracyjny'), { target: { value: 'kr 2test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz numer' }))
+    await waitFor(() => expect(api.numerAuta).toHaveBeenCalledWith('k1', 'kr 2test'))
+  })
+  it('kolejność druku: faktura, WZ, HDI, HDI do faktury, CMR do faktury, CMR na drogę, palety, saldo, WM', () => {
+    const druk = { id: 'd1', number: '7/12/26', date: '', status: 'oczekuje', kind: 'palety_kursu', lines: [], balance_after: {} }
+    const p = { ...KURS.pozycje[1], client_id: 'c2', rozliczenia_otwarte: true, faktura: { id: 'f', number: 'FS 1' }, palety: [druk],
+      wz: [{ id: 'm', number: 'WM/1', doc_series: 'WM' }, { id: 'w', number: 'WZ/1', doc_series: 'WZ' }],
+      hdi: [{ id: 'h2', number: '2', scope: 'fv' }, { id: 'h1', number: '1', scope: 'calosc' }], cmr: [{ id: 'c1', number: '5/12/26/1', scope: 'calosc' }, { id: 'c2', number: '5/12/26', scope: 'fv' }] }
+    expect(papieryKursu({ pozycje: [p] }, '2026-12-30', 'zaznaczanie').map(d => d.etykieta)).toEqual(
+      ['Faktura', 'WZ', 'HDI', 'HDI do faktury', 'CMR do faktury', 'CMR na drogę', 'WZ na palety', 'Zestawienie należności', 'WM (wewnętrzny)'])
+  })
+})
+
 describe('Papiery kursu — zestawienie należności', () => {
   const mount = () => render(<AppCtx.Provider value={app}><PapieryKursu kursId="k2" active setCmds={c => { cmds = c }} onDone={vi.fn()} /></AppCtx.Provider>)
   const dzis = new Date().toISOString().slice(0, 10)
@@ -245,7 +295,7 @@ describe('kurs z usługą (VATAN)', () => {
   const k = { id: 'k9', plate: 'KR 1', finished_at: null, printed_at: null, pozycje: [p] } as Kurs
   it('na fakturę i WZ dzieli się tylko sprzedaż', () => {
     expect(kgSprzedazy(p)).toBe(100)
-    expect(zamowieniaDoWystawienia(k, {})).toEqual({ orders: [{ order_id: 'o9', cel_kg: 100, invoice_no: '', hdi_fv: true }] })
+    expect(zamowieniaDoWystawienia(k, {})).toEqual({ orders: [{ order_id: 'o9', cel_kg: 100, invoice_no: '', hdi_fv: false }] })
     expect(wpiszKg(p, PUSTA_DECYZJA, 'wz', '40').kgFv).toBe('60')
     expect('blad' in zamowieniaDoWystawienia(k, { o9: { ...PUSTA_DECYZJA, kgFv: '400', kgWz: '0' } })).toBe(true)
   })

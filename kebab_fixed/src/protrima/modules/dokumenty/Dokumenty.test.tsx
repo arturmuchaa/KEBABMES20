@@ -83,18 +83,21 @@ describe('moduł Dokumenty', () => {
     expect(blob).toHaveBeenCalledTimes(1)
   })
 
-  it('trzy zakładki z licznikami; WZ na start, najnowsze numery na górze', async () => {
+  it('WZ i WM w osobnych zakładkach; WZ na start, najnowsze numery na górze', async () => {
     mount()
-    await waitFor(() => expect(numery()).toEqual(['WZ/2/11/26', 'WZ/1/11/26', 'WM/1/11/26']))
-    expect(screen.getByRole('tab', { name: /WZ.*3/ })).toBeTruthy()
+    await waitFor(() => expect(numery()).toEqual(['WZ/2/11/26', 'WZ/1/11/26']))
+    expect(screen.getByRole('tab', { name: /WZ.*2/ })).toBeTruthy()
     expect(screen.getByRole('tab', { name: /CMR.*1/ })).toBeTruthy()
     expect(screen.getByRole('tab', { name: /HDI.*1/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /WM.*1/ }))
+    expect(numery()).toEqual(['WM/1/11/26'])
+    expect(within(lista()).queryByRole('columnheader', { name: /Wartość/ })).toBeNull()
   })
   it('szukaj i klient zostają po przełączeniu zakładki', async () => {
     mount()
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
     fireEvent.change(screen.getByLabelText('Szukaj dokumentu'), { target: { value: 'vatan' } })
-    expect(numery()).toEqual(['WZ/2/11/26', 'WM/1/11/26'])
+    expect(numery()).toEqual(['WZ/2/11/26'])
     fireEvent.click(screen.getByRole('tab', { name: /HDI/ }))
     expect((screen.getByLabelText('Szukaj dokumentu') as HTMLInputElement).value).toBe('vatan')
     expect(numery()).toEqual([])
@@ -103,13 +106,13 @@ describe('moduł Dokumenty', () => {
   })
   it('sort po kliknięciu nagłówka „Klient”', async () => {
     mount()
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
     fireEvent.click(within(lista()).getByRole('columnheader', { name: /Klient/ }))
     expect(numery()[0]).toBe('WZ/1/11/26')   // BEYOGLU przed VATAN
   })
   it('zaznaczenie jest osobne dla każdej zakładki (druk nie miesza WZ z CMR)', async () => {
     mount()
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
     fireEvent.click(within(lista()).getByLabelText('Zaznacz WZ/2/11/26'))
     expect(screen.getByRole('button', { name: /Drukuj zaznaczone \(1\)/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /CMR/ }))
@@ -117,7 +120,8 @@ describe('moduł Dokumenty', () => {
   })
   it('podgląd = strona wydruku w ramce; „Anuluj” przy WM z kursu wyłączone z podpowiedzią', async () => {
     mount()
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
+    fireEvent.click(screen.getByRole('tab', { name: /WM/ }))
     fireEvent.click(within(lista()).getByText('WM/1/11/26'))
     await waitFor(() => expect(document.querySelector('iframe[title^="Podgląd"]')?.getAttribute('src')).toBe('http://serwer/office/wz/w2/druk?pdf=1&render_token=t'))
     const an = screen.getByRole('button', { name: 'Anuluj dokument' }) as HTMLButtonElement
@@ -127,7 +131,7 @@ describe('moduł Dokumenty', () => {
   it('błąd pobrania PDF: komunikat i „Otwórz PDF” zamiast pustej ramki', async () => {
     blob.mockRejectedValue(new Error('401'))
     mount()
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
     fireEvent.click(within(lista()).getByText('WZ/2/11/26'))
     expect(await screen.findByText(/Nie udało się wczytać podglądu/)).toBeTruthy()
     expect(document.querySelector('iframe[title^="Podgląd"]')).toBeNull()
@@ -144,7 +148,7 @@ describe('moduł Dokumenty — poprawki z przeglądu', () => {
       return <AppCtx.Provider value={app}><DokumentyModule active setCtx={ctx} setCmds={ustaw} /></AppCtx.Provider>
     }
     render(<Powloka />)
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
     const po = wywolan
     await new Promise(r => setTimeout(r, 80))
     expect(wywolan).toBe(po)
@@ -152,11 +156,11 @@ describe('moduł Dokumenty — poprawki z przeglądu', () => {
   })
   it('#7: szybkie przechodzenie po liście nie zamawia PDF dla każdego wiersza', async () => {
     mount()
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
     const l = lista()
     fireEvent.click(within(l).getByText('WZ/2/11/26'))
     fireEvent.click(within(l).getByText('WZ/1/11/26'))
-    fireEvent.click(within(l).getByText('WM/1/11/26'))
+    fireEvent.click(within(l).getByText('WZ/2/11/26'))
     await waitFor(() => expect(document.querySelector('iframe[title^="Podgląd"]')).toBeTruthy())
     expect(blob).toHaveBeenCalledTimes(1)
   })
@@ -166,7 +170,7 @@ describe('moduł Dokumenty — podgląd po zmianie', () => {
   it('#2: po odświeżeniu listy (np. po zmianie cen) podgląd PDF pobiera się od nowa', async () => {
     let cmds: Array<{ id: string; run?: () => void }> = []
     render(<AppCtx.Provider value={app}><DokumentyModule active setCtx={vi.fn()} setCmds={c => { cmds = c }} /></AppCtx.Provider>)
-    await waitFor(() => expect(numery().length).toBe(3))
+    await waitFor(() => expect(numery().length).toBe(2))
     fireEvent.click(within(lista()).getByText('WZ/2/11/26'))
     await waitFor(() => expect(blob).toHaveBeenCalledTimes(1))
     React.act(() => { cmds.find(c => c.id === 'reload')!.run!() })

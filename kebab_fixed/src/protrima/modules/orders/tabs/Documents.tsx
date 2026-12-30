@@ -5,7 +5,7 @@ import { computeMetrics, kg, type Order } from '../../../data/model'
 import { ile } from '../../../data/tekst'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { clientOrdersApi, downloadDocPdf, wzApi, type DrukPalet, type OrderDocuments } from '@/lib/api'
-import { papieryPozycji, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
+import { papieryPozycji, zSaldem, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
 import { SaldoNaWz } from '../../wysylki/SaldoNaWz'
 import { PapierChip, PracaPapierow, useZaznaczonePapiery } from '../../wysylki/Papiery'
 import { PasekAkcji, PasekZaznaczenia, type Akcja } from '../../../ui/Akcje'
@@ -48,7 +48,7 @@ export function DocumentsTab({ order }: { order: Order }) {
   const papiery = useMemo(() => {
     if (!dok) return []
     const saldo = saldoPozycji(dok, dzisIso())
-    return [...papieryPozycji(dok), ...(saldo ? [{ ...saldo, data: dzisIso() }] : [])]
+    return zSaldem(papieryPozycji(dok), saldo && { ...saldo, data: dzisIso() })
   }, [dok])
   const z = useZaznaczonePapiery(papiery, `${order.no} — dokumenty`)
   /** Druk palet z kursu za papierem `palety-<id>` (status i liczby do akcji). */

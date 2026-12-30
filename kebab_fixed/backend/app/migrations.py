@@ -1759,6 +1759,9 @@ _DDL: list[str] = [
     # z rozpisu, zanim magazyn zeskanuje — pierwszy zakończony kurs przejmuje numer.
     "ALTER TABLE wz_documents ADD COLUMN IF NOT EXISTS przed_zaladunkiem BOOLEAN NOT NULL DEFAULT false",
     "ALTER TABLE cmr_documents ADD COLUMN IF NOT EXISTS przed_zaladunkiem BOOLEAN NOT NULL DEFAULT false",
+    # Komplet bez CMR (klienci z Polski, 30.12.2026): numer faktury i auto nie mają wtedy listu, na którym by były.
+    "ALTER TABLE loading_orders ADD COLUMN IF NOT EXISTS faktura_nr TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS papiery_przed JSONB",
 
     # Seria dokumentu wydania: 'WZ' wychodzi do klienta, 'WM' zostaje w biurze
     # (WZ wewnętrzny na całość dostawy, gdy klient bierze część na fakturę).

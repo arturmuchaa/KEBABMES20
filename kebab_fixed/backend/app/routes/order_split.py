@@ -55,6 +55,8 @@ class DokumentyPrzed(BaseModel):
     #: Ceny na WZ klienta: {"waluta", "ceny": {"rodzaj|receptura": cena}}.
     ceny_wz: Optional[Dict[str, Any]] = None
     cmr: CmrForm = CmrForm()
+    #: Klientom z Polski CMR zwykle nie wystawiamy.
+    z_cmr: bool = True
 
 
 @router.get("/{order_id}/przed-zaladunkiem")
@@ -66,7 +68,7 @@ def dokumenty_przed(order_id: str):
 @router.post("/{order_id}/przed-zaladunkiem")
 def wystaw_przed(order_id: str, body: DokumentyPrzed, request: Request):
     return przed.wystaw(order_id, body.cel_kg, body.invoice_no, body.hdi_fv, body.cmr.model_dump(), body.szt_fv,
-                        body.ceny_wz, _subject_label(getattr(request.state, "subject", None)) or "")
+                        body.ceny_wz, _subject_label(getattr(request.state, "subject", None)) or "", body.z_cmr)
 
 
 class Rozklad(BaseModel):

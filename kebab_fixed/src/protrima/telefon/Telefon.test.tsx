@@ -113,7 +113,7 @@ describe('PROTRIMA na telefon', () => {
     await screen.findByRole('button', { name: /Wystaw fakturę w Subiekcie/ })
     fireEvent.click(screen.getByRole('button', { name: 'Wystaw dokumenty' })); expect(przed.wystaw).not.toHaveBeenCalled()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Wystaw' }))
-    await waitFor(() => expect(przed.wystaw).toHaveBeenCalledWith('1', { cel_kg: 900, invoice_no: 'FS 1', hdi_fv: true }, expect.objectContaining({ carrier_id: 'p1', plate: 'KR 1' })))
+    await waitFor(() => expect(przed.wystaw).toHaveBeenCalledWith('1', { cel_kg: 900, invoice_no: 'FS 1', hdi_fv: false }, expect.objectContaining({ carrier_id: 'p1', plate: 'KR 1' })))
   })
   it('konto „tylko podgląd” widzi dokumenty, ale nie ma czym ich wystawić', async () => {
     auth.user = { kind: 'office', role: 'podglad' }; przed.get.mockResolvedValue(KURS); location.hash = '#/wyjazd/przed%3A1'; render(<Telefon />)

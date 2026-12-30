@@ -799,9 +799,52 @@ def wstepne_dane_cmr(order_id: str) -> Dict[str, Any]:
     r = query_one("SELECT carrier_id, payload FROM cmr_documents WHERE order_id=%s AND przed_zaladunkiem "
                   "AND loading_id IS NULL ORDER BY COALESCE(scope,'calosc')<>'calosc', created_at LIMIT 1", (order_id,))
     p = (r or {}).get("payload") or {}
-    return {"transport": {"carrier_id": r["carrier_id"] or "", "plate": (p.get("carrier") or {}).get("plate") or "",
-                          "instructions": p.get("instructions") or ""} if r else None,
-            "faktura_nr": (p.get("attachments") or {}).get("invoice_no") or ""}
+    # Zapis okna sprzed załadunku: jedyny ślad, gdy komplet poszedł bez CMR.
+    okno = (query_one("SELECT papiery_przed FROM client_orders WHERE id=%s", (order_id,)) or {}).get("papiery_przed") or {}
+    transport = {"carrier_id": r["carrier_id"] or "", "plate": (p.get("carrier") or {}).get("plate") or "",
+                 "instructions": p.get("instructions") or ""} if r else None
+    if okno.get("plate") and not (transport or {}).get("plate"):
+        transport = {**(transport or {"carrier_id": okno.get("carrier_id") or "", "instructions": okno.get("instructions") or ""}),
+                     "plate": okno["plate"]}
+    return {"transport": transport,
+            "faktura_nr": (p.get("attachments") or {}).get("invoice_no") or okno.get("faktura_nr") or ""}
+
+
+def pytania_papierow(order_id: str, client_id: Optional[str]) -> Dict[str, Any]:
+    """Podpowiedzi okna wystawiania: czy pytać o CMR i czy HDI do faktury ma już numer sprzed załadunku."""
+    from app.services.cmr_service import pytanie_o_cmr
+    ma_cmr = query_one("SELECT 1 AS x FROM cmr_documents WHERE order_id=%s AND przed_zaladunkiem AND loading_id IS NULL LIMIT 1", (order_id,))
+    hdi = query_one("SELECT 1 AS x FROM hdi_documents WHERE order_id=%s AND scope='fv' AND loading_id IS NULL "
+                    "AND header->>'preliminary'='true' AND COALESCE(status,'')<>'anulowany' LIMIT 1", (order_id,))
+    return {"cmr_pytanie": None if ma_cmr else pytanie_o_cmr(client_id), "hdi_fv": bool(hdi)}
+
+
+def _numer_na_papierach(loading_id: str) -> None:
+    """Numer auta kursu na WM/WZ i na WSZYSTKICH HDI, także do faktury — to powstaje
+    po załadunku i do 30.12.2026 zostawało bez numeru."""
+    plate = (query_one("SELECT plate FROM loadings WHERE id=%s", (loading_id,)) or {}).get("plate") or ""
+    if not plate:
+        return
+    execute("UPDATE wz_documents SET vehicle_plate=%s WHERE loading_id=%s AND vehicle_plate IS DISTINCT FROM %s",
+            (plate, loading_id, plate))
+    execute("UPDATE hdi_documents SET header=jsonb_set(COALESCE(header,'{}'::jsonb),'{reg_number}',to_jsonb(%s::text)) "
+            "WHERE loading_id=%s AND header->>'reg_number' IS DISTINCT FROM %s", (plate, loading_id, plate))
+
+
+@atomic_operation
+def ustaw_numer_auta(loading_id: str, plate: str) -> Dict[str, Any]:
+    """Biuro wpisuje albo poprawia numer auta po załadunku: kurs, WM/WZ, HDI i CMR z przewoźnikiem."""
+    plate = (plate or "").strip().upper()
+    if not plate:
+        raise HTTPException(400, "Wpisz numer rejestracyjny")
+    if not query_one("SELECT id FROM loadings WHERE id=%s FOR UPDATE", (loading_id,)):
+        raise HTTPException(404, "Kurs nie znaleziony")
+    execute("UPDATE loadings SET plate=%s WHERE id=%s", (plate, loading_id))
+    _numer_na_papierach(loading_id)
+    execute("UPDATE cmr_documents SET payload=jsonb_set(payload,'{carrier,plate}',to_jsonb(%s::text)) "
+            "WHERE loading_id=%s AND COALESCE(carrier_id,'')<>''", (plate, loading_id))
+    logger.info("loading.numer_auta", extra={"loading_id": loading_id})
+    return {"ok": True, "plate": plate}
 
 
 def zaladunek(loading_id: str) -> Dict[str, Any]:
@@ -845,6 +888,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
         transport = transport or wstepne.get("transport")
         pozycje.append({
             "faktura_nr": wstepne.get("faktura_nr") or "",
+            **(pytania_papierow(oid, r.get("client_id")) if wstepne else {}),
             "order_id": oid,
             "order_no": r.get("order_no"),
             "client_name": r.get("client_name"),
@@ -1056,6 +1100,10 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
     w_kursie = {r["order_id"] for r in query_all(
         "SELECT order_id FROM loading_orders WHERE loading_id=%s", (loading_id,))}
 
+    # Numer wpisany w oknie jest numerem auta tego kursu, a nie tylko polem 16 CMR (SOFMON/MEPA 30.12.2026).
+    wpisany = str((forma_cmr or {}).get("plate") or "").strip().upper()
+    if wpisany:
+        execute("UPDATE loadings SET plate=%s WHERE id=%s AND plate<>%s", (wpisany, loading_id, wpisany))
     wyniki: List[Dict[str, Any]] = []
     faktury: List[Dict[str, Any]] = []
     for d in sorted(decyzje or [], key=lambda d: str(d.get("order_id") or "")):
@@ -1070,6 +1118,7 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
             wyniki.append(_wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv, operator))
             faktury.append(_faktura_do_rozrachunkow(oid, d, forma_cmr))
 
+    _numer_na_papierach(loading_id)
     _dopisz_fv_do_rozrachunkow(loading_id, faktury)
     logger.info("loading.documents.issued", extra={
         "loading_id": loading_id, "orders": len(wyniki)})
@@ -1094,16 +1143,16 @@ def _wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv, operator="")
     faktura = str(d.get("invoice_no") or "").strip()
     if faktura:
         forma["invoice_no"] = faktura
-    komplet = wystaw_komplet(oid, forma, bool(d.get("hdi_fv", hdi_fv)))
+    komplet = wystaw_komplet(oid, forma, bool(d.get("hdi_fv", hdi_fv)), z_cmr=d.get("cmr") is not False)
     if komplet.get("wz"):
         o = query_one("SELECT client_id FROM client_orders WHERE id=%s", (oid,)) or {}
         ceny_wz_service.nadaj(komplet["wz"]["id"], o.get("client_id"), d.get("ceny_wz"), operator)
     wm = komplet.get("wm") or {}
     _potwierdz_zaladunek_na_dokumencie(loading_id, oid, wm.get("id"))
     execute(
-        "UPDATE loading_orders SET wz_id=%s, wz_status='wystawiony' "
-        "WHERE loading_id=%s AND order_id=%s",
-        (wm.get("id"), loading_id, oid))
+        "UPDATE loading_orders SET wz_id=%s, wz_status='wystawiony', "
+        "faktura_nr=COALESCE(NULLIF(faktura_nr,''),%s) WHERE loading_id=%s AND order_id=%s",
+        (wm.get("id"), str(forma.get("invoice_no") or "").strip(), loading_id, oid))
     return {"order_id": oid, **komplet}
 
 

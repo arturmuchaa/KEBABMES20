@@ -7,6 +7,7 @@ import { Praca } from '../ui/Praca'
 import { FakturaOdbiorcy, type Faktury } from '../modules/wysylki/FakturaSubiekt'
 import { PodzialPozycji } from '../modules/wysylki/PodzialPozycji'
 import { opisUkladu, usePapieryKursu, useRozklad } from '../modules/wysylki/usePapieryKursu'
+import { bezPrzewoznika, PytaniaWystawienia } from '../modules/wysylki/PytaniaWystawienia'
 import { CenyNaWz } from '../modules/wysylki/CenyNaWz'
 import { mozeZmienicPodzial, PoZmianiePodzialu, ZmienPodzialDialog } from '../modules/wysylki/ZmienPodzial'
 import { bezCenyNaWz, opisCenNaWz, calosc, doPola, dzieliPozycje, kgNaFakture, kgNaWz, kgSprzedazy, papieryPozycji, PUSTA_DECYZJA, tylkoUsluga, uklad, wpiszKg, type Decyzja, type PapierKursu, type PozycjaKursu } from '../modules/wysylki/kurs'
@@ -33,10 +34,10 @@ function Ekran({ kursId }: { kursId: string }) {
     {kurs.pozycje.filter(p => p.ujecia?.some(u => u.decyzja === 'zmniejszony' || !u.decyzja)).map(p => <div key={p.order_id} className="t-uwaga" role="status"><b>{p.client_name}: niepełny karton {p.ujecia!.map(u => u.cartonNo).join(', ')}.</b> Sprawdź ilości, zanim wystawisz dokumenty.</div>)}
     {czekajace.map(p => <Odbiorca key={p.order_id} zwin={czekajace.length > 1 ? { otwarty: rozwiniety === p.order_id, przelacz: () => setRozwiniety(x => (x === p.order_id ? null : p.order_id)) } : undefined} p={p} d={decyzje[p.order_id] ?? PUSTA_DECYZJA} zmien={d => k.setDecyzje(s => ({ ...s, [p.order_id]: d }))} kursId={kursId} przed={przed} faktury={k.faktury} zablokowane={tylkoPodglad}
       vat={p.client_id ? k.vatUe[p.client_id]?.status : undefined} />)}
-    {wystawia && <section className="t-p t-form" aria-label="Przewoźnik"><h2>Przewoźnik</h2>
+    {wystawia && <section className="t-p t-form" aria-label="Przewoźnik i auto"><h2>Przewoźnik i auto</h2>
       <label>Firma<select className="field" value={transport.carrier_id} onChange={e => k.wybierzPrzewoznika(e.target.value)} aria-label="Przewoźnik"><option value="">bez przewoźnika</option>
         {(k.carriers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ''}</option>)}</select></label>
-      {transport.carrier_id && <label>Numer rejestracyjny<input className="field" autoCapitalize="characters" autoCorrect="off" value={transport.plate} onChange={e => k.setTransport(t => ({ ...t, plate: e.target.value }))} /></label>}
+      <label>Numer rejestracyjny<input className="field" autoCapitalize="characters" autoCorrect="off" value={transport.plate} onChange={e => k.setTransport(t => ({ ...t, plate: e.target.value }))} /></label>
       <label>Instrukcje na CMR<input className="field" value={transport.instructions} onChange={e => k.setTransport(t => ({ ...t, instructions: e.target.value }))} /></label></section>}
     {gotowe.map(p => <Gotowe key={p.order_id} p={p} onOtworz={setOtwarty} onZmiana={() => void k.wczytaj()}>
       {!tylkoPodglad && !przed && <PoZmianiePodzialu z={k.zmiany[p.order_id]} p={p} kursId={kursId} faktury={k.faktury} onZmiana={() => void k.wczytaj()} />}
@@ -48,8 +49,9 @@ function Ekran({ kursId }: { kursId: string }) {
     {wystawia && <div className="t-dolna">{'blad' in wynik && <p>{wynik.blad}</p>}
       <button type="button" className="t-glowny" disabled={!!busy || 'blad' in wynik} onClick={() => k.setPytanie('wystaw')}>Wystaw dokumenty</button></div>}
     {k.pytanie === 'wystaw' && !('blad' in wynik) && <Dialog title="Wystawić dokumenty?" icon={<FileText size={20} />} onClose={() => k.setPytanie(false)}
-      footer={<><button type="button" className="btn" onClick={() => k.setPytanie(false)} data-autofocus>Wróć</button><button type="button" className="btn primary" disabled={!!busy} onClick={() => void k.wystaw()}>Wystaw</button></>}>
+      footer={<><button type="button" className="btn" onClick={() => k.setPytanie(false)} data-autofocus>Wróć</button><button type="button" className="btn primary" disabled={!!busy} onClick={() => void k.wystaw()}>{bezPrzewoznika(czekajace, decyzje, transport) ? 'Wystaw bez przewoźnika' : 'Wystaw'}</button></>}>
       {czekajace.map(p => <p key={p.order_id}><b>{p.client_name}</b><br />{opisUkladu(p, decyzje[p.order_id] ?? PUSTA_DECYZJA, przed)}{opisCenNaWz(p, decyzje[p.order_id] ?? PUSTA_DECYZJA) && <><br /><span className="muted">Ceny na WZ: {opisCenNaWz(p, decyzje[p.order_id] ?? PUSTA_DECYZJA)}</span></>}</p>)}
+      <PytaniaWystawienia przed={przed} czekajace={czekajace} decyzje={decyzje} zmien={(id, d) => k.setDecyzje(s => ({ ...s, [id]: d }))} transport={transport} setTransport={k.setTransport} carriers={k.carriers} wybierzPrzewoznika={k.wybierzPrzewoznika} />
       {bezNumeru.length > 0 && <div className="note warn">Brak numeru faktury: {bezNumeru.map(p => p.client_name || p.order_no).join(', ')}. CMR wyjdzie bez niego.</div>}
       {bezCen.length > 0 && <div className="note warn">WZ wyjdzie bez cen: {bezCen.join(', ')}.</div>}
       <p className="muted">{przed ? 'Stan magazynu się nie zmieni. Magazyn potem skanuje normalnie, a numery dokumentów zostaną te same.' : 'WZ wewnętrzny (WM) zdejmie towar ze stanu magazynu.'}</p></Dialog>}

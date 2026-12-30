@@ -209,3 +209,4 @@ input, select, textarea, .t-form .field, .t-log input, .t-okres-d .field, .t-lic
 .zpd-kor { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; }
 .t-po-zmianie { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 12px var(--bok); } .t-po-zmianie:empty { display: none; }
 .zpd-po { display: flex; flex-direction: column; gap: 10px; }
+.pyt { display: grid; gap: 10px; margin: 12px 0; padding: 12px; border: 1px solid var(--line-field); border-radius: var(--r-sm); } .pyt.uwaga { border-color: var(--warn); } .pyt > .muted { font-size: 13.5px; } .pyt-w { display: grid; gap: 6px; } .pyt-w > span { font-weight: 600; } .pyt .fld { display: grid; gap: 5px; } .pyt .field { width: 100%; min-height: 48px; }

@@ -16,14 +16,14 @@ import { DopiszPozycjeDialog } from '../orders/wz/DopiszPozycjeDialog'
 import { Podglad } from './Podglad'
 import { OknoDzialania, type Okno } from './Okna'
 import {
-  FILTR_DOMYSLNY, dzialania, filtruj, normKlient, sortuj, zCmr, zHdi, zPalety, zWz,
-  type Dok, type Dzialanie, type Filtr, type Kolumna, type Okres, type Rodzaj,
+  FILTR_DOMYSLNY, dzialania, filtruj, normKlient, sortuj, zakladkaDok, zCmr, zHdi, zPalety, zWz,
+  type Dok, type Dzialanie, type Filtr, type Kolumna, type Okres, type Zakladka,
 } from './model'
 
 const dzisIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const dataPl = (iso: string) => (iso ? iso.split('-').reverse().join('.') : '—')
 const zl = (n: number, cur?: string) => `${new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} ${cur === 'EUR' ? '€' : 'zł'}`
-const ZAKLADKI: Array<{ key: Rodzaj; label: string }> = [{ key: 'wz', label: 'WZ' }, { key: 'cmr', label: 'CMR' }, { key: 'hdi', label: 'HDI' }, { key: 'palety', label: 'Palety' }]
+const ZAKLADKI: Array<{ key: Zakladka; label: string }> = [{ key: 'wz', label: 'WZ' }, { key: 'wm', label: 'WM' }, { key: 'cmr', label: 'CMR' }, { key: 'hdi', label: 'HDI' }, { key: 'palety', label: 'Palety' }]
 const OKRESY: Array<{ key: Okres; label: string }> = [
   { key: 'dzis', label: 'Dziś' }, { key: '7dni', label: 'Ostatnie 7 dni' }, { key: 'miesiac', label: 'Ten miesiąc' },
   { key: 'poprzedni', label: 'Poprzedni miesiąc' }, { key: 'wszystko', label: 'Wszystko' }, { key: 'zakres', label: 'Zakres dat…' },
@@ -38,18 +38,18 @@ const KLASA_STANU: Record<string, string> = { wystawiony: 'neutral', załadowany
 export const ZDARZENIE_ZAKLADKI = 'protrima:dokumenty-zakladka'
 
 /**
- * Dokumenty wydania — jedna karta z zakładkami WZ / CMR / HDI (decyzja właściciela 14.11.2026:
+ * Dokumenty wydania — jedna karta z zakładkami WZ / WM / CMR / HDI (decyzja właściciela 14.11.2026:
  * nie rozwijana grupa w sidebarze). Filtry klient/okres/szukaj/stan są wspólne dla zakładek,
  * zaznaczenie do druku — osobne dla każdej. Podgląd po prawej to PDF z serwera.
  */
 export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
   const app = useApp()
-  const [zakladka, setZakladka] = useState<Rodzaj>('wz')
-  const [dane, setDane] = useState<Record<Rodzaj, Dok[] | null>>({ wz: null, cmr: null, hdi: null, palety: null })
+  const [zakladka, setZakladka] = useState<Zakladka>('wz')
+  const [dane, setDane] = useState<Record<Zakladka, Dok[] | null>>({ wz: null, wm: null, cmr: null, hdi: null, palety: null })
   const [blad, setBlad] = useState<string | null>(null)
   const [filtr, setFiltr] = useState<Filtr>(FILTR_DOMYSLNY)
   const [sort, setSort] = useState<{ kol: Kolumna; kier: 'asc' | 'desc' }>({ kol: 'numer', kier: 'desc' })
-  const [sel, setSel] = useState<Record<Rodzaj, string | null>>({ wz: null, cmr: null, hdi: null, palety: null })
+  const [sel, setSel] = useState<Record<Zakladka, string | null>>({ wz: null, wm: null, cmr: null, hdi: null, palety: null })
   const [maxed, setMaxed] = useState(false)
   const [okno, setOkno] = useState<Okno | null>(null)
   const [dopisz, setDopisz] = useState<string | null>(null)
@@ -63,7 +63,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
   /** Sama lista — sygnał na żywo nie przeładowuje otwartego podglądu. */
   const pobierz = useCallback(() => {
     Promise.all([dokumentyApi.wz(), dokumentyApi.cmr(), dokumentyApi.hdi(), dokumentyApi.palety()])
-      .then(([w, c, h, p]) => { setBlad(null); setDane({ wz: (w ?? []).map(zWz), cmr: (c ?? []).map(zCmr), hdi: (h ?? []).map(zHdi), palety: (p ?? []).map(zPalety) }) })
+      .then(([w, c, h, p]) => { setBlad(null); const wydania = (w ?? []).map(zWz); setDane({ wz: wydania.filter(d => zakladkaDok(d) === 'wz'), wm: wydania.filter(d => zakladkaDok(d) === 'wm'), cmr: (c ?? []).map(zCmr), hdi: (h ?? []).map(zHdi), palety: (p ?? []).map(zPalety) }) })
       .catch(e => setBlad(e instanceof Error ? e.message : 'Nie udało się pobrać dokumentów'))
   }, [])
   /** „Odśwież” — lista i podgląd od nowa. */
@@ -72,7 +72,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
   // Na żywo: WZ/CMR po zamknięciu załadunku i HDI wystawione chwilę później (zgłoszenie 19.12.2026).
   useNaZywo(['zamowienia'], pobierz, { aktywny: active })
   useEffect(() => {
-    const on = (e: Event) => { const z = (e as CustomEvent<Rodzaj>).detail; if (z === 'wz' || z === 'cmr' || z === 'hdi' || z === 'palety') setZakladka(z) }
+    const on = (e: Event) => { const z = (e as CustomEvent<Zakladka>).detail; if (ZAKLADKI.some(t => t.key === z)) setZakladka(z) }
     window.addEventListener(ZDARZENIE_ZAKLADKI, on)
     return () => window.removeEventListener(ZDARZENIE_ZAKLADKI, on)
   }, [])
@@ -90,7 +90,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
   const z = useZaznaczonePapiery(papiery, `Dokumenty ${zakladka.toUpperCase()} ${dataPl(dzis)}`)
   const wybierz = (id: string) => { setSel(s => ({ ...s, [zakladka]: id })) }
   const ustawFiltr = (p: Partial<Filtr>) => setFiltr(f => ({ ...f, ...p }))
-  const filtry = filtr.szukaj || filtr.klient || filtr.okres !== FILTR_DOMYSLNY.okres || filtr.stan !== 'aktywne' || filtr.seria !== 'wszystkie'
+  const filtry = filtr.szukaj || filtr.klient || filtr.okres !== FILTR_DOMYSLNY.okres || filtr.stan !== 'aktywne'
 
   const otworz = useCallback(async (d: Dok) => {
     try { await downloadDocPdf(pdfUrl(d), papier(d).plik) }
@@ -117,7 +117,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
 
   const KOL: Array<{ kol: Kolumna | null; label: string; cls?: string }> = [
     { kol: 'numer', label: 'Numer' }, { kol: 'data', label: 'Data' }, { kol: 'klient', label: 'Klient' }, { kol: 'zamowienie', label: 'Zamówienie' },
-    ...(zakladka === 'wz' ? [{ kol: 'wartosc' as Kolumna, label: 'Wartość', cls: 'num' }] : zakladka === 'cmr' ? [{ kol: null, label: 'Przewoźnik' }] : zakladka === 'palety' ? [{ kol: null, label: 'Wydano · saldo' }] : [{ kol: null, label: 'Rodzaj' }]),
+    ...(zakladka === 'wz' ? [{ kol: 'wartosc' as Kolumna, label: 'Wartość', cls: 'num' }] : zakladka === 'wm' ? [] : zakladka === 'cmr' ? [{ kol: null, label: 'Rodzaj' }, { kol: null, label: 'Przewoźnik' }] : zakladka === 'palety' ? [{ kol: null, label: 'Wydano · saldo' }] : [{ kol: null, label: 'Rodzaj' }]),
     { kol: 'stan', label: 'Stan' },
   ]
   const th = (k: (typeof KOL)[number]) => {
@@ -134,7 +134,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
 
   return (
     <>
-      <CommandBar title="Dokumenty" count="WZ, CMR, HDI i palety — lista, podgląd, druk zbiorczy" cmds={cmds} />
+      <CommandBar title="Dokumenty" count="WZ, WM, CMR, HDI i palety — lista, podgląd, druk zbiorczy" cmds={cmds} />
       <PracaPapierow z={z} />
       <div className="toolbar dk-toolbar" role="toolbar" aria-label="Rodzaj dokumentów i filtry">
         <div className="seg" role="tablist" aria-label="Rodzaj dokumentów">
@@ -156,9 +156,6 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
           {filtr.klient ? <span className="x" role="button" aria-label="Wyczyść filtr klienta" onClick={e => { e.stopPropagation(); ustawFiltr({ klient: '' }) }}><X size={13} /></span> : null}
         </button>
         <button className={`chip${filtr.stan !== 'aktywne' ? ' on' : ''}`} onClick={stanMenu.open}>Stan: {STANY.find(s => s.key === filtr.stan)!.label}</button>
-        {zakladka === 'wz' && <div className="seg sm" role="group" aria-label="Seria">
-          {(['wszystkie', 'WZ', 'WM'] as const).map(s => <button key={s} type="button" aria-pressed={filtr.seria === s} onClick={() => ustawFiltr({ seria: s })}>{s === 'wszystkie' ? 'WZ + WM' : s}</button>)}
-        </div>}
         {filtry && <button className="btn sm ghost" onClick={() => setFiltr(FILTR_DOMYSLNY)}>Wyczyść filtry</button>}
       </div>
 
@@ -193,11 +190,11 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
                       <td className="ell" style={{ maxWidth: 260 }}>{d.klient || <span className="faint">—</span>}</td>
                       <td className="code">{d.orderNo ?? <span className="faint">{d.rodzaj === 'wz' ? 'ręczna' : '—'}</span>}</td>
                       {zakladka === 'wz' && <td className="num tnum">{d.wartosc != null ? zl(d.wartosc, d.waluta) : <span className="faint" data-tip="dokument bez cen">—</span>}</td>}
+                      {zakladka === 'cmr' && <td>{d.rodzajHdi === 'całość' ? 'na drogę' : d.rodzajHdi ?? <span className="faint">—</span>}</td>}
                       {zakladka === 'cmr' && <td className="ell" style={{ maxWidth: 180 }}>{d.przewoznik ?? <span className="faint">—</span>}</td>}
                       {zakladka === 'hdi' && <td>{d.rodzajHdi}</td>}
                       {zakladka === 'palety' && <td className="tnum">{d.druk ? opisDrukuPalet(d.druk) : '—'}</td>}
-                      <td>{d.seria === 'WM' && <span className="tag outline" data-tip="Wydanie z magazynu — zdejmuje stan" style={{ marginRight: 6 }}>WM</span>}
-                        <span className={`tag ${KLASA_STANU[d.etykietaStanu] ?? 'neutral'}`}>{d.etykietaStanu}</span></td>
+                      <td><span className={`tag ${KLASA_STANU[d.etykietaStanu] ?? 'neutral'}`}>{d.etykietaStanu}</span></td>
                     </tr>
                   )
                 })}

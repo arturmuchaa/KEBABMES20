@@ -660,9 +660,16 @@ def _pokrycie_wysylki(order_id: str, kg_wm: float) -> Dict[str, Any]:
             "kg_braku": brak if brak > 0.001 else 0.0}
 
 
+def _listy_przewozowe(order_id: str, forma: Dict[str, Any], ma_fv: bool, **kw: Any) -> List[Dict[str, Any]]:
+    """CMR na drogę i do faktury. Do faktury powstaje PIERWSZY: bierze kolejny numer
+    oficjalnej serii, a list na drogę nosi ten sam z „/1” (właściciel 30.12.2026)."""
+    fv = [cmr_service.generate_cmr(order_id, forma, scope=cmr_service.ZAKRES_FV, **kw)] if ma_fv else []
+    return [cmr_service.generate_cmr(order_id, forma, scope=cmr_service.ZAKRES_CALOSC, **kw), *fv]
+
+
 @shipment.shipment_operation
 def wystaw_komplet(order_id: str, forma_cmr: Dict[str, Any],
-                   hdi_fv: bool = False) -> Dict[str, Any]:
+                   hdi_fv: bool = False, z_cmr: bool = True) -> Dict[str, Any]:
     """Komplet papierów przed odjazdem auta: WM, WZ dla klienta, HDI (na
     całość zawsze, do faktury na życzenie) i dwa CMR-y.
 
@@ -718,11 +725,7 @@ def wystaw_komplet(order_id: str, forma_cmr: Dict[str, Any],
         order_id, scope=hdi_service.ZAKRES_FV) if hdi_fv and ma_fv else None
     # Oba listy z JEDNEGO formularza: ten sam kierowca i to samo auto,
     # różni je wyłącznie zakres.
-    cmr: List[Dict[str, Any]] = [
-        cmr_service.generate_cmr(order_id, forma_cmr, scope=cmr_service.ZAKRES_CALOSC),
-    ]
-    if ma_fv:
-        cmr.append(cmr_service.generate_cmr(order_id, forma_cmr, scope=cmr_service.ZAKRES_FV))
+    cmr = _listy_przewozowe(order_id, forma_cmr, ma_fv) if z_cmr else []
     pokrycie = _pokrycie_wysylki(order_id, float(wm.get("kg") or 0))
     if not pokrycie["pelne"]:
         logger.warning("podzial.komplet.niepelne_pokrycie",
@@ -809,7 +812,7 @@ def _wz_klienta_przed_zaladunkiem(order_id: str) -> Dict[str, Any]:
 
 
 def wystaw_przed_zaladunkiem(order_id: str, forma_cmr: Dict[str, Any],
-                             hdi_fv: bool = False) -> Dict[str, Any]:
+                             hdi_fv: bool = False, z_cmr: bool = True) -> Dict[str, Any]:
     """Komplet papierów z zapisanego podziału, zanim magazyn zeskanuje: WZ
     klienta, HDI (całość, do faktury, usługa) i CMR-y. BEZ WM — stan magazynu
     i status zamówienia zostają; magazyn skanuje normalnie, a Papiery kursu
@@ -829,10 +832,7 @@ def wystaw_przed_zaladunkiem(order_id: str, forma_cmr: Dict[str, Any],
     hdi_do_faktury = (hdi_service.generate_hdi(order_id, scope=hdi_service.ZAKRES_FV, preliminary=True)
                       if hdi_fv and ma_fv and sprzedaz else None)
     wz = _wz_klienta_przed_zaladunkiem(order_id) if _ma_czesc_niefakturowana(order_id) else None
-    cmr: List[Dict[str, Any]] = [
-        cmr_service.generate_cmr(order_id, forma_cmr, scope=cmr_service.ZAKRES_CALOSC, preliminary=True)]
-    if ma_fv:
-        cmr.append(cmr_service.generate_cmr(order_id, forma_cmr, scope=cmr_service.ZAKRES_FV, preliminary=True))
+    cmr = _listy_przewozowe(order_id, forma_cmr, ma_fv, preliminary=True) if z_cmr else []
     logger.info("podzial.przed_zaladunkiem", extra={"order_id": order_id, "z_hdi_fv": bool(hdi_fv)})
     return {"order_id": order_id, "przedZaladunkiem": True, "wm": None, "wz": wz, "cmr": cmr,
             "hdi_calosc": hdi_calosc, "hdi_fv": hdi_do_faktury, "hdi_usluga": hdi_usluga,

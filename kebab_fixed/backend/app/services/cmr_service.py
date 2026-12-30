@@ -1,5 +1,6 @@
 """CMR — międzynarodowy list przewozowy generowany z zamówienia."""
 import json
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -349,6 +350,28 @@ def _next_cmr_seq_cx(conn, year_month: str) -> int:
                                  "WHERE year_month=%s", (year_month,))["n"])
 
 
+def _numer_cmr_cx(conn, order_id: str, scope: str, ym: str):
+    """(numer, seq, seria) nowego listu zamówienia (właściciel 30.12.2026).
+
+    Oficjalna seria NN/MM/RR ma iść po kolei z fakturami, więc biorą ją tylko CMR
+    do faktury i jedyny CMR wysyłki bez podziału (także sama usługa). List na drogę
+    nosi numer listu do faktury z „/1”, a gdy całość idzie na WZ — osobną serię D.
+    """
+    if scope == ZAKRES_CALOSC:
+        fv = cx_query_one(conn, "SELECT number, seq, year_month FROM cmr_documents WHERE order_id=%s AND scope=%s "
+                                "AND loading_id IS NOT DISTINCT FROM %s ORDER BY created_at LIMIT 1",
+                          (order_id, ZAKRES_FV, shipment.scope_id()))
+        if fv:
+            return f"{fv['number']}/1", int(fv["seq"]), f"{fv['year_month']}/1"
+        from app.services.split_documents_service import _ma_czesc_fakturowana, _ma_czesc_niefakturowana
+        if _ma_czesc_niefakturowana(order_id) or _ma_czesc_fakturowana(order_id):
+            seria = f"{ym}D"
+            seq = _next_cmr_seq_cx(conn, seria)
+            return f"D{format_cmr_number(seq, ym)}", seq, seria
+    seq = _next_cmr_seq_cx(conn, ym)
+    return format_cmr_number(seq, ym), seq, ym
+
+
 from app.services import shipment_documents as shipment
 
 
@@ -411,8 +434,7 @@ def generate_cmr(order_id: str, form: Dict[str, Any],
     cid = cuid()
     ym = today.strftime("%y%m")  # RRMM
     with transaction() as conn:
-        seq = _next_cmr_seq_cx(conn, ym)
-        number = format_cmr_number(seq, ym)
+        number, seq, ym = _numer_cmr_cx(conn, order_id, scope, ym)
         # Powtórny odczyt TUŻ PRZED INSERT-em. Odczyt `existing` wyżej poszedł
         # POZA transakcją, a między nim a tym miejscem `build_cmr` robi
         # kilkanaście zapytań — komplet dokumentów kliknięty dwa razy zdąży
@@ -505,7 +527,7 @@ def list_cmr() -> List[Dict[str, Any]]:
         "FROM cmr_documents c "
         "LEFT JOIN client_orders o ON o.id = c.order_id "
         "LEFT JOIN carriers ca ON ca.id = c.carrier_id "
-        "ORDER BY c.seq DESC")
+        "ORDER BY c.created_at DESC, c.seq DESC")
 
 
 # ── Układ druku CMR (pozycje pól ustawiane w konfiguratorze) ──
@@ -522,3 +544,19 @@ def save_cmr_layout(positions: Dict[str, Any]) -> Dict[str, Any]:
                ON CONFLICT (id) DO UPDATE SET positions=EXCLUDED.positions, updated_at=now()""",
             (json.dumps(positions),))
     return positions
+
+
+def pytanie_o_cmr(client_id: Optional[str]) -> Optional[str]:
+    """Czy zapytać biuro o CMR i jaką odpowiedź podpowiedzieć (właściciel 30.12.2026:
+    polskim klientom prawie nigdy nie wystawiamy, a list niepotrzebnie zabiera numer).
+
+    `nie` — polski NIP; `tak` — klient bez NIP-u z krajem PL (tak wpisuje się też
+    zagranicznych, zanim ktoś uzupełni dane); None — klient zagraniczny, bez pytania.
+    """
+    k = query_one("SELECT nip, country FROM clients WHERE id=%s", (client_id,)) if client_id else None
+    if not k:
+        return None
+    nip = re.sub(r"[^0-9A-Z]", "", (k.get("nip") or "").upper())
+    if re.fullmatch(r"(PL)?\d{10}", nip):
+        return "nie"
+    return "tak" if not nip and (k.get("country") or "PL").upper() == "PL" else None

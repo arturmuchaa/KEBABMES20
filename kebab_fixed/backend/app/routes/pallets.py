@@ -80,6 +80,12 @@ def zaladunek(loading_id: str):
     return loading_service.zaladunek(loading_id)
 
 
+@router.post("/zaladunki/{loading_id}/numer-auta")
+def zaladunek_numer_auta(loading_id: str, body: dict):
+    """Numer auta wpisany albo poprawiony po załadunku — na kurs i wszystkie jego papiery."""
+    return loading_service.ustaw_numer_auta(loading_id, str((body or {}).get("plate") or ""))
+
+
 @router.post("/zaladunki/{loading_id}/wystaw")
 def zaladunek_wystaw(loading_id: str, body: dict, request: Request):
     """Biuro wystawia komplet dla kursu — decyzja per odbiorca.

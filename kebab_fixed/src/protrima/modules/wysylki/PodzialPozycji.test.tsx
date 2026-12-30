@@ -52,7 +52,7 @@ describe('Podział pozycji na fakturę i WZ', () => {
     zal.wystaw.mockReturnValue(new Promise(() => {}))
     fireEvent.click(okno.getByRole('button', { name: 'Wystaw komplet' }))
     expect(await screen.findByText('Wystawiam dokumenty')).toBeTruthy()   // widać, że program pracuje
-    expect(zal.wystaw.mock.calls[0][1]).toEqual([{ order_id: 'o1', cel_kg: 1500, invoice_no: '', hdi_fv: true, szt_fv: { h1: 0, m1: 60, m2: 0 } }])
+    expect(zal.wystaw.mock.calls[0][1]).toEqual([{ order_id: 'o1', cel_kg: 1500, invoice_no: '', hdi_fv: false, szt_fv: { h1: 0, m1: 60, m2: 0 } }])
   })
   it('sztuki jednego rozmiaru można wpisać; „Dzielone” cofa wskazanie', async () => {
     const k = await mount(); fireEvent.click(k.getByRole('button', { name: 'Podział' }))

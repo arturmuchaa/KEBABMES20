@@ -6,7 +6,7 @@ import { carriersApi, orderSplitApi, podzialApi, przedZaladunkiemApi, vatUeApi, 
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { INSTRUKCJE_DOMYSLNE } from '../orders/dokumenty/Cmr'
 import {
-  czyPrzed, zamowieniePrzed, PUSTA_DECYZJA, startowaDecyzja, dzieliPozycje, kgWpisane, sztukiFaktury, zeSztuk, doPola, doWystawienia, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, uklad, wpiszKg, zamowieniaDoWystawienia,
+  czyPrzed, zamowieniePrzed, PUSTA_DECYZJA, startowaDecyzja, dzieliPozycje, kgWpisane, sztukiFaktury, zCmr, zeSztuk, doPola, doWystawienia, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, uklad, wpiszKg, zamowieniaDoWystawienia,
   type Decyzja, type Kurs, type PozycjaKursu, type Transport,
 } from './kurs'
 import { useFakturyKursu } from './FakturaSubiekt'
@@ -62,6 +62,7 @@ export function usePapieryKursu(kursId: string, active: boolean) {
       setKurs(k); setBladWczytania(null)
       // Numer rejestracyjny z potwierdzenia załadunku — nie nadpisujemy tego, co biuro już wpisało.
       if (k?.plate) setTransport(t => (t.plate.trim() ? t : { ...t, plate: String(k.plate) }))
+      if (!k?.plate && k?.transport?.plate) setTransport(t => (t.plate.trim() ? t : { ...t, plate: k.transport!.plate }))
       // Przewoźnik wpisany przed załadunkiem — nie pytamy drugi raz; wpisane teraz zostaje.
       if (k?.transport?.carrier_id) setTransport(t => (t.carrier_id ? t : { ...t, carrier_id: k.transport!.carrier_id, plate: k.transport!.plate || t.plate, instructions: k.transport!.instructions || t.instructions }))
       // Domyślnie CAŁOŚĆ na fakturę; decyzje już wpisane zostają.
@@ -164,7 +165,7 @@ export const opisUkladu = (p: PozycjaKursu, d: Decyzja, przed = false) => {
   const wm = przed ? '' : 'WM i '
   const u = uklad(p, d)
   const usluga = (p.kg_usluga ?? 0) > 0 ? ` · usługa ${kg(p.kg_usluga ?? 0)}: ${wm}HDI usługa` : ''
-  if (tylkoUsluga(p)) return `sama usługa ${kg(p.kg_usluga ?? 0)} — ${przed ? '' : 'WM, '}HDI usługa i CMR, bez WZ i faktury`
+  if (tylkoUsluga(p)) return `sama usługa ${kg(p.kg_usluga ?? 0)} — ${przed ? '' : 'WM, '}HDI usługa${zCmr(p, d) ? ' i CMR' : ''}, bez WZ i faktury`
   if (u === 'fv') return `całość ${kg(kgSprzedazy(p))} na fakturę${usluga}`
   if (u === 'wz') return `całość ${kg(kgSprzedazy(p))} na WZ — bez dokumentów do faktury${usluga}`
   return `${kg(kgNaFakture(p, d))} na fakturę, ${kg(kgNaWz(p, d))} na WZ${usluga}`

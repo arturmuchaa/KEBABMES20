@@ -41,7 +41,9 @@ def _numer_na_cmr(order_id: str, loading_id: str) -> str:
         nr = str((((_json(c["payload"]) or {}).get("attachments") or {}).get("invoice_no")) or "").strip()
         if nr:
             return nr
-    return ""
+    # Komplet bez CMR (klient z Polski): numer trzyma zapis kursu.
+    r = query_one("SELECT faktura_nr FROM loading_orders WHERE loading_id=%s AND order_id=%s", (loading_id, order_id))
+    return (r or {}).get("faktura_nr") or ""
 
 
 def stan(loading_id: str, order_id: str) -> Dict[str, Any]:
@@ -105,6 +107,7 @@ def zmien(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[Dict[s
         wz = _wz(order_id, ceny_wz, operator)
         hdi = _hdi(order_id, loading_id)
         cmr = _cmr(order_id, loading_id)
+        execute("UPDATE loading_orders SET faktura_nr='' WHERE loading_id=%s AND order_id=%s", (loading_id, order_id))
         if not any(szt.values()):
             _usun_stare(loading_id, order_id)                   # nowej faktury nie będzie, więc nic starej nie zastąpi
         kg_fv = round(sum(szt[l["id"]] * float(l["kg_per_unit"] or 0) for l in linie), 3)
@@ -175,7 +178,7 @@ def _cmr(order_id: str, loading_id: str) -> List[Dict[str, Any]]:
                  attachments={**(p.get("attachments") or {}), "hdi_number": nowy["attachments"]["hdi_number"], "invoice_no": ""})
         execute("UPDATE cmr_documents SET payload=%s::jsonb, status='wystawiony' WHERE id=%s", (json.dumps(p), c["id"]))
         wynik.append({"id": c["id"], "number": c["number"], "scope": c["scope"], "kg": p["gross_kg"]})
-    if ma_fv and not any(c["scope"] == cmr_service.ZAKRES_FV for c in listy):
+    if ma_fv and listy and not any(c["scope"] == cmr_service.ZAKRES_FV for c in listy):
         wzor = next((c for c in listy if c["scope"] == cmr_service.ZAKRES_CALOSC), {})
         p = _json(wzor.get("payload")) or {}
         c = cmr_service.generate_cmr(order_id, {"carrier_id": wzor.get("carrier_id"), "plate": (p.get("carrier") or {}).get("plate") or "",
@@ -239,6 +242,7 @@ def wpisz_numer(loading_id: str, order_id: str, numer: str) -> Dict[str, Any]:
         p = _json(c["payload"])
         p["attachments"] = {**(p.get("attachments") or {}), "invoice_no": numer}
         execute("UPDATE cmr_documents SET payload=%s::jsonb WHERE id=%s", (json.dumps(p), c["id"]))
+    execute("UPDATE loading_orders SET faktura_nr=%s WHERE loading_id=%s AND order_id=%s", (numer, loading_id, order_id))
     _usun_stare(loading_id, order_id, numer)
     zapisz_fv_z_kursu(loading_id, [{"order_id": order_id, "invoice_no": numer, "kg": kg}])
     return {"invoice_no": numer, "kg": kg}

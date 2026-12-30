@@ -48,6 +48,10 @@ export interface PozycjaKursu {
   kg_fv_podzial?: number | null
   /** Numer faktury wpisany w dokumentach wystawionych przed załadunkiem. */
   faktura_nr?: string
+  /** Klient z Polski: zapytać, czy wystawić CMR; wartość to podpowiedź. Brak = CMR bez pytania. */
+  cmr_pytanie?: 'nie' | 'tak' | null
+  /** HDI do faktury ma już numer z dokumentów sprzed załadunku. */
+  hdi_fv?: boolean
   /** Druk „WZ na PALETY” — palety zwrotne, które wyjechały tym kursem do klienta. */
   palety?: DrukPalet[]
   /** Kartony z ujętymi sztukami: jeszcze niepełne albo rozstrzygnięte na załadunku. */
@@ -86,9 +90,13 @@ export interface Decyzja { kgFv: string; kgWz: string; fakturaNr: string; hdiFv:
   szt?: Record<string, number>
   /** Ceny na WZ zmienione w oknie (tekst z pola); reszta z cennika klienta. */
   cenyWz?: Record<string, string>
-  walutaWz?: WalutaWz }
-/** HDI do faktury domyślnie WŁĄCZONE — biuro drukuje zawsze dwa HDI (29.09.2026). */
-export const PUSTA_DECYZJA: Decyzja = { kgFv: '', kgWz: '', fakturaNr: '', hdiFv: true }
+  walutaWz?: WalutaWz
+  /** Odpowiedź na pytanie o CMR (klienci z Polski); brak = podpowiedź z serwera. */
+  cmr?: boolean }
+/** HDI do faktury domyślnie WYŁĄCZONE (właściciel 30.12.2026; wcześniej biuro drukowało zawsze dwa). */
+export const PUSTA_DECYZJA: Decyzja = { kgFv: '', kgWz: '', fakturaNr: '', hdiFv: false }
+/** Czy odbiorca dostaje CMR: decyzja biura, a bez niej podpowiedź (polski NIP = bez CMR). */
+export const zCmr = (p: Pick<PozycjaKursu, 'cmr_pytanie'>, d: Decyzja) => (p.cmr_pytanie ? d.cmr ?? p.cmr_pytanie !== 'nie' : true)
 
 export interface Transport { carrier_id: string; plate: string; invoice_no: string; instructions: string }
 
@@ -193,7 +201,7 @@ export const uklad = (p: PozycjaKursu, d: Decyzja): Uklad => {
  * dlaczego jeszcze nie można. Na fakturę od 0 (całość na WZ) do tego, co wyjechało.
  */
 export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, Decyzja>):
-  { orders: Array<{ order_id: string; cel_kg: number; invoice_no: string; hdi_fv: boolean; szt_fv?: Record<string, number> }> } | { blad: string } {
+  { orders: Array<{ order_id: string; cel_kg: number; invoice_no: string; hdi_fv: boolean; cmr?: false; szt_fv?: Record<string, number> }> } | { blad: string } {
   const czekajace = doWystawienia(k)
   if (!czekajace.length) return { blad: 'W tym kursie nic nie czeka na wystawienie.' }
   const orders = []
@@ -216,7 +224,7 @@ export function zamowieniaDoWystawienia(k: Kurs | null, decyzje: Record<string, 
       ? { waluta: walutaNaWz(p, d), ceny: Object.fromEntries(naWz.flatMap(g => { const c = cenaNaWz(p, d, g.rodzaj); return c == null ? [] : [[g.rodzaj, c]] })) } : undefined
     // Całość na WZ: dokumentów do faktury nie ma, więc HDI do faktury też nie.
     const zero = kg <= 1e-6
-    orders.push({ order_id: p.order_id, cel_kg: zero ? 0 : Math.round(kg * 1000) / 1000, invoice_no: zero ? '' : d.fakturaNr.trim(), hdi_fv: zero ? false : d.hdiFv, ...(d.szt && dzieliPozycje(p, d) ? { szt_fv: d.szt } : {}), ...(ceny_wz ? { ceny_wz } : {}) })
+    orders.push({ order_id: p.order_id, cel_kg: zero ? 0 : Math.round(kg * 1000) / 1000, invoice_no: zero ? '' : d.fakturaNr.trim(), hdi_fv: zero ? false : d.hdiFv, ...(zCmr(p, d) ? {} : { cmr: false as const }), ...(d.szt && dzieliPozycje(p, d) ? { szt_fv: d.szt } : {}), ...(ceny_wz ? { ceny_wz } : {}) })
   }
   return { orders }
 }
@@ -231,16 +239,24 @@ export interface PapierKursu { key: string; etykieta: string; numer: string; url
 export const nazwaPliku = (klient: string | null | undefined, dokument: string, numer: string) =>
   `${`${klient ?? ''} ${dokument} ${(numer.startsWith(`${dokument}/`) ? numer.slice(dokument.length + 1) : numer).replace(/\//g, '-')}`.replace(/[\\/:*?"<>|\s]+/g, ' ').trim()}.pdf`
 
-/** Dokumenty jednego odbiorcy do pobrania (PDF z serwera, ten sam wzór co stary MES). */
+/**
+ * Kolejność druku (właściciel 30.12.2026): faktura, HDI, HDI do faktury, CMR, CMR na drogę,
+ * saldo pojemników, a WM na końcu, bo drukuje się rzadko. WZ klienta idzie zaraz po fakturze.
+ */
+const KOLEJNOSC = ['Faktura', 'WZ', 'HDI', 'HDI usługa', 'HDI do faktury', 'CMR do faktury', 'CMR na drogę', 'WZ na palety', 'Zestawienie należności', 'WM (wewnętrzny)']
+const wKolejnosci = <T extends PapierKursu>(l: T[]) => [...l].sort((a, b) => KOLEJNOSC.indexOf(a.etykieta) - KOLEJNOSC.indexOf(b.etykieta))
+/** Zestawienie należności wchodzi przed WM. */
+export const zSaldem = (l: PapierKursu[], saldo: PapierKursu | null | undefined) => (saldo ? wKolejnosci([...l, saldo]) : l)
+/** Dokumenty jednego odbiorcy do pobrania (PDF z serwera, ten sam wzór co stary MES), w kolejności druku. */
 export function papieryPozycji(p: ZrodloPapierow): PapierKursu[] {
   const plik = (dokument: string, nr: string) => nazwaPliku(p.client_name, dokument, nr)
-  return [
+  return wKolejnosci<PapierKursu>([
     ...p.wz.map(d => ({ data: d.date, key: `wz-${d.id}`, etykieta: d.doc_series === 'WM' ? 'WM (wewnętrzny)' : 'WZ', numer: d.number, url: wzApi.pdfUrl(d.id), plik: plik(d.doc_series === 'WM' ? 'WM' : 'WZ', d.number), ...(d.doc_series !== 'WM' && d.valued !== undefined && !d.status?.startsWith('anul') ? { bezCen: !d.valued } : {}) })),
     ...p.hdi.map(d => ({ data: d.date, key: `hdi-${d.id}`, etykieta: d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', numer: d.number, url: hdiApi.pdfUrl(d.id), plik: plik(d.scope === 'fv' ? 'HDI do faktury' : d.scope === 'usluga' ? 'HDI usługa' : 'HDI', d.number) })),
     ...p.cmr.map(d => ({ data: d.date, key: `cmr-${d.id}`, etykieta: d.scope === 'fv' ? 'CMR do faktury' : 'CMR na drogę', numer: d.number, url: cmrApi.pdfUrl(d.id), plik: plik(d.scope === 'fv' ? 'CMR do faktury' : 'CMR', d.number) })),
     ...[...(p.faktura ? [p.faktura] : []), ...(p.faktury ?? [])].map((f: Pick<DokKursu, 'id' | 'number' | 'date'>) => ({ data: f.date ?? null, key: `fv-${f.id}`, etykieta: 'Faktura', numer: f.number, url: fakturySubiektApi.pdfUrl(f.id), plik: plik('FAKTURA', f.number), kopie: 2 })),
     ...(p.palety ?? []).map(d => ({ data: d.date, key: `palety-${d.id}`, etykieta: 'WZ na palety', numer: d.number, url: containersApi.pdfUrl(d.id), plik: plik('PALETY', d.number) })),
-  ]
+  ])
 }
 
 /**
@@ -254,8 +270,8 @@ export function papieryKursu(kurs: Pick<Kurs, 'pozycje'> | null | undefined, dzi
   const byly = new Set<string>()
   for (const p of kurs?.pozycje ?? []) {
     const saldo = saldoPozycji(p, dzis)
-    const dodatki = saldo && (tryb === 'zaznaczanie' || saldo.doWszystkich) ? [saldo] : []
-    for (const papier of [...papieryPozycji(p), ...dodatki]) {
+    const dodatek = saldo && (tryb === 'zaznaczanie' || saldo.doWszystkich) ? saldo : null
+    for (const papier of zSaldem(papieryPozycji(p), dodatek)) {
       if (byly.has(papier.key)) continue
       byly.add(papier.key)
       out.push(papier)
@@ -334,7 +350,7 @@ export async function drukujZaznaczone(papiery: PapierKursu[], nazwa: string, on
 
 /** Decyzja startowa: zapisany w biurze podział (kg na FV), inaczej całość na fakturę. */
 export function startowaDecyzja(p: PozycjaKursu): Decyzja {
-  const pusta = { ...PUSTA_DECYZJA, fakturaNr: p.faktura_nr ?? '' }
+  const pusta = { ...PUSTA_DECYZJA, fakturaNr: p.faktura_nr ?? '', hdiFv: !!p.hdi_fv }
   if (p.kg_fv_podzial == null || tylkoUsluga(p)) return pusta
   if (p.linie?.length && p.linie.every(l => l.qty_invoice != null)) return zeSztuk(p, pusta, Object.fromEntries(p.linie.map(l => [l.id, l.qty_invoice!])))
   return wpiszKg(p, pusta, 'fv', doPola(Math.min(p.kg_fv_podzial, kgSprzedazy(p))))

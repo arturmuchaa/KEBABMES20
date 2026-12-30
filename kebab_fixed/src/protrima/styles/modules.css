@@ -2146,3 +2146,10 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .zpd-po .row-wrap > .field { width: 170px; }
 .pal-wsp { display: flex; flex-direction: column; gap: 1px; margin: 4px 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .tbl.wsp-tbl td { height: auto; padding-top: 7px; padding-bottom: 7px; }
+
+/* Pytania przed wystawieniem dokumentów (30.12.2026): CMR dla klientów z Polski, przewoźnik, numer auta. */
+.pyt { display: grid; gap: 8px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.pyt.uwaga { border-color: var(--warn); }
+.pyt > .muted { font-size: var(--fs-sm); }
+.pyt-w { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pyt-w > span { font-weight: 600; min-width: 0; }

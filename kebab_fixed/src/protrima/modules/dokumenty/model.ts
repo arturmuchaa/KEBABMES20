@@ -4,6 +4,9 @@
  * liczymy na kliencie — filtr i sort odpowiadają od razu.
  */
 export type Rodzaj = 'wz' | 'cmr' | 'hdi' | 'palety'
+/** Zakładki modułu: WM i WZ osobno (właściciel 30.12.2026), choć to jeden rodzaj w API. */
+export type Zakladka = Rodzaj | 'wm'
+export const zakladkaDok = (d: Pick<Dok, 'rodzaj' | 'seria'>): Zakladka => (d.seria === 'WM' ? 'wm' : d.rodzaj)
 type Wiersz = Record<string, unknown>
 import type { DrukPalet } from '@/lib/api'
 
@@ -96,9 +99,8 @@ export interface Filtr {
   do?: string
   klient: string
   stan: 'aktywne' | 'anulowane' | 'wszystkie'
-  seria: 'wszystkie' | 'WZ' | 'WM'
 }
-export const FILTR_DOMYSLNY: Filtr = { szukaj: '', okres: 'miesiac', klient: '', stan: 'aktywne', seria: 'wszystkie' }
+export const FILTR_DOMYSLNY: Filtr = { szukaj: '', okres: 'miesiac', klient: '', stan: 'aktywne' }
 
 export const normKlient = (k: string) => k.toLowerCase().replace(/\s+/g, ' ').trim()
 const dodajDni = (d: string, n: number) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
@@ -124,7 +126,6 @@ export function filtruj(dok: Dok[], f: Filtr, dzis: string): Dok[] {
     if (f.stan === 'aktywne' && d.stan !== 'aktywny') return false
     if (f.stan === 'anulowane' && d.stan !== 'anulowany') return false
     if (zakres && (!d.data || d.data < zakres[0] || d.data > zakres[1])) return false
-    if (d.rodzaj === 'wz' && f.seria !== 'wszystkie' && d.seria !== f.seria) return false
     if (kl && normKlient(d.klient) !== kl) return false
     if (q && !`${d.numer} ${d.klient} ${d.orderNo ?? ''}`.toLowerCase().includes(q)) return false
     return true
@@ -132,9 +133,9 @@ export function filtruj(dok: Dok[], f: Filtr, dzis: string): Dok[] {
 }
 
 export type Kolumna = 'numer' | 'data' | 'klient' | 'zamowienie' | 'wartosc' | 'stan'
-/** Klucz numeru „WZ/7/11/26” → rok, miesiąc, kolejny (porządek wystawiania). */
+/** Klucz numeru „WZ/7/11/26” → rok, miesiąc, kolejny; „7/11/26/1” (CMR na drogę) stoi przy swoim „7/11/26”. */
 const kluczNumeru = (n: string) => {
-  const m = n.match(/(\d+)\/(\d{1,2})\/(\d{2,4})\s*$/)
+  const m = n.match(/(\d+)\/(\d{1,2})\/(\d{2,4})(?:\/1)?\s*$/)
   if (!m) return [0, 0, 0, n] as const
   const rok = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3])
   return [rok, Number(m[2]), Number(m[1]), n] as const
