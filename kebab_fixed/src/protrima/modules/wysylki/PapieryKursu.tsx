@@ -144,7 +144,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                 const papiery = papieryPozycji(p)
                 const saldo = saldoPozycji(p, dzisIso())
                 // Ptaszek „z saldem” stoi przy WZ klienta, nie przy WM na końcu.
-                const ostatniaWz = papiery.filter(d => d.etykieta === 'WZ').at(-1)?.key
+                const ostatniaWz = papiery.filter(d => d.etykieta === 'WZ').pop()?.key
                 const fv = zmiany[p.order_id]?.czeka ? undefined : faktury.lista.find(f => f.status === 'wystawiona' && (p.faktura ? f.id === p.faktura.id : f.orderId === p.order_id))
                 return (
                   <tr key={p.order_id} className={`row${i % 2 ? ' zebra' : ''}`}>
