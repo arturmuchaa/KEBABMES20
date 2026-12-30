@@ -1101,8 +1101,10 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
         "SELECT order_id FROM loading_orders WHERE loading_id=%s", (loading_id,))}
 
     # Numer wpisany w oknie jest numerem auta tego kursu, a nie tylko polem 16 CMR (SOFMON/MEPA 30.12.2026).
+    # Powtórne wystawienie gotowego kursu nie zmienia papierów — od poprawki jest `ustaw_numer_auta`.
+    czeka = query_one("SELECT 1 AS x FROM loading_orders WHERE loading_id=%s AND wz_status='do_wystawienia' LIMIT 1", (loading_id,))
     wpisany = str((forma_cmr or {}).get("plate") or "").strip().upper()
-    if wpisany:
+    if wpisany and czeka:
         execute("UPDATE loadings SET plate=%s WHERE id=%s AND plate<>%s", (wpisany, loading_id, wpisany))
     wyniki: List[Dict[str, Any]] = []
     faktury: List[Dict[str, Any]] = []
@@ -1118,7 +1120,8 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
             wyniki.append(_wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv, operator))
             faktury.append(_faktura_do_rozrachunkow(oid, d, forma_cmr))
 
-    _numer_na_papierach(loading_id)
+    if czeka:
+        _numer_na_papierach(loading_id)
     _dopisz_fv_do_rozrachunkow(loading_id, faktury)
     logger.info("loading.documents.issued", extra={
         "loading_id": loading_id, "orders": len(wyniki)})
