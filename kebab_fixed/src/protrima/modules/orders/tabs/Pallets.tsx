@@ -113,16 +113,16 @@ function PaletyZamowienia({ order }: { order: Order }) {
   const wspolny = (p: Pallet) => (p.wspolny?.length ?? 0) > 1
   const przedAutem = (p: Pallet) => p.status !== 'loaded' && p.status !== 'shipped'
   const akcjePalety = (p: Pallet): Akcja[] => closed ? [] : [
-    { id: 'doloz-klienta', label: 'Dołóż innego klienta…', icon: <UserPlus size={14} />, disabled: busy, ukryta: !przedAutem(p) || palletQty(p) === 0,
-      tip: 'Wspólny karton: jeden numer i jedna kartka, a zamówienia i dokumenty każdego klienta osobne', run: () => setDlg({ t: 'doloz', p }) },
-    { id: 'rozdziel', label: 'Rozdziel karton…', icon: <Split size={14} />, disabled: busy, ukryta: !przedAutem(p) || !wspolny(p),
-      tip: 'Każdy klient znowu dostaje osobny karton', run: () => setDlg({ t: 'rozdziel', p }) },
     { id: 'ujmij', label: 'Ujmij sztuki…', icon: <PackageMinus size={14} />, disabled: busy,
       ukryta: wspolny(p) || !((p.status === 'packed' || p.status === 'cold') && palletQty(p) > 1),
       tip: 'Wyjmij część sztuk ze spakowanego kartonu dla innego zamówienia — karton zostaje, nowy nie powstaje', run: () => setDlg({ t: 'ujmij', p }) },
     { id: 'przenies-sztuki', label: 'Przenieś sztuki…', icon: <ArrowRightLeft size={14} />, disabled: busy,
       ukryta: wspolny(p) || !((p.status === 'created' || p.status === 'packed' || p.status === 'cold') && palletQty(p) > 0),
       tip: 'Daj sztuki z tego kartonu innemu zamówieniu — także innego klienta', run: () => setDlg({ t: 'przenies', p }) },
+    { id: 'doloz-klienta', label: 'Dołóż innego klienta…', icon: <UserPlus size={14} />, disabled: busy, ukryta: !przedAutem(p) || palletQty(p) === 0,
+      tip: 'Wspólny karton: jeden numer i jedna kartka, a zamówienia i dokumenty każdego klienta osobne', run: () => setDlg({ t: 'doloz', p }) },
+    { id: 'rozdziel', label: 'Rozdziel karton…', icon: <Split size={14} />, disabled: busy, ukryta: !przedAutem(p) || !wspolny(p),
+      tip: 'Każdy klient znowu dostaje osobny karton', run: () => setDlg({ t: 'rozdziel', p }) },
     { id: 'mroznia', label: 'Wyjedź z mroźni…', icon: <LogOut size={14} />, disabled: busy, ukryta: p.status !== 'cold',
       tip: 'Karton wraca z mroźni do pakowania — do poprawek, jak „Wyjedź z mroźni” na HMI', run: () => setDlg({ t: 'mroznia', p }) },
     { id: 'edit', label: 'Zmień zawartość', icon: <Pencil size={14} />, disabled: busy, ukryta: p.status !== 'created', run: () => setDlg({ t: 'edit', p }) },

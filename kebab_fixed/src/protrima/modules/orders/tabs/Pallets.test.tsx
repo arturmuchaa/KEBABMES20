@@ -282,7 +282,7 @@ describe('zakładka Palety — odświeżenie po wydruku', () => {
     fireEvent.click(screen.getByLabelText(/Paleta 3, karton 000650/))
     const grupa = screen.getByRole('group', { name: 'Działania na palecie 3' })
     const b = within(grupa).getAllByRole('button')
-    expect(b.map(x => x.textContent)).toEqual(['Przenieś sztuki…', 'Zmień zawartość', 'Usuń paletę'])
+    expect(b.map(x => x.textContent)).toEqual(['Przenieś sztuki…', 'Dołóż innego klienta…', 'Zmień zawartość', 'Usuń paletę'])
     expect(b[2].className).toContain('danger')
     expect(b[2].closest('.akcje-rzeczy-danger')).toBeTruthy()
   })
