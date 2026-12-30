@@ -129,6 +129,11 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj, o
             : location === null ? 'brak przypisanego miejsca' : 'brak danych lokalizacji'}</strong>
           <button type="button" onClick={() => setMapa(true)} className="min-h-12 rounded-lg border px-4 font-bold">Mapa / zmień miejsce</button>
         </section> : null}
+        {(karton.wspolny?.length ?? 0) > 1 ? <section aria-label="Wspólny karton" className="shrink-0 rounded-xl border px-5 py-3" style={{ background: 'var(--panel)', borderColor: 'var(--line)' }}>
+          <strong className="text-lg">Wspólny karton: jedno ważenie, jedno miejsce, jeden skan</strong>
+          {karton.wspolny!.map(c => <div key={c.palletId} className="flex flex-wrap items-baseline justify-between gap-x-4 border-t py-1.5 text-[19px]" style={{ borderColor: 'var(--line)' }}>
+            <b className="break-words">{c.clientName}</b><span>{c.lines.map(l => `${l.qty} × ${kgPl(l.kgPerUnit)} kg ${l.recipeName}`).join(', ')}</span></div>)}
+        </section> : null}
         {/* ── Ważenie — pierwsze pytanie przy kartonie ──────────────────── */}
         {uj.sa ? <BrakiKartonu ujecia={karton.ujecia!} qty={karton.qty ?? 0} netKg={karton.netKg ?? 0} nowaKartka={karton.nowaKartka} />
         : <section data-testid="wazenie-kartonu" className="flex shrink-0 items-center gap-5 rounded-2xl px-5 py-4"

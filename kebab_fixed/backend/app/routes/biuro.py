@@ -12,6 +12,7 @@ from app.auth.audit import _subject_label
 from app.services import biuro_zamowienia_service as svc
 from app.services import statusy_dnia_service as statusy
 from app.services import ujecie_kartonu_service as ujecie
+from app.services import wspolny_karton_service as wspolny
 from app.services import wyrob_przeniesienie_service as wyrob
 
 router = APIRouter(prefix="/api/biuro", tags=["biuro"])
@@ -71,6 +72,13 @@ class PrzypiszZMagazynu(BaseModel):
 class Przeniesienie(BaseModel):
     target_order_id: str
     zrodlo: str
+    items: List[PozycjaPrzeniesienia]
+
+
+class WspolnyKarton(BaseModel):
+    target_order_id: str
+    sposob: str                 # z_kartonu | dokladam
+    zrodlo: str = "zmniejsz"
     items: List[PozycjaPrzeniesienia]
 
 
@@ -140,6 +148,18 @@ def cele_przeniesienia(pallet_id: str):
 def przenies(pallet_id: str, body: Przeniesienie, request: Request):
     return svc.przenies_sztuki(pallet_id, body.target_order_id,
                                [i.model_dump() for i in body.items], body.zrodlo, _operator(request))
+
+
+@router.post("/palety/{pallet_id}/wspolny")
+def wspolny_dolacz(pallet_id: str, body: WspolnyKarton, request: Request):
+    """Sztuki innego klienta w tym samym kartonie — jeden numer i jedna kartka, dokumenty osobne."""
+    return wspolny.dolacz(pallet_id, body.target_order_id, [i.model_dump() for i in body.items],
+                          body.sposob, body.zrodlo, _operator(request))
+
+
+@router.post("/palety/{pallet_id}/wspolny/rozdziel")
+def wspolny_rozdziel(pallet_id: str, request: Request):
+    return wspolny.rozdziel(pallet_id, _operator(request))
 
 
 @router.get("/palety/{pallet_id}/ujecie")

@@ -186,3 +186,15 @@ describe('Kartki palet — okno', () => {
       .toMatchObject({ rodzaj: 'kartki-palet', orderId: 'o1', palletIds: ['p1', 'p2'] }))
   })
 })
+
+describe('Kartki palet — wspólny karton', () => {
+  const cz = (palletId: string, orderId: string, clientId: string, clientName: string, palletNo: number, qty: number) => ({ palletId, orderId, orderNo: `${clientName}/1`, clientId, clientName, palletNo, cartonNo: '000701', status: 'created', vehicleId: null, qty, kg: qty * 50,
+    lines: [{ qty, kgPerUnit: 50, recipeId: 'r-beyaz', recipeName: 'BEYAZ AFIYET', productTypeId: '', productTypeName: 'KEBAB UDO', packagingName: 'METAL 65CM' }] })
+  it('jedna kartka: każdy klient ze swoimi sztukami, waga razem, kod najstarszej części — z obu zamówień ten sam', () => {
+    const czesci = [cz('px', 'o9', 'c-beta', 'BETA', 4, 5), cz('p1', 'o1', 'c-polat', 'POLAT GMBH', 1, 15)]
+    const o = { ...order, pallets: order.pallets.map(p => (p.no === 1 ? { ...p, wspolny: czesci } : p)) }
+    const k = zbudujKartki(o, [1], nazwy.klient, nazwy.receptura)[0]
+    expect(k).toMatchObject({ cornerNo: '000701', qr: 'PAL|o9|4\r', totalKg: 1000, orderNo: 'BETA/1 + POLAT GMBH/1',
+      czesci: [{ klient: 'BETA', linie: ['5 X 50KG BEYAZ'], kg: 250 }, { klient: 'POLAT', linie: ['15 X 50KG BEYAZ'], kg: 750 }] })
+  })
+})

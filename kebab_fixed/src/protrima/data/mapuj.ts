@@ -71,6 +71,7 @@ export function mapujPalete(p: OrderPallet): Pallet {
     coldAt: godzina(p.coldStorageAt),
     ujecia: p.ujecia,
     nowaKartka: p.nowaKartka,
+    wspolny: p.wspolny,
     loadedAt: godzina(p.loadedAt),
     printedAt: godzina(p.lastPrintAt),
     printedBy: p.lastPrintBy ?? undefined,

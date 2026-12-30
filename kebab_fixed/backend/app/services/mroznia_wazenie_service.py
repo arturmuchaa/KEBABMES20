@@ -17,12 +17,13 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
 
-from app.db import execute, query_all, query_one
+from app.db import cx_execute, execute, query_all, query_one, transaction
 from app.logging_config import get_logger
 from app.services import pallets_service, settings_service
 from app.services.mroznia_lokalizacje_service import location
 from app.services.ujecie_kartonu_service import nowe_kartki, otwarte
 from app.utils.ids import cuid, format_carton_no
+from app.services.wspolny_karton_service import grupy, nazwy, scal_linie
 from app.utils.wazenie_mrozni import werdykt
 
 logger = get_logger(__name__)
@@ -186,6 +187,32 @@ def ostatnie_wazenie(container_id: str) -> Optional[Dict[str, Any]]:
         "ORDER BY weighed_at DESC LIMIT 1", (container_id,)))
 
 
+def _czesc(pallet_id: str, status: str) -> Dict[str, Any]:
+    """Zawartość jednej palety zamówienia: ze sztuk, a gdy ich nie skanowano — z rozpisu."""
+    lines, scannerless = _sklad("pallet_id", pallet_id), False
+    if not lines and status in ('created', 'cold_storage'):
+        lines = _rozpis_bez_skanow('order', pallet_id)
+        scannerless = bool(lines)
+    # Pełność ze skanów i tryb bez skanera to dwie osobne informacje.
+    return {"lines": lines, "scannerless": scannerless,
+            "full": status in ("packed", "cold_storage") and bool(lines) and not scannerless,
+            "open": status == "packing" or (status == "created" and bool(lines) and not scannerless)}
+
+
+def _wspolny(info: Dict[str, Any], czesci: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Wspólny karton: jedno pudło, więc skład, waga i nazwy wszystkich klientów naraz."""
+    dane = [_czesc(c["palletId"], c["status"]) for c in czesci]
+    gotowe = all(d["full"] or d["scannerless"] for d in dane)
+    lines = scal_linie([l for d in dane for l in d["lines"]])
+    partie = scal_linie([b for c in czesci for b in _partie("pallet_id", c["palletId"])])
+    return {**info, "wspolny": czesci, "clientName": nazwy(czesci), "orderNo": nazwy(czesci, "orderNo"),
+            "lines": lines, "batches": partie,
+            "full": gotowe and not any(d["scannerless"] for d in dane),
+            "scannerless": gotowe and any(d["scannerless"] for d in dane),
+            "open": any(d["open"] for d in dane),
+            "netKg": round(sum(x["qty"] * x["kgPerUnit"] for x in lines), 3), "qty": sum(x["qty"] for x in lines)}
+
+
 def sprawdz(code: str) -> Dict[str, Any]:
     """Co to za karton i czy trzeba go ważyć.
 
@@ -264,25 +291,21 @@ def sprawdz(code: str) -> Dict[str, Any]:
     if not p:
         return {"result": "INVALID"}
     status = p.get("status") or "created"
-    lines = _sklad("pallet_id", p["id"])
-    scannerless = False
-    if not lines and status in ('created', 'cold_storage'):
-        lines = _rozpis_bez_skanow('order', p['id'])
-        scannerless = bool(lines)
+    czesc = _czesc(p["id"], status)
+    lines, scannerless = czesc["lines"], czesc["scannerless"]
     stan = {"loaded": "loaded", "shipped": "shipped", "cold_storage": "cold_storage",
             "packed": "full"}.get(status, "packing" if lines and not scannerless else "planned")
-    return {
+    info = {
         "result": "GONE" if stan in ("loaded", "shipped") else "OK", "status": stan,
         "kind": "order", "id": p["id"], "code": f"PAL|{order_id}|{pallet_no}",
         "cartonNo": format_carton_no(p["carton_no"]) if p.get("carton_no") else "",
         "clientName": p.get("client_name") or "", "orderNo": p.get("order_no") or "",
         "palletNo": int(pallet_no),
-        # Pełność ze skanów i tryb bez skanera to dwie osobne informacje.
-        "full": status in ("packed", "cold_storage") and bool(lines) and not scannerless,
+        "full": czesc["full"],
         "scannerless": scannerless,
         # Zaczęta skanem sztuk, niepełna — kiosk otwiera ją do pakowania.
         # Rozpisana bez sztuk może być ważona według deklarowanego składu.
-        "open": status == "packing" or (status == "created" and bool(lines) and not scannerless),
+        "open": czesc["open"],
         "inColdStorage": status == "cold_storage",
         "netKg": round(sum(x["qty"] * x["kgPerUnit"] for x in lines), 3),
         "qty": sum(x["qty"] for x in lines), "lines": lines,
@@ -291,7 +314,10 @@ def sprawdz(code: str) -> Dict[str, Any]:
         "location": location('order', p['id']) if stan == 'cold_storage' else None,
         "ujecia": otwarte([p["id"]]).get(p["id"], []),
         "nowaKartka": bool(nowe_kartki([p["id"]])),
+        "wspolny": [],
     }
+    czesci = grupy([p["id"]]).get(p["id"])
+    return _wspolny(info, czesci) if czesci else info
 
 
 def zwaz_i_wstaw(code: str, pallet_type_id: str, gross_kg: float, mode: str,
@@ -331,18 +357,21 @@ def zwaz_i_wstaw(code: str, pallet_type_id: str, gross_kg: float, mode: str,
         else:
             pallets_service.scan(info["code"], "cold_storage", operator=operator)
 
-    wid = cuid()
-    execute(
-        """INSERT INTO cold_storage_weighings
+    # Wspólny karton: ta sama waga przy części każdego klienta (jego papiery i reklamacje),
+    # a paleta zwrotna pod pudłem jest jedna — liczy się przy najstarszej części.
+    ids = [c["palletId"] for c in info.get("wspolny") or []] or [info["id"]]
+    with transaction() as conn:
+        for n, cid in enumerate(ids):
+            cx_execute(conn, """INSERT INTO cold_storage_weighings
              (id, container_kind, container_id, carton_no, client_name, order_no, lines, batches,
               pallet_type_id, pallet_type_name, tare_min_kg, tare_max_kg, margin_pct,
               gross_kg, net_kg, diff_kg, ok, weigh_mode, operator, pallet_returnable, pallet_asset_type)
            VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (wid, info["kind"], info["id"], info["cartonNo"], info["clientName"], info["orderNo"],
+            (cuid(), info["kind"], cid, info["cartonNo"], info["clientName"], info["orderNo"],
          json.dumps(info["lines"]), json.dumps(info["batches"]), paleta["id"], paleta["name"], paleta["tareMinKg"],
          paleta["tareMaxKg"], paleta["marginPct"], w["grossKg"], w["netKg"], w["diffKg"],
-         w["ok"], tryb, operator or "", bool(paleta.get("returnable")), paleta.get("assetType") or ""),
-    )
+         w["ok"], tryb, operator or "", bool(paleta.get("returnable")) and n == 0,
+         (paleta.get("assetType") or "") if n == 0 else ""))
     if info.get("ujecia"):
         # Zważony ze stanem z rozpisu: nic już nie brakuje, nowa kartka wydrukowana.
         # Zmniejszony decyzją przy załadunku trzyma ślad, kto i gdzie — dla papierów biura.
@@ -367,7 +396,7 @@ def wyjedz_z_mrozni(code: str, operator: str = "") -> Dict[str, Any]:
     zostaje. Karton na aucie / wydany — odmowa (to robota załadunku).
     """
     from app.services.dispatches_service import _parse_stock_carton
-    from app.db import cx_execute, cx_query_one, transaction
+    from app.db import cx_execute, cx_query_all, cx_query_one, transaction
     info = sprawdz(code)
     if info["result"] == "GONE":
         return {"result": "GONE"}
@@ -383,15 +412,18 @@ def wyjedz_z_mrozni(code: str, operator: str = "") -> Dict[str, Any]:
                 return {"result": "GONE", **opis}
             cx_execute(conn, "UPDATE stock_cartons SET cold_storage_at=NULL WHERE id=%s", (info["id"],))
         else:
-            p = cx_query_one(conn, "SELECT id, status FROM order_pallets WHERE id=%s FOR UPDATE", (info["id"],))
-            if not p or p.get("status") != "cold_storage":
+            ids = [c["palletId"] for c in info.get("wspolny") or []] or [info["id"]]
+            wiersze = cx_query_all(conn, "SELECT id, status FROM order_pallets WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
+                                   (ids,))
+            if len(wiersze) != len(ids) or any(p.get("status") != "cold_storage" for p in wiersze):
                 return {"result": "GONE", **opis}
-            # Pełna (sztuki do końca) wraca jako spakowana, reszta jako rozpisana.
-            docelowy = "packed" if info["full"] and _paleta_pelna(info["id"]) else "created"
-            cx_execute(conn, "UPDATE order_pallets SET status=%s, cold_storage_at=NULL WHERE id=%s",
-                       (docelowy, info["id"]))
-            cx_execute(conn, "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
-                             "VALUES (%s,%s,'undo',%s,NULL)", (cuid(), info["id"], operator or ""))
+            for pid in ids:
+                # Pełna (sztuki do końca) wraca jako spakowana, reszta jako rozpisana.
+                docelowy = "packed" if info["full"] and _paleta_pelna(pid) else "created"
+                cx_execute(conn, "UPDATE order_pallets SET status=%s, cold_storage_at=NULL WHERE id=%s",
+                           (docelowy, pid))
+                cx_execute(conn, "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
+                                 "VALUES (%s,%s,'undo',%s,NULL)", (cuid(), pid, operator or ""))
     logger.info("magazyn.mroznia.wyjazd", extra={
         "container_id": info["id"], "carton_no": info["cartonNo"], "order_no": info.get("orderNo"),
         "pallet_no": info.get("palletNo"), "operator": operator or ""})

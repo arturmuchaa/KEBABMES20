@@ -2514,6 +2514,15 @@ export interface OrderPallet {
   ujecia?:        UjecieKartonu[]
   /** Karton zmniejszony po ostatnim wydruku kartki. */
   nowaKartka?:    boolean
+  /** Wspólny karton: części wszystkich klientów (z tą paletą), najstarsza pierwsza. Zwykły karton — []. */
+  wspolny?:       CzescKartonu[]
+}
+
+/** Część jednego klienta we wspólnym kartonie (30.12.2026): jedno pudło i kartka, zamówienia osobne. */
+export interface CzescKartonu {
+  palletId: string; orderId: string; orderNo: string; clientId: string; clientName: string
+  palletNo: number; cartonNo: string; status: string; vehicleId: string | null; qty: number; kg: number
+  lines: Array<{ qty: number; kgPerUnit: number; recipeId: string; recipeName: string; productTypeId: string; productTypeName: string; packagingName: string }>
 }
 
 export interface PalletWeighing { grossKg: number; netKg: number; diffKg: number | null; ok: boolean; palletType: string; operator: string; at: string | null }
@@ -2556,6 +2565,7 @@ function mapPallet(raw: any): OrderPallet {
     weighing:        raw.wazenie !== undefined ? mapWeighing(raw.wazenie) : (raw.weighing ?? null),
     ujecia:          raw.ujecia ?? [],
     nowaKartka:      !!(raw.nowa_kartka ?? raw.nowaKartka),
+    wspolny:         raw.wspolny ?? [],
   }
 }
 
@@ -2943,6 +2953,7 @@ export interface VehicleStatePallet {
   items: Array<{ qty: number; kgPerUnit: number; recipeName?: string; productTypeName?: string; packagingName?: string }>
   /** Załadowana NA TO auto (paleta na innym samochodzie nie jest postępem). */
   onThisVehicle: boolean
+  wspolny?: CzescKartonu[]
   /** undefined = stary serwer bez danych; null = brak aktualnego ważenia. */
   weighing?: VehiclePalletWeighing | null
 }
@@ -3006,6 +3017,7 @@ export function mapVehicleState(raw: any): VehicleState {
           packagingName: it.packaging_name ?? '',
         })),
         onThisVehicle: Boolean(p.on_this_vehicle),
+        wspolny: p.wspolny ?? [],
         location: p.location,
         weighing: p.weighing === undefined ? undefined : p.weighing === null ? null : {
           id: p.weighing.id,
@@ -5220,6 +5232,8 @@ export interface OtwartyKarton {
   palletNo: number
   deliveryDate: string
   openedAt: string
+  /** Pozostali klienci wspólnego kartonu („BETA”); '' = zwykły karton. */
+  wspolnyZ?: string
   targetQty: number
   packedQty: number
   lines: KartonPozycja[]
@@ -5452,6 +5466,7 @@ export interface KartonDoWazenia {
   /** Biuro ujęło sztuki z tego kartonu — ostrzeżenie do ważenia. */
   ujecia?: UjecieKartonu[]
   nowaKartka?: boolean
+  wspolny?: CzescKartonu[]
 }
 
 export interface WazenieMrozni {
@@ -5614,6 +5629,7 @@ export interface KursOtwarty {
 export interface KartonDoWyjazdu {
   id: string; kind: 'order' | 'stock'; palletNo: number | null; cartonNo: string
   status: string; vehicleId: string | null; szt: number; kg: number
+  wspolny?: CzescKartonu[]
 }
 export interface PozycjaDoPrzeniesienia {
   lineId: string; recipeId: string; recipeName: string; productTypeId: string; productTypeName: string
@@ -5674,6 +5690,18 @@ export const biuroApi = {
         target_order_id: body.targetOrderId, zrodlo: body.zrodlo,
         items: body.items.map(i => ({ line_id: i.lineId, qty: i.qty, target_line_id: i.targetLineId, change_packaging: i.changePackaging })),
       }),
+  /** Wspólny karton (30.12.2026): `z_kartonu` — sztuki już leżą w pudle (pozycje kartonu);
+   *  `dokladam` — dochodzą nierozpisane sztuki pozycji drugiego zamówienia. */
+  dolozKlienta: (palletId: string, b: { targetOrderId: string; sposob: 'z_kartonu' | 'dokladam'; zrodlo?: 'zmniejsz' | 'dorob'; items: Array<{ lineId: string; qty: number; targetLineId?: string; changePackaging?: boolean }> }) =>
+    req<{ ok: boolean; cartonNo: string; wspolny: CzescKartonu[]; withdrawnFromColdStorage: boolean }>(
+      'POST', `/biuro/palety/${encodeURIComponent(palletId)}/wspolny`, {
+        target_order_id: b.targetOrderId, sposob: b.sposob, zrodlo: b.zrodlo ?? 'zmniejsz',
+        items: b.items.map(i => ({ line_id: i.lineId, qty: i.qty, target_line_id: i.targetLineId ?? '', change_packaging: !!i.changePackaging })),
+      }),
+  rozdzielKarton: (palletId: string) =>
+    req<{ ok: boolean; cartonNo: string; orderId: string; palletNo: number; withdrawnFromColdStorage: boolean
+      nowe: Array<{ palletId: string; palletNo: number; orderId: string; orderNo: string; clientName: string; cartonNo: string }> }>(
+      'POST', `/biuro/palety/${encodeURIComponent(palletId)}/wspolny/rozdziel`),
   /** Ujęcie sztuk ze spakowanego kartonu — karton zostaje, nowy nie powstaje (22.12.2026). */
   ujecieOpcje: (palletId: string) => req<UjecieOpcje>('GET', `/biuro/palety/${encodeURIComponent(palletId)}/ujecie`),
   ujmij: (palletId: string, b: { targetOrderId: string; tryb: 'dorob' | 'mniejszy'; items: Array<{ lineId: string; qty: number }> }) =>

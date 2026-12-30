@@ -91,7 +91,7 @@ export function WazenieKartonu({ karton, palety, onGotowe, onAnuluj, onPozniej, 
           <div className="text-[12px] font-extrabold uppercase tracking-[0.12em]" style={{ color: 'var(--mut)' }}>
             Wjedź kartonem na wagę · karton {karton.cartonNo}
           </div>
-          <div className="truncate text-[26px] font-extrabold">{karton.clientName || 'na magazyn'}</div>
+          <div className={`${karton.wspolny?.length ? 'break-words' : 'truncate'} text-[26px] font-extrabold leading-tight`}>{karton.clientName || 'na magazyn'}</div>
           {karton.scannerless ? <p className="text-sm font-bold text-amber-800">Bez skanów sztuk — porównanie z rozpisem. Zatwierdź tylko po sprawdzeniu fizycznej zawartości kartonu.</p> : null}
           <div className="hmi-v10-mono truncate text-[14px]" style={{ color: 'var(--mut)' }}>
             {karton.orderNo || 'MAGAZYN'} · {(karton.lines ?? []).map(opisPozycji).join(' · ')}

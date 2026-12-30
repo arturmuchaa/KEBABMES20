@@ -153,3 +153,7 @@
   transform: rotate(-24deg); pointer-events: none; letter-spacing: .05em; }
 .kp-papier + .kp-papier { margin-top: 16px; }
 @media print { .print-sheet .kp-doc h3, .print-sheet .kp-doc-h { break-after: avoid; } .print-sheet .kp-znak { color: rgba(200, 30, 30, .18) !important; } }
+/* Wspólny karton: klienci jeden pod drugim, rozdzieleni linią; sztuki mniejszym pismem niż nazwa. */
+.kp-czesc + .kp-czesc { margin-top: .22em; padding-top: .22em; border-top: 1.2mm solid #000; }
+.kp-czesc-l { font-size: .8em; }
+.kp-czesc-kg { font-size: .5em; margin-top: .1em; }

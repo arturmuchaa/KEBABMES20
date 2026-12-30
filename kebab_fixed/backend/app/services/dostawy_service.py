@@ -73,6 +73,8 @@ def podziel_na_dostawy_cx(conn, src: Dict[str, Any], pallet_ids: List[str], sztu
         nry = ", ".join(f"P{p['pallet_no']}" for p in ruch)
         raise HTTPException(409, f"Palety {nry} są na aucie albo wydane — najpierw cofnij ich skan")
     if not z_kursu:
+        from app.services.wspolny_karton_service import odmow_wspolny
+        odmow_wspolny(ids, conn)
         docs = _dokumenty(conn, src["id"])
         if docs:
             raise HTTPException(409, f"Zamówienie {src['order_no']} ma wystawione dokumenty "

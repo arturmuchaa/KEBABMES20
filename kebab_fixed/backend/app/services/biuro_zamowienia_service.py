@@ -117,13 +117,13 @@ def zaladunek_na_zywo() -> List[Dict[str, Any]]:
         return []
     zam = sorted({p["order_id"] for p in przyp})
     jednostki = query_all(
-        """SELECT p.order_id, p.status, p.loaded_vehicle_id, p.loaded_at,
+        """SELECT COALESCE(p.wspolny_id, p.id) AS pudlo, p.order_id, p.status, p.loaded_vehicle_id, p.loaded_at,
                   COALESCE((SELECT SUM(pi.qty * COALESCE(l.kg_per_unit, 0)) FROM order_pallet_items pi
                              JOIN client_order_lines l ON l.id = pi.order_line_id
                             WHERE pi.pallet_id = p.id), 0)::float AS kg
              FROM order_pallets p WHERE p.order_id = ANY(%(z)s)
            UNION ALL
-           SELECT sc.linked_order_id,
+           SELECT sc.id, sc.linked_order_id,
                   CASE WHEN sc.shipped_at IS NOT NULL THEN 'shipped'
                        WHEN sc.loaded_vehicle_id IS NOT NULL THEN 'loaded' ELSE 'stock' END,
                   sc.loaded_vehicle_id, sc.loaded_at,
@@ -141,7 +141,8 @@ def zaladunek_na_zywo() -> List[Dict[str, Any]]:
         a = auta.setdefault(vid, {
             "vehicleId": vid, "name": p["name"] or "", "plate": p["plate"] or "",
             "startedAt": None, "lastLoadedAt": None, "unitsLoaded": 0, "unitsToLoad": 0,
-            "kgLoaded": 0.0, "kgToLoad": 0.0, "orders": [], "_dzis": False})
+            "kgLoaded": 0.0, "kgToLoad": 0.0, "orders": [], "_dzis": False,
+            "_zal": set(), "_do": set()})
         a["_dzis"] = a["_dzis"] or bool(p["dzis"])
         js = po_zam.get(p["order_id"], [])
         tu = [j for j in js if j["status"] == "loaded" and j["loaded_vehicle_id"] == vid]
@@ -157,8 +158,9 @@ def zaladunek_na_zywo() -> List[Dict[str, Any]]:
         kg_tu = sum(j["kg"] for j in tu)
         kg_all = sum(j["kg"] for j in js)
         kg_wysl = sum(j["kg"] for j in wyslane) + sum(j["kg"] for j in inne)
-        a["unitsLoaded"] += len(tu)
-        a["unitsToLoad"] += len(js) - len(wyslane) - len(inne)
+        # Wspólny karton liczy się na aucie raz, choć stoi przy kilku zamówieniach.
+        a["_zal"] |= {j["pudlo"] for j in tu}
+        a["_do"] |= {j["pudlo"] for j in js if j not in wyslane and j not in inne}
         a["kgLoaded"] += kg_tu
         a["kgToLoad"] += kg_all - kg_wysl
         a["orders"].append({
@@ -173,6 +175,7 @@ def zaladunek_na_zywo() -> List[Dict[str, Any]]:
     wynik = []
     for a in auta.values():
         dzis = a.pop("_dzis")
+        a["unitsLoaded"], a["unitsToLoad"] = len(a.pop("_zal")), len(a.pop("_do"))
         if a["unitsLoaded"] == 0 and not dzis:
             continue
         a["kgLoaded"] = round(a["kgLoaded"], 1)
@@ -229,11 +232,13 @@ def kartony_do_wyjazdu(order_id: str) -> List[Dict[str, Any]]:
              FROM stock_cartons sc LEFT JOIN stock_carton_lines l ON l.carton_id = sc.id
             WHERE sc.linked_order_id = %s AND sc.shipped_at IS NULL
             GROUP BY sc.id ORDER BY sc.carton_no""", (order_id,))
-    out = [{"id": p["id"], "kind": "order", "palletNo": p["pallet_no"],
+    from app.services.wspolny_karton_service import grupy
+    wspolne = grupy([p["id"] for p in palety])
+    out = [{"id": p["id"], "kind": "order", "palletNo": p["pallet_no"], "wspolny": wspolne.get(p["id"], []),
             "cartonNo": format_carton_no(p.get("carton_no")), "status": p["status"],
             "vehicleId": p.get("loaded_vehicle_id"), "szt": p["szt"], "kg": p["kg"]}
            for p in palety if p["szt"] > 0]
-    out += [{"id": c["id"], "kind": "stock", "palletNo": None,
+    out += [{"id": c["id"], "kind": "stock", "palletNo": None, "wspolny": [],
              "cartonNo": format_carton_no(c.get("carton_no")),
              "status": "loaded" if c.get("loaded_vehicle_id") else
                        ("cold_storage" if c.get("cold_storage_at") else "packed"),
@@ -269,10 +274,13 @@ def wyjazd_z_biura(order_id: str, vehicle_id: str, container_ids: List[str],
         raise HTTPException(409, f"Kartony {', '.join(obce)} stoją już na innym aucie — "
                                  "zakończ tamten kurs albo zdejmij je z auta na HMI")
 
-    bylo_na_aucie = bool(query_one(
-        "SELECT 1 AS x FROM vehicle_loading_orders WHERE vehicle_id=%s AND order_id=%s",
-        (vehicle_id, order_id)))
-    auta.add_order(vehicle_id, order_id, operator)
+    # Wspólny karton wyjeżdża razem z zamówieniami wszystkich swoich klientów.
+    zamowienia = [order_id] + sorted({c["orderId"] for k in wybrane for c in k["wspolny"]} - {order_id})
+    byly = {r["order_id"] for r in query_all(
+        "SELECT order_id FROM vehicle_loading_orders WHERE vehicle_id=%s AND order_id = ANY(%s)",
+        (vehicle_id, zamowienia))}
+    for oid in zamowienia:
+        auta.add_order(vehicle_id, oid, operator)
     polozone: List[Dict[str, Any]] = []
     try:
         for c in wybrane:
@@ -280,13 +288,13 @@ def wyjazd_z_biura(order_id: str, vehicle_id: str, container_ids: List[str],
                 continue
             pallets_service.scan(_kod(order_id, c), "loaded", operator=operator, vehicle_id=vehicle_id)
             polozone.append(c)
-        wynik = finalize_loading(vehicle_id=vehicle_id, order_ids=[order_id], operator=operator,
+        wynik = finalize_loading(vehicle_id=vehicle_id, order_ids=zamowienia, operator=operator,
                                  partial_confirmation=partial_confirmation)
         # `finalize_loading` POMIJA zamówienie, gdy nie znalazł czego wydać (brak
         # wyrobu na stanie) i nie zgłasza błędu — kartony zostałyby na aucie.
         pominiete = [o for o in wynik.get("orders", []) if o.get("skipped")]
         if pominiete:
-            raise HTTPException(409, f"{zam['order_no']}: nie ma czego wydać ({pominiete[0]['skipped']}) — "
+            raise HTTPException(409, f"{pominiete[0].get('order_no') or zam['order_no']}: nie ma czego wydać ({pominiete[0]['skipped']}) — "
                                      "sprawdź wyrób gotowy na stanie (produkcja zatwierdzona?)")
     except Exception:
         for c in reversed(polozone):
@@ -295,11 +303,13 @@ def wyjazd_z_biura(order_id: str, vehicle_id: str, container_ids: List[str],
             except Exception:  # noqa: BLE001 — zostaje widoczne w „Kursy niezakończone"
                 logger.exception("biuro.wyjazd.cofniecie_nieudane",
                                  extra={"order_id": order_id, "container_id": c["id"]})
-        if not bylo_na_aucie:
+        for oid in zamowienia:
+            if oid in byly:
+                continue
             try:
-                auta.remove_order(vehicle_id, order_id, operator)
+                auta.remove_order(vehicle_id, oid, operator)
             except Exception:  # noqa: BLE001
-                logger.exception("biuro.wyjazd.zdjecie_zamowienia_nieudane", extra={"order_id": order_id})
+                logger.exception("biuro.wyjazd.zdjecie_zamowienia_nieudane", extra={"order_id": oid})
         raise
     logger.info("biuro.wyjazd", extra={"order_id": order_id, "vehicle_id": vehicle_id,
                                        "containers": [c["id"] for c in wybrane],
@@ -414,7 +424,7 @@ def przestempluj_wyrob_cx(conn, src_order_no: str, dst_order_no: str, line: Dict
 
 
 def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, Any]],
-                    zrodlo: str, operator: str = "") -> Dict[str, Any]:
+                    zrodlo: str, operator: str = "", wspolny: bool = False) -> Dict[str, Any]:
     """Przenieś sztuki z kartonu zamówienia do innego zamówienia.
 
     CAŁA zawartość kartonu (każda pozycja w pełnej ilości) = przenosi się TEN
@@ -435,8 +445,12 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
     Wyrób gotowy ostemplowany zamówieniem źródłowym dostaje stempel
     docelowego (bez nowej produkcji i bez ruchów magazynu), jak przy
     `przepnij_do_pilniejszego_cx`.
+
+    `wspolny` — sztuki zmieniają klienta, ale ZOSTAJĄ w tym samym pudle
+    (`wspolny_karton_service.dolacz`): ten sam numer, miejsce w mroźni i waga.
     """
     from app.services import rozpis_palet_limit
+    from app.services import wspolny_karton_service as wsp
     from app.services.order_pallet_move_service import przepnij_palete_cx
     from app.services.stock_carton_link_service import check_order_reservations_cx
     from app.utils.pallet_numbers import reserve_pallet_numbers_cx
@@ -479,6 +493,8 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
         nr = format_carton_no(paleta.get("carton_no"))
         if stan in ("loaded", "shipped") or paleta.get("loaded_vehicle_id"):
             raise HTTPException(409, f"Karton {nr} jest na aucie albo wydany — zdejmij go z auta przed przeniesieniem")
+        if not wspolny:
+            wsp.odmow_wspolny([pallet_id], conn)
         if cx_query_one(conn, "SELECT 1 AS x FROM carton_ujecia WHERE pallet_id=%s AND settled_at IS NULL LIMIT 1",
                         (pallet_id,)):
             raise HTTPException(409, f"Z kartonu {nr} ujęto sztuki i czeka on na dołożenie albo ważenie — "
@@ -491,8 +507,12 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
             ile_wg_linii[lid] = ile_wg_linii.get(lid, 0) + int(it["qty"])
         # Cały karton: każda pozycja kartonu w pełnej ilości → przechodzi ten sam karton.
         caly = ile_wg_linii == {lid: q for lid, q in na_palecie.items() if q > 0}
-        if not caly and cx_query_one(conn, "SELECT 1 AS x FROM finished_units WHERE pallet_id=%s LIMIT 1",
-                                     (pallet_id,)):
+        if wspolny and caly:
+            raise HTTPException(409, "To cała zawartość kartonu — użyj „Przenieś sztuki…”, wtedy karton przejdzie w całości")
+        sztuki_qr = cx_query_one(conn, "SELECT COUNT(*) AS n FROM finished_units WHERE pallet_id=%s", (pallet_id,))["n"]
+        if wspolny and sztuki_qr and int(sztuki_qr) != sum(na_palecie.values()):
+            raise HTTPException(409, f"Karton {nr} jest w trakcie pakowania — dopisz drugiego klienta po spakowaniu")
+        if not caly and not wspolny and sztuki_qr:
             raise HTTPException(409, f"Karton {nr} ma zeskanowane sztuki QR — przenieś je na pakowaniu w magazynie "
                                      "albo przenieś cały karton")
 
@@ -508,7 +528,7 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
         # Część sztuk zmienia zawartość kartonu: wyjazd z mroźni, ważenie nieważne.
         # Cały karton ma tę samą zawartość — zostaje w mroźni z ważnym ważeniem.
         wycofany = False
-        if not caly:
+        if not caly and not wspolny:
             if stan == "cold_storage" or paleta.get("cold_storage_at"):
                 wycofany = True
                 cx_execute(conn, "UPDATE order_pallets SET status='created', cold_storage_at=NULL WHERE id=%s",
@@ -521,6 +541,7 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
                              "WHERE container_id=%s AND invalid_at IS NULL", (pallet_id,))
 
         nowe_pozycje: List[tuple] = []
+        przeniesione: List[tuple] = []
         pozycja_max = max([int(l.get("position") or 0) for l in linie_dst.values()] or [-1])
         opis = []
         for it in pozycje:
@@ -605,8 +626,27 @@ def przenies_sztuki(pallet_id: str, target_order_id: str, items: List[Dict[str, 
 
             # Wyrób gotowy: stempel źródła → cel, od najstarszej produkcji, tylko nieruszony.
             przestempluj_wyrob_cx(conn, src["order_no"], dst["order_no"], l, ile)
+            przeniesione.append((l, ile))
 
-        if caly:
+        if wspolny:
+            # To samo pudło: część drugiego klienta dostaje ten sam numer, stan i wagę.
+            nowy_karton = paleta.get("carton_no")
+            nowy_id = next((c["palletId"] for c in wsp.grupy([pallet_id], conn).get(pallet_id, [])
+                            if c["orderId"] == target_order_id), None)
+            if not nowy_id:
+                nowy_id = wsp.nowa_czesc_cx(conn, paleta, target_order_id,
+                                            reserve_pallet_numbers_cx(conn, target_order_id, allocate=True),
+                                            stan, paleta.get("cold_storage_at"))
+            nowy_nr_palety = cx_query_one(conn, "SELECT pallet_no FROM order_pallets WHERE id=%s", (nowy_id,))["pallet_no"]
+            for cel, ile in nowe_pozycje:
+                wsp.dopisz_pozycje_cx(conn, nowy_id, cel, ile)
+            if sztuki_qr:
+                for l, ile in przeniesione:
+                    wsp.przepnij_sztuki_cx(conn, pallet_id, nowy_id, dst, l, ile)
+            wsp.spnij_cx(conn, pallet_id, nowy_id)
+            wsp.przepisz_wazenie_cx(conn, pallet_id, nowy_id)
+            nowe_pozycje = []
+        elif caly:
             # Ten sam karton w zamówieniu docelowym — numer i kartka zostają.
             nowy_id = pallet_id
             nowy_nr_palety = przepnij_palete_cx(conn, paleta, src, dst)

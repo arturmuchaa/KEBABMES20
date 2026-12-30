@@ -24,6 +24,6 @@ export function brakuje(k: OtwartyKarton): number {
 
 /** Zamówienie albo „na magazyn" — jedyna różnica między dwoma rodzajami kartonu. */
 export function dokadKarton(k: OtwartyKarton): string {
-  if (k.kind === 'order') return `${k.orderNo}${k.palletNo ? ` · P${k.palletNo}` : ''}`
+  if (k.kind === 'order') return `${k.orderNo}${k.palletNo ? ` · P${k.palletNo}` : ''}${k.wspolnyZ ? ` · wspólny z ${k.wspolnyZ}` : ''}`
   return k.orderNo ? `magazyn → ${k.orderNo}` : 'na magazyn'
 }

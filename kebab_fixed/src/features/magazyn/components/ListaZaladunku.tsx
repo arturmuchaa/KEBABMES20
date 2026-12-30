@@ -37,7 +37,8 @@ export function ListaZaladunku({ stan, koloroweZamowienia, ladowanie, online, sk
   const total = stan?.totals.totalPallets ?? 0
   const loaded = stan?.totals.loadedPallets ?? 0
   const komplet = total > 0 && loaded === total
-  const pallets = orders.flatMap(o => o.pallets)
+  // Wspólny karton jest na liście każdego swojego klienta, ale ważony i liczony raz.
+  const pallets = [...new Map(orders.flatMap(o => o.pallets).map(p => [p.wspolny?.[0]?.palletId ?? p.id, p])).values()]
   const zwazone = pallets.filter(p => p.weighing).length
   const niezgodne = pallets.filter(p => p.weighing?.ok === false).length
   const nieznane = pallets.filter(p => p.weighing === undefined).length

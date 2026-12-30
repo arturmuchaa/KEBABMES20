@@ -82,6 +82,11 @@ _DDL: list[str] = [
     "ALTER TABLE order_pallets ADD COLUMN IF NOT EXISTS cold_storage_at TIMESTAMPTZ",
     "ALTER TABLE order_pallets ADD COLUMN IF NOT EXISTS loaded_at TIMESTAMPTZ",
     "CREATE INDEX IF NOT EXISTS idx_order_pallets_status ON order_pallets(status)",
+    # Wspólny karton (30.12.2026): jedno pudło dla kilku zamówień — po wierszu na zamówienie,
+    # ten sam carton_no i wspolny_id. `wspolny_at` = kiedy zmienił się skład klientów (nowa kartka).
+    "ALTER TABLE order_pallets ADD COLUMN IF NOT EXISTS wspolny_id TEXT",
+    "ALTER TABLE order_pallets ADD COLUMN IF NOT EXISTS wspolny_at TIMESTAMPTZ",
+    "CREATE INDEX IF NOT EXISTS idx_order_pallets_wspolny ON order_pallets(wspolny_id) WHERE wspolny_id IS NOT NULL",
 
     """CREATE TABLE IF NOT EXISTS pallet_scans (
         id          TEXT PRIMARY KEY,

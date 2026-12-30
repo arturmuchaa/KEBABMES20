@@ -26,6 +26,7 @@ from fastapi import HTTPException
 from app.db import (cx_execute, cx_query_all, cx_query_one, query_all,
                     query_one, transaction)
 from app.logging_config import get_logger
+from app.services.wspolny_karton_service import grupy
 from app.services.clients_service import client_short_name_sql
 from app.utils.ids import cuid
 from app.utils.paleta_z_towarem import sql_paleta_z_towarem
@@ -311,9 +312,11 @@ def vehicle_state(vehicle_id: str) -> Dict[str, Any]:
                 "ok": w["ok"], "weighed_at": w["weighed_at"],
             } for w in wazenia
         }
+        wspolne = grupy([p["id"] for p in palety], conn)
+        glowne = {pid: czesci[0]["palletId"] for pid, czesci in wspolne.items()}
         positions = cx_query_all(conn,
             'SELECT * FROM cold_storage_positions WHERE pallet_id=ANY(%s) OR carton_id=ANY(%s)',
-            ([p['id'] for p in palety], [p['id'] for p in palety])) if palety else []
+            ([p['id'] for p in palety] + list(glowne.values()), [p['id'] for p in palety])) if palety else []
         locations = {('order' if r['pallet_id'] else 'stock', r['pallet_id'] or r['carton_id']):
                      {'slot': r['slot'], 'rotation': r['rotation'], 'revision': r['revision']} for r in positions}
 
@@ -329,7 +332,8 @@ def vehicle_state(vehicle_id: str) -> Dict[str, Any]:
         p["items"] = wg_palety.get(p["id"], [])
         kind = "stock" if p.get("scan_code", "").startswith("SCARTON|") else "order"
         p["weighing"] = wg_wazenia.get((kind, p["id"]))
-        p['location'] = locations.get((kind, p['id'])) if p.get('status') == 'cold_storage' else None
+        p["wspolny"] = wspolne.get(p["id"], [])
+        p['location'] = locations.get((kind, glowne.get(p['id'], p['id']))) if p.get('status') == 'cold_storage' else None
         # `loaded` liczy się TYLKO na TYM aucie. Paleta tego samego zamówienia
         # stojąca na innym samochodzie nie jest postępem tego załadunku.
         p["on_this_vehicle"] = (
@@ -355,6 +359,13 @@ def vehicle_state(vehicle_id: str) -> Dict[str, Any]:
         wynik.append({**z, "pallets": zywe, "totals": t})
         for k in ("total_pallets", "loaded_pallets", "shipped_pallets", "total_kg", "loaded_kg"):
             suma[k] += t[k]
+
+    # Wspólny karton jest na liście każdego swojego klienta, ale na aucie to jedno pudło.
+    for pole, ile in (("total_pallets", lambda p: p.get("status") != "shipped"),
+                      ("loaded_pallets", lambda p: p["on_this_vehicle"]),
+                      ("shipped_pallets", lambda p: p.get("status") == "shipped")):
+        liczone = [glowne[p["id"]] for p in palety if p["id"] in glowne and ile(p)]
+        suma[pole] -= len(liczone) - len(set(liczone))
 
     return {
         "vehicle": veh,

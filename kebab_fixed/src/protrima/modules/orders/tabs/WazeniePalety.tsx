@@ -44,7 +44,7 @@ export function WazeniePalety({ p }: { p: Pallet }) {
       <dl className="kv">
         <dt>Paleta</dt><dd>{w.palletTypeName || '—'} <span className="muted">· tara {kg1(w.tareMinKg)}–{kg1(w.tareMaxKg)}</span></dd>
         <dt>Brutto</dt><dd className="num strong">{kg1(w.grossKg)}{w.weighMode === 'manual' && <span className="tag warn" style={{ marginLeft: 6 }}>ręcznie</span>}</dd>
-        <dt>Netto ze sztuk</dt><dd className="num">{kg1(w.netKg)}</dd>
+        <dt>{(p.wspolny?.length ?? 0) > 1 ? 'Netto całego kartonu' : 'Netto ze sztuk'}</dt><dd className="num">{kg1(w.netKg)}</dd>
         <dt>Netto z wagi</dt><dd className="num">{kg1(nettoZWagi)} <span className="muted">(brutto − tara)</span></dd>
         <dt>Zważono</dt><dd>{w.weighedAt ? new Date(w.weighedAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—'}{w.operator ? ` · ${w.operator}` : ''}</dd>
       </dl>

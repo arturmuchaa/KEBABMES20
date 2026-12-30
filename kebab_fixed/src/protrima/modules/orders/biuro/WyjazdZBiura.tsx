@@ -89,7 +89,8 @@ export function WyjazdZBiuraDialog({ order, onClose }: { order: Order; onClose: 
                 return (
                   <tr key={k.id} className="row click" onClick={() => { if (busy) return; setPartial(null); setZazn(z => on ? z.filter(x => x !== k.id) : [...z, k.id]) }}>
                     <td><input type="checkbox" className="cbx" checked={on} readOnly aria-label={`Karton ${k.cartonNo}`} /></td>
-                    <td><b className="code">{k.cartonNo}</b>{k.palletNo ? <span className="sub"> · paleta {k.palletNo}</span> : <span className="sub"> · karton magazynowy</span>}</td>
+                    <td><b className="code">{k.cartonNo}</b>{k.palletNo ? <span className="sub"> · paleta {k.palletNo}</span> : <span className="sub"> · karton magazynowy</span>}
+                      {(k.wspolny?.length ?? 0) > 1 && <span className="sub" style={{ display: 'block' }}>wspólny: {k.wspolny!.filter(c => c.orderId !== order.id).map(c => `${c.clientName} ${c.qty} szt.`).join(', ')}</span>}</td>
                     <td>{k.vehicleId ? <span className={k.vehicleId === auto ? 'tag info' : 'tag warn'}>na aucie {nazwaAuta(k.vehicleId)}</span> : (STAN[k.status] ?? k.status)}</td>
                     <td className="num">{num(k.szt)}</td>
                     <td className="num">{kg(k.kg)}</td>
@@ -99,6 +100,10 @@ export function WyjazdZBiuraDialog({ order, onClose }: { order: Order; onClose: 
             </tbody>
           </table>
         </div>
+        {(() => {
+          const inne = [...new Map(wybrane.flatMap(k => k.wspolny ?? []).filter(c => c.orderId !== order.id).map(c => [c.orderId, c])).values()]
+          return inne.length > 0 && <div className="note info"><FlagIcon level="info" size={15} /><div>Wspólny karton: razem z tym zamówieniem {inne.length === 1 ? 'wyjedzie' : 'wyjadą'} {inne.map(c => `${c.clientName} (${c.orderNo})`).join(', ')}. Każdy klient dostanie swoje dokumenty.</div></div>
+        })()}
         {obce.length > 0 && <div className="note warn"><FlagIcon level="warn" size={15} /><div>Kartony {obce.map(k => k.cartonNo).join(', ')} stoją na innym aucie — odznacz je albo wybierz tamto auto.</div></div>}
         {partial && <BrakiCzesciowe p={partial} />}
         {blad && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div><b>Serwer odmówił:</b> {blad}</div></div>}

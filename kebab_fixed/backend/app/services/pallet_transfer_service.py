@@ -132,6 +132,8 @@ def _refuse_moving(pallets: List[Dict[str, Any]], what: str) -> None:
     if ruch:
         nry = ", ".join(f"P{p['pallet_no']}" for p in ruch)
         raise HTTPException(409, f"{what}: palety {nry} są na aucie albo wydane — najpierw cofnij ich skan.")
+    from app.services.wspolny_karton_service import odmow_wspolny
+    odmow_wspolny([p["id"] for p in pallets])
 
 
 def _park(conn, order: Dict[str, Any], pallets: List[Dict[str, Any]], reason: str) -> int:

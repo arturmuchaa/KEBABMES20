@@ -16,7 +16,7 @@ import { KOPII_NA_PALETE } from '@/features/labels/CartonLabel'
 import { BEZ_ZAMIAN, TRYBY_NAZWY, naglowekWLiniach, nazwaNaKartce, type OpcjeKartki, type TrybNazwy, type Zamiany } from './nazwaKartki'
 export { BEZ_ZAMIAN, DLUGA_NAZWA, TRYBY_NAZWY, naglowekWLiniach, nazwaNaKartce, type OpcjeKartki, type TrybNazwy, type Zamiany } from './nazwaKartki'
 import { useApi } from '@/hooks/useApi'
-import { productTypesApi } from '@/lib/api'
+import { productTypesApi, type CzescKartonu } from '@/lib/api'
 
 /** Widełki pisma treści — te same co stary MES (właściciel 09.09.2026: sufit 90 pt, ani punktu więcej). */
 const MAX_PT = 90
@@ -33,6 +33,8 @@ export interface Kartka {
   /** Długa nazwa jednego wyrobu w trybie „Rodzaj i receptura”: rodzaj w jednej linii, receptura pod nim. */
   headerLines?: string[]
   mainLines: string[]
+  /** Wspólny karton: na kartce stoją wszyscy klienci, każdy ze swoimi sztukami. */
+  czesci?: Array<{ klient: string; linie: string[]; kg: number }>
   totalKg: number
   orderNo: string
   /** Lewy dół zamiast „ZAMÓWIENIE: …” — karton magazynowy ma tam „MAGAZYN” (jak stary MES). */
@@ -70,7 +72,25 @@ export function zbudujKartki(order: Order, numery: number[], klientNa: (n: strin
   const linie = new Map(order.lines.map(l => [l.id, l]))
   const rodzajNa = opcje.rodzajNa ?? ((n: string) => n)
   const klient = opcje.nazwa?.trim() || klientNa(order.client.name)
+  const czescNaKartce = (c: CzescKartonu) => {
+    const k = { id: c.clientId, name: c.clientName }
+    const items = c.lines.map(l => {
+      const wlasna = recepturaNa(k, kluczWyrobu(l.productTypeId, l.recipeId), '')
+      const n = nazwaNaKartce(!wlasna && l.productTypeName ? rodzajNa(l.productTypeName) : '', wlasna || recepturaNa(k, l.recipeId, l.recipeName), opcje)
+      return { qty: l.qty, kgPerUnit: l.kgPerUnit, recipeName: n.nazwa, packagingName: l.packagingName }
+    })
+    const { recipeHeader, lines } = buildCartonLabelContent(items)
+    const nazwa = c.orderId === order.id ? klient : zapamietanaTresc(c.clientId).nazwa.trim() || klientNa(c.clientName)
+    return { klient: nazwa, linie: lines.map(l => (recipeHeader ? `${l} ${recipeHeader}` : l)), kg: cartonLabelTotalKg(items), items }
+  }
   return numery.map(nr => order.pallets.find(p => p.no === nr)).filter((p): p is NonNullable<typeof p> => !!p).map(p => {
+    if ((p.wspolny?.length ?? 0) > 1) {
+      // Jedna kartka na pudło: kod najstarszej części, skan liczy sztuki wszystkich klientów.
+      const c0 = p.wspolny![0], czesci = p.wspolny!.map(czescNaKartce)
+      return { palletNo: p.no, qr: palletQrPayload(c0.orderId, c0.palletNo), cornerNo: p.carton || `P${p.no}`,
+        clientName: czesci.map(c => c.klient).join(' + '), recipeHeader: null, mainLines: [], czesci: czesci.map(({ klient: n, linie: l, kg: m }) => ({ klient: n, linie: l, kg: m })),
+        totalKg: czesci.reduce((a, c) => a + c.kg, 0), orderNo: p.wspolny!.map(c => c.orderNo).join(' + ') }
+    }
     const items = p.items.map(it => {
       const l = linie.get(it.lineId)
       const k = { id: order.client.id, name: order.client.name }
@@ -122,35 +142,40 @@ export function Strona({ k, qr, pt, onPt, proba }: { k: Kartka; qr: string; pt?:
       <div className="kp-corner">{k.cornerNo}</div>
       <div ref={boxRef} className="kp-box">
         <div ref={txtRef} className="kp-txt" style={{ fontSize: `${fit ?? MAX_PT}pt`, visibility: fit ? 'visible' : 'hidden' }}>
-          {k.clientName && <div>{k.clientName}</div>}
+          {k.czesci?.map((c, i) => <div key={`w${i}`} className="kp-czesc"><div>{c.klient}</div>
+            {c.linie.map((l, j) => <div key={j} className="kp-czesc-l">{l}</div>)}<div className="kp-czesc-kg">{formatKgCompact(c.kg)} KG</div></div>)}
+          {!k.czesci && k.clientName && <div>{k.clientName}</div>}
           {k.headerLines ? k.headerLines.map((l, i) => <div key={`h${i}`}>{l}</div>) : k.recipeHeader && <div>{k.recipeHeader}</div>}
           {k.mainLines.map((l, i) => <div key={i} className={i === 0 ? 'kp-first' : undefined}>{l}</div>)}
         </div>
       </div>
       <div className="kp-foot">
-        <div><div className="kp-wl">WAGA NETTO</div><div className="kp-wv">{formatKgCompact(k.totalKg)} KG</div><div className="kp-ord">{k.stopka ?? `ZAMÓWIENIE: ${k.orderNo}`}</div></div>
+        <div><div className="kp-wl">WAGA NETTO</div><div className="kp-wv">{formatKgCompact(k.totalKg)} KG</div><div className="kp-ord">{k.stopka ?? `${k.czesci ? 'ZAMÓWIENIA' : 'ZAMÓWIENIE'}: ${k.orderNo}`}</div></div>
         <div className="kp-qr">
           <div className="kp-qr-slot">{qr ? <img src={qr} alt="QR" /> : proba ? <span>QR wyłączony w próbie</span> : null}</div>
-          <div className="kp-qr-cap">{k.cornerNo}{k.orderNo ? ` · ${k.orderNo}` : ''}</div>
+          <div className="kp-qr-cap">{k.cornerNo}{k.orderNo && !k.czesci ? ` · ${k.orderNo}` : ''}</div>
         </div>
       </div>
     </div>
   )
 }
 
+/** Treść zapamiętana na tym komputerze dla klienta; brak pamięci = domyślna. */
+function zapamietanaTresc(clientId: string): { nazwa: string; tryb: TrybNazwy; zamiany: Zamiany } {
+  try {
+    const z = JSON.parse(localStorage.getItem(`protrima.kartka.${clientId}`) ?? 'null')
+    if (z && typeof z === 'object') {
+      const mapa = (m: unknown) => (m && typeof m === 'object' ? Object.fromEntries(Object.entries(m as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')])) : {})
+      return { nazwa: String(z.nazwa ?? ''), tryb: TRYBY_NAZWY.some(t => t.v === z.tryb) ? z.tryb : 'recipe', zamiany: { rodzaj: mapa(z.zamiany?.rodzaj), receptura: mapa(z.zamiany?.receptura) } }
+    }
+  } catch { /* brak pamięci — domyślne */ }
+  return { nazwa: '', tryb: 'recipe', zamiany: BEZ_ZAMIAN }
+}
+
 /** Treść kartki ustawiana przy druku; ostatni wybór dla klienta pamięta ten komputer. */
 export function useTrescKartki(clientId: string) {
   const klucz = `protrima.kartka.${clientId}`
-  const [tresc, setTresc] = useState<{ nazwa: string; tryb: TrybNazwy; zamiany: Zamiany }>(() => {
-    try {
-      const z = JSON.parse(localStorage.getItem(klucz) ?? 'null')
-      if (z && typeof z === 'object') {
-        const mapa = (m: unknown) => (m && typeof m === 'object' ? Object.fromEntries(Object.entries(m as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')])) : {})
-        return { nazwa: String(z.nazwa ?? ''), tryb: TRYBY_NAZWY.some(t => t.v === z.tryb) ? z.tryb : 'recipe', zamiany: { rodzaj: mapa(z.zamiany?.rodzaj), receptura: mapa(z.zamiany?.receptura) } }
-      }
-    } catch { /* brak pamięci — domyślne */ }
-    return { nazwa: '', tryb: 'recipe', zamiany: BEZ_ZAMIAN }
-  })
+  const [tresc, setTresc] = useState(() => zapamietanaTresc(clientId))
   const ustawTresc = (p: Partial<typeof tresc>) => setTresc(t => {
     const n = { ...t, ...p }
     try { localStorage.setItem(klucz, JSON.stringify(n)) } catch { /* bez zapamiętania */ }
@@ -251,7 +276,7 @@ export function KartkiPaletDialog({ orderId, palletNos, onClose, proba = import.
   const kartki = useMemo(() => (order ? zbudujKartki(order, wybrane, klientNa, recepturaNa, { nazwa: tresc.nazwa, tryb: tresc.tryb, rodzajNa, zamiany: tresc.zamiany }) : []),
     [order, wybrane, klientNa, recepturaNa, tresc.nazwa, tresc.tryb, tresc.zamiany, rodzajNa])
   const wyroby = useMemo(() => (order ? wyrobyPalet(order, wybrane, recepturaNa, rodzajNa) : { rodzaje: [], receptury: [] }), [order, wybrane, recepturaNa, rodzajNa])
-  const rejestr = useMemo(() => (order ? { orderId: order.id, palletIds: order.pallets.filter(p => wybrane.includes(p.no)).map(p => p.id) } : undefined), [order, wybrane])
+  const rejestr = useMemo(() => (order ? { orderId: order.id, palletIds: order.pallets.filter(p => wybrane.includes(p.no)).flatMap(p => (p.wspolny?.length ? p.wspolny.map(c => c.palletId) : [p.id])) } : undefined), [order, wybrane])
   const { qr, ustawPt, gotowe, druk, drukuj, arkusz } = useDrukKartek(kartki, proba, `Kartki palet — ${order?.no ?? ''}`, rejestr)
 
   if (!order) return null

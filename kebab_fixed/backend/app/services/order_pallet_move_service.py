@@ -141,6 +141,8 @@ def przenies_palety(order_id: str, pallet_ids: List[str], target_order_id: str =
         if ruch:
             nry = ", ".join(f"P{p['pallet_no']}" for p in ruch)
             raise HTTPException(409, f"Palety {nry} są na aucie albo wydane — najpierw cofnij ich skan")
+        from app.services.wspolny_karton_service import odmow_wspolny
+        odmow_wspolny(ids, conn)
         wszystkie = cx_query_one(conn, "SELECT count(*) AS n FROM order_pallets WHERE order_id=%s", (order_id,))["n"]
         if not target_order_id and len(palety) == int(wszystkie):
             raise HTTPException(409, "To wszystkie palety zamówienia — zamiast przenosić, zmień datę wyjazdu zamówienia")

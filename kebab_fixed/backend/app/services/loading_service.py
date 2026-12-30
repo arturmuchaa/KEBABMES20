@@ -25,6 +25,7 @@ from app.utils.ids import cuid
 from app.utils.paleta_z_towarem import sql_paleta_z_towarem
 from app.utils.product_key import klucz_wyrobu
 from app.logging_config import get_logger
+from app.services.wspolny_karton_service import odmow_bez_kompletu_cx
 from app.services import palety_kursu_service, vehicle_loading_service
 from app.services.dispatch_completeness import dispatch_contents_cx
 from app.services.dostawy_service import NIE_WYDZIELONO, POMINIETA, dopisz_uwage_cx, reszta_po_kursie_cx
@@ -352,6 +353,7 @@ def finalize_loading(
                 (vehicle_id, zamowienia_kursu, vehicle_id, zamowienia_kursu))
             if set(expected_ids) != {p["id"] for p in actual}:
                 raise HTTPException(409, "Zawartość auta zmieniła się. Sprawdź odświeżoną listę i potwierdź ponownie")
+        odmow_bez_kompletu_cx(conn, vehicle_id, sorted(set(order_ids)))
         # Check all orders BEFORE writing any shipment. A confirmation is bound
         # to these exact contents/shortages, not a reusable 'yes' boolean.
         checks = []

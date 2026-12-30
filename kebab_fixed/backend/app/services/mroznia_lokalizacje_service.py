@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from app.db import transaction, cx_execute, cx_query_all, cx_query_one, query_one
 from app.services.clients_service import client_short_name_sql
+from app.services.wspolny_karton_service import glowna, grupy, nazwy, scal_linie
 from app.utils.ids import cuid, format_carton_no
 
 
@@ -33,7 +34,13 @@ def _in_cold(kind, container):
     return container.get('status') == 'cold_storage'
 
 
+def _stoi_jako(kind, container_id, conn=None):
+    """Wspólny karton zajmuje JEDNO miejsce — pod najstarszą częścią, czyjąkolwiek kartkę zeskanowano."""
+    return glowna(container_id, conn) if kind == 'order' else container_id
+
+
 def location(kind, container_id):
+    container_id = _stoi_jako(kind, container_id)
     column = _OWNERS[kind][1]
     return _position(query_one(f'SELECT * FROM cold_storage_positions WHERE {column}=%s', (container_id,)))
 
@@ -98,6 +105,7 @@ def plan():
               AND NOT EXISTS (SELECT 1 FROM warehouse_events e WHERE e.container_id=l.carton_id AND e.action='unpack')
             ORDER BY kg DESC, recipe, product, packaging
         """, (ids, ids)) if ids else []
+        wspolne = grupy([r['id'] for r in rows if r['kind'] == 'order'], conn)
     contents = {}
     for wid, items in waiting.items():
         for it in (items if isinstance(items, list) else json.loads(items or '[]')):
@@ -111,6 +119,19 @@ def plan():
                 'qty': line['qty'], 'kgPerUnit': line['kg'], 'recipeName': line['recipe'] or '',
                 'productTypeName': line['product'] or '', 'packagingName': line['packaging'] or '', 'source': source,
             })
+    skroty = {r['id']: r['client_short_name'] or r['client_name'] or '' for r in rows}
+    stoi = []
+    for r in rows:
+        czesci = wspolne.get(r['id'], []) if r['kind'] == 'order' else []
+        r['wspolny'] = czesci
+        if czesci:
+            if czesci[0]['palletId'] != r['id']:
+                continue
+            r.update(client_name=nazwy(czesci), order_no=nazwy(czesci, 'orderNo'),
+                     client_short_name=' + '.join(dict.fromkeys(skroty.get(c['palletId']) or c['clientName'] for c in czesci)))
+            contents[('order', r['id'])] = scal_linie(
+                [l for c in czesci for l in contents.get(('order', c['palletId']), [])])
+        stoi.append(r)
     return {
         'columns': list('ABCDEFGHI'), 'rows': 7,
         'blocked': [_blocked(r) for r in blocked],
@@ -120,7 +141,8 @@ def plan():
             'clientName': r['client_name'] or '', 'clientShortName': r['client_short_name'] or '',
             'orderNo': r['order_no'] or '', 'orderId': r['order_id'],
             'location': _position(r), 'lines': contents.get((r['kind'], r['id']), []),
-        } for r in rows],
+            'wspolny': r['wspolny'],
+        } for r in stoi],
     }
 
 
@@ -131,6 +153,7 @@ def save(kind, container_id, slot, rotation, expected_revision, operator=''):
     with transaction() as conn:
         # Serializes competing put-aways; row lock also protects against loading/exit.
         cx_execute(conn, 'SELECT pg_advisory_xact_lock(202611040001)')
+        container_id = _stoi_jako(kind, container_id, conn)
         container = cx_query_one(conn, f'SELECT * FROM {table} WHERE id=%s FOR UPDATE', (container_id,))
         if not _in_cold(kind, container):
             raise HTTPException(409, 'Karton nie stoi już w mroźni. Odśwież listę.')
@@ -163,6 +186,10 @@ def swap(first_kind, first_id, first_revision, second_kind, second_id, second_re
         raise HTTPException(400, 'Wybierz dwa różne kartony z aktualnym położeniem.')
     with transaction() as conn:
         cx_execute(conn, 'SELECT pg_advisory_xact_lock(202611040001)')
+        requests = [(k, _stoi_jako(k, cid, conn), rev) for k, cid, rev in requests]
+        first_id, second_id = requests[0][1], requests[1][1]
+        if (first_kind, first_id) == (second_kind, second_id):
+            raise HTTPException(400, 'To ten sam wspólny karton — wybierz dwa różne.')
         positions = {}
         for kind, cid, revision in sorted(requests):
             table, column = _OWNERS[kind]

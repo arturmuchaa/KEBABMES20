@@ -75,13 +75,19 @@ def dla_papierow(order_id: str) -> List[Dict[str, Any]]:
 
 
 def nowe_kartki(pallet_ids: List[str]) -> set:
-    """Kartony zmniejszone po ostatnim wydruku kartki — na naklejonej jest stara ilość."""
-    return {r["pallet_id"] for r in query_all(
+    """Kartony zmniejszone po ostatnim wydruku kartki — na naklejonej jest stara ilość.
+    Tak samo karton, któremu po wydruku dopisano albo odłączono drugiego klienta."""
+    if not pallet_ids:
+        return set()
+    wspolne = {r["id"] for r in query_all(
+        """SELECT p.id FROM order_pallets p WHERE p.id = ANY(%s)
+              AND p.wspolny_at > (SELECT MAX(l.at) FROM print_log l WHERE l.pallet_ids @> ARRAY[p.id])""", (pallet_ids,))}
+    return wspolne | {r["pallet_id"] for r in query_all(
         """SELECT u.pallet_id FROM carton_ujecia u
             WHERE u.pallet_id = ANY(%s) AND u.reduced_at IS NOT NULL
             GROUP BY u.pallet_id
            HAVING MAX(u.reduced_at) > COALESCE((SELECT MAX(l.at) FROM print_log l
-                    WHERE l.pallet_ids @> ARRAY[u.pallet_id]), '-infinity')""", (pallet_ids,))} if pallet_ids else set()
+                    WHERE l.pallet_ids @> ARRAY[u.pallet_id]), '-infinity')""", (pallet_ids,))}
 
 
 def opis(u: Dict[str, Any]) -> str:
@@ -183,6 +189,8 @@ def ujmij(pallet_id: str, target_order_id: str, items: List[Dict[str, Any]], try
             raise HTTPException(409, f"Zamówienie {dst['order_no']} jest zakończone lub anulowane")
         if (p.get("status") or "") in ("loaded", "shipped") or p.get("loaded_vehicle_id"):
             raise HTTPException(409, f"Karton {nr} jest na aucie albo wydany — najpierw zdejmij go z auta")
+        from app.services.wspolny_karton_service import odmow_wspolny
+        odmow_wspolny([pallet_id], conn)
         _sprawdz_papiery_cx(conn, src)
         _sprawdz_papiery_cx(conn, dst)
         if cx_query_one(conn, "SELECT 1 AS x FROM finished_units WHERE pallet_id=%s LIMIT 1", (pallet_id,)):

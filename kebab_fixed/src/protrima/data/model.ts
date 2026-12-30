@@ -78,6 +78,8 @@ export interface Pallet {
   ujecia?: import('@/lib/api').UjecieKartonu[]
   /** Zmniejszony po ostatnim wydruku — na naklejonej kartce jest stara ilość. */
   nowaKartka?: boolean
+  /** Wspólny karton — części wszystkich klientów z tego pudła; brak albo [] = zwykły karton. */
+  wspolny?: import('@/lib/api').CzescKartonu[]
 }
 
 export type DocKind = 'ZAM' | 'KOMP' | 'PAL' | 'WZ' | 'CMR' | 'HDI'

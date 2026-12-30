@@ -115,11 +115,13 @@ def list_pallets(order_id: str) -> List[Dict]:
            WHERE container_id = ANY(%s) AND invalid_at IS NULL
            ORDER BY container_id, weighed_at DESC NULLS LAST""", (ids,))}
     from app.services.ujecie_kartonu_service import nowe_kartki, otwarte
-    ujecia, stare_kartki = otwarte(ids), nowe_kartki(ids)
+    from app.services.wspolny_karton_service import grupy
+    ujecia, stare_kartki, wspolne = otwarte(ids), nowe_kartki(ids), grupy(ids)
     for p in pallets:
         p["items"] = by_pallet.get(p["id"], [])
         p["ujecia"] = ujecia.get(p["id"], [])
         p["nowa_kartka"] = p["id"] in stare_kartki
+        p["wspolny"] = wspolne.get(p["id"], [])
         w = wazenia.get(p["id"])
         p["wazenie"] = {k: v for k, v in w.items() if k != "container_id"} if w else None
         w = wydruki.get(p["id"])
@@ -229,6 +231,14 @@ def save_pallets(order_id: str, pallets: List[PalletDto]) -> List[Dict]:
             raise HTTPException(409,
                 "Brak tożsamości edytowanej palety — odśwież lub zaktualizuj aplikację. "
                 "Usuwanie i dodawanie palet wykonuj osobno.")
+        zmienione = removed + [pid for pid, p in incoming.items()
+                               if sorted((it.order_line_id, int(it.qty)) for it in p.items if it.qty > 0)
+                               != sorted(old_items.get(pid, []))]
+        if zmienione:
+            # Wspólny karton ma jedną kartkę — zmiana u jednego klienta dotyczy całego pudła.
+            cx_execute(conn, "UPDATE order_pallets SET wspolny_at=clock_timestamp() WHERE wspolny_id IN "
+                             "(SELECT wspolny_id FROM order_pallets WHERE id=ANY(%s) AND wspolny_id IS NOT NULL)",
+                       (zmienione,))
         if removed:
             cx_execute(conn, "DELETE FROM order_pallets WHERE id=ANY(%s)", (removed,))
 
@@ -469,6 +479,8 @@ def _pallet_with_items(order_id: str, pallet_no: int) -> Dict:
     pallet["order"] = order
     pallet["total_qty"] = total_qty
     pallet["total_kg"]  = total_kg
+    from app.services.wspolny_karton_service import grupy
+    pallet["wspolny"] = grupy([pallet["id"]]).get(pallet["id"], [])
     return pallet
 
 
@@ -496,6 +508,7 @@ def _cofnij_skan(code: str, operator: str = "", vehicle_id: str = None) -> Dict[
     cofnięcie na jednym stanowisku i skan na drugim mogły się rozminąć:
     oba czytały „loaded", oba pisały, a wynik zależał od kolejności zapisu.
     """
+    from app.services.wspolny_karton_service import czesci_do_zmiany_cx
     order_id, pallet_no = resolve_code(code)
 
     with transaction() as conn:
@@ -504,10 +517,9 @@ def _cofnij_skan(code: str, operator: str = "", vehicle_id: str = None) -> Dict[
         vid = vehicle_id or before.get("loaded_vehicle_id")
         if vid:
             cx_query_one(conn, "SELECT id FROM vehicles WHERE id=%s FOR UPDATE", (vid,))
-        paleta = cx_query_one(
-            conn,
-            "SELECT id, status, cold_storage_at, loaded_vehicle_id FROM order_pallets "
-            "WHERE order_id=%s AND pallet_no=%s FOR UPDATE", (order_id, pallet_no))
+        # Wspólny karton schodzi z auta cały — z częściami wszystkich klientów.
+        czesci = czesci_do_zmiany_cx(conn, order_id, pallet_no)
+        paleta = czesci[0] if czesci else None
         if not paleta:
             _odmow("INVALID", f"Paleta P{pallet_no} nie istnieje dla tego zamówienia", 404)
 
@@ -522,22 +534,25 @@ def _cofnij_skan(code: str, operator: str = "", vehicle_id: str = None) -> Dict[
         if stan not in ("cold_storage", "loaded"):
             _odmow("ERROR", f"Paleta P{pallet_no} ma status '{stan}' — nie ma czego cofać", 409)
 
-        if stan == "loaded":
-            # Wracamy tam, skąd przyszła: do mroźni, jeśli w niej była.
-            docelowy = "cold_storage" if paleta.get("cold_storage_at") else "created"
+        for cz in czesci:
+            if (cz.get("status") or "created") != stan:
+                continue
+            if stan == "loaded":
+                # Wracamy tam, skąd przyszła: do mroźni, jeśli w niej była.
+                docelowy = "cold_storage" if cz.get("cold_storage_at") else "created"
+                cx_execute(
+                    conn,
+                    "UPDATE order_pallets SET status=%s, loaded_at=NULL, "
+                    "loaded_vehicle_id=NULL WHERE id=%s", (docelowy, cz["id"]))
+            else:
+                cx_execute(
+                    conn,
+                    "UPDATE order_pallets SET status='created', cold_storage_at=NULL "
+                    "WHERE id=%s", (cz["id"],))
             cx_execute(
                 conn,
-                "UPDATE order_pallets SET status=%s, loaded_at=NULL, "
-                "loaded_vehicle_id=NULL WHERE id=%s", (docelowy, paleta["id"]))
-        else:
-            cx_execute(
-                conn,
-                "UPDATE order_pallets SET status='created', cold_storage_at=NULL "
-                "WHERE id=%s", (paleta["id"],))
-        cx_execute(
-            conn,
-            "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
-            "VALUES (%s,%s,'undo',%s,NULL)", (cuid(), paleta["id"], operator or ""))
+                "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
+                "VALUES (%s,%s,'undo',%s,NULL)", (cuid(), cz["id"], operator or ""))
 
     logger.info("pallet.scan.undo", extra={
         "order_id": order_id, "pallet_no": pallet_no,
@@ -545,6 +560,23 @@ def _cofnij_skan(code: str, operator: str = "", vehicle_id: str = None) -> Dict[
     wynik = _pallet_with_items(order_id, pallet_no)
     wynik["result"] = "SUCCESS"
     return wynik
+
+
+def _wspolny_tylko_z_kompletem_cx(conn, vehicle_id: str, czesci: List[Dict]) -> None:
+    """Wspólny karton jedzie tylko autem, na którym są zamówienia wszystkich jego klientów.
+
+    Kod ERROR celowo — starszy kiosk i telefon pokazują wtedy treść odmowy."""
+    na_aucie = {r["order_id"] for r in cx_query_all(
+        conn, "SELECT order_id FROM vehicle_loading_orders WHERE vehicle_id=%s", (vehicle_id,))}
+    zam = {r["id"]: r for r in cx_query_all(
+        conn, "SELECT id, order_no, client_name FROM client_orders WHERE id = ANY(%s)", ([c["order_id"] for c in czesci],))}
+    brak = [zam[c["order_id"]] for c in czesci if c["order_id"] not in na_aucie]
+    if brak:
+        nr = format_carton_no(czesci[0].get("carton_no"))
+        _odmow("ERROR",
+               f"Karton {nr} jest wspólny. Na aucie brakuje: "
+               + ", ".join(f"{b['client_name']} ({b['order_no']})" for b in brak)
+               + ". Dodaj to zamówienie do auta i zeskanuj karton jeszcze raz.", 409)
 
 
 def _odmow(result_code: str, message: str, status: int = 409) -> None:
@@ -623,6 +655,7 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
     if action not in _TRANSITIONS:
         _odmow("ERROR", f"Nieznana akcja skanu: {action}", 400)
 
+    from app.services.wspolny_karton_service import czesci_do_zmiany_cx
     order_id, pallet_no = resolve_code(code)
     rule = _TRANSITIONS[action]
     veh_id = (vehicle_id or "").strip() or None
@@ -636,12 +669,9 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
     with transaction() as conn:
         if veh_id:
             cx_query_one(conn, "SELECT id FROM vehicles WHERE id=%s FOR UPDATE", (veh_id,))
-        pallet = cx_query_one(
-            conn,
-            "SELECT id, order_id, pallet_no, status, loaded_vehicle_id, carton_no FROM order_pallets "
-            "WHERE order_id=%s AND pallet_no=%s FOR UPDATE",
-            (order_id, pallet_no),
-        )
+        # Wspólny karton: jeden skan liczy sztuki wszystkich klientów z pudła.
+        czesci = czesci_do_zmiany_cx(conn, order_id, pallet_no)
+        pallet = czesci[0] if czesci else None
         if not pallet:
             _odmow("INVALID", f"Paleta P{pallet_no} nie istnieje dla tego zamówienia", 404)
 
@@ -660,7 +690,9 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
         # `selectedIds` pochodziła z localStorage TEGO telefonu — drugi skaner,
         # z inną listą u siebie, przepuszczał paletę obcego zamówienia.
         # Decyzja należy do backendu, bo tylko on zna prawdę o aucie.
-        if action == "loaded" and veh_id:
+        if action == "loaded" and veh_id and len(czesci) > 1:
+            _wspolny_tylko_z_kompletem_cx(conn, veh_id, czesci)
+        elif action == "loaded" and veh_id:
             na_aucie = cx_query_one(
                 conn,
                 "SELECT 1 AS x FROM vehicle_loading_orders WHERE vehicle_id=%s AND order_id=%s",
@@ -713,24 +745,32 @@ def scan(code: str, action: str, operator: str = "", vehicle_id: str | None = No
             if action == "loaded":
                 from app.services.ujecie_kartonu_service import sprawdz_przy_zaladunku_cx
                 sprawdz_przy_zaladunku_cx(conn, pallet, ujecie, operator or "")
+            for cz in czesci:
+                stan_czesci = cz.get("status") or "created"
+                if stan_czesci == action:
+                    continue
+                if stan_czesci not in rule["from"]:
+                    _odmow("ERROR", f"Karton {format_carton_no(cz.get('carton_no'))} jest wspólny, a część jednego "
+                                    f"z klientów ma status '{stan_czesci}' — dokończ jej pakowanie", 409)
+                if action == "loaded":
+                    cx_execute(
+                        conn,
+                        f"UPDATE order_pallets SET status=%s, {rule['field']}=now(), "
+                        "loaded_vehicle_id=%s WHERE id=%s",
+                        (action, veh_id, cz["id"]),
+                    )
+                else:
+                    cx_execute(
+                        conn,
+                        f"UPDATE order_pallets SET status=%s, {rule['field']}=now() WHERE id=%s",
+                        (action, cz["id"]),
+                    )
                 cx_execute(
                     conn,
-                    f"UPDATE order_pallets SET status=%s, {rule['field']}=now(), "
-                    "loaded_vehicle_id=%s WHERE id=%s",
-                    (action, veh_id, pallet["id"]),
+                    "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
+                    "VALUES (%s,%s,%s,%s,%s)",
+                    (cuid(), cz["id"], action, operator or "", veh_id),
                 )
-            else:
-                cx_execute(
-                    conn,
-                    f"UPDATE order_pallets SET status=%s, {rule['field']}=now() WHERE id=%s",
-                    (action, pallet["id"]),
-                )
-            cx_execute(
-                conn,
-                "INSERT INTO pallet_scans (id, pallet_id, action, operator, vehicle_id) "
-                "VALUES (%s,%s,%s,%s,%s)",
-                (cuid(), pallet["id"], action, operator or "", veh_id),
-            )
 
     logger.info(
         "pallet.scan.idempotent" if juz_bylo else "pallet.scan",
@@ -854,9 +894,22 @@ def pallets_in_cold_storage() -> List[Dict]:
         by_pallet.setdefault(pr["pallet_id"], []).append(
             {"qty": pr["qty"], "kg_per_unit": pr["kg_per_unit"]}
         )
+    from app.services.wspolny_karton_service import grupy, nazwy, scal_linie
+    wspolne = grupy(ids)
+    out = []
     for r in rows:
         r["parts"] = by_pallet.get(r["pallet_id"], [])
-    return rows
+        czesci = r["wspolny"] = wspolne.get(r["pallet_id"], [])
+        if czesci:
+            if czesci[0]["palletId"] != r["pallet_id"]:
+                continue   # wspólny karton stoi w mroźni raz — pod najstarszą częścią
+            r["client_name"], r["order_no"] = nazwy(czesci), nazwy(czesci, "orderNo")
+            r["total_qty"], r["total_kg"] = sum(c["qty"] for c in czesci), sum(c["kg"] for c in czesci)
+            r["scanned_qty"] = sum(x["scanned_qty"] for x in rows if x["pallet_id"] in {c["palletId"] for c in czesci})
+            r["parts"] = sorted(scal_linie([p for c in czesci for p in by_pallet.get(c["palletId"], [])]),
+                                key=lambda p: -p["kg_per_unit"])
+        out.append(r)
+    return out
 
 
 def active_orders_for_loading(include_done: bool = False) -> List[Dict]:
@@ -947,17 +1000,20 @@ def reset_pallet(order_id: str, pallet_no: int) -> Dict:
     )
     if not pallet:
         raise HTTPException(404, f"Paleta P{pallet_no} nie istnieje")
+    from app.services.wspolny_karton_service import czesci_do_zmiany_cx
     with transaction() as conn:
+        czesci = czesci_do_zmiany_cx(conn, order_id, pallet_no)
         cx_execute(
             conn,
-            "UPDATE order_pallets SET status='created', cold_storage_at=NULL, loaded_at=NULL WHERE id=%s",
-            (pallet["id"],),
+            "UPDATE order_pallets SET status='created', cold_storage_at=NULL, loaded_at=NULL WHERE id = ANY(%s)",
+            ([c["id"] for c in czesci],),
         )
-        cx_execute(
-            conn,
-            "INSERT INTO pallet_scans (id, pallet_id, action, operator) VALUES (%s,%s,'reset','')",
-            (cuid(), pallet["id"]),
-        )
+        for c in czesci:
+            cx_execute(
+                conn,
+                "INSERT INTO pallet_scans (id, pallet_id, action, operator) VALUES (%s,%s,'reset','')",
+                (cuid(), c["id"]),
+            )
     logger.info("pallet.reset", extra={"order_id": order_id, "pallet_no": pallet_no})
     return _pallet_with_items(order_id, pallet_no)
 

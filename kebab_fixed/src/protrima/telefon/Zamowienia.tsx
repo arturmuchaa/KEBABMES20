@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { orderPalletsApi, type OrderPallet } from '@/lib/api'
+import { orderPalletsApi, type CzescKartonu, type OrderPallet } from '@/lib/api'
 import { BUCKET_LABEL, computeMetrics, dueText, etapZamowienia, isClosed, kg, lineMissing, num, palletKg, PALLET_STATUS, type Bucket, type Line, type Metrics, type Order } from '../data/model'
 import { useOrders } from '../data/store'
 import { ile } from '../data/tekst'
@@ -79,6 +79,9 @@ function Pozycja({ l, zamkniete }: { l: Line; zamkniete: boolean }) {
     {!zamkniete && <small>{brak ? <em>brakuje {num(brak)} z {num(l.qty)} szt.</em> : <span className="dobrze">komplet</span>}</small>}</div>
 }
 
+/** „BETA 9 szt.” — kto jeszcze ma sztuki w tym samym kartonie. */
+const wspolnyZ = (id?: string, czesci?: CzescKartonu[]) => (czesci ?? []).filter(c => c.palletId !== id).map(c => `${c.clientName} ${c.qty} szt.`).join(', ')
+
 function Palety({ o }: { o: Order }) {
   // Palety zamkniętych zamówień nie są w odświeżaniu programu — doczytujemy je tu, jak w biurze.
   const zamkniete = isClosed(o)
@@ -95,13 +98,13 @@ function Palety({ o }: { o: Order }) {
   const palety = zamkniete
     ? (stare ?? []).map(p => {
       const items = p.items.filter(i => i.qty > 0)
-      return { no: p.palletNo, carton: p.cartonNo, stan: p.loadedAt || p.status === 'loaded' ? 'Wydana' : 'Nie załadowano', kg: items.reduce((a, i) => a + i.qty * (i.kgPerUnit || 0), 0),
+      return { no: p.palletNo, carton: p.cartonNo, wspolnyZ: wspolnyZ(p.id, p.wspolny), stan: p.loadedAt || p.status === 'loaded' ? 'Wydana' : 'Nie załadowano', kg: items.reduce((a, i) => a + i.qty * (i.kgPerUnit || 0), 0),
         pozycje: items.map(i => ({ qty: i.qty, wyrob: { kgPerUnit: i.kgPerUnit || 0, receptura: i.recipeName || i.productTypeName || '—', rodzaj: i.recipeName ? i.productTypeName : undefined, tuleja: i.packagingName || undefined } })) }
     }).filter(p => p.pozycje.length)
-    : o.pallets.map(p => ({ no: p.no, carton: p.carton, stan: PALLET_STATUS[p.status], kg: palletKg(o, p),
+    : o.pallets.map(p => ({ no: p.no, carton: p.carton, wspolnyZ: wspolnyZ(p.id, p.wspolny), stan: PALLET_STATUS[p.status], kg: palletKg(o, p),
       pozycje: p.items.map(i => { const l = o.lines.find(x => x.id === i.lineId); return { qty: i.qty, wyrob: l && { kgPerUnit: l.kgPerUnit, receptura: l.recipe, rodzaj: l.product, tuleja: l.packaging } } }) }))
   if (!palety.length) return <p className="t-czeka">Palety nierozpisane</p>
   return <section aria-label="Palety"><h2 className="t-sek">Palety<small>{palety.length}</small></h2>
     {palety.sort((a, b) => a.no - b.no).map(p => <article key={p.no} className="t-p pal"><div className="t-l"><b className="pno">Paleta {p.no}</b><small>{p.carton}</small></div>
-      <PozycjePalety pozycje={p.pozycje} /><div className="t-l t-stopka"><span>{p.stan}</span><b>{kg(p.kg)}</b></div></article>)}</section>
+      <PozycjePalety pozycje={p.pozycje} />{p.wspolnyZ && <p className="pal-wsp"><b>Wspólny karton</b><span>{p.wspolnyZ}</span></p>}<div className="t-l t-stopka"><span>{p.stan}</span><b>{kg(p.kg)}</b></div></article>)}</section>
 }

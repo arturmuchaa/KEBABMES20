@@ -137,6 +137,13 @@ def _linia_publiczna(ln: Dict) -> Dict:
     }
 
 
+def _wspolne_z(pallet_ids: List[str]) -> Dict[str, str]:
+    """Paleta → pozostali klienci tego samego pudła („BETA, GAMMA”); zwykłych kartonów nie ma."""
+    from app.services.wspolny_karton_service import grupy, nazwy
+    return {pid: nazwy([c for c in czesci if c["palletId"] != pid])
+            for pid, czesci in grupy(pallet_ids).items() if pid in pallet_ids}
+
+
 def otwarte_kontenery() -> List[Dict[str, Any]]:
     """Wszystkie otwarte kartony — palety zamówień i kartony magazynowe razem.
 
@@ -152,6 +159,7 @@ def otwarte_kontenery() -> List[Dict[str, Any]]:
              AND COALESCE(o.status,'') NOT IN ('done','cancelled')""",
     )
     linie = _linie_palet([p["id"] for p in palety])
+    wspolne = _wspolne_z([p["id"] for p in palety])
     out: List[Dict[str, Any]] = []
     for p in palety:
         ln = linie.get(p["id"], [])
@@ -160,6 +168,7 @@ def otwarte_kontenery() -> List[Dict[str, Any]]:
             "cartonNoInt": int(p.get("carton_no") or 0),
             "cartonNo": format_carton_no(p.get("carton_no")) if p.get("carton_no") else "",
             "clientName": p.get("client_name") or "",
+            "wspolnyZ": wspolne.get(p["id"], ""),
             "_nazwy": sorted(nazwy_klienta(p.get("client_id"), p.get("client_name"))),
             "orderNo": p.get("order_no") or "",
             "palletNo": int(p.get("pallet_no") or 0),
@@ -248,6 +257,7 @@ def spakowane_do_mrozni() -> List[Dict[str, Any]]:
              AND COALESCE(o.status,'') NOT IN ('done','cancelled')""",
     )
     linie = _linie_palet([p["id"] for p in palety])
+    wspolne = _wspolne_z([p["id"] for p in palety])
     out: List[Dict[str, Any]] = []
     for p in palety:
         ln = linie.get(p["id"], [])
@@ -256,6 +266,7 @@ def spakowane_do_mrozni() -> List[Dict[str, Any]]:
             "cartonNoInt": int(p.get("carton_no") or 0),
             "cartonNo": format_carton_no(p.get("carton_no")) if p.get("carton_no") else "",
             "clientName": p.get("client_name") or "", "orderNo": p.get("order_no") or "",
+            "wspolnyZ": wspolne.get(p["id"], ""),
             "palletNo": int(p.get("pallet_no") or 0), "deliveryDate": "",
             "openedAt": str(p.get("created_at") or "")[:10], "lines": ln,
             "targetQty": sum(x["target_qty"] for x in ln),
@@ -378,6 +389,7 @@ def _kontener_po_zapisie(k: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "cartonNoInt": int(p.get("carton_no") or 0),
             "cartonNo": format_carton_no(p.get("carton_no")) if p.get("carton_no") else "",
             "clientName": p.get("client_name") or "",
+            "wspolnyZ": _wspolne_z([p["id"]]).get(p["id"], ""),
             "orderNo": p.get("order_no") or "",
             "palletNo": int(p.get("pallet_no") or 0),
             "deliveryDate": str(p.get("delivery_date") or "")[:10],
@@ -529,7 +541,7 @@ def podsumowanie_kafli(dzis: Optional[date] = None) -> Dict[str, Any]:
         },
         "mroznia": {
             "palet": int((query_one(
-                "SELECT COUNT(*) AS n FROM order_pallets WHERE status='cold_storage'") or {}).get("n") or 0)
+                "SELECT COUNT(DISTINCT COALESCE(wspolny_id, id)) AS n FROM order_pallets WHERE status='cold_storage'") or {}).get("n") or 0)
                      + len(kartony_w_mrozni()),
             "lista": [{"klient": r.get("client_name") or "", "palet": int(r["n"])} for r in mroz_lista],
         },

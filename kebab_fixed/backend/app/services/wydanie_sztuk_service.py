@@ -136,8 +136,9 @@ def _otwarte_wydanie(conn, dispatch_id: str) -> Dict[str, Any]:
 
 
 def _uniewaznij_wazenie(conn, container_id: str) -> None:
-    cx_execute(conn, "UPDATE cold_storage_weighings SET invalid_at=now() "
-                     "WHERE container_id=%s AND invalid_at IS NULL", (container_id,))
+    from app.services.wspolny_karton_service import grupy, uniewaznij_wazenie_cx
+    uniewaznij_wazenie_cx(conn, [c["palletId"] for c in grupy([container_id], conn).get(container_id, [])]
+                          or [container_id])
 
 
 def _wyjmij_z_kartonu(conn, unit: Dict[str, Any]) -> Dict[str, Any]:

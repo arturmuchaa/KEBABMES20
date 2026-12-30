@@ -47,6 +47,9 @@ export function WierszZaladunku({ paleta: p, kolor, ostatni, cofana, blokada, on
             </span> : null}
           </li>)}
         </ul> : <span style={{ color: 'var(--mut)' }}>Brak szczegółów rozpisu</span>}
+        {(p.wspolny?.length ?? 0) > 1 ? <div data-testid="wspolny-karton" className="mt-1 break-words text-[15px] font-bold" style={{ color: 'var(--accent)' }}>
+          Wspólny karton z: {p.wspolny!.filter(c => c.palletId !== p.id).map(c => `${c.clientName} (${c.qty} szt.)`).join(', ')}. Skanujesz raz.
+        </div> : null}
         <div className="mt-1 text-sm" style={{ color: 'var(--mut)' }}>Z rozpisu: <b>{kgZaladunku(p.totalKg)} kg</b></div>
       </div>
       <div className="col-span-2 min-w-0 rounded-lg border px-3 py-2 lg:col-span-1"

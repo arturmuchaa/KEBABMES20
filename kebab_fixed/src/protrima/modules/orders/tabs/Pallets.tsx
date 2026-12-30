@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut, Split, Warehouse, PackageMinus } from 'lucide-react'
+import { Plus, Printer, Wand2, Boxes, Lock, ScanLine, Pencil, Trash2, Check, Truck, ArrowRightLeft, LogOut, Split, Warehouse, PackageMinus, UserPlus } from 'lucide-react'
 import { useApp, Dialog } from '../../../shell/context'
 import { useOrders } from '../../../data/store'
 import { computeMetrics, kg, num, palletKg, palletQty, PALLET_STATUS, type Order, type Pallet } from '../../../data/model'
@@ -15,6 +15,7 @@ import { WyjazdZBiuraDialog } from '../biuro/WyjazdZBiura'
 import { PrzeniesSztukiDialog } from '../biuro/PrzeniesSztuki'
 import { UjeciaPalety, UjmijSztukiDialog } from '../biuro/UjmijSztuki'
 import { PrzeniesPaletyDialog } from '../biuro/PrzeniesPalety'
+import { DolozKlientaDialog, RozdzielKartonDialog, SkladWspolnego, opisCzesci } from '../biuro/WspolnyKarton'
 import { WyjazdZMrozniDialog } from '../biuro/WyjazdZMrozni'
 import { PodzielDostawyDialog } from '../biuro/PodzielDostawy'
 import { NaMagazynDialog } from '../biuro/NaMagazyn'
@@ -42,7 +43,7 @@ function PaletyZamowienia({ order }: { order: Order }) {
   const m = computeMetrics(order)
   const [selNo, setSelNo] = useState<number | null>(order.pallets[0]?.no ?? null)
   const [marked, setMarked] = useState<number[]>([])
-  const [dlg, setDlg] = useState<null | { t: 'new' } | { t: 'edit'; p: Pallet } | { t: 'del'; p: Pallet } | { t: 'auto' } | { t: 'wyjazd' } | { t: 'przenies'; p: Pallet } | { t: 'ujmij'; p: Pallet } | { t: 'mroznia'; p: Pallet } | { t: 'przeniesPalety' } | { t: 'podziel' } | { t: 'naMagazyn' }>(null)
+  const [dlg, setDlg] = useState<null | { t: 'new' } | { t: 'edit'; p: Pallet } | { t: 'del'; p: Pallet } | { t: 'auto' } | { t: 'wyjazd' } | { t: 'przenies'; p: Pallet } | { t: 'ujmij'; p: Pallet } | { t: 'mroznia'; p: Pallet } | { t: 'przeniesPalety' } | { t: 'podziel' } | { t: 'naMagazyn' } | { t: 'doloz'; p: Pallet } | { t: 'rozdziel'; p: Pallet }>(null)
   const [busy, setBusy] = useState(false)
   const [blad, setBlad] = useState<string | null>(null)
   const [wszystkiePoz, setWszystkiePoz] = useState(false)
@@ -108,12 +109,19 @@ function PaletyZamowienia({ order }: { order: Order }) {
     { ...pasek[4], wMenu: false, krotko: 'Podziel' },
     { ...pasek[5], wMenu: false, krotko: 'Na magazyn' },
   ]
+  // Wspólny karton: sztuk nie wyjmuje się po cichu jednemu klientowi — najpierw „Rozdziel karton…”.
+  const wspolny = (p: Pallet) => (p.wspolny?.length ?? 0) > 1
+  const przedAutem = (p: Pallet) => p.status !== 'loaded' && p.status !== 'shipped'
   const akcjePalety = (p: Pallet): Akcja[] => closed ? [] : [
+    { id: 'doloz-klienta', label: 'Dołóż innego klienta…', icon: <UserPlus size={14} />, disabled: busy, ukryta: !przedAutem(p) || palletQty(p) === 0,
+      tip: 'Wspólny karton: jeden numer i jedna kartka, a zamówienia i dokumenty każdego klienta osobne', run: () => setDlg({ t: 'doloz', p }) },
+    { id: 'rozdziel', label: 'Rozdziel karton…', icon: <Split size={14} />, disabled: busy, ukryta: !przedAutem(p) || !wspolny(p),
+      tip: 'Każdy klient znowu dostaje osobny karton', run: () => setDlg({ t: 'rozdziel', p }) },
     { id: 'ujmij', label: 'Ujmij sztuki…', icon: <PackageMinus size={14} />, disabled: busy,
-      ukryta: !((p.status === 'packed' || p.status === 'cold') && palletQty(p) > 1),
+      ukryta: wspolny(p) || !((p.status === 'packed' || p.status === 'cold') && palletQty(p) > 1),
       tip: 'Wyjmij część sztuk ze spakowanego kartonu dla innego zamówienia — karton zostaje, nowy nie powstaje', run: () => setDlg({ t: 'ujmij', p }) },
     { id: 'przenies-sztuki', label: 'Przenieś sztuki…', icon: <ArrowRightLeft size={14} />, disabled: busy,
-      ukryta: !((p.status === 'created' || p.status === 'packed' || p.status === 'cold') && palletQty(p) > 0),
+      ukryta: wspolny(p) || !((p.status === 'created' || p.status === 'packed' || p.status === 'cold') && palletQty(p) > 0),
       tip: 'Daj sztuki z tego kartonu innemu zamówieniu — także innego klienta', run: () => setDlg({ t: 'przenies', p }) },
     { id: 'mroznia', label: 'Wyjedź z mroźni…', icon: <LogOut size={14} />, disabled: busy, ukryta: p.status !== 'cold',
       tip: 'Karton wraca z mroźni do pakowania — do poprawek, jak „Wyjedź z mroźni” na HMI', run: () => setDlg({ t: 'mroznia', p }) },
@@ -213,6 +221,7 @@ function PaletyZamowienia({ order }: { order: Order }) {
                   <dt>Załadowano</dt><dd className="num">{sel.loadedAt ?? '—'}</dd>
                   <dt>Rejestracja</dt><dd>{sel.by ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><ScanLine size={14} />{sel.by}</span> : '—'}</dd>
                 </dl>
+                {wspolny(sel) && <div><span className="label">Wspólny karton</span><div className="box" style={{ marginTop: 4 }}><SkladWspolnego czesci={sel.wspolny!} orderId={order.id} /></div></div>}
                 <UjeciaPalety key={sel.id} order={order} p={sel} closed={closed} />
                 <AkcjeRzeczy tytul={`Działania na palecie ${sel.no}`} akcje={akcjePalety(sel)} />
                 {!sel.ujecia?.length && <WazeniePalety p={sel} />}
@@ -247,6 +256,8 @@ function PaletyZamowienia({ order }: { order: Order }) {
         pallets={order.pallets.filter(p => marked.includes(p.no) && p.status !== 'loaded' && p.status !== 'shipped')}
         onClose={() => { setDlg(null); setMarked([]) }} />}
       {dlg?.t === 'mroznia' && <WyjazdZMrozniDialog order={order} p={dlg.p} onClose={() => setDlg(null)} />}
+      {dlg?.t === 'doloz' && <DolozKlientaDialog p={dlg.p} onClose={() => setDlg(null)} />}
+      {dlg?.t === 'rozdziel' && <RozdzielKartonDialog order={order} p={dlg.p} onClose={() => setDlg(null)} />}
       {dlg?.t === 'ujmij' && <UjmijSztukiDialog palletId={dlg.p.id} onClose={() => setDlg(null)} />}
       {dlg?.t === 'przenies' && <PrzeniesSztukiDialog palletId={dlg.p.id} onClose={() => setDlg(null)} />}
       {dlg?.t === 'auto' && <RozpisDialog order={order} wolne={wolne()} busy={busy} blad={blad} onClose={() => { setDlg(null); setBlad(null) }}
@@ -268,6 +279,7 @@ function PalletCard({ order, p, sel, marked, onSelect, onMark }: { order: Order;
         const l = order.lines.find(x => x.id === it.lineId)
         return { qty: it.qty, wyrob: l && { kgPerUnit: l.kgPerUnit, receptura: l.recipe, rodzaj: l.product, tuleja: l.packaging } }
       })} />
+      <WspolnyZ p={p} />
       {p.nowaKartka ? <div className="pprint warn-ink strong">wydrukuj nową kartkę</div> : p.printedAt
         ? <div className="pprint">{`wydrukowano ${p.printedAt}${p.printedBy ? ` · ${p.printedBy}` : ''}${(p.printCount ?? 0) > 1 ? ` · ${p.printCount}×` : ''}`}</div>
         : <div className="pprint warn-ink">kartka niewydrukowana</div>}
@@ -278,6 +290,15 @@ function PalletCard({ order, p, sel, marked, onSelect, onMark }: { order: Order;
       </div>
     </div>
   )
+}
+
+/** Na kafelku: z kim ten karton jest wspólny i ile jest w nim razem. */
+function WspolnyZ({ p }: { p: Pallet }) {
+  const inni = (p.wspolny ?? []).filter(c => c.palletId !== p.id)
+  if (!inni.length) return null
+  return <div className="pal-wsp"><b>Wspólny karton</b>
+    {inni.map(c => <span key={c.palletId}>{c.clientName}: {opisCzesci(c)}</span>)}
+    <span>razem {num(p.wspolny!.reduce((a, c) => a + c.qty, 0))} szt. · {kg(p.wspolny!.reduce((a, c) => a + c.kg, 0))}</span></div>
 }
 
 /** Okno nowej palety / zmiany zawartości: ile sztuk z każdej pozycji, limit = to, co zostało do rozpisania. */
