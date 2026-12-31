@@ -58,7 +58,7 @@ describe('Faktury: do wyfakturowania', () => {
   })
   it('odznaczona dostawa wypada z faktury i z uwag', async () => {
     ekran()
-    expect(await screen.findByText('03.01.2027')).toBeTruthy()
+    expect(await screen.findByText('3.01.2027')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('Dostawa 02.01, WM/2/01/27'))
     expect(await screen.findByText('WM/1/01/27, WM/3/01/27')).toBeTruthy()
     const b = await wystaw(); await waitFor(() => expect(b.disabled).toBe(false)); fireEvent.click(b)
