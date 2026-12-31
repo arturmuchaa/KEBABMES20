@@ -5,8 +5,8 @@ import { computeMetrics, kg, type Order } from '../../../data/model'
 import { ile } from '../../../data/tekst'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { clientOrdersApi, downloadDocPdf, wzApi, type DrukPalet, type OrderDocuments } from '@/lib/api'
-import { papieryPozycji, zSaldem, ptaszekSalda, saldoPozycji } from '../../wysylki/kurs'
-import { SaldoNaWz } from '../../wysylki/SaldoNaWz'
+import { papieryPozycji, zSaldem, wyborSalda, saldoPozycji } from '../../wysylki/kurs'
+import { SaldoNaWz, zakresSalda, type ZakresSalda } from '../../wysylki/SaldoNaWz'
 import { PapierChip, PracaPapierow, useZaznaczonePapiery } from '../../wysylki/Papiery'
 import { PasekAkcji, PasekZaznaczenia, type Akcja } from '../../../ui/Akcje'
 import { useDzialaniaZakladki } from '../dzialania'
@@ -53,7 +53,7 @@ export function DocumentsTab({ order }: { order: Order }) {
   const z = useZaznaczonePapiery(papiery, `${order.no} — dokumenty`)
   /** Druk palet z kursu za papierem `palety-<id>` (status i liczby do akcji). */
   const drukPalet = (key: string) => key.startsWith('palety-') ? dok?.palety?.find(d => `palety-${d.id}` === key) : undefined
-  const [saldoWz, setSaldoWz] = useState(true)
+  const [saldoWz, setSaldoWz] = useState<ZakresSalda>('wszystko')
   const [zapisSalda, setZapisSalda] = useState(false)
   const nZ = z.zaznaczone.length
   const zaznaczoneAkcje: Akcja[] = [
@@ -63,7 +63,7 @@ export function DocumentsTab({ order }: { order: Order }) {
       disabled: !nZ || !!z.busy || zapisSalda, tip: 'Okno druku ze wszystkimi zaznaczonymi — drukujesz raz', run: () => void z.drukuj() },
   ]
   useDzialaniaZakladki('Dokumenty', zaznaczoneAkcje.map(a => nZ ? a : { ...a, label: a.label.replace(/ \(0\)$/, ''), tip: 'Zaznacz ptaszkiem dokumenty na liście' }))
-  useEffect(() => { setSaldoWz(dok?.saldo_na_wz ?? true) }, [dok])
+  useEffect(() => { setSaldoWz(zakresSalda(dok ?? {})) }, [dok])
   const pdf = async (docId: string, nr?: string) => {
     try { await downloadDocPdf(wzApi.pdfUrl(docId), `${(nr ?? 'WZ').replace(/\//g, '-')}.pdf`) }
     catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się pobrać PDF', detail: e instanceof Error ? e.message : '' }) }
@@ -103,7 +103,7 @@ export function DocumentsTab({ order }: { order: Order }) {
       {dok ? <>
         <div className="sect-h"><h3>Wszystkie dokumenty zamówienia</h3><span className="sub">zaznacz ptaszkiem — drukujesz raz albo zapisujesz każdy w osobnym pliku</span>
           <span style={{ marginLeft: 'auto' }} className="row-wrap">
-            {ptaszekSalda(dok) && <SaldoNaWz clientId={dok.client_id!} klient={dok.client_name || order.client.name} wlaczone={saldoWz} onZmiana={setSaldoWz} onZapisuje={setZapisSalda} zablokowany={!!z.busy} />}
+            {wyborSalda(dok) && <SaldoNaWz clientId={dok.client_id!} klient={dok.client_name || order.client.name} zakres={saldoWz} onZmiana={setSaldoWz} onZapisuje={setZapisSalda} zablokowany={!!z.busy} />}
             <PasekAkcji akcje={[
               { id: 'kurs', label: 'Papiery kursu, zmiana podziału…', krotko: 'Papiery kursu', icon: <Split size={15} />, ukryta: !dok.kurs, tip: 'Klient zmienił zdanie po wysyłce: faktura, WZ, HDI i CMR zmieniają się naraz', run: () => app.openKurs(dok.kurs!.id, dok.kurs!.plate ?? '') },
               { id: 'wszystkie', label: z.zaznaczone.length === papiery.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie', ukryta: !papiery.length, disabled: !!z.busy,

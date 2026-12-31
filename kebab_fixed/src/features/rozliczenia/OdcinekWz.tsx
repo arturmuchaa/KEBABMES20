@@ -86,6 +86,8 @@ export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
   const zalegleFv = z.fv.pozycje.filter(p => p.dni_po_terminie > 0)
   const nadplaty = ([['nadplata_wz', z.nadplata_wz], ['nadplata_fv', z.nadplata_fv]] as const).filter(([, n]) => n > 0)
   const nicDoZaplaty = z.razem === 0 && !nadplaty.length
+  // Pokazujemy tylko część salda: „Brak należności” mogłoby być nieprawdą.
+  if (nicDoZaplaty && z.zakres && z.zakres !== 'wszystko') return null
   const ramka = z.wz.razem > 0 || nadplaty.length > 0
   // Tylko faktury przed terminem — klient nie zalega z niczym, nie ma o czym pisać.
   if (!nicDoZaplaty && !ramka && !zalegleFv.length) return null
@@ -110,7 +112,7 @@ export function OdcinekWz({ z, j }: { z: Zestawienie; j: Jezyk }) {
               </div>
             ))}
             {z.wz.razem > 0 && <div data-testid="suma-razem" style={skladniki.length ? { borderTop: `1.1pt solid ${DRUK.liniaMocna}`, paddingTop: 8 } : undefined}>
-              <DuzaKwota k="d_razem_gotowka" n={z.wz.razem} waluta={z.waluta} j={j} />
+              <DuzaKwota k={z.zakres === 'fv' ? 'd_gotowka_za_wz' : 'd_razem_gotowka'} n={z.wz.razem} waluta={z.waluta} j={j} />
             </div>}
             {nadplaty.map(([k, n]) => (
               <div key={k} data-testid={`suma-${k}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '1em', fontSize: '8.25pt', marginTop: 6 }}>

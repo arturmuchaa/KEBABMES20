@@ -107,3 +107,74 @@ def test_wplata_zmienia_wydruk_wz_z_zapasu(db):
     assert klucz() == przed
     _wplata("k", "wz", 10, date(2026, 11, 11), waluta="PLN")
     assert klucz() != przed
+
+
+# ── Które saldo na WZ (właściciel 31.12.2026): całe, tylko WZ, tylko faktury, bez salda ──
+
+def _klient_z_dlugiem_w_obu():
+    from tests.test_rozliczenia_odczyt_db import _faktura
+    _klient_z_wz()
+    _wz("w0", "k", numer="WZ 9/10", release_date="2026-11-09", buyer_name="KLIENT")
+    synchronizuj_wz()
+    _faktura("k", "FS 1/11/2026", date(2026, 11, 9), 100, waluta=karta("k")["klient"]["waluta"])
+
+
+def _numery(z, ks):
+    return sorted(p["numer"] for p in z[ks]["pozycje"])
+
+
+def test_zakres_domyslnie_wszystko(db):
+    _klient_z_dlugiem_w_obu()
+    z = zestawienie_dla_wz("w1")
+    assert z["zakres"] == "wszystko" and karta("k")["klient"]["saldo_zakres"] == "wszystko"
+    assert _numery(z, "wz") == ["WZ 1/11", "WZ 9/10"] and _numery(z, "fv") == ["FS 1/11/2026"]
+
+
+def test_zakres_tylko_wz_nie_pokazuje_faktur(db):
+    _klient_z_dlugiem_w_obu()
+    ustaw_klienta("k", {"saldo_zakres": "wz"}, "biuro")
+    z = zestawienie_dla_wz("w1")
+    assert z["zakres"] == "wz" and _numery(z, "wz") == ["WZ 1/11", "WZ 9/10"]
+    assert z["fv"] == {"pozycje": [], "razem": 0.0} and z["nadplata_fv"] == 0
+    assert z["razem"] == z["wz"]["razem"]
+
+
+def test_zakres_tylko_fv_zostawia_z_wz_tylko_te_jedna(db):
+    _klient_z_dlugiem_w_obu()
+    ustaw_klienta("k", {"saldo_zakres": "fv"}, "biuro")
+    z = zestawienie_dla_wz("w1")
+    assert z["zakres"] == "fv" and _numery(z, "wz") == ["WZ 1/11"] and _numery(z, "fv") == ["FS 1/11/2026"]
+    assert z["wz"]["razem"] == z["wz"]["pozycje"][0]["pozostalo"] and z["nadplata_wz"] == 0
+    assert z["razem"] == round(z["wz"]["razem"] + 100, 2)
+
+
+def test_zakres_brak_i_powrot_oraz_stara_wersja_programu(db):
+    _klient_z_dlugiem_w_obu()
+    ustaw_klienta("k", {"saldo_zakres": "wz"}, "biuro")
+    ustaw_klienta("k", {"saldo_zakres": "brak"}, "biuro")
+    assert zestawienie_dla_wz("w1") is None
+    assert karta("k")["klient"]["saldo_zakres"] == "brak" and karta("k")["klient"]["saldo_na_wz"] is False
+    # PROTRIMA sprzed 0.42.1 zna tylko tak/nie: „tak” wraca do ostatnio wybranego zakresu.
+    ustaw_klienta("k", {"saldo_na_wz": True}, "biuro")
+    assert zestawienie_dla_wz("w1")["zakres"] == "wz"
+
+
+def test_nieznany_zakres_odrzucony(db):
+    _klient("k", "KLIENT")
+    with pytest.raises(HTTPException) as e:
+        ustaw_klienta("k", {"saldo_zakres": "cos"}, "biuro")
+    assert e.value.status_code == 400
+
+
+def test_zakres_przy_zamowieniu_i_kursie(db):
+    from app.services import orders_service
+    from app.services.loading_service import zaladunek, zaladunki_do_wydruku
+    from tests.partial_loading_helpers import finalize_loading
+    from tests.test_finalize_loading_db import _przygotuj
+    _przygotuj()
+    finalize_loading("v1", ["o1"], plate="KR 99999")
+    kurs = zaladunki_do_wydruku()[0]["id"]
+    for z in ("wszystko", "fv", "brak"):
+        ustaw_klienta("c1", {"saldo_zakres": z}, "biuro")
+        assert orders_service.order_documents("o1")["saldo_zakres"] == z
+        assert zaladunek(kurs)["pozycje"][0]["saldo_zakres"] == z

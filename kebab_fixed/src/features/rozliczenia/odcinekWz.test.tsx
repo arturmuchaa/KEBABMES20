@@ -67,6 +67,21 @@ describe('OdcinekWz', () => {
     expect(container.textContent).toBe('Brak należności — dziękujemy')
   })
 
+  it('tylko faktury: kwota podpisana jako „za tę WZ”, nie jako suma wszystkiego', () => {
+    render(<OdcinekWz z={{ ...Z, zakres: 'fv' }} j="pl" />)
+    expect(screen.getByTestId('panel-sumy').textContent).toBe('Do zapłaty gotówką za tę WZ5 289,50 €')
+    expect(screen.getByTestId('zalegle-fv').textContent).toContain('FS 7/11')
+  })
+
+  it('część salda: nie dziękuje za brak należności, bo druga część może być niezapłacona', () => {
+    const puste = { ...Z, wz: { pozycje: [], razem: 0 }, fv: { pozycje: [], razem: 0 }, razem: 0, po_terminie: 0 }
+    for (const zakres of ['wz', 'fv'] as const) {
+      const { container, unmount } = render(<OdcinekWz z={{ ...puste, zakres }} j="pl" />)
+      expect(container.innerHTML).toBe('')
+      unmount()
+    }
+  })
+
   it('brak zestawienia (404) — nic nie rysuje; bez id nie pyta', async () => {
     stan.padnij = true
     const { container, rerender } = render(<Proba id="wm1" />)

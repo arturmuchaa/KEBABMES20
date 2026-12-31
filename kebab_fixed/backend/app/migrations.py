@@ -2135,6 +2135,10 @@ _DDL: list[str] = [
     # Saldo pod WZ do wyboru (właściciel 18.12.2026) — domyślnie drukowane, jak dotąd.
     "ALTER TABLE clients ADD COLUMN IF NOT EXISTS "
     "rozl_saldo_na_wz BOOLEAN NOT NULL DEFAULT true",
+    # Które saldo (właściciel 31.12.2026): 'wszystko' (WZ i faktury), 'wz', 'fv'.
+    # Obowiązuje, gdy rozl_saldo_na_wz = true.
+    "ALTER TABLE clients ADD COLUMN IF NOT EXISTS "
+    "rozl_saldo_zakres TEXT NOT NULL DEFAULT 'wszystko'",
     # WZ „nie licz do rozrachunków” (tylko WZ; FV zawsze liczone) — z powodem.
     # Synchronizacja z MES nigdy tych kolumn nie dotyka.
     "ALTER TABLE rozl_dokumenty ADD COLUMN IF NOT EXISTS "

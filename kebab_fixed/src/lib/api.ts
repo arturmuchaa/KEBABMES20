@@ -2178,6 +2178,8 @@ export interface OrderDocuments {
   order_id: string; order_no: string | null; client_id: string | null; client_name: string | null; rozliczenia_otwarte: boolean
   /** Ustawienie klienta: tabelka salda pod WZ (domyślnie tak). */
   saldo_na_wz?: boolean
+  /** Które saldo pod WZ. */
+  saldo_zakres?: 'wszystko' | 'wz' | 'fv' | 'brak'
   wz: OrderDocumentRow[]; hdi: OrderDocumentRow[]; cmr: OrderDocumentRow[]
   palety?: DrukPalet[]
   /** Ostatni kurs zamówienia, także zdjęty z pulpitu. */

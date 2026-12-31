@@ -113,18 +113,18 @@ describe('zakładka Dokumenty', () => {
     expect(await screen.findByText('HDI/7/12/26')).toBeTruthy()
   })
 
-  it('ptaszek „z saldem” tylko gdy rozliczenia otwarte i jest WZ', async () => {
+  it('wybór salda tylko gdy rozliczenia otwarte i jest WZ', async () => {
     const dok = (otwarte: boolean) => ({ order_id: 'o1', order_no: 'T/Z/1', client_id: 'c1', client_name: 'T', rozliczenia_otwarte: otwarte, saldo_na_wz: false,
       wz: [{ id: 'w1', number: 'WZ/1/12/26', doc_series: 'WZ' }], hdi: [], cmr: [] })
     dokumenty.mockResolvedValue(dok(false))
     mount()
     await screen.findByText('WZ/1/12/26')
-    expect(screen.queryByRole('checkbox', { name: /Saldo klienta na WZ/ })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: /Saldo klienta na WZ/ })).toBeNull()
     cleanup()
     dokumenty.mockResolvedValue(dok(true))
     mount()
-    const cb = await screen.findByRole('checkbox', { name: 'Saldo klienta na WZ: T' }) as HTMLInputElement
-    expect(cb.checked).toBe(false)
+    const cb = await screen.findByRole('combobox', { name: 'Saldo klienta na WZ: T' }) as HTMLSelectElement
+    expect(cb.value).toBe('brak')
   })
 
   it('Wystaw HDI: najpierw pytanie (numer HDI nie wraca do puli), Wróć niczego nie wystawia', () => {

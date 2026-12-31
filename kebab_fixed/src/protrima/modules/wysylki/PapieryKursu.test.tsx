@@ -69,16 +69,16 @@ describe('Papiery kursu — wydruk faktury jeszcze raz', () => {
 })
 
 describe('Papiery kursu — saldo na WZ', () => {
-  it('dwa zamówienia jednego klienta mają jeden ptaszek „z saldem”', async () => {
+  it('dwa zamówienia jednego klienta mają jeden wybór salda', async () => {
     const poz = (oid: string, wz: string) => ({ order_id: oid, order_no: oid, client_id: 'c1', rozliczenia_otwarte: true, saldo_na_wz: true, client_name: 'KEVN', wz_status: 'wystawiony', kg_zaladowane: 100, zaladowano: [],
       wz: [{ id: wz, number: `WZ/${wz}`, doc_series: 'WZ' }], hdi: [], cmr: [] })
     api.get.mockResolvedValue({ ...KURS_SALDO, pozycje: [poz('A/1', '1'), poz('A/2', '2')] })
     render(<AppCtx.Provider value={{ toast: vi.fn() } as unknown as AppApi}><PapieryKursu kursId="k2" active setCmds={() => {}} onDone={() => {}} /></AppCtx.Provider>)
-    const cb = await screen.findAllByRole('checkbox', { name: 'Saldo klienta na WZ: KEVN' }) as HTMLInputElement[]
+    const cb = await screen.findAllByRole('combobox', { name: 'Saldo klienta na WZ: KEVN' }) as HTMLSelectElement[]
     expect(cb).toHaveLength(2)
-    fireEvent.click(cb[0])
-    await waitFor(() => expect(cb.map(c => c.checked)).toEqual([false, false]))
-    expect(ustawKlienta).toHaveBeenCalledWith('c1', { saldo_na_wz: false })
+    fireEvent.change(cb[0], { target: { value: 'fv' } })
+    await waitFor(() => expect(cb.map(c => c.value)).toEqual(['fv', 'fv']))
+    expect(ustawKlienta).toHaveBeenCalledWith('c1', { saldo_zakres: 'fv' })
   })
 })
 

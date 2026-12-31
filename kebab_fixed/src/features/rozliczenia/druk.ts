@@ -42,6 +42,8 @@ export interface Zestawienie {
   nadplata_wz: number
   nadplata_fv: number
   konto?: KontoWydruku | null
+  /** Pod WZ: które saldo wybrało biuro; druga księga jest wtedy pominięta. */
+  zakres?: 'wszystko' | 'wz' | 'fv'
 }
 
 /** Wiersz wyciągu. Saldo otwarcia przychodzi jako `dokument` z opisem

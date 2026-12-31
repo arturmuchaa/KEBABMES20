@@ -68,7 +68,7 @@ def widok(order_id: str) -> Dict[str, Any]:
         "przeszkoda": powod, "kurs_id": kurs_id, "transport": wstepne["transport"],
         "pozycje": [{
             **{k: o[k] for k in ("order_id", "order_no", "client_name", "client_id")},
-            "rozliczenia_otwarte": bool(o["rozliczenia_otwarte"]), "saldo_na_wz": bool(o["saldo_na_wz"]),
+            "rozliczenia_otwarte": bool(o["rozliczenia_otwarte"]), "saldo_na_wz": bool(o["saldo_na_wz"]), "saldo_zakres": o["saldo_zakres"],
             "wz_status": "wystawiony" if gotowe else "do_wystawienia",
             "kg_zaladowane": kg(lambda l: True), "kg_usluga": kg(lambda l: l["usluga"]),
             "zaladowano": [{"stock_id": "", "batch_no": None, "szt": int(l["qty"] or 0)} for l in linie],

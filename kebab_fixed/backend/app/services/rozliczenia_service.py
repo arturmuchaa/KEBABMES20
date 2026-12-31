@@ -62,7 +62,7 @@ _ZERO = Decimal("0.00")
 
 _SQL_KLIENT = ("SELECT id, name, display_name, nip, settlement_currency, rozl_termin_wz, "
                "       rozl_termin_fv, rozl_forma_wz, rozl_forma_fv, rozl_notatka, rozl_wylaczony, "
-               "       rozl_saldo_na_wz "
+               "       rozl_saldo_na_wz, rozl_saldo_zakres "
                "FROM clients")
 _SQL_DOKUMENTY = ("SELECT id, client_id, ksiega, zrodlo, numer, data_dok, kwota, waluta, "
                   "       termin, forma, stan_zrodla, brak_vat, uwagi, kg, nie_licz, nie_licz_powod "
@@ -372,6 +372,7 @@ def karta(client_id: str, dzis: Optional[date] = None, od: Optional[date] = None
                    "notatka": klient["rozl_notatka"] or "",
                    "wylaczony": bool(klient["rozl_wylaczony"]),
                    "saldo_na_wz": bool(klient["rozl_saldo_na_wz"]),
+                   "saldo_zakres": zakres_salda(klient["rozl_saldo_na_wz"], klient["rozl_saldo_zakres"]),
                    "waluta_podpowiedz": (podpowiedz if podpowiedz != klient["settlement_currency"]
                                          else None)},
         "start": start.isoformat(),
@@ -1457,11 +1458,24 @@ def ustaw_otwarcie(client_id: str, ksiega: str, *, kwota: Any, zalegle_od: Optio
 _POLA_KLIENTA = {"waluta": "settlement_currency", "termin_wz": "rozl_termin_wz",
                  "termin_fv": "rozl_termin_fv", "forma_wz": "rozl_forma_wz",
                  "forma_fv": "rozl_forma_fv", "notatka": "rozl_notatka",
-                 "wylaczony": "rozl_wylaczony", "saldo_na_wz": "rozl_saldo_na_wz"}
+                 "wylaczony": "rozl_wylaczony", "saldo_na_wz": "rozl_saldo_na_wz",
+                 "saldo_zakres": "rozl_saldo_zakres"}
 _OPIS_KLIENTA = {"waluta": "waluta rozliczeń", "termin_wz": "termin płatności WZ (dni)",
                  "termin_fv": "termin płatności FV (dni)", "forma_wz": "forma płatności WZ",
                  "forma_fv": "forma płatności FV", "notatka": "notatka o kliencie",
-                 "wylaczony": "rozrachunki", "saldo_na_wz": "saldo na WZ"}
+                 "wylaczony": "rozrachunki", "saldo_na_wz": "saldo na WZ",
+                 "saldo_zakres": "które saldo na WZ"}
+
+
+# Które saldo drukuje się pod WZ (właściciel 31.12.2026); „brak” = bez salda.
+_ZAKRESY_SALDA = {"wszystko": "WZ i faktury", "wz": "tylko WZ", "fv": "tylko faktury"}
+
+
+def zakres_salda(na_wz: Any, zakres: Any) -> str:
+    """Jeden wybór dla biura z dwóch pól klienta: tak/nie i które saldo."""
+    if na_wz is False:
+        return "brak"
+    return zakres if zakres in _ZAKRESY_SALDA else "wszystko"
 
 
 def _wartosc_opisu(x: Any, pole: str = "") -> str:
@@ -1469,6 +1483,8 @@ def _wartosc_opisu(x: Any, pole: str = "") -> str:
         return "wyłączone" if x else "prowadzone"
     if pole == "saldo_na_wz":
         return "drukowane" if x else "bez salda"
+    if pole == "saldo_zakres":
+        return _ZAKRESY_SALDA.get(x, str(x))
     return "—" if x is None or x == "" else {"gotowka": "gotówka"}.get(str(x), str(x))
 
 
@@ -1479,6 +1495,13 @@ def ustaw_klienta(client_id: str, zmiany: dict, kto: str) -> None:
     nieznane = set(zmiany) - set(_POLA_KLIENTA)
     if nieznane:
         raise HTTPException(400, f"Nie można zmienić pola: {', '.join(sorted(nieznane))}")
+    if "saldo_zakres" in zmiany:
+        zakres = zmiany["saldo_zakres"]
+        if zakres != "brak" and zakres not in _ZAKRESY_SALDA:
+            raise HTTPException(400, "Saldo na WZ: WZ i faktury, tylko WZ, tylko faktury albo bez salda")
+        # „Bez salda” zostawia ostatni zakres — wróci po ponownym włączeniu.
+        zmiany = {k: v for k, v in zmiany.items() if k != "saldo_zakres"} | (
+            {"saldo_na_wz": False} if zakres == "brak" else {"saldo_na_wz": True, "saldo_zakres": zakres})
     nowe: dict[str, Any] = {}
     for pole, wartosc in zmiany.items():
         if pole == "waluta":
@@ -1497,7 +1520,7 @@ def ustaw_klienta(client_id: str, zmiany: dict, kto: str) -> None:
         elif pole == "saldo_na_wz":
             if not isinstance(wartosc, bool):
                 raise HTTPException(400, "Saldo na WZ: tak albo nie")
-        else:
+        elif pole != "saldo_zakres":
             wartosc = str(wartosc or "")
         nowe[pole] = wartosc
     with transaction() as conn:
@@ -1709,7 +1732,8 @@ def zestawienie_dla_wz(wz_id: str) -> Optional[dict]:
     synchronizuj_wz()
     row = query_one(
         "SELECT d.client_id, d.data_dok, d.waluta, d.stan_zrodla, d.nie_licz, "
-        "       c.settlement_currency, COALESCE(c.rozl_saldo_na_wz, true) AS saldo_na_wz "
+        "       c.settlement_currency, COALESCE(c.rozl_saldo_na_wz, true) AS saldo_na_wz, "
+        "       c.rozl_saldo_zakres "
         "FROM rozl_dokumenty d LEFT JOIN clients c ON c.id = d.client_id "
         "WHERE d.zrodlo='mes_wz' AND d.source_id=%s AND d.usuniety_at IS NULL", (wz_id,))
     if not row or not row["client_id"] or row["data_dok"] < data_startu():
@@ -1721,7 +1745,23 @@ def zestawienie_dla_wz(wz_id: str) -> Optional[dict]:
     if not rozliczenia_otwarte(row["client_id"]):
         return None
     dzien = max(date.today(), row["data_dok"])
-    return zestawienie(row["client_id"], na_dzien=dzien, wz_id=wz_id)
+    return _tylko_zakres(zestawienie(row["client_id"], na_dzien=dzien, wz_id=wz_id),
+                         zakres_salda(True, row["rozl_saldo_zakres"]))
+
+
+def _tylko_zakres(z: dict, zakres: str) -> dict:
+    """Zostawia z zestawienia to, co biuro wybrało. Przy samych fakturach kwota
+    drukowanej WZ zostaje (ma być na papierze zawsze), znikają zaległe WZ."""
+    if zakres == "wz":
+        z["fv"], z["nadplata_fv"] = {"pozycje": [], "razem": 0.0}, 0.0
+    elif zakres == "fv":
+        ta = [p for p in z["wz"]["pozycje"] if p["ten_dokument"]]
+        z["wz"], z["nadplata_wz"] = {"pozycje": ta, "razem": _f(sum(p["pozostalo"] for p in ta))}, 0.0
+    if zakres != "wszystko":
+        z["razem"] = _f(grosze(z["wz"]["razem"]) + grosze(z["fv"]["razem"]))
+        z["po_terminie"] = _f(sum(grosze(p["pozostalo"]) for ks in KSIEGI
+                                  for p in z[ks]["pozycje"] if p["dni_po_terminie"] > 0))
+    return {**z, "zakres": zakres}
 
 
 def _wiersze_ksiegi(k: dict, poczatek: Decimal, od: date, do: date) -> dict:

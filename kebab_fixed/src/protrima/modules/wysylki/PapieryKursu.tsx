@@ -6,14 +6,14 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { VatUeBadge } from '../kontrahenci/VatUeBadge'
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import {
-  NAZWA_PRZED, PUSTA_DECYZJA, bezCenyNaWz, opisCenNaWz, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, zSaldem, zCmr, ptaszekSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
+  NAZWA_PRZED, PUSTA_DECYZJA, bezCenyNaWz, opisCenNaWz, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, zSaldem, zCmr, wyborSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
 } from './kurs'
 import type { TowarKursu } from './kurs'
 import { doPolaCeny } from '../kontrahenci/Cennik'
 import { Kolko, Praca } from '../../ui/Praca'
 import { PapierChip, PracaPapierow, useZaznaczonePapiery } from './Papiery'
 import { PodzialPozycji } from './PodzialPozycji'
-import { SaldoNaWz } from './SaldoNaWz'
+import { SaldoNaWz, zakresSalda, type ZakresSalda } from './SaldoNaWz'
 import { FakturaOdbiorcy, PdfPonownie, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
 import { opisUkladu, usePapieryKursu, useRozklad } from './usePapieryKursu'
 import { TowaryOdbiorcy } from './TowaryOdbiorcy'
@@ -58,7 +58,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
   const [podzial, setPodzial] = useState<PozycjaKursu | null>(null)
   const [dopisz, setDopisz] = useState<string | null>(null)
   /** Saldo na WZ — jeden stan na klienta (kilka zamówień tego samego klienta w kursie). */
-  const [saldoWz, setSaldoWz] = useState<Record<string, boolean>>({})
+  const [saldoWz, setSaldoWz] = useState<Record<string, ZakresSalda>>({})
   /** Kilku klientów na aucie: każdy w jednej linijce, szczegóły tylko u jednego naraz (właściciel 22.12.2026). */
   const [otwarty, setOtwarty] = useState<string | null>(null)
   const plakietka = (p: PozycjaKursu) => (p.client_id && vatUe[p.client_id]
@@ -143,7 +143,7 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
               <tbody>{wLiscie.map((p, i) => {
                 const papiery = papieryPozycji(p)
                 const saldo = saldoPozycji(p, dzisIso())
-                // Ptaszek „z saldem” stoi przy WZ klienta, nie przy WM na końcu.
+                // Wybór salda stoi przy WZ klienta, nie przy WM na końcu.
                 const ostatniaWz = papiery.filter(d => d.etykieta === 'WZ').pop()?.key
                 const fv = zmiany[p.order_id]?.czeka ? undefined : faktury.lista.find(f => f.status === 'wystawiona' && (p.faktura ? f.id === p.faktura.id : f.orderId === p.order_id))
                 return (
@@ -155,8 +155,8 @@ export function PapieryKursu({ kursId, active, setCmds, onDone }: { kursId: stri
                     <td style={{ whiteSpace: 'normal' }}><div className="row-wrap">
                       {zSaldem(papiery, saldo).map(d => <React.Fragment key={d.key}><PapierChip p={d} z={z} zablokowany={!!busy} />
                         {saldo?.doWszystkich && d.key === saldo.key && <span className="tag warn">do wydruku — brak WZ</span>}
-                      {ptaszekSalda(p) && d.key === ostatniaWz && <SaldoNaWz clientId={p.client_id!} klient={p.client_name || p.order_no || ''}
-                        wlaczone={saldoWz[p.client_id!] ?? p.saldo_na_wz ?? true} zablokowany={!!busy}
+                      {wyborSalda(p) && d.key === ostatniaWz && <SaldoNaWz clientId={p.client_id!} klient={p.client_name || p.order_no || ''}
+                        zakres={saldoWz[p.client_id!] ?? zakresSalda(p)} zablokowany={!!busy}
                         onZmiana={v => setSaldoWz(m => ({ ...m, [p.client_id!]: v }))} onZapisuje={t => setBusy(t ? 'saldo' : null)} />}</React.Fragment>)}
                       {p.wz.filter(w => w.doc_series !== 'WM' && w.valued === false).map(w => <button key={w.id} type="button" className="btn sm" disabled={!!busy} onClick={() => setCenyWz({ id: w.id, numer: w.number })}>Wpisz ceny na {w.number}</button>)}
                       {!papiery.length && <span className="muted">{p.wz_status === 'do_wystawienia' ? 'czeka na wystawienie' : 'brak dokumentów'}</span>}

@@ -791,7 +791,9 @@ POLA_KLIENTA = (
     " AND (EXISTS (SELECT 1 FROM rozl_otwarcia ro WHERE ro.client_id = o.client_id) "
     "      OR EXISTS (SELECT 1 FROM rozl_dokumenty rd WHERE rd.client_id = o.client_id "
     "                 AND rd.zrodlo='otwarcie' AND rd.usuniety_at IS NULL))) AS rozliczenia_otwarte, "
-    "COALESCE((SELECT rc.rozl_saldo_na_wz FROM clients rc WHERE rc.id = o.client_id), true) AS saldo_na_wz")
+    "COALESCE((SELECT rc.rozl_saldo_na_wz FROM clients rc WHERE rc.id = o.client_id), true) AS saldo_na_wz, "
+    "COALESCE((SELECT CASE WHEN rc.rozl_saldo_na_wz THEN rc.rozl_saldo_zakres ELSE 'brak' END "
+    "          FROM clients rc WHERE rc.id = o.client_id), 'wszystko') AS saldo_zakres")
 
 
 def wstepne_dane_cmr(order_id: str) -> Dict[str, Any]:
@@ -895,6 +897,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
             "client_id": r.get("client_id"),
             "rozliczenia_otwarte": bool(r.get("rozliczenia_otwarte")),
             "saldo_na_wz": bool(r.get("saldo_na_wz", True)),
+            "saldo_zakres": r.get("saldo_zakres") or "wszystko",
             "wz_status": r.get("wz_status"),
             "zaladowano": zapisane,
             "kg_zaladowane": kg_kursu,
