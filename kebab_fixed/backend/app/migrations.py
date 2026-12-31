@@ -2538,6 +2538,7 @@ _DDL: list[str] = [
     )""",
     "CREATE INDEX IF NOT EXISTS ix_faktury_dostawy ON faktury_dostawy (order_id, loading_id)",
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS uwagi TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS data_dostawy DATE",
     "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS uwagi BOOLEAN NOT NULL DEFAULT false",
     # Symbole, których Subiekt nie zna — z nich okno pyta „Założyć?”.
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS brak_towarow JSONB",

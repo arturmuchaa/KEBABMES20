@@ -3511,7 +3511,7 @@ const mapFakturaSubiekt = (r: any): FakturaSubiekt => ({ id: r.id, orderId: r.or
   celKg: Number(r.cel_kg ?? 0), kg: Number(r.kg ?? 0), szt: r.szt ?? null, netValue: Number(r.net_value ?? 0), status: r.status, invoiceNo: r.invoice_no ?? '',
   gross: r.invoice_gross == null ? null : Number(r.invoice_gross), hasPdf: !!r.has_pdf, pdfCzeka: !!r.pdf_czeka, error: r.error ?? '', brakTowarow: Array.isArray(r.brak_towarow) ? r.brak_towarow : [] })
 export interface PozycjaDostawy { product_type_id: string; recipe_id: string; kg_per_unit: number; nazwa: string; /** Inny towar: jego jednostka; kebab: ''. */ jm: string; wydane: number; zostalo: number }
-export interface DostawaDoFaktury { wyjazd_id: string; order_id: string | null; loading_id: string | null; data: string; plate: string; wm: string | null; client_id: string; klient: string; od_razu: boolean; /** Czego brakuje, żeby ją wyfakturować; '' = gotowa. */ blokada: string; pozycje: PozycjaDostawy[] }
+export interface DostawaDoFaktury { wyjazd_id: string; order_id: string | null; loading_id: string | null; data: string; plate: string; wm: string | null; wm_data: string | null; client_id: string; klient: string; od_razu: boolean; /** Czego brakuje, żeby ją wyfakturować; '' = gotowa. */ blokada: string; pozycje: PozycjaDostawy[] }
 export interface KlientDoFaktury { id: string; nazwa: string; firmy: Array<{ id: string; nazwa: string; nip: string }>; dostawy: DostawaDoFaktury[] }
 export interface FirmaFaktury { client_id: string; currency: WalutaCennika; gotowka: boolean; termin_dni: number | null
   ilosci: Array<{ product_type_id: string; recipe_id: string; kg_per_unit: number; ilosc: number }>; lines: Array<{ product_type_id: string; recipe_id: string; price: number; zapisz: boolean }> }

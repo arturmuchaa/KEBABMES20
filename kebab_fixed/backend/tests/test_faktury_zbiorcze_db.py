@@ -62,6 +62,14 @@ def test_trzy_dostawy_na_dwie_firmy_z_numerami_wm_w_uwagach(dostawy):
     assert zl["uwagi"] == _uwagi(zl["id"]) and zl["klient"]["nip"]
 
 
+def test_data_zakonczenia_dostawy_to_ostatnia_wm_z_tej_faktury(dostawy):
+    for wm, dzien in zip(dostawy["wm"], ("2027-01-04", "2027-01-05", "2027-01-07")):
+        execute("UPDATE wz_documents SET issued_date=%s, release_date=%s WHERE number=%s", (dzien, dzien, wm))
+    z.zlec(dostawy["ids"], [_f("ca", 8), _f("cp", 2)], "biuro")          # druga firma bierze resztę: tylko ostatnia dostawa
+    assert [svc.pobierz("TEST", True, True, True, True)["data_dostawy"] for _ in range(2)] == ["2027-01-05", "2027-01-07"]
+    assert z.wystawione()[0]["status"] == "w_toku"
+
+
 def test_ta_sama_sztuka_nie_trafi_na_dwie_faktury(dostawy):
     z.zlec(dostawy["ids"], [_f("ca", 7)], "biuro")
     assert "3" in _odmowa(lambda: z.zlec(dostawy["ids"], [_f("ca", 7)], "biuro"))

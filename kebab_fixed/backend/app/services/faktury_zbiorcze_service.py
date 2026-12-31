@@ -23,11 +23,12 @@ Klucz = Tuple[str, str, float]      # rodzaj, receptura (albo id innego towaru),
 _DOSTAWY = """
 SELECT w.id AS wyjazd_id, w.order_id, w.loading_id, w.data, w.plate, w.faktura, c.id AS client_id, COALESCE(NULLIF(c.display_name,''), c.name) AS klient,
        COALESCE(NULLIF(c.group_id,''), c.id) AS pula, g.name AS grupa, lo.wz_status, lo.document_snapshot, lo.faktura_nr,
-       (SELECT number FROM wz_documents d WHERE d.loading_id=w.loading_id AND d.source_id=w.order_id AND d.doc_series='WM'
-           AND COALESCE(d.status,'')<>'anulowany' LIMIT 1) AS wm,
+       d.number AS wm, left(COALESCE(NULLIF(d.release_date,''), d.issued_date), 10) AS wm_data,
        EXISTS (SELECT 1 FROM faktury_subiekt f WHERE f.loading_id=w.loading_id AND f.order_id=w.order_id AND f.status = ANY(%s)) AS osobna
   FROM wyjazdy_sztuk w JOIN clients c ON c.id=w.client_id LEFT JOIN client_groups g ON g.id=c.group_id
   LEFT JOIN loading_orders lo ON lo.loading_id=w.loading_id AND lo.order_id=w.order_id
+  LEFT JOIN LATERAL (SELECT number, release_date, issued_date FROM wz_documents x WHERE x.loading_id=w.loading_id AND x.source_id=w.order_id
+         AND x.doc_series='WM' AND COALESCE(x.status,'')<>'anulowany' LIMIT 1) d ON true
  WHERE w.status='zaladowany'"""
 
 
@@ -86,7 +87,7 @@ def do_wystawienia() -> List[Dict[str, Any]]:
         if not zostalo and not d["blokada"]:
             continue
         g = grupy.setdefault(d["pula"], {"id": d["pula"], "nazwa": d["grupa"] or d["klient"], "dostawy": []})
-        g["dostawy"].append({"wyjazd_id": d["wyjazd_id"], "order_id": d["order_id"], "loading_id": d["loading_id"], "data": d["data"].isoformat(), "plate": d["plate"], "wm": d["wm"],
+        g["dostawy"].append({"wyjazd_id": d["wyjazd_id"], "order_id": d["order_id"], "loading_id": d["loading_id"], "data": d["data"].isoformat(), "plate": d["plate"], "wm": d["wm"], "wm_data": d["wm_data"],
                              "client_id": d["client_id"], "klient": d["klient"], "od_razu": d["faktura"] == "od_razu", "blokada": d["blokada"],
                              "pozycje": [{"product_type_id": k[0], "recipe_id": k[1], "kg_per_unit": k[2], "nazwa": p["nazwa"], "jm": p["jm"],
                                           "wydane": float(p["wydane"]), "zostalo": p["zostalo"]} for k, p in zostalo]})
@@ -162,12 +163,13 @@ def _blokada(conn, order_ids: List[str]) -> None:
     cx_query_all(conn, "SELECT id FROM client_orders WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (sorted(order_ids),))
 
 
+# clock_timestamp: faktury z jednego zlecenia dostają numery w kolejności z ekranu (now() jest w transakcji jedno).
 def _zapisz(conn, f: Dict[str, Any], przydzial: List[tuple], operator: str) -> str:
     fid = cuid()
     cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, lines, net_value,
-                            status, created_by, gotowka, termin_dni, uwagi) VALUES (%s,%s,'',%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s)""",
+                            status, created_by, gotowka, termin_dni, uwagi, data_dostawy, created_at) VALUES (%s,%s,'',%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s,%s,clock_timestamp())""",
                (fid, svc.ZBIORCZA + fid, f["client_id"], f["client_name"], f["currency"], f["wdt"], f["kg"], f["kg"], json.dumps(f["lines"]),
-                f["net_value"], operator, f["gotowka"], f["termin_dni"], f["uwagi"]))
+                f["net_value"], operator, f["gotowka"], f["termin_dni"], f["uwagi"], f["data_dostawy"]))
     for order_id, loading_id, k, ile in przydzial:
         cx_execute(conn, "INSERT INTO faktury_dostawy (faktura_id, order_id, loading_id, product_type_id, recipe_id, kg_per_unit, ilosc) "
                          "VALUES (%s,%s,%s,%s,%s,%s,%s)", (fid, order_id, loading_id, *k, ile))
@@ -214,7 +216,9 @@ def zlec(order_ids: List[str], faktury: List[Dict[str, Any]], operator: str) -> 
             uzyte = {p[0] for p in przydzial}
             nowe.append((_zapisz(conn, {**w, "currency": f["currency"], "lines": pozycje, "net_value": netto, "gotowka": f.get("gotowka", False),
                                         "termin_dni": 0 if f.get("gotowka") else w["termin_dni"] if f.get("termin_dni") is None else f["termin_dni"],
-                                        "uwagi": _uwagi(firma["country"], [d["wm"] for d in dostawy if d["order_id"] in uzyte])}, przydzial, operator),
+                                        "uwagi": _uwagi(firma["country"], [d["wm"] for d in dostawy if d["order_id"] in uzyte]),
+                                        # Właściciel 31.12.2026: data zakończenia dostawy to data ostatniej WM z tej faktury.
+                                        "data_dostawy": max((d["wm_data"] for d in dostawy if d["order_id"] in uzyte and d["wm_data"]), default=None)}, przydzial, operator),
                          f, pozycje))
     for fid, f, pozycje in nowe:
         svc.zapamietaj_ceny(f["client_id"], f["currency"], pozycje, f["lines"], operator)

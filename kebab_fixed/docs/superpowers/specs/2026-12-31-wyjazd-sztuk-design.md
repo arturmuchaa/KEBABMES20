@@ -53,7 +53,7 @@ a fakturę wystawia parę dni później z kilku dostaw, licząc ręcznie. System
 - Podział tylko między firmy tej samej grupy. Jedna firma = jedna faktura, jedna waluta, ceny z cennika tej firmy.
 - Reszta niezafakturowana zostaje na liście. Należność powstaje dopiero z faktury; WM jej nie tworzy.
 - Istniejące zasady Subiekta bez zmian: brak automatycznego ponawiania, wątpliwość rozstrzyga człowiek, bez skutku magazynowego.
-- Dostawy z dwóch miesięcy na jednej fakturze: ostrzeżenie. Data sprzedaży na fakturze zbiorczej: do potwierdzenia z księgową.
+- Dostawy z dwóch miesięcy na jednej fakturze: ostrzeżenie. Data wystawienia = dzień wystawienia faktury, data zakończenia dostawy = data ostatniej WM z tej faktury (właściciel 31.12.2026).
 
 - W uwagach faktury są numery WM, których dotyczy („Dotyczy: WM/3/01/27, WM/5/01/27”; dla firm zagranicznych także „Refers to”). Gdy Subiekt nie przyjmie uwag, faktura powstaje, a biuro widzi, co dopisać. Starsza PROTRIMA przy Subiekcie nie dostaje takich zleceń.
 - Faktura usunięta w Subiekcie: „Usunięta w Subiekcie…” oddaje sztuki na listę i zdejmuje kwotę z salda. Następna może mieć ten sam numer.

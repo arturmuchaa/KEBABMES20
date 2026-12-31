@@ -465,12 +465,12 @@ def pobierz(podmiot: str = "", gotowka: bool = False, towary: bool = False, pdfy
     r = query_one("""UPDATE faktury_subiekt SET status='w_toku', claimed_at=now()
                       WHERE id=(SELECT id FROM faktury_subiekt WHERE status='czeka' ORDER BY created_at, id
                                  LIMIT 1 FOR UPDATE SKIP LOCKED)
-                  RETURNING id, client_id, currency, wdt, lines, net_value, gotowka, termin_dni, uwagi""")
+                  RETURNING id, client_id, currency, wdt, lines, net_value, gotowka, termin_dni, uwagi, data_dostawy""")
     if not r:
         return None
     k = query_one("SELECT name, nip, country, rozl_termin_fv FROM clients WHERE id=%s", (r["client_id"],)) or {}
     return {"id": r["id"], "waluta": r["currency"], "wdt": bool(r["wdt"]), "netto": float(r["net_value"]),
-            "uwagi": r["uwagi"],
+            "uwagi": r["uwagi"], "data_dostawy": r["data_dostawy"].isoformat() if r["data_dostawy"] else None,
             "gotowka": r["gotowka"], "termin_dni": _termin_klienta(k) if r["termin_dni"] is None else r["termin_dni"],
             "klient": {"nazwa": k.get("name") or "", "nip": k.get("nip") or "", "kraj": k.get("country") or "PL"},
             # `kg` = ilość w jednostce `jm`; nazwa pola została ze starszego programu.

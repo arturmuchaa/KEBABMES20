@@ -8,7 +8,7 @@ class Lista : Collections.IEnumerable { [Collections.ArrayList]$l = @(); [Collec
 class Dok {
   [int]$Identyfikator = 77;
   [object]$KontrahentId; [bool]$LiczonyOdCenNetto; [int]$TransakcjaRodzajOperacjiVat; [string]$WalutaSymbol = 'PLN'; [int]$WalutaTabelaBanku; [int]$WalutaTypKursu; [double]$WalutaKurs = 1; [object]$WalutaDataKursu = [datetime]'2026-12-21'
-  [string]$Uwagi = ''
+  [string]$Uwagi = ''; [object]$DataZakonczeniaDostawy = [datetime]::Today
   [object]$Pozycje = [Lista]::new(); [bool]$SkutekMagazynowy = $true; [double]$WartoscNetto; [double]$WartoscBrutto; [object]$PlatnoscGotowkaKwota; [int]$PlatnoscKredytId; [object]$PlatnoscKredytTermin; [double]$PlatnoscKredytKwota; [string]$NumerPelny
   [void] PobierzKursWaluty() { throw 'nie uzywamy' }
   [void] Przelicz() { $n = 0; $b = 0; foreach ($p in $this.Pozycje.l) { $w = $p.IloscJm * $p.CenaNettoPrzedRabatem * $global:mnoznik; $n += $w; $b += $w * $(if ($p.VatId -eq 7) { 1 } else { 1.05 }) }; $this.WartoscNetto = $n; $this.WartoscBrutto = $b }
@@ -103,7 +103,11 @@ $global:bezCofania = $true; Bieg (Zlecenie @{}); Sprawdz 'nieudane wycofanie: nu
 $global:awaria = $true; Bieg (Zlecenie @{}); Sprawdz 'awaria przy zapisie = do sprawdzenia' ($global:odebrane[0].uri -match 'blad' -and $global:odebrane[0].c.mogla_powstac -eq $true); $global:awaria = $false
 $global:bezPdf = $true; Bieg (Zlecenie @{}); Sprawdz 'bez PDF numer i tak wraca' ($global:odebrane[0].c.numer -and $global:odebrane[0].c.uwaga -match 'PDF'); $global:bezPdf = $false
 Bieg (Zlecenie @{ uwagi = 'Dotyczy: WM/1/12/26, WM/2/12/26' }); Sprawdz 'uwagi: numery WM na fakturze' ($global:zapisane[0].Uwagi -eq 'Dotyczy: WM/1/12/26, WM/2/12/26' -and -not $global:odebrane[0].c.uwaga)
-Bieg (Zlecenie @{}); Sprawdz 'bez uwag pole zostaje puste' ($global:zapisane[0].Uwagi -eq '')
+Bieg (Zlecenie @{}); Sprawdz 'bez uwag pole zostaje puste' ($global:zapisane[0].Uwagi -eq '' -and $global:zapisane[0].DataZakonczeniaDostawy -eq [datetime]::Today)
+Bieg (Zlecenie @{ data_dostawy = '2026-12-19' }); Sprawdz 'data zakonczenia dostawy = ostatnia WM' ($global:zapisane[0].DataZakonczeniaDostawy -eq [datetime]'2026-12-19' -and -not $global:odebrane[0].c.uwaga)
+(Get-Content "$src/faktury.ps1" -Raw).Replace('$d.DataZakonczeniaDostawy', '$d.NieMaTakiegoPola') | Set-Content "$global:prac/faktury.ps1"
+Bieg (Zlecenie @{ data_dostawy = '2026-12-19' }); Sprawdz 'nieznane pole daty: faktura jest, biuro wie co zmienic' ($global:zapisane.Count -eq 1 -and $global:odebrane[0].c.uwaga -match '19\.12\.2026')
+Copy-Item "$src/faktury.ps1" $global:prac -Force
 $global:bezSieci = 2; Bieg (Zlecenie @{}) 3; Sprawdz 'zerwany internet: numer wraca, jedna faktura' ($global:zapisane.Count -eq 1 -and @($global:odebrane).Count -eq 1 -and $global:odebrane[0].c.numer -eq 'FS 1/12/2026')
 Sprawdz 'nic nie zostalo do wyslania' (@(Get-ChildItem "$global:prac/wyslane" -Filter *.json).Count -eq 0)
 function Read-Host($p) { $o = $global:odp[0]; $global:odp = @($global:odp | Select-Object -Skip 1); return $o }

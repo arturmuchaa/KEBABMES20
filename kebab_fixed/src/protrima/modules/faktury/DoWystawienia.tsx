@@ -9,7 +9,7 @@ import { SzkieletWierszy } from '../../ui/Szkielet'
 import { cenaZPola } from '../kontrahenci/Cennik'
 import { Marza } from '../inne-towary/marza'
 import { dataZa, komunikat, kwota, wartosc } from '../wysylki/FakturaSubiekt'
-import { cenaKlucz, dniTerminu, doWyslania, ilosc, ilosciFirmy, inneCeny, podzialZDostaw, poleCeny, rozneMiesiace, waluta, wiersze, zostaje, type Podzial, type Ustalenia } from './model'
+import { cenaKlucz, dniTerminu, doWyslania, ilosc, ilosciFirmy, inneCeny, ostatniaWm, podzialZDostaw, poleCeny, rozneMiesiace, waluta, wiersze, zostaje, type Podzial, type Ustalenia } from './model'
 
 const dzien = (iso: string) => iso.slice(5, 10).split('-').reverse().join('.')
 const suma = (k: KlientDoFaktury) => k.dostawy.reduce((s, d) => s + d.pozycje.reduce((a, p) => a + (p.jm ? 0 : p.zostalo), 0), 0)
@@ -108,7 +108,7 @@ function Klient({ k, stan, odswiez, onWystawione }: { k: KlientDoFaktury; stan: 
                 onChange={e => { const v = e.target.value; setWpisy({ ...podzial, [x.klucz]: { ...podzial[x.klucz], [f.id]: v } }) }} /><span>{x.jm || 'szt.'}</span></span></td> })}
               <td className="num">{reszta[i] === null ? '' : reszta[i]! < 0 ? <span className="tag crit">za dużo o {num(-reszta[i]!)}</span> : num(reszta[i]!)}</td></tr>)}</tbody></table></div>
           {faktury.map(x => <Firma key={x.f.id} nazwa={x.f.nazwa} nip={x.f.nip} p={prop?.lista.find(p => p.clientId === x.f.id)} u={ust[x.f.id]} ustaw={z => ustaw(x.f.id, z)} />)}
-          <p className="muted">{faktury.length > 1 ? 'W uwagach każdej faktury będą numery jej WM.' : <>W uwagach faktury będą numery WM: <b>{wybrane.map(d => d.wm).join(', ')}</b>.</>} Towar klienta (np. jego bułki) nie wchodzi na fakturę.</p>
+          <p className="muted">{faktury.length > 1 ? 'Data wystawienia: dzisiaj. Data zakończenia dostawy: ostatnia WM każdej faktury. W uwagach będą numery jej WM.' : <>Data wystawienia: dzisiaj. Data zakończenia dostawy: <b>{ostatniaWm(wybrane).split('-').reverse().join('.')}</b> (ostatnia WM). W uwagach faktury będą numery WM: <b>{wybrane.map(d => d.wm).join(', ')}</b>.</>} Towar klienta (np. jego bułki) nie wchodzi na fakturę.</p>
         </>}
       </div></div>
     </div>

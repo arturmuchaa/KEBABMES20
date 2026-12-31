@@ -12,7 +12,7 @@ import { FakturyModule } from './FakturyModule'
 import { ilosc, podzialZDostaw, rozneMiesiace, wiersze, zostaje } from './model'
 
 const poz = (n: number, jm = '') => ({ product_type_id: jm ? 'towar' : 'pt', recipe_id: jm ? 'jog' : 'r', kg_per_unit: jm ? 0 : 50, nazwa: jm ? 'JOGURT' : 'UDO WROCŁAW', jm, wydane: n, zostalo: n })
-const D = (i: number, p: Partial<DostawaDoFaktury> = {}): DostawaDoFaktury => ({ wyjazd_id: `w${i}`, order_id: `o${i}`, loading_id: `l${i}`, data: `2027-01-0${i}`, plate: 'KR 1TEST', wm: `WM/${i}/01/27`, client_id: 'ca', klient: 'ALFA', od_razu: false, blokada: '', pozycje: [poz(5)], ...p })
+const D = (i: number, p: Partial<DostawaDoFaktury> = {}): DostawaDoFaktury => ({ wyjazd_id: `w${i}`, order_id: `o${i}`, loading_id: `l${i}`, data: `2027-01-0${i}`, plate: 'KR 1TEST', wm: `WM/${i}/01/27`, wm_data: `2027-01-0${i}`, client_id: 'ca', klient: 'ALFA', od_razu: false, blokada: '', pozycje: [poz(5)], ...p })
 const K = (dostawy: DostawaDoFaktury[]): KlientDoFaktury => ({ id: 'g', nazwa: 'ALFA GRUPA', firmy: [{ id: 'ca', nazwa: 'ALFA', nip: '1' }, { id: 'cp', nazwa: 'ALFA POŁUDNIE', nip: '2' }], dostawy })
 const F = (p: object) => ({ id: 'f1', orderId: '', clientName: 'ALFA', currency: 'PLN', wdt: false, celKg: 500, kg: 500, netValue: 8500, status: 'wystawiona', invoiceNo: 'FS 7/01/2027', gross: 8925, hasPdf: true, pdfCzeka: false, error: '', brakTowarow: [], data: '2027-01-08', wm: ['WM/1/01/27'], zrodlo: 'zbiorcza', termin: null, ...p })
 const cena = { v: 17 as number | null }
@@ -36,7 +36,7 @@ describe('Faktury: podział', () => {
   })
   it('kebab tylko w całych sztukach; różne miesiące widać', () => {
     expect([ilosc('2,5', ''), ilosc('2,5', 'kg'), ilosc('', ''), ilosc('-1', '')]).toEqual([null, 2.5, 0, null])
-    expect(rozneMiesiace([D(1), D(2)])).toBe(false); expect(rozneMiesiace([D(1), D(2, { data: '2026-12-31' })])).toBe(true)
+    expect(rozneMiesiace([D(1), D(2)])).toBe(false); expect(rozneMiesiace([D(1), D(2, { wm_data: '2026-12-31' })])).toBe(true)
   })
 })
 
@@ -58,7 +58,8 @@ describe('Faktury: do wyfakturowania', () => {
   })
   it('odznaczona dostawa wypada z faktury i z uwag', async () => {
     ekran()
-    fireEvent.click(await screen.findByLabelText('Dostawa 02.01, WM/2/01/27'))
+    expect(await screen.findByText('03.01.2027')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Dostawa 02.01, WM/2/01/27'))
     expect(screen.getByText('WM/1/01/27, WM/3/01/27')).toBeTruthy()
     const b = await wystaw(); await waitFor(() => expect(b.disabled).toBe(false)); fireEvent.click(b)
     await waitFor(() => expect(api.zlecDostawy.mock.calls[0][0]).toEqual(['o1', 'o3']))

@@ -405,6 +405,16 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             try { $d.Uwagi = [string]$z.uwagi; if ([string]$d.Uwagi -ne [string]$z.uwagi) { throw 'inna tresc' } }
             catch { if (Zerwane-Polaczenie $_) { throw }; $bezUwag = "Dopisz w Subiekcie w uwagach faktury: $($z.uwagi). " }
         }
+        # Data zakonczenia dostawy = ostatnia WM z faktury. Subiekt sam wpisuje tu dzisiaj; wpis jest odczytywany z powrotem.
+        if ($z.data_dostawy) {
+            $stan.krok = 'data dostawy'
+            $dzien = [datetime]::ParseExact([string]$z.data_dostawy, 'yyyy-MM-dd', $kultura); $przyjeta = $false
+            try { $d.DataZakonczeniaDostawy = $dzien; $przyjeta = ([datetime]$d.DataZakonczeniaDostawy).Date -eq $dzien } catch { if (Zerwane-Polaczenie $_) { throw } }
+            if (-not $przyjeta) {
+                $bezUwag += "Zmien w Subiekcie date zakonczenia dostawy na $($dzien.ToString('dd.MM.yyyy')) i pobierz PDF ponownie. "
+                try { Zapisz-Dziennik "Pola z data w dokumencie: $(@($d | Get-Member -Name 'Data*' | ForEach-Object { $_.Name }) -join ', ')" } catch { }
+            }
+        }
         $stan.krok = 'przeliczenie faktury'
         $d.SkutekMagazynowy = $false
         $d.Przelicz()
