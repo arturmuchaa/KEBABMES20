@@ -302,6 +302,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[mrs.Klucz, flo
             termin=t,
             linie=list(sztuki.values()), bloki=bloki,
             priorytet=int(o.get('priorytet') or 0), dodatki=dodatki, zlozone=str(o.get('order_date') or ''),
+            do_przodu=bool(o.get('do_przodu')),
         ))
     if pozostale is not None:
         for k, dni in wyrob_mas.items():

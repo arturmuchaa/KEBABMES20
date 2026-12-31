@@ -54,9 +54,11 @@ def add_order(vehicle_id: str, order_id: str, operator: str = "") -> Dict[str, A
     """
     _vehicle_or_404(vehicle_id)
     order = query_one(
-        "SELECT id, order_no, status FROM client_orders WHERE id=%s", (order_id,))
+        "SELECT id, order_no, status, do_przodu FROM client_orders WHERE id=%s", (order_id,))
     if not order:
         raise HTTPException(404, "Zamówienie nie istnieje")
+    if order["do_przodu"]:
+        raise HTTPException(409, f"{order['order_no']} to produkcja do przodu — wpisz datę wyjazdu, żeby zrobić z niej zamówienie")
     # Zamknięte i anulowane na auto nie wchodzą. `done` oznacza, że wszystkie
     # pozycje są już wydane (`orders_service` zamyka je dopiero wtedy), więc
     # nie ma czego ładować — a widok „Historia" pokazuje takie zamówienia

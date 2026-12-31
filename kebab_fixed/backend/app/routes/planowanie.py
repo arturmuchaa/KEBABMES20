@@ -1,11 +1,11 @@
 """Planowanie produkcji i masowania na kilka dni."""
 from datetime import date
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.services import planowanie_service as svc
+from app.services import do_przodu_service, planowanie_service as svc
 
 router = APIRouter(prefix="/api/planowanie", tags=["planowanie"])
 
@@ -29,6 +29,29 @@ class DzienKalendarza(BaseModel):
 class Ustawienia(BaseModel):
     celKg: float
     maxKg: float
+
+
+class PozycjaDoPrzodu(BaseModel):
+    clientId: str
+    recipeId: str
+    productTypeId: str = ''
+    packagingId: str = ''
+    kgPerUnit: float
+    qty: int
+
+
+class DoPrzodu(BaseModel):
+    pozycje: List[PozycjaDoPrzodu]
+
+
+@router.get("/do-przodu")
+def do_przodu():
+    return do_przodu_service.propozycje()
+
+
+@router.post("/do-przodu")
+def dodaj_do_przodu(dto: DoPrzodu):
+    return do_przodu_service.dodaj([p.model_dump() for p in dto.pozycje])
 
 
 @router.get("")

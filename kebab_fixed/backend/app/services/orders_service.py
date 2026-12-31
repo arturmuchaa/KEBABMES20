@@ -334,7 +334,7 @@ def _pokrycie_zamowien() -> Dict[str, Dict[str, Dict[str, int]]]:
         """
         SELECT id, order_no, client_id, status, created_at
         FROM client_orders
-        ORDER BY order_date, created_at, order_no
+        ORDER BY do_przodu, order_date, created_at, order_no
         """
     )
     if not orders:
@@ -686,6 +686,8 @@ def create_order(dto: ClientOrderCreate) -> Dict:
         # Stempel to przydział, nie fakt fizyczny (patrz
         # `przepnij_do_pilniejszego_cx`).
         przepiete = przepnij_do_pilniejszego_cx(conn, order["id"])
+        from app.services.do_przodu_service import przejmij_cx
+        przejmij_cx(conn, order["id"])
         # Palety odłożone z usuniętego/zmienionego zamówienia tego odbiorcy
         # wracają tutaj, jeśli pasują — bez przeklejania kartek.
         from app.services.pallet_transfer_service import attach_orphans_cx
@@ -1072,9 +1074,14 @@ def update_order(order_id: str, dto: ClientOrderCreate) -> Dict:
         )
 
         from app.services import pallet_transfer_service as palety
+        from app.services import do_przodu_service as przod
+        linie_przed = przod.sumy_linii_cx(conn, order_id)
+        # Data wyjazdu robi z zamówienia do przodu zwykłe zamówienie.
+        cx_execute(conn, "UPDATE client_orders SET do_przodu=false WHERE id=%s AND do_przodu AND delivery_date IS NOT NULL", (order_id,))
         rozpis_przed = palety.snapshot_items(conn, order_id)
         _reconcile_lines_cx(conn, order_id, dto.lines)
         towary_service.zapisz_w_zamowieniu_cx(conn, order_id, [t.model_dump() for t in dto.towary] if dto.towary is not None else None)
+        przod.przejmij_cx(conn, order_id, linie_przed)
         # Paleta, której edycja zabrała pozycję, nie zostaje okrojona: wraca do
         # poczekalni z pełnym rozpisem i od razu próbuje wrócić tutaj albo do
         # innego zamówienia odbiorcy. Zmiana klienta — tak samo.

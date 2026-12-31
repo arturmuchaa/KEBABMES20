@@ -1755,6 +1755,8 @@ _DDL: list[str] = [
     "ALTER TABLE client_order_lines ADD COLUMN IF NOT EXISTS usluga BOOLEAN NOT NULL DEFAULT false",
     # Priorytet zamówienia dla planowania (21.12.2026): 0 Normalny, 1 Wysoki, 2 Najwyższy.
     "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS priorytet SMALLINT NOT NULL DEFAULT 0",
+    # Produkcja do przodu (31.12.2026): zamówienie z prognozy, bez terminu; prawdziwe zamówienie przejmuje jego sztuki.
+    "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS do_przodu BOOLEAN NOT NULL DEFAULT false",
     # Papiery z podziału przed załadunkiem (21.12.2026): WZ klienta i CMR wystawione
     # z rozpisu, zanim magazyn zeskanuje — pierwszy zakończony kurs przejmuje numer.
     "ALTER TABLE wz_documents ADD COLUMN IF NOT EXISTS przed_zaladunkiem BOOLEAN NOT NULL DEFAULT false",

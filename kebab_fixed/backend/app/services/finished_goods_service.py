@@ -478,7 +478,7 @@ def _match_open_order(conn, dto: FinishedGoodCreate, qty: int) -> str:
         SELECT o.order_no
         FROM client_orders o
         JOIN client_order_lines l ON l.order_id = o.id
-        WHERE o.status NOT IN ('done', 'cancelled')
+        WHERE o.status NOT IN ('done', 'cancelled') AND NOT o.do_przodu
           AND (o.client_id = %s OR (%s <> '' AND o.client_name = %s))
           AND l.recipe_id = %s
           AND l.kg_per_unit = %s
@@ -663,6 +663,10 @@ def _create_finished_good(conn, dto: FinishedGoodCreate) -> Dict:
     produced_date = dto.produced_date or datetime.now().date().isoformat()
     # Numer zamówienia: wskazany ręcznie wygrywa, w przeciwnym razie
     # dopasowujemy do otwartego zamówienia tego klienta.
+    # Wyrób z produkcji do przodu nie jest przypisany: pasuje do pierwszego prawdziwego zamówienia.
+    from app.services.do_przodu_service import czy_do_przodu_cx
+    if czy_do_przodu_cx(conn, dto.client_order_no):
+        dto = dto.model_copy(update={"client_order_no": ""})
     client_order_no = _match_open_order(conn, dto, qty)
     if dto.batch_no:
         batch_no = dto.batch_no
@@ -869,6 +873,9 @@ def _upsert_goods_row(conn, plan, entry, today, batch_no, qty, total_kg,
     src_mixing = lineage["mixing_order_ids"]
     src_seasoned = lineage["seasoned_meat_ids"]
     src_deboning = lineage["deboning_entry_ids"]
+    # Produkcja do przodu = wolny zapas klienta, bez przypisania do zamówienia.
+    from app.services.do_przodu_service import czy_do_przodu_cx
+    stempel = "" if czy_do_przodu_cx(conn, entry.client_order_no) else entry.client_order_no
 
     # RODZAJ jest częścią tożsamości wiersza, nie opisem. KEBAB UDO 100%
     # i KEBAB MIX 95/5 mają ten sam przepis, tuleję, klienta i wagę, a różnią
@@ -937,7 +944,7 @@ def _upsert_goods_row(conn, plan, entry, today, batch_no, qty, total_kg,
             (cuid(), batch_no, plan["plan_no"], entry.product_type_id,
              entry.product_type_name, entry.recipe_id, entry.recipe_name,
              entry.packaging_id or None, entry.packaging_name or None,
-             entry.client_name or None, entry.client_order_no or None,
+             entry.client_name or None, stempel or None,
              qty, entry.kg_per_unit, total_kg, qty, today, entry.worker_names,
              seasoned_batch_nos, plan["id"], src_mixing, src_seasoned,
              src_deboning, now_iso()),

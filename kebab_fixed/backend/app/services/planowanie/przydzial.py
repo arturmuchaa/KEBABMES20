@@ -51,6 +51,7 @@ class Potrzeba:
     bloki: List[Blok] = field(default_factory=list)
     # Mięsa będące tylko dodatkiem do mixu (filet, indyk): masuje się tyle, ile trzeba, nie pełne 200 kg.
     dodatki: FrozenSet[str] = frozenset()
+    do_przodu: bool = False     # produkcja z prognozy: dopiero po prawdziwych zamówieniach
     zlozone: str = ''           # data zamówienia: bez terminu najpierw najstarsze
 
     @property
@@ -103,7 +104,7 @@ def _ostrzezenie(typ: str, p: Potrzeba, kg: float, tekst: str) -> dict:
 def kolejnosc(p: Potrzeba) -> tuple:
     """Priorytet zamówienia, potem wyjazd; remis — żółte przed białym (idzie go
     więcej, właściciel 21.12.2026)."""
-    return (-p.priorytet, p.data_kolejki, '' if p.wyjazd else p.zlozone, 0 if p.grupa == 2 else 1, p.order_no, p.recipe_name)
+    return (-p.priorytet, p.do_przodu, p.data_kolejki, '' if p.wyjazd else p.zlozone, 0 if p.grupa == 2 else 1, p.order_no, p.recipe_name)
 
 
 def _niedobor(potrz: List[Tuple[date, float]], wolne: Dict[date, float], dni: List[date]) -> float:

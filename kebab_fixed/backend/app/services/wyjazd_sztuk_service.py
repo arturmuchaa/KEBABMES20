@@ -661,6 +661,8 @@ def _zapisz_kurs(conn, wyjazd_id: str, kto: str) -> None:
                     fg["recipe_id"], fg["recipe_name"], fg["packaging_id"] or None, fg["packaging_name"] or None))
     cx_execute(conn, "UPDATE client_orders SET total_units=s.n, total_kg=s.kg FROM (SELECT SUM(qty) AS n, SUM(total_kg) AS kg FROM client_order_lines "
                      "WHERE order_id=%s) s WHERE id=%s", (o["id"], o["id"]))
+    from app.services.do_przodu_service import przejmij_cx
+    przejmij_cx(conn, o["id"])
     towary_service.zapisz_w_zamowieniu_cx(conn, o["id"], cx_query_all(
         conn, "SELECT towar_id, ilosc FROM wyjazdy_sztuk_towary WHERE wyjazd_id=%s AND jest AND ilosc>0 ORDER BY position", (wyjazd_id,)))
     pozycje = [{"stock_id": fg["id"], "batch_no": fg["batch_no"], "szt": n, "kg_per_unit": float(fg["kg_per_unit"]), "goods": fg}
