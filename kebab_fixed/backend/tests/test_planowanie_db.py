@@ -158,7 +158,7 @@ def test_zamowienie_bez_terminu_wchodzi_do_planu(db, dzis):
     pot, _o, _z = svc.potrzeby(DZIS, Kalendarz())
     assert [(p.order_id, p.wyjazd) for p in pot] == [('o1', None)]
     w = svc.widok(DZIS, 5)
-    assert w['przydzialy'] and all(p['wyjazd'] is None for p in w['przydzialy'])
+    assert w['przydzialy'] and all(p['wyjazd'] == '' for p in w['przydzialy'])
     svc.wskazniki()
     d = date.fromisoformat(w['przydzialy'][0]['dzienMasowania'])
     plan = svc.utworz_szkic(d)['productionPlanId']

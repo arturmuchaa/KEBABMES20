@@ -374,7 +374,8 @@ def _przydzial_json(p: Przydzial) -> dict:
         'dzienMasowania': p.dzien_masowania.isoformat(), 'dzienProdukcji': p.dzien_produkcji.isoformat(),
         'orderId': p.potrzeba.order_id, 'orderNo': p.potrzeba.order_no, 'klient': p.potrzeba.klient,
         'recipeId': p.potrzeba.recipe_id, 'recipeName': p.potrzeba.recipe_name, 'grupa': p.potrzeba.grupa,
-        'wyjazd': p.potrzeba.wyjazd.isoformat() if p.potrzeba.wyjazd else None, 'kgMiesa': p.kg_miesa, 'kgWyrobu': p.kg_wyrobu,
+        # '' = bez terminu; null zawiesiłby ekran w PROTRIMIE do 0.41.0.
+        'wyjazd': p.potrzeba.wyjazd.isoformat() if p.potrzeba.wyjazd else '', 'kgMiesa': p.kg_miesa, 'kgWyrobu': p.kg_wyrobu,
         'ponadCel': p.ponad_cel,
     }
 

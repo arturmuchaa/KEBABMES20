@@ -61,6 +61,13 @@ describe('Planowanie', () => {
     expect(t).not.toMatch(/wsad|×/)     // o masownicach decyduje hala
   })
 
+  it('zamówienie bez terminu: zamiast daty wyjazdu „bez terminu”', async () => {
+    api.widok.mockResolvedValue({ ...WIDOK, przydzialy: [{ ...WIDOK.przydzialy[0], wyjazd: '' }] })
+    mount()
+    fireEvent.click(await screen.findByText(/15\.12/))
+    expect(await screen.findByText('bez terminu')).toBeTruthy()
+  })
+
   it('wskaźniki i zagrożenia od najpilniejszych', async () => {
     mount()
     await waitFor(() => expect(screen.getByTestId('kpi-masowanie').textContent).toContain('25%'))
