@@ -1911,13 +1911,6 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .pl-wyj { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; font-size: var(--fs-sm); }
 .pl-wyjazd + .pl-wyjazd { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
 .pl-co { align-self: flex-start; margin-top: 4px; }
-.wa-stan { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 4px; }
-.wa-sek { padding: 12px 0; border-top: 1px solid var(--line-soft); } .wa-sek h3 { margin: 0 0 8px; font-size: var(--fs-base, 14px); font-weight: 600; } .wa-sek p { margin: 8px 0; }
-.wa-rzad { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.wa-tab { width: 100%; border-collapse: collapse; margin-bottom: 10px; } .wa-tab th { text-align: left; font-weight: 500; color: var(--ink-3); font-size: var(--fs-sm); } .wa-tab th, .wa-tab td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line-soft); }
-.wa-tab .num { text-align: right; width: 92px; font-variant-numeric: tabular-nums; } .wa-tab small { display: block; color: var(--ink-3); } .wa-tab .field { width: 72px; text-align: right; }
-.pl-akcja { font-size: var(--fs-sm); line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--ink-3); }
-.pl-akcja.zle { color: var(--crit-ink); font-weight: 600; } .pl-akcja.uwaga { color: var(--warn-ink); font-weight: 500; } .pl-akcja.dobrze { color: var(--ok-ink); }
 .pl-wyj .tnum { white-space: nowrap; flex-shrink: 0; }
 .pl-wyj b { overflow-wrap: anywhere; font-weight: 600; }
 .pl-fig { font-size: calc(var(--fs-fig)); font-weight: 600; letter-spacing: -.01em; }

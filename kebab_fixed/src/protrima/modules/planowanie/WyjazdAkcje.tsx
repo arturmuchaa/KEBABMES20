@@ -3,6 +3,7 @@ import { CalendarClock, PackageOpen, PencilLine, Scissors } from 'lucide-react'
 import { clientOrdersApi, type BrakiZamowienia, type PlanWyjazd } from '@/lib/api'
 import { Dialog, useApp } from '../../shell/context'
 import { ile } from '../../data/tekst'
+import './wyjazdAkcje.css'
 import { akcjeWyjazdu, ddmm, dzienTyg, kg } from './model'
 
 const blad = (e: unknown) => e instanceof Error ? e.message : 'Nie udało się zapisać'
@@ -49,7 +50,7 @@ export function WyjazdAkcje({ w, data, onClose, onZmiana, onEdytuj, onKartony }:
     <Dialog title={`${w.klient || w.orderNo}, wyjazd ${dzienTyg(data)} ${ddmm(data)}`} onClose={onClose}
       footer={<button className="btn" onClick={onClose}>Zamknij</button>}>
       <p className="wa-stan"><span className="code">{w.orderNo}</span>{akcjeWyjazdu(w).map(a => <span key={a.tekst} className={`pl-akcja ${a.ton}`}>{a.tekst}</span>)}</p>
-      {b?.blokada && <p className="pl-alarm">{b.blokada}</p>}
+      {b?.blokada && <p className="wa-alarm">{b.blokada}</p>}
       {linie.length > 0 && (
         <section className="wa-sek" aria-label="Zmniejsz zamówienie">
           <h3>Zmniejsz zamówienie</h3>
@@ -61,7 +62,7 @@ export function WyjazdAkcje({ w, data, onClose, onZmiana, onEdytuj, onKartony }:
                 <td className="num"><input className="field sm" inputMode="numeric" disabled={stoi} value={ilosci[l.lineId] ?? ''} aria-label={`Zdejmij ${l.nazwa} ${l.kgPerUnit} kg`}
                   onChange={e => setIlosci(s => ({ ...s, [l.lineId]: e.target.value }))} /></td>
               </tr>))}</tbody></table>
-          {zle && <p className="pl-alarm">Wpisz całe sztuki, najwyżej tyle, ile brakuje.</p>}
+          {zle && <p className="wa-alarm">Wpisz całe sztuki, najwyżej tyle, ile brakuje.</p>}
           {wPlanie > 0 && <p className="pl-akcja uwaga">W planie produkcji jest jeszcze {ile(wPlanie, 'taka sztuka', 'takie sztuki', 'takich sztuk')}. Zdejmij je też z planu.</p>}
           <button className="btn primary" disabled={stoi || zle || minus <= 0} onClick={() => void zmniejsz()}><Scissors size={16} />Zmniejsz o {kg(minus)}</button>
         </section>)}
@@ -75,7 +76,7 @@ export function WyjazdAkcje({ w, data, onClose, onZmiana, onEdytuj, onKartony }:
         {onEdytuj && <button className="btn" disabled={busy} onClick={() => { onClose(); onEdytuj() }}><PencilLine size={16} />Edytuj zamówienie</button>}
         {onKartony && <button className="btn" disabled={busy} onClick={() => { onClose(); onKartony() }}><PackageOpen size={16} />Kartony zamówienia</button>}
       </section>}
-      {err && <p className="pl-alarm" role="alert">{err}</p>}
+      {err && <p className="wa-alarm" role="alert">{err}</p>}
     </Dialog>
   )
 }
