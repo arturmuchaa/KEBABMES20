@@ -30,14 +30,14 @@ def _odbierz(c, timeout=1.0):
 
 @pytest.mark.parametrize("tabela,tematy", [
     ("deboning_entries", {"rozbior"}), ("deboning_take_weighings", {"rozbior"}), ("batch_byproducts", {"rozbior"}),
-    ("vehicle_loading_orders", {"zaladunek"}),
+    ("vehicle_loading_orders", {"zaladunek", "wyjazdy"}), ("wyjazdy_sztuk", {"wyjazdy"}), ("wezwania_zaladunku", {"wyjazdy"}),
     ("order_pallets", {"zaladunek", "wyrob"}), ("stock_cartons", {"zaladunek", "wyrob"}),
     ("client_orders", {"zaladunek", "zamowienia"}), ("client_order_lines", {"zamowienia"}),
     ("wz_documents", {"zamowienia"}), ("dispatches", {"zamowienia"}), ("clients", {"zamowienia"}),
     # HDI powstaje po zamknięciu załadunku, w osobnej transakcji — bez własnego
     # sygnału panel Dokumenty nie widział go do restartu (zgłoszenie 19.12.2026).
     ("hdi_documents", {"zamowienia"}), ("cmr_documents", {"zamowienia"}),
-    ("finished_goods", {"wyrob"}), ("cold_storage_positions", {"wyrob"}),
+    ("finished_goods", {"wyrob", "wyjazdy"}), ("cold_storage_positions", {"wyrob"}),
     ("production_plans", {"plan"}), ("production_plan_lines", {"plan"}), ("mixing_sessions", {"plan"}),
     ("seasoned_meat", {"plan"}), ("production_sessions", {"plan"}),
     ("receptions", {"przyjecia"}), ("reception_hall", {"przyjecia"}), ("reception_checks", {"przyjecia"}),
