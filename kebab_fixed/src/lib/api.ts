@@ -2122,6 +2122,7 @@ export function mapClientOrder(raw: any): ClientOrder {
     fulfillment:  mapOrderFulfillment(raw.fulfillment),
     coverageBasis: raw.coverage_basis ?? raw.coverageBasis,
     priorytet:    Number(raw.priorytet ?? 0),
+    doPrzodu:     Boolean(raw.do_przodu ?? raw.doPrzodu),
     linkedCartons: Array.isArray(raw.linkedCartons) ? raw.linkedCartons : undefined,
   } as ClientOrder
 }
@@ -6118,7 +6119,18 @@ export interface PlanWskazniki {
 }
 export interface KalendarzDzien { data: string; pracuje: Record<Dzial, boolean>; zmienione: Record<Dzial, boolean>; produkcjaKg: number | null }
 
+export interface DoPrzoduPozycja {
+  clientId: string; recipeId: string; recipeName: string; productTypeId: string; productTypeName: string; packagingId: string; packagingName: string
+  kgPerUnit: number; propozycja: number; gotowe: number; doPrzodu: number; otwarte: number; okresy: number[]; coIleDni: number | null; ostatnio: string | null
+}
+export interface DoPrzoduWidok {
+  dzis: string; dni: number; wolne: Array<{ data: string; kg: number }>
+  klienci: Array<{ id: string; klient: string; trafnosc: number | null; pozycje: DoPrzoduPozycja[] }>
+}
 export const planowanieApi = {
+  doPrzodu:   () => get<DoPrzoduWidok>('/planowanie/do-przodu'),
+  dodajDoPrzodu: (pozycje: Array<Pick<DoPrzoduPozycja, 'clientId' | 'recipeId' | 'productTypeId' | 'packagingId' | 'kgPerUnit'> & { qty: number }>) =>
+    post<{ ok: boolean; zamowienia: string[] }>('/planowanie/do-przodu', { pozycje }),
   widok:      (od: string, dni = 5) => get<PlanWidok>(`/planowanie?od=${od}&dni=${dni}`),
   wskazniki:  () => get<PlanWskazniki>('/planowanie/wskazniki'),
   kalendarz:  (miesiac: string) => get<{ miesiac: string; dni: KalendarzDzien[] }>(`/planowanie/kalendarz?miesiac=${miesiac}`),

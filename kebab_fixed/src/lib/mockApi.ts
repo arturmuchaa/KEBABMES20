@@ -2360,6 +2360,7 @@ export interface ClientOrder {
   coverageBasis?: 'closed_order' | 'stock_and_documents'
   /** Priorytet w planowaniu: 0 Normalny, 1 Wysoki, 2 Najwyższy. */
   priorytet?: number
+  doPrzodu?: boolean
 }
 
 export interface CreateOrderLineDto {

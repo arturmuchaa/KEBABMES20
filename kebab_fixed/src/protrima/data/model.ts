@@ -139,6 +139,8 @@ export interface Order {
   zaladunek?: AutoZamowienia
   /** Priorytet w planowaniu: 0 Normalny, 1 Wysoki, 2 Najwyższy. */
   priorytet?: number
+  /** Produkcja z prognozy, bez terminu; prawdziwe zamówienie przejmuje jej sztuki. */
+  doPrzodu?: boolean
 }
 
 /**

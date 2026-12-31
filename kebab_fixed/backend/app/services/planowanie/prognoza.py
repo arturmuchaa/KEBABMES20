@@ -2,7 +2,8 @@
 
 Dwie ostrożne zasady, sprawdzone na dostawach od sierpnia 2026:
 * najmniej z trzech ostatnich okresów po 14 dni,
-* rytm: pozycja brana regularnie (min. 4 razy) — najmniej z trzech ostatnich zamówień.
+* rytm: pozycja brana regularnie (min. 4 razy) — najmniej z trzech ostatnich zamówień,
+  ale nie więcej niż środkowy z tych trzech okresów.
 """
 from __future__ import annotations
 
@@ -42,7 +43,9 @@ def prognoza(z: Historia, dzis: date) -> Prognoza:
     co_ile = median(przerwy)
     p.co_ile_dni = max(1, round(co_ile))
     if co_ile <= MAKS_RYTM and (dzis - dni[-1]).days <= 1.5 * max(przerwy):
-        p.szt = max(p.szt, int(min(z[d] for d in dni[-3:])) * max(1, int(OKRES // co_ile)))
+        rytm = int(min(z[d] for d in dni[-3:])) * max(1, int(OKRES // co_ile))
+        # Nie więcej niż środkowy z trzech okresów: bez tego wracały pozycje, których klient dawno nie brał.
+        p.szt = max(p.szt, min(rytm, sorted(okresy)[1]))
     return p
 
 

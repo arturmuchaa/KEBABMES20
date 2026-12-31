@@ -4,7 +4,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
-const api = vi.hoisted(() => ({ widok: vi.fn(), wskazniki: vi.fn(), kalendarz: vi.fn(), zapiszDzien: vi.fn(), ustawienia: vi.fn(), szkic: vi.fn() }))
+const api = vi.hoisted(() => ({ widok: vi.fn(), wskazniki: vi.fn(), kalendarz: vi.fn(), zapiszDzien: vi.fn(), ustawienia: vi.fn(), szkic: vi.fn(), doPrzodu: vi.fn(), dodajDoPrzodu: vi.fn() }))
 const zam = vi.hoisted(() => ({ braki: vi.fn(), zmniejszOBraki: vi.fn(), przelozWyjazd: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), planowanieApi: api, clientOrdersApi: zam }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => 'online' }))
@@ -77,6 +77,33 @@ describe('Planowanie', () => {
     expect(jestCoRobic({ ...w, stan: pusty })).toBe(false)
     expect(akcjeWyjazdu({ ...w, status: 'done', stan: null })[0].tekst).toBe('wysłane')
     expect(akcjeWyjazdu({ ...w, stan: undefined })).toEqual([])      // starszy serwer
+  })
+
+  describe('Produkcja do przodu', () => {
+    const p = { clientId: 'c1', recipeId: 'r1', recipeName: 'KIRMIZI', productTypeId: 't1', productTypeName: 'KEBAB UDO', packagingId: 'm1', packagingName: 'METAL',
+      kgPerUnit: 25, propozycja: 30, gotowe: 5, doPrzodu: 0, otwarte: 12, okresy: [30, 35, 40], coIleDni: 14, ostatnio: '2026-12-14' }
+    const D = { dzis: '2026-12-14', dni: 14, wolne: [{ data: '2026-12-15', kg: 600 }], klienci: [
+      { id: 'c1', klient: 'TEST KLIENT A', trafnosc: 97, pozycje: [p] }, { id: 'c2', klient: 'TEST KLIENT B', trafnosc: 70, pozycje: [{ ...p, clientId: 'c2', kgPerUnit: 10 }] }] }
+    const otworz = async () => { api.doPrzodu.mockResolvedValue(D); mount(); fireEvent.click(await screen.findByRole('button', { name: /Produkcja do przodu/ })); await screen.findByText('TEST KLIENT B') }
+
+    it('nic nie jest zaznaczone samo; wybrane sztuki z poprawioną ilością idą do planu', async () => {
+      api.dodajDoPrzodu.mockResolvedValue({ ok: true, zamowienia: ['A/Z/1'] })
+      await otworz()
+      expect((screen.getByRole('button', { name: 'Dodaj do planu' }) as HTMLButtonElement).disabled).toBe(true)
+      expect(screen.getByText('sprawdza się w 97%')).toBeTruthy()
+      expect(screen.getByText('niepewne, sprawdza się w 70%')).toBeTruthy()
+      fireEvent.click(screen.getByLabelText('TEST KLIENT A KEBAB UDO KIRMIZI 25 kg'))
+      fireEvent.change(screen.getByLabelText(/Ile zrobić/), { target: { value: '20' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Dodaj do planu' }))
+      await waitFor(() => expect(api.dodajDoPrzodu).toHaveBeenCalledWith([{ clientId: 'c1', recipeId: 'r1', productTypeId: 't1', packagingId: 'm1', kgPerUnit: 25, qty: 20 }]))
+    })
+    it('ostrzega, gdy wybrano więcej niż wolne miejsce, i nie puszcza złej liczby', async () => {
+      await otworz()
+      fireEvent.click(screen.getByLabelText('Wszystko dla TEST KLIENT A'))
+      expect(screen.getByText(/więcej niż wolne miejsce/)).toBeTruthy()
+      fireEvent.change(screen.getByLabelText(/Ile zrobić/), { target: { value: '1,5' } })
+      expect((screen.getByRole('button', { name: 'Dodaj do planu' }) as HTMLButtonElement).disabled).toBe(true)
+    })
   })
 
   describe('Co zrobić? przy wyjeździe', () => {

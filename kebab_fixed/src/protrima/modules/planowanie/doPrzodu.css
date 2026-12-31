@@ -1,0 +1,9 @@
+.dp-opis { margin: 0 0 8px; color: var(--ink-2); max-width: 90ch; }
+.dp-wolne { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; } .dp-wolne span { white-space: nowrap; }
+.dp-suma { margin-right: auto; font-variant-numeric: tabular-nums; }
+.dp-tab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.dp-tab th, .dp-tab td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line-soft); text-align: left; }
+.dp-tab thead th { font-weight: 500; font-size: var(--fs-sm); color: var(--ink-3); white-space: nowrap; }
+.dp-tab .num { text-align: right; white-space: nowrap; } .dp-tab .field { width: 72px; text-align: right; }
+.dp-tab label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .dp-tab td:first-child label { padding-left: 20px; }
+.dp-tab .dp-klient th { padding-top: 14px; font-weight: 600; } .dp-tab .dp-klient td { padding-top: 14px; font-weight: 600; } .dp-klient .pl-akcja { margin-left: 14px; }

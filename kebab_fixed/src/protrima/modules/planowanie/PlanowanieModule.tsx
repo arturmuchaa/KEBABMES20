@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal, FilePlus2, AlertTriangle, CalendarRange, Truck, Beef, Factory, Layers } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal, FilePlus2, AlertTriangle, CalendarRange, Truck, Beef, Factory, FastForward, Layers } from 'lucide-react'
 import { inneMieso } from '../plan-masowania/model'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
@@ -7,6 +7,7 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 import { planowanieApi, type PlanDzien, type PlanWidok, type PlanWskazniki, type PlanWyjazd } from '@/lib/api'
 import { KalendarzMiesiaca } from './KalendarzMiesiaca'
 import { WyjazdAkcje } from './WyjazdAkcje'
+import { DoPrzodu } from './DoPrzodu'
 import { WAGA, akcjeWyjazdu, ddmm, dodajDni, dzienTyg, isoDnia, jestCoRobic, kg, paskiMasowania, proc } from './model'
 
 type Widok = 'dni' | 'kalendarz'
@@ -28,6 +29,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
   const [wybrany, setWybrany] = useState<string | null>(null)
   const [ustawienia, setUstawienia] = useState(false)
   const [akcje, setAkcje] = useState<{ w: PlanWyjazd; data: string } | null>(null)
+  const [przod, setPrzod] = useState(false)
   const [szkicDla, setSzkicDla] = useState<PlanDzien | null>(null)
 
   const wczytaj = useCallback(() => {
@@ -42,6 +44,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
     { id: 'reload', group: 4, label: 'Odśwież', icon: <RefreshCw size={17} />, run: wczytaj },
     { id: 'kal', group: 2, label: widok === 'dni' ? 'Kalendarz działów' : 'Plan dni', icon: widok === 'dni' ? <CalendarRange size={17} /> : <CalendarDays size={17} />,
       run: () => setWidok(w => (w === 'dni' ? 'kalendarz' : 'dni')) },
+    { id: 'przod', group: 2, label: 'Produkcja do przodu', icon: <FastForward size={17} />, run: () => setPrzod(true) },
     { id: 'ust', group: 3, label: 'Cel masowni…', icon: <SlidersHorizontal size={17} />, run: () => setUstawienia(true) },
   ], [wczytaj, widok])
   useEffect(() => { if (active) setCmds(cmds) }, [active, cmds, setCmds])
@@ -184,6 +187,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
             </div>
           </div>
         )}
+      {przod && <DoPrzodu onClose={() => setPrzod(false)} onZmiana={wczytaj} />}
       {akcje && <WyjazdAkcje w={akcje.w} data={akcje.data} onClose={() => setAkcje(null)} onZmiana={wczytaj}
         onEdytuj={() => app.editOrder(akcje.w.orderId)} onKartony={() => app.gotoOrders({ select: akcje.w.orderId, tab: 'pallets' })} />}
       {ustawienia && dane && <UstawieniaDialog cel={dane.ustawienia.celKg} maks={dane.ustawienia.maxKg} onClose={() => setUstawienia(false)}

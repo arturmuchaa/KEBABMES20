@@ -439,7 +439,7 @@ const OrderRow = React.memo(function OrderRow({ r, zebra, sel, checked, onClick,
       aria-selected={sel} onClick={onClick} onDoubleClick={onDouble}>
       <td className="cb" onClick={e => e.stopPropagation()}><input type="checkbox" className="cbx" checked={checked} onChange={onCheck} aria-label={`Zaznacz ${o.no}`} /></td>
       <td className="al">{m.level && <span className={`alert-ico ${m.level}`} data-tip={flagTip}><FlagIcon level={m.level} /></span>}</td>
-      <td className="ell" style={{ maxWidth: 250 }} title={o.client.name}><b>{o.client.name}</b>{o.client.country && o.client.country !== 'PL' && <span className="cc">{o.client.country}</span>}<PriorytetZnak n={o.priorytet} /></td>
+      <td className="ell" style={{ maxWidth: 250 }} title={o.client.name}><b>{o.client.name}</b>{o.client.country && o.client.country !== 'PL' && <span className="cc">{o.client.country}</span>}<PriorytetZnak n={o.priorytet} />{o.doPrzodu && <span className="badge">do przodu</span>}</td>
       <td className="tnum">{o.no}</td>
       <td>
         {o.delivery ? (
