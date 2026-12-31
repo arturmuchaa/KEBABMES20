@@ -29,6 +29,7 @@ from fastapi import HTTPException
 from app.db import cx_execute, cx_query_one, execute, query_all, query_one, transaction
 from app.logging_config import get_logger
 from app.services import cennik_service, towary_service
+from app.services.faktura_jedna_strona import na_jednej
 from app.services.adresy import KRAJE_UE
 from app.services.nazwy_faktury import nazwa_na_fakturze
 from app.services.order_split import podziel_ze_stalymi, sprawdz_sztuki
@@ -453,7 +454,7 @@ def pdf(faktura_id: str) -> Dict[str, Any]:
     r = query_one("SELECT invoice_no, pdf, order_id, client_name FROM faktury_subiekt WHERE id=%s", (faktura_id,))
     if not r or r["pdf"] is None:
         raise HTTPException(404, "Nie ma PDF tej faktury — wydrukuj ją z Subiekta")
-    return {"numer": r["invoice_no"], "order_id": r["order_id"], "klient": r["client_name"], "pdf": bytes(r["pdf"])}
+    return {"numer": r["invoice_no"], "order_id": r["order_id"], "klient": r["client_name"], "pdf": na_jednej(bytes(r["pdf"]))}
 
 
 # ── Program przy Subiekcie ─────────────────────────────────────────────
