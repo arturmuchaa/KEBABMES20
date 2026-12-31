@@ -39,7 +39,7 @@ export function SaldoNaWz({ clientId, klient, zakres, onZmiana, onZapisuje, zabl
     }
   }
   return (
-    <select className="field chip-select" value={zakres} disabled={zablokowany || zapis} aria-label={`Saldo klienta na WZ: ${klient}`}
+    <select className="field chip-select" style={{ minWidth: 190 }} value={zakres} disabled={zablokowany || zapis} aria-label={`Saldo klienta na WZ: ${klient}`}
       data-tip="Co drukuje się na dole WZ tego klienta. Wybór zapamiętany dla klienta na wszystkich komputerach."
       onChange={e => void zmien(e.target.value as ZakresSalda)}>
       {OPCJE.map(o => <option key={o.v} value={o.v}>{o.napis}</option>)}
