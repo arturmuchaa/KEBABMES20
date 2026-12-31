@@ -21,5 +21,5 @@ export function podsumujUjecia(ujecia: UjecieKartonu[] | undefined) {
 export function kiedyKto(u: UjecieKartonu): string {
   const d = new Date(u.kiedy)
   const kiedy = Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-  return `Biuro ujęło je dla ${u.dlaKlienta || u.dlaZamowienia}${kiedy ? `, ${kiedy}` : ''}`
+  return `Zabrane dla: ${u.dlaKlienta || u.dlaZamowienia}${kiedy ? `, ${kiedy}` : ''}${u.kto ? `, ${u.kto}` : ''}`
 }

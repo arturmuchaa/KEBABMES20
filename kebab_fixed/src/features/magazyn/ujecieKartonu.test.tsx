@@ -27,7 +27,7 @@ describe('karton z ujętymi sztukami', () => {
     const zwaz = vi.fn()
     render(<KartaKartonu karton={{ ...K, ujecia: [U] }} onZamknij={() => {}} onZwaz={zwaz} />)
     expect(screen.getByText('BRAKUJE 3 SZTUK')).toBeTruthy()
-    expect(screen.getByText(/Biuro ujęło je dla TESTOWY/)).toBeTruthy()
+    expect(screen.getByText(/Zabrane dla: TESTOWY.*, biuro/)).toBeTruthy()
     expect(screen.getByText('21 z 24 szt · 405 kg')).toBeTruthy()
     expect(screen.getByTestId('sklad-kartonu').textContent).toContain('9 z 12 × 25')
     expect(screen.queryByTestId('wazenie-kartonu')).toBeNull()
