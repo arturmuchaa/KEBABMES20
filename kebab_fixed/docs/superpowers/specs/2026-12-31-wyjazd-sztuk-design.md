@@ -48,6 +48,12 @@ a fakturę wystawia parę dni później z kilku dostaw, licząc ręcznie. System
 - Istniejące zasady Subiekta bez zmian: brak automatycznego ponawiania, wątpliwość rozstrzyga człowiek, bez skutku magazynowego.
 - Dostawy z dwóch miesięcy na jednej fakturze: ostrzeżenie. Data sprzedaży na fakturze zbiorczej: do potwierdzenia z księgową.
 
+## Miejsce w PROTRIMIE
+- Wyjazd sztuk: w Zamówieniach (przycisk „Nowy wyjazd sztuk” i widok na liście).
+- Nowy dział „Faktury” pod „Wysyłka”: zakładki „Do wyfakturowania” i „Wystawione” (wszystkie nasze faktury).
+- „Kosztowe” (z KSeF, pod koszt produktu) dojdą jako trzecia zakładka w osobnym projekcie; do tego czasu jej nie pokazujemy.
+- Rozrachunki zostają w dziale Klienci.
+
 ## Kolejność
 1. Wyjazd w Zamówieniach, HMI, WM i HDI, towar klienta.
 2. Do wyfakturowania i faktura z kilku dostaw.
