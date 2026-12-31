@@ -262,3 +262,35 @@ def test_paleta_mix_z_gotowym_udkiem_czeka_na_filet():
     b = bloki_z_rozpisu([L('mix', 20, 20), L('udo', 20, 20)], [(1, 'mix', 20), (2, 'udo', 20)])
     zostaje = zdejmij_pokryte(b, {ZS: 780}, lambda l: sklad[l['line_id']])
     assert [(x.etykieta, x.linie[0]['qty'], x.wyrob_wg_miesa) for x in zostaje] == [('P1', 20, {'filet': 20.0})]
+
+
+# ── Zamówienie bez terminu (31.12.2026): masownia nie stoi, gdy jest wolne mięso i moc ──
+
+def bez_terminu(no, kg, priorytet=0):
+    p = potrzeba(no, date(2027, 1, 4), kg)
+    p.wyjazd, p.priorytet = None, priorytet
+    return p
+
+
+def test_bez_terminu_dopelnia_wolny_dzien_po_zamowieniach_z_data():
+    prz, ostrz = przydziel([bez_terminu('N', 3000), potrzeba('A', date(2026, 12, 18), 6000)], K, DZIS, 8000, 9000, {})
+    assert [(p.potrzeba.order_no, p.dzien_masowania, p.kg_miesa) for p in prz] == [('A', DZIS, 6000), ('N', DZIS, 2000), ('N', WT, 1000)]
+    assert ostrz == []
+
+
+def test_bez_terminu_nigdy_ponad_cel_i_nie_straszy():
+    prz, ostrz = przydziel([bez_terminu('N', 400000)], K, DZIS, 8000, 9000, {DZIS: 7900})
+    assert suma(prz)[DZIS] == 100 and max(suma(prz).values()) <= 8000
+    assert ostrz == [] and not any(p.ponad_cel for p in prz)
+
+
+def test_bez_terminu_ustepuje_nawet_bardzo_dalekiemu_wyjazdowi():
+    prz, _ = przydziel([bez_terminu('N', 8000), potrzeba('D', date(2027, 1, 15), 8000)], K, DZIS, 8000, 9000, {})
+    assert prz[0].potrzeba.order_no == 'D' and prz[0].dzien_masowania == DZIS
+
+
+def test_priorytet_bez_terminu_idzie_pierwszy_ale_nie_zabiera_terminu():
+    pilne = potrzeba('A', CZW, 8000)          # zdąży tylko pn/wt
+    prz, ostrz = przydziel([bez_terminu('N', 8000, 2), pilne], K, DZIS, 8000, 8000, {})
+    assert sum(p.kg_miesa for p in prz if p.potrzeba.order_no == 'A') == 8000 and ostrz == []
+    assert min(p.dzien_masowania for p in prz if p.potrzeba.order_no == 'N') == DZIS

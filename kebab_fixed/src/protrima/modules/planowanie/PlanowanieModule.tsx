@@ -168,7 +168,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                         <td className="pl-zam" title={`${p.orderNo} · ${p.klient}`}><b className="code">{p.orderNo}</b> <span className="muted">{p.klient}</span></td>
                         <td>{p.recipeName}</td>
                         <td className="tnum nowrap">{ddmm(p.dzienMasowania)} → {ddmm(p.dzienProdukcji)}</td>
-                        <td className="tnum">{ddmm(p.wyjazd)}</td>
+                        <td className="tnum">{p.wyjazd ? ddmm(p.wyjazd) : 'bez terminu'}</td>
                         <td className="num">{kg(p.kgMiesa)}{p.ponadCel && <span className="pl-alarm"> ↑</span>}</td>
                         <td className="num">{kg(p.kgWyrobu)}</td>
                       </tr>))}</tbody>

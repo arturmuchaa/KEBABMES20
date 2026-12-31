@@ -39,7 +39,7 @@ class Potrzeba:
     recipe_id: str
     recipe_name: str
     grupa: int
-    wyjazd: date
+    wyjazd: Optional[date]      # None = bez terminu: dopełnia wolne dni do celu, po zamówieniach z datą (właściciel 31.12.2026)
     kg_wyrobu: float
     kg_miesa: float
     termin: Termin
@@ -51,6 +51,11 @@ class Potrzeba:
     bloki: List[Blok] = field(default_factory=list)
     # Mięsa będące tylko dodatkiem do mixu (filet, indyk): masuje się tyle, ile trzeba, nie pełne 200 kg.
     dodatki: FrozenSet[str] = frozenset()
+    zlozone: str = ''           # data zamówienia: bez terminu najpierw najstarsze
+
+    @property
+    def data_kolejki(self) -> date:
+        return self.wyjazd or date.max
 
 
 @dataclass
@@ -92,13 +97,13 @@ def _dni_wstecz(kal: Kalendarz, od: date, dzis: date) -> List[date]:
 
 def _ostrzezenie(typ: str, p: Potrzeba, kg: float, tekst: str) -> dict:
     return {'typ': typ, 'order_no': p.order_no, 'klient': p.klient, 'recipe_name': p.recipe_name,
-            'wyjazd': p.wyjazd.isoformat(), 'kg': round(kg, 1), 'tekst': tekst}
+            'wyjazd': p.wyjazd.isoformat() if p.wyjazd else None, 'kg': round(kg, 1), 'tekst': tekst}
 
 
 def kolejnosc(p: Potrzeba) -> tuple:
     """Priorytet zamówienia, potem wyjazd; remis — żółte przed białym (idzie go
     więcej, właściciel 21.12.2026)."""
-    return (-p.priorytet, p.wyjazd, 0 if p.grupa == 2 else 1, p.order_no, p.recipe_name)
+    return (-p.priorytet, p.data_kolejki, '' if p.wyjazd else p.zlozone, 0 if p.grupa == 2 else 1, p.order_no, p.recipe_name)
 
 
 def _niedobor(potrz: List[Tuple[date, float]], wolne: Dict[date, float], dni: List[date]) -> float:
@@ -153,6 +158,8 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
         if p.kg_miesa <= EPS:
             continue
         t = p.termin
+        if t.masowanie is None and p.wyjazd is None:
+            continue
         if t.masowanie is None:
             if t.skrot:
                 ostrz.append(_ostrzezenie('skrot', p, p.kg_miesa,
@@ -165,8 +172,10 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
         # Chronione: jeszcze nieprzydzielone zamówienia z WCZEŚNIEJSZYM wyjazdem —
         # tylko one mogą stracić termin przez priorytet (wariant A, 21.12.2026).
         inni = [(q.termin.masowanie, pozostalo[id(q)]) for q in terminowe
-                if id(q) in pozostalo and q.wyjazd < p.wyjazd]
+                if id(q) in pozostalo and q.data_kolejki < p.data_kolejki]
         dni = list(reversed(_dni_wstecz(kal, t.masowanie, dzis)))   # od dziś do ostatniego terminu
+
+        limity = ((cel, False), (maks, True)) if p.wyjazd else ((cel, False),)      # ponad cel tylko dla terminu
 
         def wez(d: date, kg: float, ponad: bool, bloki: List[Blok]) -> None:
             zajete[d] = zajete.get(d, 0.0) + kg
@@ -176,7 +185,7 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
         def ciagle(kg_do: float) -> List[Tuple[date, float, bool]]:
             """Wypełnianie od dziś: do celu, potem do maksimum (podzielnie)."""
             out: List[Tuple[date, float, bool]] = []
-            for limit, ponad in ((cel, False), (maks, True)):
+            for limit, ponad in limity:
                 for d in dni:
                     if kg_do <= EPS:
                         break
@@ -203,7 +212,7 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
         for blok in p.bloki:
             kg_b = blok.kg_miesa
             miejsce = None
-            for limit, ponad in ((cel, False), (maks, True)):
+            for limit, ponad in limity:
                 miejsce = next((d for d in dni if zajete.get(d, 0.0) + kg_b <= limit + EPS
                                 and _luz(d, kg_b, inni, zajete, maks, wszystkie_dni) >= kg_b - EPS), None)
                 if miejsce is not None:
@@ -216,10 +225,10 @@ def przydziel(potrzeby: List[Potrzeba], kal: Kalendarz, dzis: date, cel: float, 
             for (d, kg, ponad), czesc in zip(kawalki, _podziel_blok(blok, [k for _d, k, _p in kawalki])):
                 wez(d, kg, ponad, [czesc])
                 reszta -= kg
-            if len(kawalki) > 1:
+            if len(kawalki) > 1 and p.wyjazd:
                 ostrz.append(_ostrzezenie('podzial_palety', p, kg_b,
                                           f'{p.order_no} {p.recipe_name}: paleta {blok.etykieta} podzielona na {len(kawalki)} dni — inaczej nie zdąży'))
-        if reszta > EPS:
+        if reszta > EPS and p.wyjazd:
             ostrz.append(_ostrzezenie('nie_zdazy', p, reszta,
                                       f'{p.order_no} {p.recipe_name}: {round(reszta):,} kg mięsa nie mieści się przed wyjazdem {p.wyjazd:%d.%m}'.replace(',', ' ')))
     return _scal(wynik), ostrz

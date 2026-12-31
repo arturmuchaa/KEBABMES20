@@ -6081,7 +6081,7 @@ export interface PlanDzien {
 }
 export interface PlanPrzydzial {
   dzienMasowania: string; dzienProdukcji: string; orderId: string; orderNo: string; klient: string
-  recipeId: string; recipeName: string; grupa: number; wyjazd: string; kgMiesa: number; kgWyrobu: number; ponadCel: boolean
+  recipeId: string; recipeName: string; grupa: number; /** null = zamówienie bez terminu */ wyjazd: string | null; kgMiesa: number; kgWyrobu: number; ponadCel: boolean
 }
 export interface PlanOstrzezenie { typ: string; tekst: string; kg?: number; order_no?: string; dzien?: string }
 export interface PlanWidok {

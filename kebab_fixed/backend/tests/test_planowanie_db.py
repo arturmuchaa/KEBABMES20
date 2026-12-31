@@ -3,8 +3,9 @@ from datetime import date
 
 import pytest
 
-from app.db import execute
+from app.db import execute, query_one
 from app.services import planowanie_service as svc
+from app.services.planowanie.kalendarz import Kalendarz
 
 DZIS = date(2026, 12, 14)   # poniedziałek
 
@@ -148,3 +149,17 @@ def test_przyprawione_najpierw_na_samo_udko_mix_zostaje(db, dzis):
             "VALUES ('sm1','PP/1','rb',900,900,'2026-12-13')")
     r = {x['rodzaj']: x['potrzeba'] for x in _dzien(svc.widok(DZIS, 5), '2026-12-14')['mieso']['rodzaje']}
     assert r == {'mat-filet-kurczak': 20, 'mat-mieso-zs': 380}
+
+
+def test_zamowienie_bez_terminu_wchodzi_do_planu(db, dzis):
+    """Właściciel 31.12.2026: jest wolne mięso i moc, a nic pilniejszego nie czeka."""
+    seed()
+    execute("UPDATE client_orders SET delivery_date=NULL WHERE id='o1'")
+    pot, _o, _z = svc.potrzeby(DZIS, Kalendarz())
+    assert [(p.order_id, p.wyjazd) for p in pot] == [('o1', None)]
+    w = svc.widok(DZIS, 5)
+    assert w['przydzialy'] and all(p['wyjazd'] is None for p in w['przydzialy'])
+    svc.wskazniki()
+    d = date.fromisoformat(w['przydzialy'][0]['dzienMasowania'])
+    plan = svc.utworz_szkic(d)['productionPlanId']
+    assert plan and not query_one("SELECT 1 AS x FROM production_plan_lines WHERE plan_id=%s AND priorytet", (plan,))

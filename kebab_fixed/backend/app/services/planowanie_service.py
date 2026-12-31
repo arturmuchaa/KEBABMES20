@@ -183,6 +183,9 @@ def _szkice_masowania(od: date, do: date) -> Dict[date, float]:
 # nie pokrywa zamówień, tylko trafia do zagrożeń „zamknij”.
 STARY_PO_DNIACH = 2
 
+# Tyle dni naprzód planujemy; zamówienie bez terminu może wypełnić każdy z nich.
+HORYZONT = 21
+
 
 # Mięso przyprawione czeka na produkcję najwyżej kilka dni; starszy stan to zapis bez pokrycia.
 PRZYPRAWIONE_WAZNE_DNI = 3
@@ -210,9 +213,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[mrs.Klucz, flo
     for o in list_orders(None):
         if (o.get('status') or '') in ('done', 'cancelled'):
             continue
-        wyjazd = _d(o.get('delivery_date'))
-        if wyjazd is None:
-            continue
+        wyjazd = _d(o.get('delivery_date'))         # None = bez terminu
         for ln in sorted(o.get('lines', []), key=lambda x: (int(x.get('position') or 0), str(x.get('id') or ''))):
             rid = ln.get('recipe_id') or ''
             if not rid or ln.get('usluga'):
@@ -243,9 +244,9 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[mrs.Klucz, flo
     wynik: List[Potrzeba] = []
     ostrz: List[dict] = []
     skladniki: Dict[str, list] = {}
-    for w in sorted(surowe.values(), key=lambda x: (x['wyjazd'], x['order'].get('order_no') or '')):
+    for w in sorted(surowe.values(), key=lambda x: (x['wyjazd'] or date.max, x['order'].get('order_no') or '')):
         rid = w['rid']
-        t = termin(w['wyjazd'], kal, dzis)
+        t = termin(w['wyjazd'] or dzis + timedelta(days=HORYZONT), kal, dzis)
 
         def udzialy(l: dict, rid: str = rid) -> Dict[str, float]:
             return sklady.udzialy(l.get('product_type_id'), rid)
@@ -260,7 +261,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[mrs.Klucz, flo
             pula[(rid, m)] -= pokryte[m]
             # Po dacie wyjazdu zamówienie pojedzie, gdy będzie gotowe — pasuje każde masowanie.
             pokryte[m] += pokryj_masowaniem(wyrob_mas.get((rid, m), {}), kg_m - pokryte[m],
-                                            t if w['wyjazd'] >= dzis else None)
+                                            t if w['wyjazd'] and w['wyjazd'] >= dzis else None)
         bloki = zdejmij_pokryte(bloki_z_rozpisu(w['linie'], palety.get(w['order']['id'], [])), pokryte, udzialy)
         kg = sum(b.kg_wyrobu for b in bloki)
         if kg <= 0.05:
@@ -271,7 +272,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[mrs.Klucz, flo
             skladniki[rid] = mrs.recipe_ingredients(rid)
         if not skladniki[rid]:
             ostrz.append({'typ': 'brak_receptury', 'order_no': o.get('order_no') or '', 'recipe_name': nazwa,
-                          'klient': o.get('client_name') or '', 'wyjazd': w['wyjazd'].isoformat(),
+                          'klient': o.get('client_name') or '', 'wyjazd': w['wyjazd'].isoformat() if w['wyjazd'] else None,
                           'kg': round(kg, 1), 'tekst': f'{nazwa}: receptura bez składu — nie da się policzyć mięsa'})
             continue
         for m in trzeba:
@@ -300,7 +301,7 @@ def potrzeby(dzis: date, kal: Kalendarz, pozostale: Optional[Dict[mrs.Klucz, flo
             kg_wyrobu=round(kg, 1), kg_miesa=kg_miesa,
             termin=t,
             linie=list(sztuki.values()), bloki=bloki,
-            priorytet=int(o.get('priorytet') or 0), dodatki=dodatki,
+            priorytet=int(o.get('priorytet') or 0), dodatki=dodatki, zlozone=str(o.get('order_date') or ''),
         ))
     if pozostale is not None:
         for k, dni in wyrob_mas.items():
@@ -373,12 +374,12 @@ def _przydzial_json(p: Przydzial) -> dict:
         'dzienMasowania': p.dzien_masowania.isoformat(), 'dzienProdukcji': p.dzien_produkcji.isoformat(),
         'orderId': p.potrzeba.order_id, 'orderNo': p.potrzeba.order_no, 'klient': p.potrzeba.klient,
         'recipeId': p.potrzeba.recipe_id, 'recipeName': p.potrzeba.recipe_name, 'grupa': p.potrzeba.grupa,
-        'wyjazd': p.potrzeba.wyjazd.isoformat(), 'kgMiesa': p.kg_miesa, 'kgWyrobu': p.kg_wyrobu,
+        'wyjazd': p.potrzeba.wyjazd.isoformat() if p.potrzeba.wyjazd else None, 'kgMiesa': p.kg_miesa, 'kgWyrobu': p.kg_wyrobu,
         'ponadCel': p.ponad_cel,
     }
 
 
-def oblicz(dzis: Optional[date] = None, horyzont: int = 21):
+def oblicz(dzis: Optional[date] = None, horyzont: int = HORYZONT):
     """Wspólne wyliczenie dla widoku i szkiców: (kalendarz, przydziały, ostrzeżenia, zajęte, ustawienia)."""
     dzis = dzis or _dzis()
     kal = wczytaj_kalendarz(dzis, dzis + timedelta(days=horyzont))
@@ -393,7 +394,7 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
     od = od or dzis
     dni = max(1, min(int(dni or 5), 14))
     do = od + timedelta(days=dni - 1)
-    kal, prz, ostrz, zajete, u = oblicz(dzis, max(21, (do - dzis).days + 7))
+    kal, prz, ostrz, zajete, u = oblicz(dzis, max(HORYZONT, (do - dzis).days + 7))
     szkice = _szkice_masowania(od, do)
     plany = _plany_produkcji(od, do)
 
@@ -520,8 +521,8 @@ def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
     for p in dzienne:
         pz = p.potrzeba
         k = (pz.grupa, pz.klient)
-        klient_kl[k] = min(klient_kl.get(k, (0, date.max)), (-pz.priorytet, pz.wyjazd)) if k in klient_kl \
-            else (-pz.priorytet, pz.wyjazd)
+        klient_kl[k] = min(klient_kl.get(k, (0, date.max)), (-pz.priorytet, pz.data_kolejki)) if k in klient_kl \
+            else (-pz.priorytet, pz.data_kolejki)
     wiersze = []
     for p in dzienne:
         pz = p.potrzeba
@@ -536,9 +537,9 @@ def utworz_szkic(dzien_masowania: date) -> Dict[str, Any]:
             linie_j = [(l, q) for l, q in linie_j if q > 0]
             if not linie_j:
                 continue
-            klucz = (pz.grupa, klient_kl[(pz.grupa, pz.klient)], pz.klient, -pz.priorytet, pz.wyjazd, pz.order_no,
+            klucz = (pz.grupa, klient_kl[(pz.grupa, pz.klient)], pz.klient, -pz.priorytet, pz.data_kolejki, pz.order_no,
                      nr if nr is not None else 10 ** 6, int(linie_j[0][0].get('position') or 0))
-            wiersze.append((klucz, czy_pilne(pz.wyjazd, dzien_prod), p, linie_j, kg_m))
+            wiersze.append((klucz, pz.wyjazd is not None and czy_pilne(pz.wyjazd, dzien_prod), p, linie_j, kg_m))
     wiersze.sort(key=lambda x: x[0])
     # Masowanie zaokrąglone w dół: palety bez przyprawionego czekają na następne
     # masowanie — nie trafiają do planu dnia (karton musi dać się zamknąć).
@@ -843,7 +844,7 @@ def wskazniki(teraz: Optional[datetime] = None) -> Dict[str, Any]:
         if p.dzien_masowania <= dzis + timedelta(days=3):
             for m, kg_m in mieso_przydzialu(p).items():
                 brak[(p.potrzeba.recipe_id, m)] += kg_m
-            na_kiedy = max(na_kiedy, p.potrzeba.termin.masowanie or dzis)
+            na_kiedy = max(na_kiedy, (p.potrzeba.termin.masowanie if p.potrzeba.wyjazd else p.dzien_masowania) or dzis)
     pozostale: Dict[mrs.Klucz, float] = {}
     potrzeby(dzis, kal, pozostale, na_kiedy)
     nadwyzka = {k: mrs.kg_meat_from_output(kg, mrs.recipe_ingredients(k[0])) for k, kg in pozostale.items()}
