@@ -2172,7 +2172,6 @@ button.pm-wiersz:hover { background: var(--surface-alt); }
 /* ── Dział Faktury (31.12.2026) ── */
 .fv-firma { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .fv-firma h3 { font-size: var(--fs-lg); }
-.fv-firma .row-wrap { align-items: flex-start; }
 .fv-daty { margin: 0 0 0 auto; display: grid; grid-template-columns: auto auto; gap: 2px 10px; font-size: var(--fs-sm); }
 .fv-daty dt { color: var(--ink-3); }
 .fv-daty dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
