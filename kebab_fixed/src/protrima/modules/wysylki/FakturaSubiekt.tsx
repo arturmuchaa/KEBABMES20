@@ -10,14 +10,14 @@ import { Marza } from '../inne-towary/marza'
 import { ZalozTowaryDialog } from './ZalozTowary'
 import { polaczTu, stanTu, type SubiektTu } from './subiektTu'
 
-const kwota = (n: number, w: string) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as never })} ${w === 'EUR' ? '€' : 'zł'}`
-const komunikat = (e: unknown, domyslny: string) => (e instanceof Error ? e.message : domyslny)
+export const kwota = (n: number, w: string) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as never })} ${w === 'EUR' ? '€' : 'zł'}`
+export const komunikat = (e: unknown, domyslny: string) => (e instanceof Error ? e.message : domyslny)
 /** Zaokrąglenie pozycji do groszy jak na serwerze i w Subiekcie. */
-const wartosc = (kilo: number, cena: number) => Math.round((kilo * cena + Number.EPSILON) * 100) / 100
+export const wartosc = (kilo: number, cena: number) => Math.round((kilo * cena + Number.EPSILON) * 100) / 100
 
 /** Kebab w kilogramach, inny towar w swojej jednostce. */
 const ile = (l: { kg: number; ilosc?: number }) => l.ilosc ?? l.kg
-const dataZa = (dni: number) => { const d = new Date(); d.setDate(d.getDate() + dni); return d.toLocaleDateString('pl-PL') }
+export const dataZa = (dni: number) => { const d = new Date(); d.setDate(d.getDate() + dni); return d.toLocaleDateString('pl-PL') }
 
 /** Faktury kursu i połączenie z Subiektem; częściej pytamy tylko, gdy coś się wystawia. */
 export function useFakturyKursu(kursId: string, active: boolean) {
@@ -89,7 +89,7 @@ function PolaczenieDialog({ stan, onClose }: { stan: StanSubiekta; onClose: () =
 }
 
 /** Gdzie jest teraz faktura — żeby było widać, że program pracuje, a nie stoi. */
-function PostepFaktury({ wToku, kolejka, zwarta, onWycofaj }: { wToku: boolean; /** Subiekt robi teraz fakturę innego klienta. */ kolejka?: boolean; zwarta?: boolean; onWycofaj: () => void }) {
+export function PostepFaktury({ wToku, kolejka, zwarta, onWycofaj }: { wToku: boolean; /** Subiekt robi teraz fakturę innego klienta. */ kolejka?: boolean; zwarta?: boolean; onWycofaj: () => void }) {
   const s = useSekundy()
   const kroki = ['Wysłana do Subiekta', 'Subiekt wystawia…', 'Numer i wydruk wracają']
   const teraz = wToku ? 1 : 0
@@ -111,7 +111,7 @@ function PostepFaktury({ wToku, kolejka, zwarta, onWycofaj }: { wToku: boolean; 
 }
 
 /** Ten sam wydruk z Subiekta jeszcze raz. Jest też przy wystawionych papierach — wtedy najczęściej widać, że wydruk wyszedł źle. */
-export function PdfPonownie({ faktura, faktury, klient, blad }: { faktura: FakturaSubiekt; faktury: Faktury; klient?: string; /** Pokaż, dlaczego Subiekt nie dał wydruku. */ blad?: boolean }) {
+export function PdfPonownie({ faktura, faktury, klient, blad }: { faktura: FakturaSubiekt; faktury: Pick<Faktury, 'odswiez'>; klient?: string; /** Pokaż, dlaczego Subiekt nie dał wydruku. */ blad?: boolean }) {
   const app = useApp()
   const pobierz = () => { fakturySubiektApi.pdfPonownie(faktura.id).then(() => faktury.odswiez()).catch(e => app.toast({ kind: 'warn', title: 'Nie pobrano PDF', detail: komunikat(e, '') })) }
   const napis = faktura.hasPdf ? 'Pobierz PDF ponownie' : 'Pobierz PDF z Subiekta'
@@ -223,7 +223,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, szt, onClose }: { kursId
 }
 
 /** Przed załadunkiem: zamówienie się zmieniło, fakturę usunięto w Subiekcie i trzeba wystawić nową. */
-function OdlaczDialog({ f, onOdlaczona, onClose }: { f: FakturaSubiekt; onOdlaczona: () => void; onClose: () => void }) {
+export function OdlaczDialog({ f, onOdlaczona, onClose }: { f: FakturaSubiekt; onOdlaczona: () => void; onClose: () => void }) {
   const [blad, setBlad] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const odlacz = () => { setBusy(true); setBlad(null); fakturySubiektApi.odlacz(f.id).then(onOdlaczona).catch(e => { setBlad(komunikat(e, 'Nie odłączono faktury')); setBusy(false) }) }
   return (
@@ -237,7 +237,7 @@ function OdlaczDialog({ f, onOdlaczona, onClose }: { f: FakturaSubiekt; onOdlacz
 }
 
 /** Nie wiadomo, czy faktura powstała (np. zgasł komputer) — rozstrzyga człowiek po sprawdzeniu w Subiekcie. */
-function SprawdzDialog({ f, onClose }: { f: FakturaSubiekt; onClose: () => void }) {
+export function SprawdzDialog({ f, onClose }: { f: FakturaSubiekt; onClose: () => void }) {
   const [numer, setNumer] = useState(''); const [brutto, setBrutto] = useState('')
   const [blad, setBlad] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const b = Number(brutto.replace(/\s/g, '').replace(',', '.'))

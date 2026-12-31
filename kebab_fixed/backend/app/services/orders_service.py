@@ -864,8 +864,9 @@ def order_documents(order_id: str) -> Dict[str, Any]:
             "AND COALESCE(status,'')<>'anulowany' ORDER BY created_at, number", (order_id,)),
         # Faktury z Subiekta (kilka, gdy wysyłka szła kilkoma kursami) — tylko z PDF-em.
         "faktury": query_all(
-            "SELECT id, invoice_no AS number, to_char(issued_at,'YYYY-MM-DD') AS date FROM faktury_subiekt WHERE order_id=%s "
-            "AND status='wystawiona' AND pdf IS NOT NULL ORDER BY created_at, id", (order_id,)),
+            "SELECT id, invoice_no AS number, to_char(issued_at,'YYYY-MM-DD') AS date FROM faktury_subiekt "
+            "WHERE (order_id=%s OR id IN (SELECT faktura_id FROM faktury_dostawy WHERE order_id=%s)) "
+            "AND status='wystawiona' AND pdf IS NOT NULL ORDER BY created_at, id", (order_id, order_id)),
         # Ostatni kurs zamówienia, także zdjęty z pulpitu: stąd biuro wraca do papierów i zmienia podział.
         "kurs": query_one(
             "SELECT l.id, l.plate FROM loading_orders lo JOIN loadings l ON l.id=lo.loading_id "

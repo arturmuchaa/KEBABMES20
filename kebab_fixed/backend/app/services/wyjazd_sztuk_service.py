@@ -450,8 +450,9 @@ def zmien_ilosc(wyjazd_id: str, wiersz_id: str, ile: Any, powod: str, kto: str) 
     return szczegoly(wyjazd_id)
 
 
-def skanuj(wyjazd_id: str, kod: str) -> Dict[str, Any]:
-    """Skan sztuki. Odmowa to zwykła odpowiedź (`result`), nie błąd — HMI pokazuje alarm."""
+def skanuj(wyjazd_id: str, kod: str, karton: Optional[str] = None) -> Dict[str, Any]:
+    """Skan sztuki. Odmowa to zwykła odpowiedź (`result`), nie błąd — HMI pokazuje alarm.
+    Sztuka bez zapisanego kartonu: KTORY_KARTON i lista miejsc; HMI skanuje ponownie z `karton` ('' = luzem)."""
     uid = parse_unit_qr(kod or "")
     with transaction() as conn:
         r = _otwarty(conn, wyjazd_id)
@@ -475,12 +476,26 @@ def skanuj(wyjazd_id: str, kod: str) -> Dict[str, Any]:
         p = pozycje[0]
         if p["wybrane"] + p["bez_partii"] >= p["qty"]:
             return {"result": "NADMIAR", **opis}
-        if not any(z["goods_id"] == fg["id"] for z in _zrodla(conn, _pula(conn, r["client_id"]), r["cudze"], p, wyjazd_id)) \
+        zrodla = [z for z in _zrodla(conn, _pula(conn, r["client_id"]), r["cudze"], p, wyjazd_id) if z["goods_id"] == fg["id"]]
+        if not zrodla \
                 and (not u["pallet_id"] or _cudza(conn, r, fg)):
             return {"result": "CUDZA" if _cudza(conn, r, fg) else "BRAK_NA_STANIE", **opis}
-        _sprawdz_karton(conn, u["pallet_id"])
+        skad = u["pallet_id"]
+        if not skad and not u["carton_id"]:
+            wziete = {x["pallet_id"]: int(x["n"]) for x in cx_query_all(
+                conn, "SELECT c.pallet_id, SUM(c.qty) AS n FROM wyjazdy_sztuk_partie c JOIN wyjazdy_sztuk_pozycje z ON z.id=c.pozycja_id "
+                      "WHERE z.wyjazd_id=%s AND c.goods_id=%s GROUP BY 1", (wyjazd_id, fg["id"]))}
+            miejsca = [z for z in zrodla if z["szt"] > wziete.get(z["pallet_id"], 0)]
+            if not miejsca:
+                return {"result": "BRAK_NA_STANIE", **opis}
+            wybor = next((z for z in miejsca if karton is not None and (z["pallet_id"] or "") == karton), miejsca[0] if len(miejsca) == 1 else None)
+            if not wybor:
+                return {"result": "KTORY_KARTON", **opis, "miejsca": [{"pallet_id": z["pallet_id"] or "", "karton": z["karton"],
+                                                                         "szt": z["szt"] - wziete.get(z["pallet_id"], 0)} for z in miejsca]}
+            skad = wybor["pallet_id"]
+        _sprawdz_karton(conn, skad)
         cx_execute(conn, "INSERT INTO wyjazdy_sztuk_partie (id, pozycja_id, goods_id, pallet_id, unit_id, qty) VALUES (%s,%s,%s,%s,%s,1)",
-                   (cuid(), p["id"], fg["id"], u["pallet_id"], uid))
+                   (cuid(), p["id"], fg["id"], skad, uid))
     return {"result": "OK", **opis, "wyjazd": szczegoly(wyjazd_id)}
 
 
@@ -574,9 +589,13 @@ def _przejmij_wyrob(conn, goods_id: str, ile: int, order_no: str, client_id: str
 
 
 def _zdejmij_z_kartonu(conn, pallet_id: str, fg: Dict[str, Any], ile: int, obcy: bool, cel: Dict[str, Any], kto: str) -> None:
-    """Karton trzyma numer i miejsce. Własny maleje razem z zamówieniem; cudzy zostaje „do dołożenia”."""
+    """Karton trzyma numer i miejsce, ale traci ważenie i trafia do poprawy (właściciel 31.12.2026): magazyn
+    dokłada sztuki albo zmniejsza karton, w obu razach waży. Własny karton opróżniony do zera znika."""
     from app.services.ujecie_kartonu_service import _zmniejsz_cx
     p = _sprawdz_karton(conn, pallet_id)
+    w_nim = cx_query_one(conn, "SELECT COALESCE((SELECT SUM(qty) FROM order_pallet_items WHERE pallet_id=%s),0)::int AS n, "
+                               "EXISTS (SELECT 1 FROM carton_ujecia WHERE pallet_id=%s AND settled_at IS NULL AND tryb='dorob') AS brak", (pallet_id, pallet_id))
+    dorob = obcy or w_nim["brak"] or ile < w_nim["n"]
     zostalo = ile
     for l in cx_query_all(conn, "SELECT l.*, i.qty AS na_palecie FROM order_pallet_items i JOIN client_order_lines l ON l.id=i.order_line_id "
                                 "WHERE i.pallet_id=%s ORDER BY l.position, l.id", (pallet_id,)):
@@ -584,13 +603,17 @@ def _zdejmij_z_kartonu(conn, pallet_id: str, fg: Dict[str, Any], ile: int, obcy:
             continue
         n = min(zostalo, int(l["na_palecie"]))
         zostalo -= n
+        # Kolejne skany z tego samego kartonu to jeden wpis „brakuje 2 szt.”, nie dwa po jednej.
+        if dorob and cx_query_one(conn, "UPDATE carton_ujecia SET qty=qty+%s WHERE pallet_id=%s AND order_line_id=%s AND target_order_id=%s "
+                                        "AND tryb='dorob' AND settled_at IS NULL RETURNING id", (n, pallet_id, l["id"], cel["id"])):
+            continue
         cx_execute(conn, """INSERT INTO carton_ujecia (id, pallet_id, carton_no, order_line_id, recipe_id, recipe_name, product_type_id, product_type_name,
                                 packaging_id, packaging_name, kg_per_unit, qty, tryb, target_order_id, target_order_no, target_client_name, operator, reduced_at)
                             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN NULL ELSE now() END)""",
                    (cuid(), pallet_id, format_carton_no(p["carton_no"]) if p["carton_no"] else f"P{p['pallet_no']}", l["id"], l["recipe_id"], l["recipe_name"],
                     l["product_type_id"], l["product_type_name"], l["packaging_id"], l["packaging_name"], l["kg_per_unit"], n,
-                    "dorob" if obcy else "mniejszy", cel["id"], cel["order_no"], cel["client_name"], kto, obcy))
-        if not obcy:
+                    "dorob" if dorob else "mniejszy", cel["id"], cel["order_no"], cel["client_name"], kto, dorob))
+        if not dorob:
             _zmniejsz_cx(conn, pallet_id, p["order_id"], {**l, "order_line_id": l["id"]}, n)
     if zostalo:
         raise HTTPException(409, "Zawartość kartonu się zmieniła — wybierz partię jeszcze raz")
@@ -622,7 +645,7 @@ def _zapisz_kurs(conn, wyjazd_id: str, kto: str) -> None:
             if not u or u["status"] not in ("produced", "packed") or u["dispatch_id"]:
                 raise HTTPException(409, "Jedna z zeskanowanych sztuk już wyjechała — zeskanuj wyjazd jeszcze raz")
             _wyjmij_z_kartonu(conn, u)
-        elif c["pallet_id"]:
+        if c["pallet_id"] and not (c["unit_id"] and u["pallet_id"]):
             _zdejmij_z_kartonu(conn, c["pallet_id"], fg, int(c["qty"]), obcy, o, kto)
         nowy = _przejmij_wyrob(conn, c["goods_id"], int(c["qty"]), o["order_no"], w["client_id"], w["klient"])
         if c["unit_id"]:

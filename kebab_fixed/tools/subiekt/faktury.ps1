@@ -398,6 +398,13 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
             $poz.CenaNettoPrzedRabatem = [double][decimal]::Parse($cena, $kultura)
             if ($z.wdt) { $poz.VatId = [int]$u.vat_wdt_id }
         }
+        # Do jakich dostaw jest faktura. Gdy Subiekt nie przyjmie uwag, faktura i tak powstaje, a biuro dostaje informacje.
+        $bezUwag = ''
+        if ($z.uwagi) {
+            $stan.krok = 'uwagi'
+            try { $d.Uwagi = [string]$z.uwagi; if ([string]$d.Uwagi -ne [string]$z.uwagi) { throw 'inna tresc' } }
+            catch { if (Zerwane-Polaczenie $_) { throw }; $bezUwag = "Dopisz w Subiekcie w uwagach faktury: $($z.uwagi). " }
+        }
         $stan.krok = 'przeliczenie faktury'
         $d.SkutekMagazynowy = $false
         $d.Przelicz()
@@ -442,7 +449,7 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
         $stan.zapis = $true
         $d.Zapisz()
         $wynik = @{ numer = [string]$d.NumerPelny; netto = $netto.ToString($kultura); brutto = $brutto.ToString($kultura)
-                    termin = $termin.ToString('yyyy-MM-dd'); pdf = $null; uwaga = '' }
+                    termin = $termin.ToString('yyyy-MM-dd'); pdf = $null; uwaga = $bezUwag }
         if (-not $wynik.numer) { throw 'Subiekt zapisal fakture, ale nie podal numeru' }
         # Magazyn w Subiekcie nietkniety: gdyby zapis jednak wywolal skutek, wycofujemy go.
         try {
@@ -450,7 +457,7 @@ function Wystaw-Fakture($sub, $u, $z, $stan) {
                 $sub.SuDokumentyManager.SkutekMagazynowyCofnij($d.Identyfikator)
                 Zapisz-Dziennik "Wycofano skutek magazynowy: $($wynik.numer)"
             }
-        } catch { $wynik.uwaga = 'Wycofaj w Subiekcie skutek magazynowy tej faktury - programowi sie nie udalo. ' }
+        } catch { $wynik.uwaga += 'Wycofaj w Subiekcie skutek magazynowy tej faktury - programowi sie nie udalo. ' }
         try { $wynik.pdf = [Convert]::ToBase64String((Pdf-Faktury $sub $u $d $z.waluta)) }
         catch {
             if ($stan.pytaj) { $e = $_; try { Proby-Wzorca $sub $u $d } catch { Write-Host $_.Exception.Message }; $_ = $e } $wynik.uwaga += 'Faktura jest w Subiekcie, ale nie udalo sie zrobic PDF: ' + $_.Exception.Message }
@@ -654,7 +661,7 @@ function Praca {
         }
         try {
             Wyslij-Zalegle $u
-            $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; towary = $true; pdfy = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
+            $o = Wyslij $u 'pobierz' @{ podmiot = $(if ($s) { $s.podmiot } else { '' }); gotowka = $true; towary = $true; pdfy = $true; uwagi = $true; kwoty = [bool]($s -and (Subiekt-Zyje $s)) }
             $z = $o.zlecenie
             if ($cisza) { Zapisz-Dziennik 'Polaczenie z PROTRIMA wrocilo.'; $cisza = $false }
             if ($z) {

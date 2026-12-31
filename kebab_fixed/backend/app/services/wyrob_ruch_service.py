@@ -51,6 +51,8 @@ SELECT to_char(l.finished_at AT TIME ZONE 'Europe/Warsaw','YYYY-MM-DD') AS dzien
 
 _MA_FAKTURE = """
 SELECT loading_id, order_id FROM faktury_subiekt WHERE status='wystawiona' AND loading_id = ANY(%s)
+UNION SELECT x.loading_id, x.order_id FROM faktury_dostawy x JOIN faktury_subiekt f ON f.id=x.faktura_id
+       WHERE f.status='wystawiona' AND x.loading_id = ANY(%s)
 UNION SELECT d.source_id, k.order_id FROM rozl_dokumenty d
         CROSS JOIN LATERAL jsonb_object_keys(COALESCE(d.kurs_zamowienia,'{}'::jsonb)) AS k(order_id)
        WHERE d.ksiega='fv' AND d.zrodlo='kurs' AND d.usuniety_at IS NULL AND d.source_id = ANY(%s)"""
@@ -92,7 +94,7 @@ def _z_dokumentu(suma: _Suma, dzien: str, linie: List[Dict[str, Any]], miara: st
 
 def _bez_faktury(kursy: Dict[tuple, float]) -> Dict[str, Any]:
     ids = sorted({k[0] for k in kursy})
-    maja = {(r["loading_id"], r["order_id"]) for r in query_all(_MA_FAKTURE, (ids, ids))} if ids else set()
+    maja = {(r["loading_id"], r["order_id"]) for r in query_all(_MA_FAKTURE, (ids, ids, ids))} if ids else set()
     brak = [kg for k, kg in kursy.items() if k not in maja]
     return {"kg": round(sum(brak), 3), "wysylki": len(brak)}
 

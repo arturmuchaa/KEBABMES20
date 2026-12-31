@@ -2524,6 +2524,21 @@ _DDL: list[str] = [
         odebral     TEXT NOT NULL DEFAULT '',
         odebrano_at TIMESTAMPTZ
     )""",
+    # Faktura z kilku dostaw (31.12.2026): które sztuki z którego wydania są na której fakturze.
+    # `loading_id` faktury = 'zbiorcza:<faktura>', a dostawy są tutaj. `ilosc` to sztuki, przy innym towarze jego jednostka.
+    """CREATE TABLE IF NOT EXISTS faktury_dostawy (
+        faktura_id      TEXT NOT NULL REFERENCES faktury_subiekt(id) ON DELETE CASCADE,
+        order_id        TEXT NOT NULL,
+        loading_id      TEXT NOT NULL,
+        product_type_id TEXT NOT NULL,
+        recipe_id       TEXT NOT NULL,
+        kg_per_unit     NUMERIC(10,3) NOT NULL DEFAULT 0,
+        ilosc           NUMERIC(12,3) NOT NULL CHECK (ilosc > 0),
+        PRIMARY KEY (faktura_id, order_id, loading_id, product_type_id, recipe_id, kg_per_unit)
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_faktury_dostawy ON faktury_dostawy (order_id, loading_id)",
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS uwagi TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE subiekt_polaczenie ADD COLUMN IF NOT EXISTS uwagi BOOLEAN NOT NULL DEFAULT false",
     # Symbole, których Subiekt nie zna — z nich okno pyta „Założyć?”.
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS brak_towarow JSONB",
     # Starszy program przy Subiekcie zna tylko kilogramy.

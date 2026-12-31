@@ -310,6 +310,11 @@ class BezPartii(BaseModel):
     qty: int
 
 
+class SkanWyjazdu(BaseModel):
+    code: str
+    karton: Optional[str] = None     # odpowiedź na „z którego kartonu?”; "" = luzem
+
+
 class TowarWyjazdu(BaseModel):
     id: str
     jest: bool
@@ -342,8 +347,8 @@ def wyjazd_hala(wyjazd_id: str):
 
 
 @router.post("/wyjazdy/{wyjazd_id}/skan")
-def wyjazd_skan(wyjazd_id: str, body: SkanWydania):
-    return wyjazd_sztuk.skanuj(wyjazd_id, body.code)
+def wyjazd_skan(wyjazd_id: str, body: SkanWyjazdu):
+    return wyjazd_sztuk.skanuj(wyjazd_id, body.code, body.karton)
 
 
 @router.post("/wyjazdy/{wyjazd_id}/partia")

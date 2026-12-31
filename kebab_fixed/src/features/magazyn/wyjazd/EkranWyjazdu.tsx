@@ -10,7 +10,7 @@ import type { PokazAlarm } from '../magazynTypes'
 import { PasSkanowania } from '../components/PasSkanowania'
 import { kiedy } from './PasekWyjazdu'
 
-const ODMOWY: Record<Exclude<SkanSztuki['result'], 'OK'>, (r: SkanSztuki) => [string, string]> = {
+const ODMOWY: Record<Exclude<SkanSztuki['result'], 'OK' | 'KTORY_KARTON'>, (r: SkanSztuki) => [string, string]> = {
   JUZ_JEST: () => ['JUŻ ZESKANOWANA', 'Tej sztuki nie liczę drugi raz.'],
   INNY_WYJAZD: () => ['SZTUKA Z INNEGO WYJAZDU', 'Ta sztuka jest już przygotowana do innego wyjazdu.'],
   WYDANA: () => ['SZTUKA JUŻ WYDANA', 'Ta sztuka jest już zapisana jako wydana.'],
@@ -22,6 +22,12 @@ const ODMOWY: Record<Exclude<SkanSztuki['result'], 'OK'>, (r: SkanSztuki) => [st
   NIEZNANA: () => ['TO NIE JEST SZTUKA', 'Zeskanuj etykietę sztuki kebabu, nie kartkę kartonu.'],
 }
 const POWODY = ['Nie mogę znaleźć', 'Klient zmienił', 'Uszkodzone', 'Biuro kazało zmienić']
+/** Kartony, z których zabrano sztuki: [numer, sztuk]. */
+const zKartonow = (w: WyjazdSztuk) => {
+  const m = new Map<string, number>()
+  w.pozycje.forEach(p => p.wybrane.forEach(x => { if (x.karton) m.set(x.karton, (m.get(x.karton) ?? 0) + x.qty) }))
+  return [...m]
+}
 const waga = (n: number) => String(n).replace('.', ',')
 const jm = (u: string) => (u === 'szt' ? 'szt.' : u)
 const ramka = (on = false) => ({ background: on ? 'var(--accentSoft)' : 'var(--panel)', border: `2px solid ${on ? 'var(--accent)' : 'var(--line)'}`, color: 'var(--ink)' })
@@ -38,6 +44,8 @@ export function EkranWyjazdu({ wyjazd, zmieniony, onZobaczone, onAlarm, onZmiana
   const [skanuje, setSkanuje] = useState(false)
   const [ilosc, setIlosc] = useState<{ id: string; nazwa: string; jednostka: string; bylo: number; ile: number; powod: string } | null>(null)
   const [pytaj, setPytaj] = useState(false)
+  /** Zeskanowana sztuka bez zapisanego kartonu: skąd ją wyjęto? */
+  const [skad, setSkad] = useState<{ kod: string; r: SkanSztuki } | null>(null)
   const lock = useRef(false)
   // Pierwsze otwarcie = zobaczone; późniejszą zmianę biura trzeba potwierdzić na pasku.
   const otwarte = useRef(false)
@@ -54,14 +62,18 @@ export function EkranWyjazdu({ wyjazd, zmieniony, onZobaczone, onAlarm, onZmiana
     try { const x = await f(); setW(x); po?.(x) } catch (e) { alarmZapisu(e) } finally { lock.current = false; setPraca(false); onZmiana() }
   }
 
-  if (gotowy) return (
+  if (gotowy) { const kartony = zKartonow(gotowy); return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 p-8 text-center">
       <div className="grid h-24 w-24 place-items-center rounded-full text-[44px] font-extrabold" style={{ background: 'var(--successSoft)', color: 'var(--success)', border: '3px solid var(--success)' }}>✓</div>
       <div className="text-[36px] font-extrabold leading-tight">Załadowane: {gotowy.klient}</div>
       <div className="max-w-[900px] text-[21px] leading-snug">{gotowy.dokumenty ? <>Dokumenty są gotowe: <b>{gotowy.dokumenty.wm}</b>{gotowy.dokumenty.hdi && <> i HDI <b>{gotowy.dokumenty.hdi}</b></>}. Drukuje je biuro.</>
         : gotowy.czeka_na_partie ? 'Biuro poda partię i wtedy wystawi WM i HDI.' : `Dokumenty wystawi biuro.${gotowy.powod ? ` ${gotowy.powod}.` : ''}`}</div>
+      {kartony.length > 0 && <div role="status" className="max-w-[900px] rounded-2xl px-7 py-5 text-left" style={{ background: 'var(--ambSoft)', border: '3px solid var(--amb)' }}>
+        <div className="text-[24px] font-extrabold" style={{ color: '#92400e' }}>{kartony.length > 1 ? 'Kartony do poprawy' : 'Karton do poprawy'}</div>
+        {kartony.map(([nr, n]) => <div key={nr} className="mt-1 text-[21px]"><b>{nr}</b>: zabrano {n} szt.</div>)}
+        <div className="mt-2 text-[18px]">Zeskanuj kartkę kartonu, dołóż sztuki albo zmniejsz karton i zważ go ponownie.</div></div>}
       <button type="button" onClick={onKoniec} className="mt-3 h-[76px] rounded-2xl px-12 text-[22px] font-extrabold text-white" style={{ background: 'var(--accent)' }}>Gotowe</button>
-    </div>)
+    </div>) }
   if (!w || (!wyjazd && !praca)) return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 p-8 text-center">
       <div className="text-[32px] font-extrabold">Tego wyjazdu już nie ma na liście</div>
@@ -76,9 +88,11 @@ export function EkranWyjazdu({ wyjazd, zmieniony, onZobaczone, onAlarm, onZmiana
   const brak = [brakSzt > 0 && `${brakSzt} szt. kebabu`, ...brakTowaru.map(t => t.nazwa)].filter(Boolean).join(', ')
   const zmianaBiura = w.zmiany.find(z => z.skad === 'biuro')
 
-  const skan = async (kod: string) => {
+  const skan = async (kod: string, karton?: string) => {
+    setSkad(null)
     try {
-      const r = await magazynApi.wyjazdSkan(id, kod)
+      const r = await magazynApi.wyjazdSkan(id, kod, karton)
+      if (r.result === 'KTORY_KARTON') { grajInny('L'); setSkad({ kod, r }); return }
       if (r.result === 'OK') { setW(r.wyjazd!); onZmiana(); return }
       const [naglowek, szczegol] = ODMOWY[r.result](r)
       const lagodny = r.result === 'JUZ_JEST'
@@ -110,8 +124,12 @@ export function EkranWyjazdu({ wyjazd, zmieniony, onZobaczone, onAlarm, onZmiana
           style={!gotowe ? { background: 'var(--line)', color: 'var(--mut)' } : brak ? { ...ramka(), borderColor: 'var(--ambLine)', background: 'var(--ambSoft)' } : { background: 'var(--success)', color: '#fff' }}>
           {praca || skanuje ? 'Zapisuję…' : brak ? `Załadowane (brakuje: ${brak})` : 'Załadowane'}</button>
       </div>
-      <PasSkanowania placeholder="Skanuj etykietę sztuki…" podpis="System sprawdzi rodzaj, wagę i partię." onSkan={skan} disabled={praca || !!ilosc || pytaj} onPendingChange={setSkanuje} />
+      <PasSkanowania placeholder="Skanuj etykietę sztuki…" podpis="System sprawdzi rodzaj, wagę i partię." onSkan={k => skan(k)} disabled={praca || !!ilosc || pytaj || !!skad} onPendingChange={setSkanuje} />
 
+      {skad && <Okno tytul="Skąd jest ta sztuka?" onZamknij={() => setSkad(null)}>
+        <p className="text-[19px] leading-snug">{skad.r.kg} kg, partia <b>{skad.r.partia}</b>. Wybierz karton, z którego ją wyjęto.</p>
+        <div className="mt-5 grid grid-cols-2 gap-3">{skad.r.miejsca?.map(m => <button key={m.pallet_id} type="button" onClick={() => void skan(skad.kod, m.pallet_id)} className="min-h-[84px] rounded-2xl px-5 text-left" style={ramka()}>
+          <b className="block text-[24px] leading-snug">{m.karton ? `Karton ${m.karton}` : 'Luzem'}</b><span className="text-[16px]">{m.szt} szt.</span></button>)}</div></Okno>}
       {pytaj && <Okno tytul="Auto jedzie bez całości?" onZamknij={() => setPytaj(false)}>
         <p className="text-[21px] leading-snug">Brakuje: <b>{brak}</b>. Dokumenty powstaną tylko na to, co jest przygotowane.</p>
         <div className="mt-6 flex gap-3"><button type="button" onClick={() => setPytaj(false)} className="h-[72px] flex-1 rounded-2xl text-[20px] font-bold" style={ramka()}>Wróć</button>
@@ -137,19 +155,19 @@ function Pozycja({ p, praca, onIlosc, onPartia, onCofnij, onBez }: { p: PozycjaS
     <section className="shrink-0 rounded-2xl p-4 px-5" data-testid="pozycja-wyjazdu" style={{ background: komplet ? 'var(--successSoft)' : 'var(--panel)', border: `2px solid ${komplet ? 'var(--successLine)' : 'var(--accentLine)'}` }}>
       <div className="flex items-center gap-6">
         <div className="w-[330px] shrink-0"><div className="text-[28px] font-extrabold leading-tight">{p.qty} szt. po {waga(p.kg_per_unit)} kg</div><div className="text-[17px] leading-snug">{p.rodzaj} {p.receptura}</div></div>
-        <div className="min-w-0 flex-1 text-[18px] font-semibold leading-snug">{komplet && p.wybrane.length ? `Partia ${[...new Set(p.wybrane.map(x => x.partia))].join(', ')}` : komplet ? 'Partię poda biuro' : p.zrodla?.length ? 'Zeskanuj sztukę albo wybierz partię' : 'Na stanie nie ma takiej sztuki. Zawołaj biuro.'}</div>
+        <div className="min-w-0 flex-1 text-[18px] font-semibold leading-snug">{komplet && p.wybrane.length ? `Partia ${[...new Set(p.wybrane.map(x => x.partia))].join(', ')}` : komplet ? 'Partię poda biuro' : p.zrodla?.length ? 'Zeskanuj sztukę albo wybierz partię i karton, z którego bierzesz' : 'Na stanie nie ma takiej sztuki. Zawołaj biuro.'}</div>
         <button type="button" disabled={praca} onClick={onIlosc} className="h-[56px] shrink-0 rounded-xl px-5 text-[17px] font-bold" style={ramka()}>Zmień ilość</button>
         <b className="w-[110px] shrink-0 text-right text-[22px]" style={komplet ? { color: '#166534' } : undefined}>{komplet ? 'Gotowe' : `${p.gotowe} z ${p.qty}`}</b>
       </div>
       <div className="mt-3 flex flex-wrap gap-3">
-        {skany.map(x => <span key={x.id} className="flex min-h-[72px] items-center gap-3 rounded-xl px-4" style={ramka(true)}><span><b className="block text-[19px] leading-snug">{x.partia}</b><span className="text-[15px]">zeskanowana</span></span>
+        {skany.map(x => <span key={x.id} className="flex min-h-[72px] items-center gap-3 rounded-xl px-4" style={ramka(true)}><span><b className="block text-[19px] leading-snug">{x.partia}</b><span className="text-[15px]">zeskanowana{x.karton && `, karton ${x.karton}`}</span></span>
           <button type="button" disabled={praca} onClick={() => onCofnij(x.id)} className="h-11 rounded-lg px-3 text-[15px] font-bold" style={ramka()}>Cofnij</button></span>)}
         {(p.zrodla ?? []).map(z => {
           const ile = reczne.find(x => x.goods_id === z.goods_id && x.pallet_id === z.pallet_id)?.qty ?? 0
           if (!ile && komplet) return null
           return <span key={z.goods_id + z.pallet_id} className="flex min-h-[72px] items-stretch overflow-hidden rounded-xl" style={ramka(ile > 0)}>
             <button type="button" disabled={praca} aria-pressed={ile > 0} onClick={() => onPartia(z, ile && !zostalo ? 0 : Math.min(z.szt, ile + zostalo))} className="px-5 py-2 text-left">
-              <b className="block text-[21px] leading-snug">{z.partia}</b><span className="text-[16px]">{ile ? `biorę ${ile} szt.` : `${z.karton ? `karton ${z.karton}` : 'luzem'}, ${z.szt} szt.`}{z.obcy && ` (${z.obcy})`}</span></button>
+              <b className="block text-[21px] leading-snug">{z.partia}</b><span className="text-[16px]">{`${z.karton ? `karton ${z.karton}` : 'luzem'}, ${ile ? `biorę ${ile} z ${z.szt} szt.` : `${z.szt} szt.`}`}{z.obcy && ` (${z.obcy})`}</span></button>
             {ile > 0 && <button type="button" disabled={praca} aria-label={`Mniej z partii ${z.partia}`} onClick={() => onPartia(z, ile - 1)} className="w-[60px] text-[28px] font-bold" style={{ borderLeft: '2px solid var(--accentLine)' }}>−</button>}
           </span>
         })}

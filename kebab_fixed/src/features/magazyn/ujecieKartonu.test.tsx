@@ -16,6 +16,13 @@ afterEach(cleanup)
 
 describe('karton z ujętymi sztukami', () => {
   it('odmiana sztuk', () => { expect([1, 3, 5, 12, 22].map(oSztuk)).toEqual(['1 SZTUKĘ', '3 SZTUKI', '5 SZTUK', '12 SZTUK', '22 SZTUKI']); expect([1, 3].map(brakSztuk)).toEqual(['1 SZTUKI', '3 SZTUK']) })
+  it('na karcie kartonu można nie dokładać: drugie dotknięcie potwierdza', () => {
+    const zmniejsz = vi.fn()
+    render(<KartaKartonu karton={{ ...K, ujecia: [U] }} onZamknij={() => {}} onZwaz={() => {}} onZmniejsz={zmniejsz} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nie dokładamy, zmniejsz karton' })); expect(zmniejsz).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Potwierdź: karton mniejszy o 3 szt/ })); expect(zmniejsz).toHaveBeenCalled()
+  })
+
   it('karta: czego brakuje, dla kogo i ważenie po dołożeniu', () => {
     const zwaz = vi.fn()
     render(<KartaKartonu karton={{ ...K, ujecia: [U] }} onZamknij={() => {}} onZwaz={zwaz} />)

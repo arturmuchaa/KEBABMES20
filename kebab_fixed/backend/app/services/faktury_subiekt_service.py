@@ -53,6 +53,8 @@ _POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_k
 # pierwszy zakończony kurs przejmuje je w tej samej transakcji, w której powstaje.
 
 _PRZED = "przed:"
+#: Faktura z kilku dostaw; same dostawy są w `faktury_dostawy`.
+ZBIORCZA = "zbiorcza:"
 
 
 def klucz_przed(order_id: str) -> str:
@@ -222,10 +224,17 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[D
     kg = _kg_pozycji(linie, szt)
     if not kg:
         raise HTTPException(409, "Nic nie idzie na fakturę")
-    c = cennik_service.cennik(r["client_id"])
-    ceny = {(p["product_type_id"], p["recipe_id"]): p for p in c["items"]}
     nazwy = {(l.get("product_type_id") or "", l.get("recipe_id") or ""):
              f"{l.get('product_type_name') or ''} {l.get('recipe_name') or ''}".strip() for l in linie}
+    inne = [t for t in towary_service.wysylki(order_id, None if loading_id == klucz_przed(order_id) else loading_id, True)
+            if t["strona"] == "fv"]
+    return {"loading_id": loading_id, "order_id": order_id, "szt": szt, **_wycena(r, kg, nazwy, inne)}
+
+
+def _wycena(r: Dict[str, Any], kg: Dict[tuple, Decimal], nazwy: Dict[tuple, str], inne: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Pozycje faktury dla firmy `r`: nazwy z faktury, ceny z jej cennika, VAT i termin."""
+    c = cennik_service.cennik(r["client_id"])
+    ceny = {(p["product_type_id"], p["recipe_id"]): p for p in c["items"]}
     na_fakturze = {}
     for t in {t for t, _ in kg}:
         rodzaj = query_one("SELECT name, components FROM product_types WHERE id=%s", (t,)) or {}
@@ -233,11 +242,9 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[D
         if not na_fakturze[t]:
             raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}” — "
                                      "uzupełnij skład mięsa w rodzaju kebabu albo wystaw tę fakturę w Subiekcie")
-    inne = [t for t in towary_service.wysylki(order_id, None if loading_id == klucz_przed(order_id) else loading_id, True)
-            if t["strona"] == "fv"]
     ceny_innych = towary_service.ceny(r["client_id"], c["currency"], inne)
-    return {"loading_id": loading_id, "order_id": order_id, "client_id": r["client_id"], "client_name": r["client_name"],
-            "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())), "szt": szt,
+    return {"client_id": r["client_id"], "client_name": r["client_name"],
+            "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())),
             "lines": [{"product_type_id": t, "recipe_id": rec, "name": (ceny.get((t, rec)) or {}).get("name") or nazwy[(t, rec)],
                        "invoice_name": na_fakturze[t]["nazwa"], "symbol": na_fakturze[t]["symbol"],
                        "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]
@@ -271,11 +278,8 @@ def faktury_kursu(loading_id: str) -> List[Dict[str, Any]]:
                           WHERE loading_id=%s AND status<>'anulowana' ORDER BY order_id, created_at DESC, id""", (loading_id,))
 
 
-def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
-         lines: List[Dict[str, Any]], operator: str, gotowka: bool = False, termin_dni: Optional[int] = None,
-         szt_fv: Optional[Dict[str, int]] = None, zaloz: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
-    """Zleć fakturę. `zaloz` = towar → VAT, które biuro kazało założyć w Subiekcie. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
-    _oznacz_przerwane()
+def sprawdz_platnosc(currency: str, gotowka: bool, termin_dni: Optional[int]) -> None:
+    """Waluta, termin i czy program przy Subiekcie działa — zanim cokolwiek zapiszemy."""
     if currency not in cennik_service.WALUTY:
         raise HTTPException(400, f"Nieznana waluta: {currency}")
     if not stan()["polaczony"]:
@@ -285,13 +289,20 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
     if gotowka and not (query_one("SELECT gotowka FROM subiekt_polaczenie WHERE id=1") or {}).get("gotowka"):
         raise HTTPException(409, "Program przy Subiekcie jest starszy i nie zna gotówki — zaktualizuj PROTRIMĘ na komputerze "
                                  "z Subiektem i połącz go tam przyciskiem „Połącz ten komputer”")
-    p = propozycja(loading_id, order_id, cel_kg, szt_fv)
-    if any(l.get("jm") for l in p["lines"]) and not (query_one("SELECT towary FROM subiekt_polaczenie WHERE id=1") or {}).get("towary"):
+
+
+def _ceny_z_okna(lines: Optional[List[Dict[str, Any]]]) -> Dict[tuple, Dict[str, Any]]:
+    return {(str(l.get("product_type_id") or ""), str(l.get("recipe_id") or "")): l for l in lines or []}
+
+
+def z_cenami(wycena: List[Dict[str, Any]], lines: Optional[List[Dict[str, Any]]], zaloz: Optional[Dict[str, int]] = None):
+    """Pozycje z cenami z okna i wartość netto, zaokrąglona pozycja po pozycji jak w Subiekcie."""
+    if any(l.get("jm") for l in wycena) and not (query_one("SELECT towary FROM subiekt_polaczenie WHERE id=1") or {}).get("towary"):
         raise HTTPException(409, "Program przy Subiekcie jest starszy i nie zna innych towarów — zaktualizuj PROTRIMĘ na komputerze "
                                  "z Subiektem albo przenieś te towary na WZ")
-    ceny = {(str(l.get("product_type_id") or ""), str(l.get("recipe_id") or "")): l for l in lines or []}
+    ceny = _ceny_z_okna(lines)
     pozycje, netto = [], Decimal(0)
-    for l in p["lines"]:
+    for l in wycena:
         cena = cennik_service._cena((ceny.get((l["product_type_id"], l["recipe_id"])) or {}).get("price"))
         if cena is None:
             raise HTTPException(400, f"Brak ceny: {l['name']}")
@@ -301,6 +312,33 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
         if l.get("jm") and l["recipe_id"] in (zaloz or {}):
             pozycja["zaloz_vat"] = int(zaloz[l["recipe_id"]])
         pozycje.append(pozycja)
+    return pozycje, netto
+
+
+def zapamietaj_ceny(client_id: str, currency: str, pozycje: List[Dict[str, Any]], lines: Optional[List[Dict[str, Any]]], operator: str) -> None:
+    """Ceny zaznaczone w oknie „zapisz w cenniku”."""
+    ceny = _ceny_z_okna(lines)
+    wybrane = [l for l in pozycje if (ceny.get((l["product_type_id"], l["recipe_id"])) or {}).get("zapisz")]
+    innych = {l["recipe_id"]: l["price"] for l in wybrane if l.get("jm")}
+    kebab = [l for l in wybrane if not l.get("jm")]
+    if innych:
+        towary_service.zapisz_ceny(client_id, currency, innych, operator)
+    if kebab:
+        cennik_service.zapisz_cennik(client_id, currency, kebab, operator)
+
+
+def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
+         lines: List[Dict[str, Any]], operator: str, gotowka: bool = False, termin_dni: Optional[int] = None,
+         szt_fv: Optional[Dict[str, int]] = None, zaloz: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+    """Zleć fakturę. `zaloz` = towar → VAT, które biuro kazało założyć w Subiekcie. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
+    _oznacz_przerwane()
+    sprawdz_platnosc(currency, gotowka, termin_dni)
+    if loading_id != klucz_przed(order_id):
+        from app.services.faktury_zbiorcze_service import na_fakturach
+        if na_fakturach(loading_id, order_id):
+            raise HTTPException(409, "Ta dostawa jest już na fakturze z działu Faktury")
+    p = propozycja(loading_id, order_id, cel_kg, szt_fv)
+    pozycje, netto = z_cenami(p["lines"], lines, zaloz)
     fid = cuid()
     with transaction() as conn:
         # Blokada odbiorcy kursu: dwa kliknięcia albo dwa komputery = jedna faktura.
@@ -341,14 +379,7 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
                     json.dumps(pozycje), netto, operator, przed, gotowka,
                     0 if gotowka else p["termin_dni"] if termin_dni is None else termin_dni,
                     json.dumps(p["szt"])))
-    do_cennika = [{**l, "price": l["price"]} for l in pozycje
-                  if (ceny[(l["product_type_id"], l["recipe_id"])]).get("zapisz")]
-    innych = {l["recipe_id"]: l["price"] for l in do_cennika if l.get("jm")}
-    do_cennika = [l for l in do_cennika if not l.get("jm")]
-    if innych:
-        towary_service.zapisz_ceny(p["client_id"], currency, innych, operator)
-    if do_cennika:
-        cennik_service.zapisz_cennik(p["client_id"], currency, do_cennika, operator)
+    zapamietaj_ceny(p["client_id"], currency, pozycje, lines, operator)
     logger.info("faktura_subiekt.zlecona", extra={"faktura_id": fid, "loading_id": loading_id, "order_id": order_id})
     return _faktura(fid)
 
@@ -369,6 +400,9 @@ def zaloz_i_wystaw(faktura_id: str, towary: List[Dict[str, Any]], cel_kg: float,
     if set(podane) != set(brak):
         raise HTTPException(400, f"Podaj nazwę i VAT dla każdego towaru: {', '.join(brak.values())}")
     zaloz = {tid: towary_service.nazwij_w_subiekcie(tid, t.get("nazwa"), t.get("vat"))["vat"] for tid, t in podane.items()}
+    if r["loading_id"].startswith(ZBIORCZA):
+        from app.services.faktury_zbiorcze_service import ponow
+        return ponow(faktura_id, operator, zaloz)
     return zlec(r["loading_id"], r["order_id"], cel_kg, r["currency"], [{**l, "zapisz": False} for l in linie], operator,
                 gotowka=r["gotowka"], termin_dni=r["termin_dni"], szt_fv=szt_fv, zaloz=zaloz)
 
@@ -401,7 +435,11 @@ def rozstrzygnij(faktura_id: str, numer: Optional[str], brutto: Any = None) -> D
 
 
 def odlacz(faktura_id: str) -> Dict[str, Any]:
-    """Biuro usunęło w Subiekcie fakturę wystawioną przed załadunkiem (np. zmieniło się zamówienie)."""
+    """Biuro usunęło w Subiekcie fakturę wystawioną przed załadunkiem (np. zmieniło się zamówienie) albo z kilku dostaw."""
+    if _faktura(faktura_id)["loading_id"].startswith(ZBIORCZA):
+        from app.services import faktury_zbiorcze_service
+        faktury_zbiorcze_service.odlacz(faktura_id)
+        return _faktura(faktura_id)
     r = query_one("UPDATE faktury_subiekt SET status='anulowana' WHERE id=%s AND status='wystawiona' AND loading_id LIKE %s RETURNING id",
                   (faktura_id, _PRZED + "%"))
     if not r:
@@ -412,26 +450,27 @@ def odlacz(faktura_id: str) -> Dict[str, Any]:
 
 
 def pdf(faktura_id: str) -> Dict[str, Any]:
-    r = query_one("SELECT invoice_no, pdf, order_id FROM faktury_subiekt WHERE id=%s", (faktura_id,))
+    r = query_one("SELECT invoice_no, pdf, order_id, client_name FROM faktury_subiekt WHERE id=%s", (faktura_id,))
     if not r or r["pdf"] is None:
         raise HTTPException(404, "Nie ma PDF tej faktury — wydrukuj ją z Subiekta")
-    return {"numer": r["invoice_no"], "order_id": r["order_id"], "pdf": bytes(r["pdf"])}
+    return {"numer": r["invoice_no"], "order_id": r["order_id"], "klient": r["client_name"], "pdf": bytes(r["pdf"])}
 
 
 # ── Program przy Subiekcie ─────────────────────────────────────────────
 
-def pobierz(podmiot: str = "", gotowka: bool = False, towary: bool = False, pdfy: bool = False) -> Optional[Dict[str, Any]]:
+def pobierz(podmiot: str = "", gotowka: bool = False, towary: bool = False, pdfy: bool = False, uwagi: bool = False) -> Optional[Dict[str, Any]]:
     """Znak życia programu i — jeśli czeka — jedno zlecenie. Każde wydajemy tylko raz."""
-    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s, gotowka=%s, towary=%s, pdfy=%s WHERE id=1",
-            ((podmiot or "")[:120], gotowka, towary, pdfy))
+    execute("UPDATE subiekt_polaczenie SET last_seen_at=now(), podmiot=%s, gotowka=%s, towary=%s, pdfy=%s, uwagi=%s WHERE id=1",
+            ((podmiot or "")[:120], gotowka, towary, pdfy, uwagi))
     r = query_one("""UPDATE faktury_subiekt SET status='w_toku', claimed_at=now()
                       WHERE id=(SELECT id FROM faktury_subiekt WHERE status='czeka' ORDER BY created_at, id
                                  LIMIT 1 FOR UPDATE SKIP LOCKED)
-                  RETURNING id, client_id, currency, wdt, lines, net_value, gotowka, termin_dni""")
+                  RETURNING id, client_id, currency, wdt, lines, net_value, gotowka, termin_dni, uwagi""")
     if not r:
         return None
     k = query_one("SELECT name, nip, country, rozl_termin_fv FROM clients WHERE id=%s", (r["client_id"],)) or {}
     return {"id": r["id"], "waluta": r["currency"], "wdt": bool(r["wdt"]), "netto": float(r["net_value"]),
+            "uwagi": r["uwagi"],
             "gotowka": r["gotowka"], "termin_dni": _termin_klienta(k) if r["termin_dni"] is None else r["termin_dni"],
             "klient": {"nazwa": k.get("name") or "", "nip": k.get("nip") or "", "kraj": k.get("country") or "PL"},
             # `kg` = ilość w jednostce `jm`; nazwa pola została ze starszego programu.
@@ -552,9 +591,12 @@ def wynik(faktura_id: str, dane: Dict[str, Any]) -> Dict[str, Any]:
 
 def _po_zmianie_podzialu(faktura_id: str) -> None:
     """Numer nowej faktury na CMR i do rozrachunków. Nigdy nie odrzuca wyniku z Subiekta."""
-    from app.services import zmiana_podzialu_service
+    from app.services import faktury_zbiorcze_service, zmiana_podzialu_service
     f = query_one("SELECT loading_id, order_id FROM faktury_subiekt WHERE id=%s", (faktura_id,))
     try:
+        if f["loading_id"].startswith(ZBIORCZA):
+            faktury_zbiorcze_service.do_rozrachunkow(faktura_id)
+            return
         zmiana_podzialu_service.po_nowej_fakturze(f["loading_id"], f["order_id"])
     except Exception:
         logger.exception("faktura_subiekt.po_zmianie_podzialu", extra={"faktura_id": faktura_id})

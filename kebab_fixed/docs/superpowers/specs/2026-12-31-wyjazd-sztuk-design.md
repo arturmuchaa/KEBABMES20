@@ -55,6 +55,17 @@ a fakturę wystawia parę dni później z kilku dostaw, licząc ręcznie. System
 - Istniejące zasady Subiekta bez zmian: brak automatycznego ponawiania, wątpliwość rozstrzyga człowiek, bez skutku magazynowego.
 - Dostawy z dwóch miesięcy na jednej fakturze: ostrzeżenie. Data sprzedaży na fakturze zbiorczej: do potwierdzenia z księgową.
 
+- W uwagach faktury są numery WM, których dotyczy („Dotyczy: WM/3/01/27, WM/5/01/27”; dla firm zagranicznych także „Refers to”). Gdy Subiekt nie przyjmie uwag, faktura powstaje, a biuro widzi, co dopisać. Starsza PROTRIMA przy Subiekcie nie dostaje takich zleceń.
+- Faktura usunięta w Subiekcie: „Usunięta w Subiekcie…” oddaje sztuki na listę i zdejmuje kwotę z salda. Następna może mieć ten sam numer.
+
+## Zmiana ilości po wysłaniu
+Biuro i magazyn mogą zmienić ilość. Zmiana biura dzwoni na HMI jeszcze raz, zmiana magazynu wymaga powodu i jest widoczna w biurze.
+
+## Sztuka wyjęta z kartonu (właściciel 31.12.2026)
+- Skan: system zna karton albo pyta, z którego sztukę wyjęto (gdy pasuje tylko jedno miejsce, nie pyta). Bez skanu magazyn wybiera partię razem z numerem kartonu albo „luzem”.
+- Po „Załadowane” karton jest do poprawy w obu drogach tak samo: stare ważenie nieważne, w kartonie „brakuje 2 szt.”. Magazyn dokłada sztuki i waży albo zmniejsza karton, biuro drukuje nową kartkę i karton jest ważony. Numer kartonu się nie zmienia.
+- Dotyczy też kartonów tego samego klienta. Karton opróżniony do zera znika.
+
 ## Miejsce w PROTRIMIE
 - Wyjazd sztuk: w Zamówieniach (przycisk „Nowy wyjazd sztuk” i widok na liście).
 - Nowy dział „Faktury” pod „Wysyłka”: zakładki „Do wyfakturowania” i „Wystawione” (wszystkie nasze faktury).

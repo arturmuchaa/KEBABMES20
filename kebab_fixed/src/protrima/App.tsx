@@ -25,6 +25,7 @@ import { PlanMasowaniaModule } from './modules/plan-masowania/PlanMasowaniaModul
 import { PlanProdukcjiModule } from './modules/plan-produkcji/PlanProdukcjiModule'
 import { EtykietyModule } from './modules/etykiety/EtykietyModule'
 import { DokumentyModule } from './modules/dokumenty/DokumentyModule'
+import { FakturyModule } from './modules/faktury/FakturyModule'
 import { SaldoPaletModule } from './modules/saldo-palet/SaldoPaletModule'
 import { OpakowaniaModule } from './modules/opakowania/OpakowaniaModule'
 import { InneTowaryModule } from './modules/inne-towary/InneTowaryModule'
@@ -509,6 +510,7 @@ function Shell() {
     if (t.key === 'plan-produkcji') return <PlanProdukcjiModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'etykiety') return <EtykietyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'dokumenty') return <DokumentyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'faktury') return <FakturyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'planowanie') return <PlanowanieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'saldo-palet') return <SaldoPaletModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'opakowania') return <OpakowaniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />

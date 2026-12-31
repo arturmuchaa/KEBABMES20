@@ -147,18 +147,61 @@ def test_nie_da_sie_wziac_wiecej_niz_wolne_ani_zajetych_przez_drugi_wyjazd(baza)
     _odmowa(lambda: _wez(a, ile=3))                # ponad zamówienie
 
 
-def test_z_kartonu_klienta_karton_maleje_numer_zostaje(baza):
+def _wazenie(pid):
+    execute("INSERT INTO cold_storage_weighings (id, container_kind, container_id, gross_kg, net_kg, diff_kg, ok, weigh_mode, lines, batches, pallet_type_id, "
+            "pallet_type_name, tare_min_kg, tare_max_kg, margin_pct) VALUES (%s,'order',%s,320,300,0,true,'auto','[]','[]','e','EURO',20,20,1)", (f"w-{pid}", pid))
+
+
+def test_karton_po_zabraniu_sztuk_idzie_do_poprawy(baza):
+    """Właściciel 31.12.2026: karton do ponownego zważenia albo dołożenia sztuk, także gdy to karton tego klienta."""
+    from app.services import ujecie_kartonu_service as ujecie
     _zam("o1", X, "cp", "ALFA DONER POŁUDNIE", 6); _wyrob("f1", 6, nr=X, cid="cp", klient="ALFA DONER POŁUDNIE"); _karton("p1", "o1", 6)
+    _wazenie("p1")
     x = _wyslany()
     assert [(z["pallet_id"], z["karton"], z["szt"]) for z in w.szczegoly(x["id"])["pozycje"][0]["zrodla"]] == [("p1", "001432", 6)]
     _wez(x, pallet="p1")
     w.zaladuj(x["id"], False, "Jan")
+    assert query_one("SELECT invalid_at FROM cold_storage_weighings")["invalid_at"]
+    [u] = ujecie.otwarte(["p1"])["p1"]
+    assert (u["tryb"], u["qty"], u["cartonNo"]) == ("dorob", 2, "001432")
+    o = orders_service.get_order("o1")
+    assert (o["lines"][0]["qty"], o["lines"][0]["qty_done"]) == (6, 4)
+    # „Nie dokładamy”: karton i zamówienie maleją, numer zostaje, karton dalej czeka na wagę.
+    ujecie.zmniejsz_przy_zaladunku("PAL|o1|1", "Jan")
     assert query_one("SELECT qty FROM order_pallet_items WHERE pallet_id='p1'")["qty"] == 4
     assert query_one("SELECT carton_no FROM order_pallets WHERE id='p1'")["carton_no"] == 1432
-    # Zamówienie źródłowe: zostały 4 sztuki i tyle samo wyrobu ma jego stempel.
     o = orders_service.get_order("o1")
     assert (o["lines"][0]["qty"], o["lines"][0]["qty_done"]) == (4, 4)
-    assert query_one("SELECT tryb, reduced_at IS NOT NULL AS r FROM carton_ujecia")["r"]
+    assert ujecie.otwarte(["p1"])["p1"][0]["tryb"] == "mniejszy"
+
+
+def test_oprozniony_karton_klienta_znika(baza):
+    _zam("o1", X, "ca", "ALFA DONER", 2); _wyrob("f1", 2, nr=X); _karton("p1", "o1", 2)
+    x = _wyslany(); _wez(x, pallet="p1"); w.zaladuj(x["id"], False, "Jan")
+    assert query_all("SELECT 1 FROM order_pallets") == []
+
+
+def test_skan_sztuki_z_kartonu_pyta_z_ktorego_i_karton_do_poprawy(baza):
+    from app.services import ujecie_kartonu_service as ujecie
+    _zam("o1", X, "ca", "ALFA DONER", 6); _wyrob("f1", 6, nr=X); _karton("p1", "o1", 3)
+    x = _wyslany()
+    for i in (1, 2):
+        _sztuka(f"{10 + i:020x}", "f1")
+    kod = f"U|{11:020x}"
+    r = w.skanuj(x["id"], kod)
+    assert r["result"] == "KTORY_KARTON" and [(m["karton"], m["szt"]) for m in r["miejsca"]] == [("", 3), ("001432", 3)]
+    for i in (1, 2):
+        r = w.skanuj(x["id"], f"U|{10 + i:020x}", "p1")
+    assert r["result"] == "OK" and {c["karton"] for c in r["wyjazd"]["pozycje"][0]["wybrane"]} == {"001432"}
+    w.zaladuj(x["id"], False, "Jan")
+    [u] = ujecie.otwarte(["p1"])["p1"]
+    assert (u["tryb"], u["qty"]) == ("dorob", 2)
+
+
+def test_jeden_mozliwy_karton_bez_pytania(baza):
+    _zam("o1", X, "ca", "ALFA DONER", 3); _wyrob("f1", 3, nr=X); _karton("p1", "o1", 3); _sztuka(f"{11:020x}", "f1")
+    r = w.skanuj(_wyslany()["id"], f"U|{11:020x}")
+    assert r["result"] == "OK" and r["wyjazd"]["pozycje"][0]["wybrane"][0]["karton"] == "001432"
 
 
 def test_cudzy_karton_dopiero_po_zgodzie_i_trzeba_dorobic(baza):

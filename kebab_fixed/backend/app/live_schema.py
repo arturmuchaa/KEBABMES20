@@ -27,7 +27,7 @@ TEMATY: dict[str, tuple[str, ...]] = {
         # HDI powstaje po zamknięciu załadunku (osobna transakcja) — własny sygnał,
         # inaczej panel Dokumenty nie widział go do restartu (19.12.2026).
         "hdi_documents",
-        "faktury_subiekt",
+        "faktury_subiekt", "faktury_dostawy",
         "towary", "towary_ruchy", "zamowienie_towary",
     ),
     "wyrob": (

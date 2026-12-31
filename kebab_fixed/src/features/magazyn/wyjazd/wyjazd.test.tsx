@@ -56,6 +56,20 @@ describe('wyjazd sztuk na HMI', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('sztuka z kartonu: pyta z którego i na końcu mówi, że karton jest do poprawy', async () => {
+    const zKartonu = poz({ gotowe: 2, wybrane: [{ id: 'x', goods_id: 'g1', pallet_id: 'k1', unit_id: 'u', qty: 2, partia: '281226 802', karton: '001432' }] })
+    api.wyjazdSkan.mockResolvedValueOnce({ result: 'KTORY_KARTON', kg: 50, partia: '281226 802', miejsca: [{ pallet_id: '', karton: '', szt: 3 }, { pallet_id: 'k1', karton: '001432', szt: 3 }] })
+      .mockResolvedValueOnce({ result: 'OK', wyjazd: W({ pozycje: [zKartonu] }) })
+    api.wyjazdZaladowane.mockResolvedValue(W({ status: 'zaladowany', pozycje: [zKartonu] }))
+    ekran(W())
+    const pole = screen.getByPlaceholderText(/Skanuj etykietę/)
+    fireEvent.change(pole, { target: { value: 'U|0123456789abcdef0123' } }); fireEvent.keyDown(pole, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('button', { name: /Karton 001432/ }))
+    await waitFor(() => expect(api.wyjazdSkan).toHaveBeenLastCalledWith('w1', 'U|0123456789abcdef0123', 'k1'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Załadowane' }))
+    expect((await screen.findByRole('status')).textContent).toContain('001432: zabrano 2 szt.')
+  })
+
   it('zmianę biura trzeba potwierdzić', () => {
     const f = ekran(W({ dzwonek: 'w1:7', zmiany: [{ id: 7, skad: 'biuro', kto: 'Biuro', opis: 'WROCŁAW 50 kg: 1 → 2 szt.', kiedy: '2027-01-04T05:00:00Z' }] }), { zmieniony: true })
     expect(screen.getByRole('alert').textContent).toContain('1 → 2 szt.')

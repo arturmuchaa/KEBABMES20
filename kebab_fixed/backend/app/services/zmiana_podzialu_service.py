@@ -86,6 +86,10 @@ def zmien(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[Dict[s
         raise HTTPException(404, "Zamówienie nie należy do tego kursu")
     if poz["wz_status"] != "wystawiony" or not poz["document_snapshot"]:
         raise HTTPException(409, "Papiery tego odbiorcy nie są jeszcze wystawione. Podział wybierz w Papierach kursu")
+    from app.services.faktury_zbiorcze_service import na_fakturach
+    zbiorcza = na_fakturach(loading_id, order_id)
+    if zbiorcza:
+        raise HTTPException(409, f"Ta dostawa jest na fakturze {zbiorcza} z działu Faktury, więc podziału nie można już zmienić")
     f = _aktywna_faktura(loading_id, order_id)
     if f and f["status"] != "wystawiona":
         raise HTTPException(409, "Faktura jest w trakcie wystawiania. Poczekaj na numer albo ją wycofaj")

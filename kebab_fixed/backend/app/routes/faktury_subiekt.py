@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.routes.biuro import _operator
-from app.services import ceny_wz_service, faktury_subiekt_service as svc, zmiana_podzialu_service
+from app.services import ceny_wz_service, faktury_subiekt_service as svc, faktury_zbiorcze_service as zbiorcze, zmiana_podzialu_service
 from app.utils.doc_pdf import doc_pdf_filename, krotka_nazwa_klienta
 
 router = APIRouter(prefix="/api/faktury-subiekt", tags=["faktury-subiekt"])
@@ -86,6 +86,53 @@ def kurs(loading_id: str):
     return svc.faktury_kursu(loading_id)
 
 
+# ── Dział Faktury: faktura z kilku dostaw (31.12.2026) ──
+class IloscNaFakturze(BaseModel):
+    product_type_id: str
+    recipe_id: str
+    kg_per_unit: float = 0
+    ilosc: float
+
+
+class FirmaNaFakturze(BaseModel):
+    client_id: str
+    currency: str = "PLN"
+    gotowka: bool = False
+    termin_dni: Optional[int] = None
+    ilosci: List[IloscNaFakturze]
+    lines: List[PozycjaFaktury] = []
+
+
+class ZDostaw(BaseModel):
+    dostawy: List[str]
+    faktury: List[FirmaNaFakturze]
+
+
+@router.get("/dostawy")
+def dostawy_do_wystawienia():
+    return zbiorcze.do_wystawienia()
+
+
+@router.get("/wystawione")
+def wystawione():
+    return zbiorcze.wystawione()
+
+
+@router.post("/dostawy/propozycja")
+def dostawy_propozycja(dto: ZDostaw):
+    return zbiorcze.propozycje(dto.dostawy, [f.model_dump() for f in dto.faktury])
+
+
+@router.post("/dostawy")
+def dostawy_zlec(dto: ZDostaw, request: Request):
+    return zbiorcze.zlec(dto.dostawy, [f.model_dump() for f in dto.faktury], _operator(request))
+
+
+@router.post("/{faktura_id}/ponow")
+def ponow(faktura_id: str, request: Request):
+    return zbiorcze.ponow(faktura_id, _operator(request))
+
+
 @router.post("/{faktura_id}/zaloz-towary")
 def zaloz_towary(faktura_id: str, dto: Zalozenie, request: Request):
     return svc.zaloz_i_wystaw(faktura_id, [t.model_dump() for t in dto.towary], dto.cel_kg, dto.szt_fv, _operator(request))
@@ -114,7 +161,7 @@ def odlacz(faktura_id: str):
 @router.get("/{faktura_id}/pdf")
 def pdf(faktura_id: str):
     p = svc.pdf(faktura_id)
-    nazwa = doc_pdf_filename("FAKTURA", krotka_nazwa_klienta(p["order_id"]), p["numer"] or "")
+    nazwa = doc_pdf_filename("FAKTURA", krotka_nazwa_klienta(p["order_id"], p["klient"] or ""), p["numer"] or "")
     return Response(p["pdf"], media_type="application/pdf", headers={
         "Cache-Control": "no-store", "Content-Disposition": f"attachment; filename*=UTF-8''{quote(nazwa)}"})
 
@@ -169,6 +216,7 @@ class Zgloszenie(BaseModel):
     gotowka: bool = False
     towary: bool = False            # program umie pozycje w sztukach i opakowaniach
     pdfy: bool = False              # program umie zrobić PDF gotowej faktury jeszcze raz
+    uwagi: bool = False             # program umie wpisać uwagi (do jakich WM jest faktura)
     kwoty: Optional[bool] = None    # czy program może teraz czytać gotowe faktury; None = starszy program, nie umie
 
 
@@ -203,7 +251,7 @@ class Blad(BaseModel):
 
 @agent_router.post("/pobierz")
 def pobierz(dto: Zgloszenie):
-    z = svc.pobierz(dto.podmiot, dto.gotowka, dto.towary, dto.pdfy)
+    z = svc.pobierz(dto.podmiot, dto.gotowka, dto.towary, dto.pdfy, dto.uwagi)
     # Wystawienie faktury ma pierwszeństwo — odczyt kwot tylko, gdy nic nie czeka.
     return {"zlecenie": z, "kwoty": svc.kwoty_do_sprawdzenia() if dto.kwoty and not z else [],
             "otworz": dto.kwoty is False and not z and svc.prosba_o_kwoty(),

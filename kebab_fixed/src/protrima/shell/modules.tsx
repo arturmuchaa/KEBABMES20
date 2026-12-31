@@ -2,7 +2,7 @@ import {
   LayoutGrid, ShoppingCart, Building2, Truck, FileText, Wallet, CalendarRange, ClipboardList, BookOpen, Tags,
   Factory, Scissors, Layers, MonitorSmartphone, History, Warehouse, PackageOpen, Beef, Package, Boxes, Archive,
   ShieldCheck, ShieldAlert, GitBranch, ClipboardCheck, Thermometer, BarChart3, FileBarChart, Calculator, Settings, Users, type LucideIcon,
-  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake, CalendarDays, ListChecks, MoonStar, Scale, ShoppingBasket, Banknote,
+  Clock, Car, UserCog, SlidersHorizontal, Palette, Handshake, CalendarDays, ListChecks, MoonStar, Scale, ShoppingBasket, Banknote, ReceiptText,
 } from 'lucide-react'
 
 export interface ModuleDef { key: string; label: string; icon: LucideIcon; info?: string[]; /** Tylko konto administratora (stary MES: Użytkownicy, Audyt). */ admin?: boolean }
@@ -20,6 +20,7 @@ export const AREAS: AreaDef[] = [
     { key: 'kontrahenci', label: 'Kontrahenci', icon: Building2 },
     { key: 'wysylki', label: 'Wysyłki i załadunki', icon: Truck, info: ['Kursy i załadunki skanowane kodem QR', 'Pojazdy, kierowcy, przewoźnicy', 'Wydruk dokumentów dla kierowcy'] },
     { key: 'dokumenty', label: 'Dokumenty', icon: FileText, info: ['WZ, CMR i HDI w jednym miejscu', 'Filtry, podgląd PDF, druk zbiorczy', 'Ceny, dopisywanie pozycji, anulowanie'] },
+    { key: 'faktury', label: 'Faktury', icon: ReceiptText },
     { key: 'rozrachunki', label: 'Rozrachunki', icon: Wallet, info: ['Salda odbiorców z WZ i faktur', 'Wpłaty rozliczane od najstarszych', 'Wydruk salda dla klienta'] },
     { key: 'saldo-palet', label: 'Saldo palet', icon: Boxes, info: ['Ile naszych palet zwrotnych ma każdy klient', 'Historia wydań i zwrotów, wpis zwrotu', 'Zestawienie PDF dla klienta'] },
   ] },
@@ -75,7 +76,7 @@ export const AREAS: AreaDef[] = [
 export const PINNED = ['zamowienia', 'plan-produkcji', 'magazyn-wg', 'wysylki']
 
 /** Moduły z własnym ekranem w PROTRIMA. Pozostałe działają na razie w starym MES (zaślepka z drogowskazem). */
-export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'wyrob-ruch', 'inne-towary', 'opakowania', 'godziny', 'wyplaty', 'pracownicy'])
+export const W_PROTRIMA = new Set(['pulpit', 'planowanie', 'zamowienia', 'kontrahenci', 'przyjecia', 'surowce', 'magazyn-wg', 'rozbior', 'rozrachunki', 'receptury', 'plan-masowania', 'plan-produkcji', 'etykiety', 'dokumenty', 'faktury', 'saldo-palet', 'karty-pk', 'sledzenie', 'wycofanie', 'inwentaryzacja', 'zamkniecie-dnia', 'bilans-dnia', 'wyrob-ruch', 'inne-towary', 'opakowania', 'godziny', 'wyplaty', 'pracownicy'])
 export const wProtrima = (key: string) => W_PROTRIMA.has(key)
 
 /** Czy konto o tej roli widzi i otwiera moduł. Serwer i tak pilnuje uprawnień — tu chodzi o to,
@@ -110,6 +111,7 @@ export const NAV_DZIALY: NavDzial[] = [
   { label: 'Zamówienia', icon: ShoppingCart, keys: ['zamowienia'] },
   { label: 'Klienci', icon: Building2, keys: ['kontrahenci', 'rozrachunki', 'saldo-palet'] },
   { label: 'Wysyłka', icon: Truck, keys: ['wysylki', 'dokumenty'] },
+  { label: 'Faktury', icon: ReceiptText, keys: ['faktury'] },
   { label: 'Planowanie', icon: CalendarRange, keys: ['planowanie', 'plan-masowania', 'plan-produkcji'] },
   { label: 'Produkcja', icon: Factory, keys: ['rozbior', 'masowanie', 'realizacja', 'bilans-dnia', 'zamkniecie-dnia'] },
   { label: 'Magazyn', icon: Warehouse, keys: ['przyjecia', 'opakowania', 'surowce', 'magazyn-wg', 'palety', 'inne-towary', 'inwentaryzacja'] },

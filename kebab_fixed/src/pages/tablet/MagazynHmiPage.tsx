@@ -483,6 +483,10 @@ export function MagazynHmiPage() {
       {karta ? (
         <KartaKartonu karton={karta} onZamknij={() => setKarta(null)}
           onZwaz={() => void zwazZKarty(karta)}
+          onZmniejsz={karta.kind === 'order' && karta.code ? () => {
+            magazynApi.zmniejszKarton(karta.code!).then(setKarta)
+              .catch(e => pokazAlarm({ skaner: 'L', ton: 'blad', naglowek: 'NIE ZMNIEJSZONO KARTONU', szczegol: e instanceof Error ? e.message : 'Spróbuj jeszcze raz.' }))
+          } : undefined}
           onWyjazd={karta.status === 'cold_storage' ? () => void wyjazdZKarty(karta) : undefined}
           onDodruk={karta.lastWeighing ? () => {
             void drukujEtykieteWagi(karta.lastWeighing!).then(b => {

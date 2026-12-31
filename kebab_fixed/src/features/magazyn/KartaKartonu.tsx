@@ -44,7 +44,7 @@ function Pole({ etykieta, children, szeroka = false }: { etykieta: string; child
   )
 }
 
-export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj, onZwaz }: {
+export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj, onZwaz, onZmniejsz }: {
   karton: KartonDoWazenia
   onZamknij: () => void
   /** Tylko dla kartonu w mroźni. */
@@ -55,7 +55,10 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj, o
   onPakuj?: () => void
   /** Karton, z którego ujęto sztuki — zważ i wydrukuj nową kartkę. */
   onZwaz?: () => void
+  /** Brakujących sztuk nie dokładamy: karton zostaje mniejszy, biuro drukuje nową kartkę. */
+  onZmniejsz?: () => void
 }) {
+  const [pytaj, setPytaj] = useState(false)
   const uj = podsumujUjecia(karton.ujecia)
   const brakPozycji = (p: { recipeName: string; productTypeName?: string; packagingName?: string; kgPerUnit: number }) => (uj.brakuje ? uj.pokaz : [])
     .filter(u => u.recipeName === p.recipeName && u.kgPerUnit === p.kgPerUnit && u.productTypeName === (p.productTypeName ?? '') && u.packagingName === (p.packagingName ?? '')).reduce((a, u) => a + u.qty, 0)
@@ -214,6 +217,10 @@ export function KartaKartonu({ karton, onZamknij, onWyjazd, onDodruk, onPakuj, o
         {uj.sa && onZwaz ? (
           <button type="button" onClick={onZwaz} className="rounded-xl px-8 text-[20px] font-extrabold text-white"
             style={{ background: 'var(--accent)', minHeight: 64 }}>{uj.brakuje ? `Dołożone ${uj.szt} szt., zważ karton` : 'Zważ karton'}</button>
+        ) : null}
+        {uj.brakuje && onZmniejsz ? (
+          <button type="button" onClick={() => { if (pytaj) { setPytaj(false); onZmniejsz() } else setPytaj(true) }} className="rounded-xl px-6 text-[18px] font-bold"
+            style={{ background: pytaj ? 'var(--ambSoft)' : 'var(--panel)', border: `2px solid ${pytaj ? 'var(--amb)' : 'var(--line)'}`, minHeight: 64 }}>{pytaj ? `Potwierdź: karton mniejszy o ${uj.szt} szt.` : 'Nie dokładamy, zmniejsz karton'}</button>
         ) : null}
         {onPakuj && !uj.sa ? (
           <button type="button" onClick={onPakuj} className="rounded-xl px-6 py-3.5 text-[18px] font-extrabold text-white"
