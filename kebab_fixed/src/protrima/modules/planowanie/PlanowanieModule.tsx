@@ -7,7 +7,7 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 import { planowanieApi, type PlanDzien, type PlanWidok, type PlanWskazniki, type PlanWyjazd } from '@/lib/api'
 import { KalendarzMiesiaca } from './KalendarzMiesiaca'
 import { WyjazdAkcje } from './WyjazdAkcje'
-import { WAGA, akcjeWyjazdu, ddmm, dodajDni, dzienTyg, isoDnia, kg, paskiMasowania, proc } from './model'
+import { WAGA, akcjeWyjazdu, ddmm, dodajDni, dzienTyg, isoDnia, jestCoRobic, kg, paskiMasowania, proc } from './model'
 
 type Widok = 'dni' | 'kalendarz'
 
@@ -87,7 +87,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                       <div key={w.orderId} className="pl-wyjazd" title={`${w.orderNo} · ${w.klient}`}>
                         <div className="pl-wyj"><b>{w.klient || w.orderNo}</b><span className="tnum">{kg(w.kg)}</span></div>
                         {akcjeWyjazdu(w).map(a => <div key={a.tekst} className={`pl-akcja ${a.ton}`}>{a.tekst}</div>)}
-                        {w.stan && <button className="btn sm pl-co" onClick={() => setAkcje({ w, data: d.data })} aria-label={`Co zrobić: ${w.klient || w.orderNo}`}>Co zrobić?</button>}
+                        {jestCoRobic(w) && <button className="btn sm pl-co" onClick={() => setAkcje({ w, data: d.data })} aria-label={`Co zrobić: ${w.klient || w.orderNo}`}>Co zrobić?</button>}
                       </div>
                     ))}
                     {d.wyjazdy.length > 4 && <div className="faint">+{d.wyjazdy.length - 4} więcej</div>}

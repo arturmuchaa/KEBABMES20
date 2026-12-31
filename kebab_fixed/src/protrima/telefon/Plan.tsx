@@ -7,7 +7,7 @@ import { planowanieApi, type PlanDzien, type PlanWidok, type PlanWyjazd } from '
 import { Dialog, useApp } from '../shell/context'
 import { inneMieso } from '../modules/plan-masowania/model'
 import { WyjazdAkcje } from '../modules/planowanie/WyjazdAkcje'
-import { akcjeWyjazdu, ddmm, dodajDni, isoDnia, kg, paskiMasowania, WAGA, zIso } from '../modules/planowanie/model'
+import { akcjeWyjazdu, ddmm, dodajDni, isoDnia, jestCoRobic, kg, paskiMasowania, WAGA, zIso } from '../modules/planowanie/model'
 import { ile } from '../data/tekst'
 import { Barwa } from './Wyrob'
 
@@ -79,7 +79,7 @@ export function DzienPlanu({ dzien }: { dzien: string }) {
         <dd>{r.brak > 0 ? d.mieso!.twarde ? <span className="zle">brakuje {kg(r.brak)}</span> : <em>z dostaw {kg(r.brak)}</em> : <span className="dobrze">wystarczy</span>}</dd></div>)}</dl></section>}
       <section className="t-p" aria-label="Wyjazdy"><h2>Wyjazdy</h2>{!d.wyjazdy.length ? <p className="t-czeka">Tego dnia nic nie wyjeżdża</p>
         : d.wyjazdy.map(x => <React.Fragment key={x.orderId}><a className="t-w" href={`#/zamowienie/${encodeURIComponent(x.orderId)}`}><span><b>{x.klient || x.orderNo}</b><small>{x.orderNo}</small>{akcjeWyjazdu(x).map(a => <small key={a.tekst} className={a.ton === 'uwaga' ? 't-uw' : a.ton}>{a.tekst}</small>)}</span><span className="r"><b>{kg(x.kg)}</b></span></a>
-          {mozna && x.stan && <div className="t-akcje"><button type="button" className="btn" onClick={() => setAkcje(x)}>Co zrobić?</button></div>}</React.Fragment>)}</section></>}
+          {mozna && jestCoRobic(x) && <div className="t-akcje"><button type="button" className="btn" onClick={() => setAkcje(x)}>Co zrobić?</button></div>}</React.Fragment>)}</section></>}
     {akcje && <WyjazdAkcje w={akcje} data={dzien} onClose={() => setAkcje(null)} onZmiana={() => { void res.refetch() }} />}
     {pyta && d && <Dialog title={`Szkic na ${pelnyDzien(dzien).toLowerCase()}`} onClose={() => setPyta(false)} footer={<><button className="btn" onClick={() => setPyta(false)}>Wróć</button>
       <button className="btn primary" disabled={busy} onClick={() => void uloz()}>{busy ? 'Układam…' : d.masowanieSzkicKg > 0 ? 'Zastąp szkic' : 'Ułóż szkic'}</button></>}>

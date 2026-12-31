@@ -41,6 +41,9 @@ export const DZIALY_ETYKIETY: Array<[import('@/lib/api').Dzial, string]> = [
 
 export interface AkcjaWyjazdu { tekst: string; ton: 'zle' | 'uwaga' | 'dobrze' | 'cicho' }
 
+/** Czy przy wyjeździe jest co robić (gotowe, na aucie i wysłane nie mają przycisku). */
+export const jestCoRobic = (w: PlanWyjazd) => akcjeWyjazdu(w).some(a => a.ton === 'zle' || a.ton === 'uwaga')
+
 /** Co trzeba zrobić, żeby zamówienie mogło wyjechać; bez zaległości: jedno słowo o stanie. */
 export function akcjeWyjazdu(w: PlanWyjazd): AkcjaWyjazdu[] {
   if (w.status === 'done') return [{ tekst: 'wysłane', ton: 'cicho' }]

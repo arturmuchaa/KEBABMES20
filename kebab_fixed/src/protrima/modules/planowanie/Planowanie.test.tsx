@@ -9,7 +9,7 @@ const zam = vi.hoisted(() => ({ braki: vi.fn(), zmniejszOBraki: vi.fn(), przeloz
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), planowanieApi: api, clientOrdersApi: zam }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => 'online' }))
 import { PlanowanieModule } from './PlanowanieModule'
-import { akcjeWyjazdu, paskiMasowania, kg } from './model'
+import { akcjeWyjazdu, jestCoRobic, paskiMasowania, kg } from './model'
 
 const pracuje = { masownia: true, produkcja: true, magazyn: true, wyjazdy: true }
 const dzien = (data: string, o: object = {}) => ({
@@ -73,6 +73,8 @@ describe('Planowanie', () => {
     expect(akcjeWyjazdu({ ...w, stan: pusty })).toEqual([{ tekst: 'gotowe do załadunku', ton: 'dobrze' }])
     expect(akcjeWyjazdu({ ...w, stan: { ...pusty, naAucie: true } })[0].tekst).toBe('na aucie')
     expect(akcjeWyjazdu({ ...w, stan: { ...pusty, bezRozpisuKg: 1650 } })[0].tekst.replace(/\u00A0/g, ' ')).toBe('rozpisz na kartony 1 650 kg')
+    expect(jestCoRobic(w)).toBe(true)
+    expect(jestCoRobic({ ...w, stan: pusty })).toBe(false)
     expect(akcjeWyjazdu({ ...w, status: 'done', stan: null })[0].tekst).toBe('wysłane')
     expect(akcjeWyjazdu({ ...w, stan: undefined })).toEqual([])      // starszy serwer
   })
