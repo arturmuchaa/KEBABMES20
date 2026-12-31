@@ -3552,12 +3552,13 @@ export const podzialApi = {
 }
 /** Inne towary (jogurt, tortilla): kartoteka i prosty magazyn poza HACCP. */
 export interface Towar { id: string; nazwa: string; jednostka: string; kgSzt: number | null; cenaPln: number | null; cenaEur: number | null; symbol: string; nazwaFaktury: string; aktywny: boolean; /** zł netto za jednostkę */ cenaZakupu: number | null; vat: number | null
-  stan: number; /** Było przyjęcie albo spis — bez tego stan nic nie mówi. */ liczony: boolean; /** W zamówieniach, które jeszcze nie wyjechały. */ zamowione: number }
+  stan: number; /** Było przyjęcie albo spis — bez tego stan nic nie mówi. */ liczony: boolean; /** W zamówieniach, które jeszcze nie wyjechały. */ zamowione: number
+  /** Klient albo grupa, której towar przechowujemy; '' = nasz. */ wlasciciel?: string; wlascicielNazwa?: string }
 export interface RuchTowaru { id: string; rodzaj: 'przyjecie' | 'wydanie' | 'korekta'; ilosc: number; data: string; dostawca: string; dokument: string; uwagi: string; kto: string; orderNo: string; clientName: string; cenaZakupu: number | null }
-export type TowarForm = { nazwa: string; jednostka: string; kgSzt: string; cenaPln: string; cenaEur: string; symbol: string; nazwaFaktury: string; aktywny: boolean; cenaZakupu: string; vat: number | null }
+export type TowarForm = { nazwa: string; jednostka: string; kgSzt: string; cenaPln: string; cenaEur: string; symbol: string; nazwaFaktury: string; aktywny: boolean; cenaZakupu: string; vat: number | null; /** Klient (właściciel) albo '' = nasz. */ wlasciciel?: string }
 const mapTowar = (t: any): Towar => ({ id: t.id, nazwa: t.nazwa, jednostka: t.jednostka, kgSzt: t.kg_szt ?? null, cenaPln: t.cena_pln ?? null, cenaEur: t.cena_eur ?? null, symbol: t.symbol ?? '',
-  nazwaFaktury: t.nazwa_faktury ?? '', aktywny: t.aktywny !== false, cenaZakupu: t.cena_zakupu ?? null, vat: t.vat ?? null, stan: Number(t.stan ?? 0), liczony: !!t.liczony, zamowione: Number(t.zamowione ?? 0) })
-const towarDoApi = (f: TowarForm) => ({ nazwa: f.nazwa, jednostka: f.jednostka, kg_szt: f.kgSzt || null, cena_pln: f.cenaPln || null, cena_eur: f.cenaEur || null, symbol: f.symbol, nazwa_faktury: f.nazwaFaktury, aktywny: f.aktywny, cena_zakupu: f.cenaZakupu || null, vat: f.vat })
+  nazwaFaktury: t.nazwa_faktury ?? '', aktywny: t.aktywny !== false, cenaZakupu: t.cena_zakupu ?? null, vat: t.vat ?? null, stan: Number(t.stan ?? 0), liczony: !!t.liczony, zamowione: Number(t.zamowione ?? 0), wlasciciel: t.wlasciciel ?? '', wlascicielNazwa: t.wlasciciel_nazwa ?? '' })
+const towarDoApi = (f: TowarForm) => ({ nazwa: f.nazwa, jednostka: f.jednostka, kg_szt: f.kgSzt || null, cena_pln: f.cenaPln || null, cena_eur: f.cenaEur || null, symbol: f.symbol, nazwa_faktury: f.nazwaFaktury, aktywny: f.aktywny, cena_zakupu: f.cenaZakupu || null, vat: f.vat, ...(f.wlasciciel === undefined ? {} : { wlasciciel: f.wlasciciel }) })
 export const towaryApi = {
   list: () => get<any[]>('/towary').then(r => (Array.isArray(r) ? r : []).map(mapTowar)),
   zapisz: (f: TowarForm, id?: string) => (id ? put<any>(`/towary/${encodeURIComponent(id)}`, towarDoApi(f)) : post<any>('/towary', towarDoApi(f))).then(mapTowar),
@@ -3632,6 +3633,8 @@ export interface WzLine {
   kg_per_unit?: number | null   // waga 1 szt — pozycje FG wyceniane za kg
   vat_rate?: number | null      // stawka VAT w % — cecha POZYCJI, nie dokumentu
   total_kg?: number | null      // qty * kg_per_unit
+  /** Towar klienta na WM: tylko go przewozimy, bez ceny. */
+  wlasnosc_klienta?: boolean
   containers?: number | null    // pojemniki E2 (surowiec) — informacyjnie + HDI
   stock_type?: string | null    // 'raw'|'meat'|'byproduct'|'fg' — surowcowe wchodzą do tabeli HDI
   slaughter_date?: string | null // data uboju partii (stempel przy wystawieniu)
@@ -5290,7 +5293,58 @@ export interface DostawaZapisana extends DostawaHala {
   check: { tempMeat: number | null; tempChamber: number | null; visual: 'bz' | 'N' | null; kgMatch: 'bz' | 'N' | null; verdict: 'K' | 'N' | null; ncDescription: string; ncAction: string }
 }
 
+// ─── Wyjazd sztuk i „Powiadom magazyn” (31.12.2026) ─────────────
+export interface PartiaDoWziecia { goods_id: string; pallet_id: string | null; partia: string; karton: string; szt: number; /** Nazwa innego klienta, dla którego sztuki były robione. */ obcy: string; tuleja: string }
+export interface PozycjaSztuk {
+  id: string; product_type_id: string; recipe_id: string; rodzaj: string; receptura: string; kg_per_unit: number; qty: number; bez_partii: number; gotowe: number
+  wybrane: Array<{ id: string; goods_id: string; pallet_id: string | null; unit_id: string | null; qty: number; partia: string; karton: string }>
+  zrodla?: PartiaDoWziecia[]; na_stanie?: number
+}
+export interface TowarSztuk { id: string; towar_id: string; nazwa: string; jednostka: string; ilosc: number; jest: boolean; klienta: boolean }
+export interface WyjazdSztuk {
+  id: string; client_id: string; klient: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'
+  status: 'szkic' | 'wyslany' | 'zaladowany' | 'anulowany'; cudze: boolean; zaladowal: string; order_id: string | null; order_no: string | null; loading_id: string | null
+  pozycje: PozycjaSztuk[]; towary: TowarSztuk[]; zmiany: Array<{ id: number; skad: 'biuro' | 'magazyn'; kto: string; opis: string; kiedy: string }>
+  /** Nowa wartość = magazyn ma zadzwonić jeszcze raz. */ dzwonek: string
+  szt: number; kg: number; czeka_na_partie: boolean; dokumenty: { wm: string; hdi: string | null } | null; /** Dlaczego WM i HDI nie powstały od razu. */ powod?: string
+}
+export interface WyjazdSztukForm {
+  client_id: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'
+  pozycje: Array<{ product_type_id: string; recipe_id: string; kg_per_unit: number; qty: number }>; towary: Array<{ towar_id: string; ilosc: string }>
+}
+export interface WezwanieAuta { vehicle_id: string; id: string; auto: string; plate: string; uwagi: string; wezwal: string; wezwano_at: string; odebral: string; odebrano_at: string | null
+  zamowienia: Array<{ id: string; numer: string; klient: string; szt: number; kg: number }> }
+export type SkanSztuki = { result: 'OK' | 'JUZ_JEST' | 'INNY_WYJAZD' | 'WYDANA' | 'BEZ_PRODUKCJI' | 'INNY_WYROB' | 'NADMIAR' | 'CUDZA' | 'BRAK_NA_STANIE' | 'NIEZNANA'; kg?: number; partia?: string; klient?: string; wyjazd?: WyjazdSztuk }
+const wyjazd = (id: string, reszta = '') => `/wyjazdy-sztuk/${encodeURIComponent(id)}${reszta}`
+export const wyjazdySztukApi = {
+  lista: () => get<WyjazdSztuk[]>('/wyjazdy-sztuk'),
+  jeden: (id: string) => get<WyjazdSztuk>(wyjazd(id)),
+  ostatni: (clientId: string) => get<WyjazdSztuk | null>(wyjazd('ostatni', `/${encodeURIComponent(clientId)}`)),
+  stan: (clientId: string, pozycje: WyjazdSztukForm['pozycje'], id = '') => post<Array<{ na_stanie: number; u_innych: number }>>('/wyjazdy-sztuk/stan', { client_id: clientId, pozycje, wyjazd_id: id }),
+  zapisz: (f: WyjazdSztukForm, id?: string) => (id ? put<WyjazdSztuk>(wyjazd(id), f) : post<WyjazdSztuk>('/wyjazdy-sztuk', f)),
+  wyslij: (id: string) => post<WyjazdSztuk>(wyjazd(id, '/wyslij'), {}),
+  anuluj: (id: string) => del<{ ok: boolean }>(wyjazd(id)),
+  cudze: (id: string, zgoda: boolean) => post<WyjazdSztuk>(wyjazd(id, '/cudze'), { zgoda }),
+  partia: (id: string, pozycjaId: string, z: { goods_id: string; pallet_id: string | null }, qty: number) =>
+    post<WyjazdSztuk>(wyjazd(id, '/partia'), { pozycja_id: pozycjaId, goods_id: z.goods_id, pallet_id: z.pallet_id, qty }),
+  dokumenty: (id: string) => post<WyjazdSztuk>(wyjazd(id, '/dokumenty'), {}),
+  auta: () => get<WezwanieAuta[]>('/wyjazdy-sztuk/auta'),
+  powiadom: (vehicleId: string, orderIds: string[], uwagi: string) => post<WezwanieAuta>('/wyjazdy-sztuk/auta', { vehicle_id: vehicleId, order_ids: orderIds, uwagi }),
+}
+const hala = (id: string, reszta = '') => `/magazyn/wyjazdy/${encodeURIComponent(id)}${reszta}`
+
 export const magazynApi = {
+  /** Na co magazyn ma dzwonek: wyjazdy sztuk i auta, które podjechały. */
+  wyjazdy: () => get<{ sztuki: WyjazdSztuk[]; auta: WezwanieAuta[] }>('/magazyn/wyjazdy'),
+  wyjazdAutoOdebrane: (vehicleId: string) => post<{ ok: boolean }>(hala('auto', `/${encodeURIComponent(vehicleId)}/odbierz`), {}),
+  wyjazdSkan: (id: string, code: string) => post<SkanSztuki>(hala(id, '/skan'), { code }),
+  wyjazdPartia: (id: string, pozycjaId: string, z: { goods_id: string; pallet_id: string | null }, qty: number) =>
+    post<WyjazdSztuk>(hala(id, '/partia'), { pozycja_id: pozycjaId, goods_id: z.goods_id, pallet_id: z.pallet_id, qty }),
+  wyjazdBezPartii: (id: string, pozycjaId: string, qty: number) => post<WyjazdSztuk>(hala(id, '/bez-partii'), { pozycja_id: pozycjaId, qty }),
+  wyjazdCofnij: (id: string, wierszId: string) => del<WyjazdSztuk>(hala(id, `/partia/${encodeURIComponent(wierszId)}`)),
+  wyjazdTowar: (id: string, wierszId: string, jest: boolean) => post<WyjazdSztuk>(hala(id, '/towar'), { id: wierszId, jest }),
+  wyjazdIlosc: (id: string, wierszId: string, qty: number, powod: string) => post<WyjazdSztuk>(hala(id, '/ilosc'), { id: wierszId, qty, powod }),
+  wyjazdZaladowane: (id: string, niepelny: boolean) => post<WyjazdSztuk>(hala(id, '/zaladowane'), { niepelny }),
   /** Dostawy z biura, które czekają na magazyn, i przyjęte dzisiaj. */
   przyjecia: () => get<{ czekaja: DostawaHala[]; przyjete: DostawaHala[] }>('/magazyn/przyjecia'),
   /** Przyjęcia zapisane w ostatnich 14 dniach, najnowsze pierwsze. */

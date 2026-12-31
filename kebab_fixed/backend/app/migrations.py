@@ -2466,7 +2466,6 @@ _DDL: list[str] = [
         faktura       TEXT NOT NULL DEFAULT 'pozniej' CHECK (faktura IN ('pozniej','od_razu')),
         status        TEXT NOT NULL DEFAULT 'szkic' CHECK (status IN ('szkic','wyslany','zaladowany','anulowany')),
         cudze         BOOLEAN NOT NULL DEFAULT false,
-        brak_uwaga    TEXT NOT NULL DEFAULT '',
         utworzyl      TEXT NOT NULL DEFAULT '',
         created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
         wyslany_at    TIMESTAMPTZ,

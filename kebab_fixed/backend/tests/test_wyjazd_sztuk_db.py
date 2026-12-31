@@ -245,6 +245,17 @@ def test_magazyn_zmienia_ilosc_z_powodem_i_biuro_to_widzi(baza):
     assert query_one("SELECT total_units AS n FROM client_orders")["n"] == 3
 
 
+def test_niepelny_wyjazd_bez_partii_da_sie_dokonczyc_w_biurze(baza):
+    _wyrob("f1", 7)
+    x = _wyslany(poz=((4, 50),)); poz = x["pozycje"][0]
+    w.wybierz(x["id"], poz["id"], "f1", None, 1); w.bez_partii(x["id"], poz["id"], 2)
+    y = w.zaladuj(x["id"], True, "Jan")
+    assert y["czeka_na_partie"] and y["pozycje"][0]["qty"] == 3 and y["zmiany"][0]["opis"] == "pojechało bez: 1 szt. 50 kg"
+    _odmowa(lambda: w.wybierz(x["id"], poz["id"], "f1", None, 4), 409)
+    w.wybierz(x["id"], poz["id"], "f1", None, 3)
+    assert w.dokoncz(x["id"], "Biuro")["dokumenty"]["wm"] and _stan("f1") == 4
+
+
 def test_zle_dane(baza):
     for zle in (_dto(poz=()), _dto(poz=((2, 50), (1, 50))), _dto(poz=((0, 50),)), {**_dto(), "client_id": "nie"}):
         _odmowa(lambda: w.zapisz(zle, "biuro"), 400)

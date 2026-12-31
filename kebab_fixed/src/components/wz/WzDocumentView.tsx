@@ -217,7 +217,8 @@ export function WzDocumentView({ doc: dane, draft, bezCen }: { doc: WzDocData; d
                       „KEBAB YAPRAK YAPRAK" w bazie) i bez wagi, która ma swoją kolumnę. */}
                   <td style={{ ...kd, ...lewa, whiteSpace: 'normal', textTransform: 'uppercase', fontWeight: 600, fontSize: '9pt' }}>
                     <NazwaPozycji n={l.nazwa} dwujezyczna={l.zbiorcza} />
-                    {partie[i] && <div data-testid="wm-partia" style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}><Dw k="m_partia" j={j} /> {partie[i]}</div>}</td>
+                    {partie[i] && <div data-testid="wm-partia" style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}><Dw k="m_partia" j={j} /> {partie[i]}</div>}
+                    {l.wlasnosc_klienta && <div style={{ fontWeight: 400, fontSize: '7.9pt', color: DRUK.szary, textTransform: 'none' }}><Dw k="m_wlasnosc" j={j} /></div>}</td>
                   {kolumny.map(([k]) => (
                     <td key={k} style={k === 'd_ilosc' || k === 'd_razem_kg' ? { ...kd, fontWeight: 600, fontSize: '9pt' } : kd}>{kom[k]}</td>
                   ))}

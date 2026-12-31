@@ -16,6 +16,7 @@ export type EkranMagazynu =
   | 'wydanie-sztuk'
   | 'mroznia'
   | 'przyjecie'
+  | 'wyjazd'
 
 /** Błąd pokazywany na CAŁYM ekranie.
  *

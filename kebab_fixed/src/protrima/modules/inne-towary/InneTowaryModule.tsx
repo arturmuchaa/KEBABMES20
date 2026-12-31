@@ -59,7 +59,7 @@ export function InneTowaryModule({ active, setCtx, setCmds }: { active: boolean;
                 akcja={szukaj ? undefined : <button className="btn sm" onClick={() => setOkno('nowy')}><Plus size={14} />Dodaj towar</button>}>{szukaj ? 'Zmień wyszukiwanie.' : 'Dodaj jogurt albo tortillę, a potem wybierzesz je w zamówieniu.'}</Pusto></td></tr>}
               {widoczne.map((t, i) => { const zostanie = t.stan - t.zamowione; return (
                 <tr key={t.id} className={`row${i % 2 ? ' zebra' : ''}${wybrany?.id === t.id ? ' sel' : ''}`} aria-selected={wybrany?.id === t.id} onClick={() => setId(t.id)}>
-                  <td className="strong">{t.nazwa}{!t.aktywny && <span className="tag outline" style={{ marginLeft: 8 }}>wycofany</span>}</td>
+                  <td className="strong">{t.nazwa}{!t.aktywny && <span className="tag outline" style={{ marginLeft: 8 }}>wycofany</span>}{t.wlasciciel && <span className="tag info" style={{ marginLeft: 8 }}>własność: {t.wlascicielNazwa}</span>}</td>
                   <td className="num">{t.liczony ? `${num(t.stan)} ${t.jednostka}` : <span className="muted">bez stanu</span>}</td>
                   <td className="num">{t.zamowione ? `${num(t.zamowione)} ${t.jednostka}` : <span className="faint">—</span>}</td>
                   <td className="num">{!t.liczony ? <span className="faint">—</span> : zostanie < 0 ? <span className="tag warn">brakuje {num(-zostanie)} {t.jednostka}</span> : `${num(zostanie)} ${t.jednostka}`}</td>

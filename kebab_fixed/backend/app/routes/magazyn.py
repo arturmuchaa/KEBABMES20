@@ -325,10 +325,6 @@ class Zaladowane(BaseModel):
     niepelny: bool = False
 
 
-class UwagaBraku(BaseModel):
-    uwaga: str = ""
-
-
 @router.get("/wyjazdy")
 def wyjazdy_hala():
     """Wszystko, na co magazyn ma dzwonek: wyjazdy sztuk i auta, które podjechały."""
@@ -373,11 +369,6 @@ def wyjazd_towar(wyjazd_id: str, body: TowarWyjazdu):
 @router.post("/wyjazdy/{wyjazd_id}/ilosc")
 def wyjazd_ilosc(wyjazd_id: str, body: ZmianaIlosci, request: Request):
     return wyjazd_sztuk.zmien_ilosc(wyjazd_id, body.id, body.qty, body.powod, _operator(request))
-
-
-@router.post("/wyjazdy/{wyjazd_id}/brak")
-def wyjazd_brak(wyjazd_id: str, body: UwagaBraku, request: Request):
-    return wyjazd_sztuk.zglos_brak(wyjazd_id, body.uwaga, _operator(request))
 
 
 @router.post("/wyjazdy/{wyjazd_id}/zaladowane")

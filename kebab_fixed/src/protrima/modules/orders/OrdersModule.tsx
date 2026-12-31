@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, MoreHorizontal, X, Printer, ClipboardList, ExternalLink, Pencil, Boxes, FileText, Copy, Ban, Split, Rows3, Calculator, ShoppingCart } from 'lucide-react'
+import { Plus, Search, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Bell, MoreHorizontal, Truck, X, Printer, ClipboardList, ExternalLink, Pencil, Boxes, FileText, Copy, Ban, Split, Rows3, Calculator, ShoppingCart } from 'lucide-react'
+import { useApi } from '@/hooks/useApi'
+import { useNaZywo } from '@/hooks/useNaZywo'
+import { wyjazdySztukApi } from '@/lib/api'
+import { PowiadomMagazyn } from './sztuki/PowiadomMagazyn'
+import { WyjazdySztuk } from './sztuki/WyjazdySztuk'
 import { PriorytetZnak } from './priorytet'
 import { useApp, Menu, useMenu, Dialog, CommandBar, wierszMenu, type Cmd, type ViewKey, type DetailTab, type OrdersCmd, type MenuItem } from '../../shell/context'
 import { useOrders } from '../../data/store'
@@ -54,17 +59,24 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
   const [tab, setTab] = useState<DetailTab>('overview')
   const [maxed, setMaxed] = useState(false)
   const [reqOpen, setReqOpen] = useState(false)
+  const [powiadom, setPowiadom] = useState(false)
+  // Wyjazdy sztuk mają własną listę: przed załadunkiem to jeszcze nie są zamówienia.
+  const sztuki = useApi(() => wyjazdySztukApi.lista())
+  const [wyjazdSel, setWyjazdSel] = useState<string | null>(null)
+  useNaZywo(['wyjazdy'], () => void sztuki.refetch(), { aktywny: active })
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const workRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<string | null>(null)
 
+  const sztukiRef = useRef(sztuki.refetch); sztukiRef.current = sztuki.refetch
   // Polecenia z Pulpitu i palety poleceń
   useEffect(() => {
     if (!cmd.n) return
     if (cmd.view) setView(cmd.view)
     setBucket((cmd.bucket as Bucket) ?? null)
     if (cmd.bucket) { setQ(''); setClients([]); setRecipes([]) }
+    if (cmd.view === 'sztuki') { if (cmd.select) setWyjazdSel(cmd.select); void sztukiRef.current(); return }
     if (cmd.select) { setSel(cmd.select); setQ(''); setClients([]); setRecipes([]); setBucket(null) }
     if (cmd.tab) setTab(cmd.tab)
     if (cmd.q) setQ(cmd.q)
@@ -74,7 +86,7 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
 
   const visible = useMemo(() => {
     const t = q.trim().toLowerCase()
-    const vt = VIEWS.find(v => v.key === view)!.test
+    const vt = VIEWS.find(v => v.key === view)?.test ?? (() => false)
     let list = rows.filter(vt)
     if (bucket) list = list.filter(r => r.m.bucket === bucket)
     if (clients.length) list = list.filter(r => clients.includes(r.o.client.id))
@@ -233,9 +245,11 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
   const cmds = useMemo<Cmd[]>(() => [
     // Na pasku jako przycisk główny (zgłoszenie 31.10.2026: „nie widzę przycisku Nowe zamówienie” — był tylko w menu).
     { id: 'new', group: 1, label: 'Nowe zamówienie', icon: <Plus size={17} />, kbd: 'Ctrl+N', primary: true, run: app.newOrder },
-    ...orderCommands(selOrder, app, t => setTab(t), akcje.zapytaj),
+    { id: 'sztuki', group: 1, label: 'Nowy wyjazd sztuk', icon: <Truck size={17} />, tip: 'Mała dostawa ze stanu: magazyn dostaje dzwonek, po załadunku WM i HDI', run: () => app.wyjazdSztuk() },
+    { id: 'powiadom', group: 1, label: 'Powiadom magazyn', icon: <Bell size={17} />, tip: 'Podjechało auto: wybierz zamówienia i kolejność załadunku', run: () => setPowiadom(true) },
+    ...orderCommands(view === 'sztuki' ? null : selOrder, app, t => setTab(t), akcje.zapytaj),
     { id: 'req', group: 5, label: 'Zapotrzebowanie', icon: <Calculator size={17} />, opt: true, tip: 'Zapotrzebowanie na masowanie — dla zaznaczonych albo wybranego', disabled: !checked.size && !selOrder, run: () => setReqOpen(true) },
-  ], [app, selOrder, checked.size, akcje.zapytaj])
+  ], [app, selOrder, checked.size, akcje.zapytaj, view])
   useEffect(() => { setCmds(cmds) }, [cmds, setCmds])
 
   const tot = visible.reduce((a, r) => ({ kg: a.kg + r.m.orderedKg, prod: a.prod + r.m.producedKg, cov: a.cov + r.m.coveredKg, ship: a.ship + r.m.deliveredKg, miss: a.miss + (isClosed(r.o) ? 0 : r.m.missingKg), lines: a.lines + r.o.lines.length, pr: a.pr + r.m.palletsReady, pt: a.pt + r.m.palletsTotal }), { kg: 0, prod: 0, cov: 0, ship: 0, miss: 0, lines: 0, pr: 0, pt: 0 })
@@ -261,8 +275,10 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
                 {v.label}<span className={`count${v.key === 'risk' && counts[v.key] ? ' crit' : ''}`}>{counts[v.key]}</span>
               </button>
             ))}
+            <button aria-pressed={view === 'sztuki'} data-tip="Małe dostawy ze stanu" onClick={() => { setView('sztuki'); setBucket(null) }}>
+              Wyjazdy sztuk<span className="count">{(sztuki.data ?? []).filter(w => !w.dokumenty).length}</span></button>
           </div>
-          <span className="vsep" />
+          {view !== 'sztuki' && <><span className="vsep" />
           <div className="field-wrap search">
             <Search size={15} />
             <input ref={searchRef} id="orders-search" className="field" placeholder="Numer, klient, receptura, gramatura…" value={q} onChange={e => setQ(e.target.value)} aria-label="Szukaj zamówień" />
@@ -279,11 +295,13 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
           {bucket && <span className="chip on">Termin: {BUCKET_LABEL[bucket]}<span className="x" role="button" aria-label="Wyczyść filtr terminu" onClick={() => setBucket(null)}><X size={13} /></span></span>}
           {anyFilter && <button className="btn sm ghost" onClick={() => { setQ(''); setClients([]); setRecipes([]); setBucket(null) }}>Wyczyść filtry</button>}
           <span className="grow" />
-          <button className="btn sm ghost" onClick={groupMenu.open} disabled={view === 'closed'}><Rows3 size={15} />{groupBy === 'due' ? 'Grupuj: termin' : groupBy === 'client' ? 'Grupuj: klient' : 'Grupuj'}<ChevronDown size={14} /></button>
+          <button className="btn sm ghost" onClick={groupMenu.open} disabled={view === 'closed'}><Rows3 size={15} />{groupBy === 'due' ? 'Grupuj: termin' : groupBy === 'client' ? 'Grupuj: klient' : 'Grupuj'}<ChevronDown size={14} /></button></>}
         </div>
       )}
 
-      <div className={`workarea${dock.side && hasDock ? ' side' : ''}`} ref={workRef}>
+      {powiadom && <PowiadomMagazyn zaznaczone={[...checked].filter(id => rows.some(r => r.o.id === id && !isClosed(r.o) && r.o.status !== 'draft'))} onClose={() => setPowiadom(false)} />}
+      {view === 'sztuki' ? <WyjazdySztuk lista={sztuki.data} blad={sztuki.error} sel={wyjazdSel} onSel={setWyjazdSel} odswiez={() => void sztuki.refetch()} />
+        : <div className={`workarea${dock.side && hasDock ? ' side' : ''}`} ref={workRef}>
         <div className="list-pane" style={dock.listStyle(hasDock, maxed)}>
           <div className="tbl-wrap" ref={listRef} tabIndex={0} onKeyDown={onListKey} aria-label="Lista zamówień"
             onContextMenu={e => { const w = wierszMenu(e); if (w) { select(w.id); setRowMenuId(w.id); rowMenu.open({ currentTarget: w.anchor }) } }}>
@@ -373,7 +391,7 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
               onClose={() => setSel(null)} onConfirm={confirmOrder} onAkcja={akcje.zapytaj} />
           </div>
         </>}
-      </div>
+      </div>}
 
       {clientMenu.anchor && <Menu anchor={clientMenu.anchor} onClose={clientMenu.close} items={[
         { header: 'Klient' },

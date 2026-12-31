@@ -133,6 +133,7 @@ export const TEKSTY = {
   m_auto: w('Auto', 'Fahrzeug', 'Vehicle', 'Vozidlo', 'Vozidlo', 'Vozilo', 'Véhicule'),
   m_towar: w('Towar i partia', 'Ware und Charge', 'Goods and batch', 'Tovar a šarža', 'Zboží a šarže', 'Blago in serija', 'Marchandise et lot'),
   m_partia: w('Partia', 'Charge', 'Batch', 'Šarža', 'Šarže', 'Serija', 'Lot'),
+  m_wlasnosc: w('własność klienta', 'Eigentum des Kunden', 'property of the customer', 'majetok zákazníka', 'majetek zákazníka', 'last stranke', 'propriété du client'),
   m_wydal: w('Wydał z magazynu', 'Ausgegeben von', 'Issued by', 'Vydal zo skladu', 'Vydal ze skladu', 'Izdal iz skladišča', 'Remis par'),
   m_odebral: w('Odebrał: data, podpis', 'Erhalten: Datum, Unterschrift', 'Received by: date, signature', 'Prevzal: dátum, podpis', 'Převzal: datum, podpis', 'Prejel: datum, podpis', 'Reçu par : date, signature'),
   d_wydal: w('Wydał: pieczątka, podpis', 'Ausgegeben von', 'Issued by', 'Vydal', 'Vydal', 'Izdal', 'Remis par'),

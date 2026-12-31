@@ -262,7 +262,7 @@ def zapisz(dto: Dict[str, Any], kto: str, wyjazd_id: Optional[str] = None) -> Di
         pola = (dto["client_id"], dzien, str(dto.get("plate") or "").strip().upper()[:20], str(dto.get("uwagi") or "").strip()[:200], dto["faktura"])
         if wyjazd_id:
             stary = cx_query_one(conn, _SQL + " WHERE w.id=%s", (wyjazd_id,))
-            cx_execute(conn, "UPDATE wyjazdy_sztuk SET client_id=%s, data=%s, plate=%s, uwagi=%s, faktura=%s, brak_uwaga='' WHERE id=%s", (*pola, wyjazd_id))
+            cx_execute(conn, "UPDATE wyjazdy_sztuk SET client_id=%s, data=%s, plate=%s, uwagi=%s, faktura=%s WHERE id=%s", (*pola, wyjazd_id))
         else:
             stary, wyjazd_id = None, cuid()
             cx_execute(conn, "INSERT INTO wyjazdy_sztuk (client_id, data, plate, uwagi, faktura, id, utworzyl) VALUES (%s,%s,%s,%s,%s,%s,%s)",
@@ -392,8 +392,8 @@ def wybierz(wyjazd_id: str, pozycja_id: str, goods_id: str, pallet_id: Optional[
             wolne = min(z["szt"], cx_query_one(conn, "SELECT qty_available AS n FROM finished_goods WHERE id=%s", (goods_id,))["n"] - inne) if z else 0
             if ile > wolne:
                 raise HTTPException(409, f"Z tej partii można wziąć {max(0, wolne)} szt. — odśwież listę")
-            # Partię podaną przez biuro bierzemy zamiast „bez partii”, nie obok niej.
-            if p["wybrane"] - jest + ile + (0 if r["status"] == "zaladowany" else p["bez_partii"]) > (p["bez_partii"] if r["status"] == "zaladowany" else 0) + _limit(r, p):
+            # Po załadunku biuro podaje partie zamiast „bez partii”, nie obok.
+            if p["wybrane"] - jest + ile + (0 if r["status"] == "zaladowany" else p["bez_partii"]) > p["qty"]:
                 raise HTTPException(409, "To więcej sztuk, niż jest w tym wyjeździe")
             _sprawdz_karton(conn, pallet_id)
         cx_execute(conn, f"DELETE FROM wyjazdy_sztuk_partie WHERE {gdzie}", (pozycja_id, goods_id, pallet_id))
@@ -401,11 +401,6 @@ def wybierz(wyjazd_id: str, pozycja_id: str, goods_id: str, pallet_id: Optional[
             cx_execute(conn, "INSERT INTO wyjazdy_sztuk_partie (id, pozycja_id, goods_id, pallet_id, qty) VALUES (%s,%s,%s,%s,%s)",
                        (cuid(), pozycja_id, goods_id, pallet_id, ile))
     return szczegoly(wyjazd_id)
-
-
-def _limit(r: Dict[str, Any], p: Dict[str, Any]) -> int:
-    """Przed załadowaniem: ile zamówiono. Po nim: ile magazyn wybrał, zanim odjechało auto (`qty` to już fakt)."""
-    return int(p["qty"]) if r["status"] == "wyslany" else int(p["qty"]) - int(p["bez_partii"])
 
 
 def bez_partii(wyjazd_id: str, pozycja_id: str, ile: int) -> Dict[str, Any]:
@@ -452,15 +447,6 @@ def zmien_ilosc(wyjazd_id: str, wiersz_id: str, ile: Any, powod: str, kto: str) 
             zmiana = _nowa_ilosc(conn, p, nowa)
         if zmiana:
             _wpisz_zmiane(conn, wyjazd_id, "magazyn", kto, f"{opis} ({powod})")
-    return szczegoly(wyjazd_id)
-
-
-def zglos_brak(wyjazd_id: str, uwaga: str, kto: str) -> Dict[str, Any]:
-    """„Nie ma towaru” — biuro widzi to od razu przy wyjeździe."""
-    with transaction() as conn:
-        _otwarty(conn, wyjazd_id)
-        cx_execute(conn, "UPDATE wyjazdy_sztuk SET brak_uwaga=%s WHERE id=%s",
-                   (f"{(uwaga or 'Nie ma towaru').strip()[:160]}{f' ({kto})' if kto else ''}", wyjazd_id))
     return szczegoly(wyjazd_id)
 
 
@@ -541,6 +527,13 @@ def _zaladuj(wyjazd_id: str, niepelny: bool, kto: str) -> None:
             raise HTTPException(409, "Brakuje: " + ", ".join(([f"{brak} szt. kebabu"] if brak else []) + [t["nazwa"] for t in nie_ma])
                                 + ". Potwierdź, że auto jedzie bez tego.")
         cx_execute(conn, "UPDATE wyjazdy_sztuk SET status='zaladowany', zaladowany_at=now(), zaladowal=%s WHERE id=%s", (kto or "", wyjazd_id))
+        # Od tej chwili `qty` to fakt: ile pojechało. Różnicę biuro widzi w zmianach.
+        for p in poz:
+            cx_execute(conn, "UPDATE wyjazdy_sztuk_pozycje SET qty=%s WHERE id=%s", (p["wybrane"] + p["bez_partii"], p["id"]))
+        if brak or nie_ma:
+            _wpisz_zmiane(conn, wyjazd_id, "magazyn", kto, "pojechało bez: " + ", ".join(
+                [f"{p['qty'] - p['wybrane'] - p['bez_partii']} szt. {float(p['kg_per_unit']):g} kg" for p in poz if p["qty"] > p["wybrane"] + p["bez_partii"]]
+                + [t["nazwa"] for t in nie_ma]))
         if not any(p["bez_partii"] for p in poz):
             _zapisz_kurs(conn, wyjazd_id, kto)
 

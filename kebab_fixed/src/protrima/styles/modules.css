@@ -2153,3 +2153,18 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .pyt > .muted { font-size: var(--fs-sm); }
 .pyt-w { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pyt-w > span { font-weight: 600; min-width: 0; }
+
+/* ── Wyjazd sztuk i „Powiadom magazyn” (31.12.2026) ── */
+.ws-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 14px; padding: 12px 14px; }
+.pm-pola { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.pm-listy { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pm-listy h4 { margin: 0 0 6px; }
+.pm-lista { height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.pm-lista > p { padding: 10px 12px; margin: 0; }
+.pm-wiersz { display: grid; width: 100%; gap: 1px; padding: 7px 12px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: inherit; }
+button.pm-wiersz { cursor: pointer; }
+button.pm-wiersz:hover { background: var(--surface-alt); }
+.pm-wybrane { grid-template-columns: 26px 1fr auto; align-items: center; }
+.pm-wybrane b { display: block; }
+.pm-nr { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pm-akcje { display: flex; }

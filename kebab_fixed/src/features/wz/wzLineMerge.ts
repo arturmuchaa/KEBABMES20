@@ -28,11 +28,12 @@ interface PozycjaWz {
   kg_per_unit?: number | null
   total_kg?: number | null
   vat_rate?: number | null
+  wlasnosc_klienta?: boolean
 }
 
 /** Klucz scalania — wszystko, co czyni pozycję ODRĘBNĄ na papierze. */
 function klucz(l: PozycjaWz): string {
-  return [l.name, l.unit, l.price ?? '', l.kg_per_unit ?? '', l.vat_rate ?? ''].join('|')
+  return [l.name, l.unit, l.price ?? '', l.kg_per_unit ?? '', l.vat_rate ?? '', l.wlasnosc_klienta ? 1 : ''].join('|')
 }
 
 /**

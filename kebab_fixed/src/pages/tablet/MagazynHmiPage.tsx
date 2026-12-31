@@ -36,6 +36,9 @@ import { EkranMrozni } from '@/features/magazyn/EkranMrozni'
 import { EkranPrzyjecia } from '@/features/magazyn/przyjecie/EkranPrzyjecia'
 import { opisNosnikow } from '@/features/magazyn/przyjecie/model'
 import { usePrzyjecia } from '@/features/magazyn/przyjecie/usePrzyjecia'
+import { EkranWyjazdu } from '@/features/magazyn/wyjazd/EkranWyjazdu'
+import { PaskiWyjazdow } from '@/features/magazyn/wyjazd/PasekWyjazdu'
+import { useWyjazdy } from '@/features/magazyn/wyjazd/useWyjazdy'
 import { WazenieKartonu } from '@/features/magazyn/WazenieKartonu'
 import { useNowaKartka } from '@/features/magazyn/useNowaKartka'
 import { KartaKartonu } from '@/features/magazyn/KartaKartonu'
@@ -62,6 +65,7 @@ const TYTULY: Record<EkranMagazynu, { t: string; p: string; back: EkranMagazynu 
   'wydanie-sztuk': { t: 'Wydanie',  p: 'Pojedyncze sztuki',            back: 'wydanie-auta' },
   'mroznia':       { t: 'Mroźnia',  p: 'Wstawianie palet',             back: 'kafle' },
   'przyjecie':     { t: 'Przyjęcie', p: 'Dostawa z rampy',             back: 'kafle' },
+  'wyjazd':        { t: 'Wyjazd sztuk', p: 'Przygotuj i załaduj',      back: 'kafle' },
 }
 
 /** Jak długo alarm zasłania ekran. Znika sam — magazynier wraca do roboty,
@@ -317,6 +321,8 @@ export function MagazynHmiPage() {
 
   const przyjecia = usePrzyjecia(ekran === 'przyjecie')
   const czekaja = przyjecia.czekaja
+  const wyjazdy = useWyjazdy()
+  const [wyjazdId, setWyjazdId] = useState('')
 
   const meta = TYTULY[ekran]
   const k = stan?.kartony
@@ -376,6 +382,13 @@ export function MagazynHmiPage() {
           <span className="shrink-0 rounded-lg px-4 py-2 text-[15px] font-bold text-white" style={{ background: 'var(--red)' }}>Przejdź do przyjęcia</span>
         </button>
       ) : null}
+
+      <PaskiWyjazdow auta={wyjazdy.auta} sztuki={wyjazdy.sztuki} nowe={wyjazdy.nowe} wszystkie={ekran === 'kafle' || ekran === 'wydanie-auta'} otwarty={ekran === 'wyjazd' ? wyjazdId : ''}
+        onWyjazd={id => { setKarta(null); setWyjazdId(id); przejdz('wyjazd') }}
+        onAuto={a => {
+          setKarta(null); setPojazdId(a.vehicle_id); przejdz('wydanie-praca')
+          magazynApi.wyjazdAutoOdebrane(a.vehicle_id).catch(() => {}).finally(() => void wyjazdy.odswiez())
+        }} />
 
       {/* Właściciel 30.09.2026: stała instrukcja „zeskanuj kartkę — otworzę
           pakowanie" niepotrzebna. Pasek zostaje tylko na czas szukania
@@ -450,7 +463,12 @@ export function MagazynHmiPage() {
       ) : null}
 
       {ekran === 'wydanie-praca' ? (
-        <EkranZaladunku vehicleId={pojazdId} onAlarm={pokazAlarm} onKoniec={() => przejdz('kafle')} />
+        <EkranZaladunku key={pojazdId} vehicleId={pojazdId} onAlarm={pokazAlarm} onKoniec={() => przejdz('kafle')} />
+      ) : null}
+
+      {ekran === 'wyjazd' ? (
+        <EkranWyjazdu key={wyjazdId} wyjazd={wyjazdy.sztuki.find(x => x.id === wyjazdId)} zmieniony={wyjazdy.nowe.some(x => x.id === wyjazdId)}
+          onZobaczone={wyjazdy.zobaczone} onAlarm={pokazAlarm} onZmiana={() => void wyjazdy.odswiez()} onKoniec={() => przejdz('kafle')} />
       ) : null}
 
       {ekran === 'mroznia' ? <EkranMrozni onAlarm={pokazAlarm} zablokowany={!!karta}

@@ -36,6 +36,7 @@ import { ZamkniecieDniaModule } from './modules/zamkniecie-dnia/ZamkniecieDniaMo
 import { BilansDniaModule } from './modules/bilans-dnia/BilansDniaModule'
 import { WyrobRuchModule } from './modules/wyrob-ruch/WyrobRuchModule'
 import { PlanowanieModule } from './modules/planowanie/PlanowanieModule'
+import { WyjazdEditor } from './modules/orders/sztuki/WyjazdEditor'
 import { OrderEditor } from './modules/orders/edytor/OrderEditor'
 import { ZamowienieDrukDialog } from './modules/orders/druk/ZamowienieDruk'
 import { KartkiPaletDialog } from './modules/orders/druk/KartkiPalet'
@@ -213,6 +214,10 @@ function Shell() {
     newSeq.current += 1
     openTab({ id: `new:${newSeq.current}`, kind: 'new-order', key: copyFrom ?? '', title: copyFrom ? 'Kopia zamówienia' : 'Nowe zamówienie', icon: FilePlus2 })
   }, [openTab])
+  const wyjazdSztuk = useCallback((id?: string) => {
+    newSeq.current += 1
+    openTab({ id: id ? `wyjazd:${id}` : `wyjazd-new:${newSeq.current}`, kind: 'wyjazd-sztuk', key: id ?? '', title: id ? 'Zmiana wyjazdu sztuk' : 'Nowy wyjazd sztuk', icon: Truck })
+  }, [openTab])
   const editOrder = useCallback((id: string) => {
     const o = orders.find(x => x.id === id)
     openTab({ id: `edit:${id}`, kind: 'edit-order', key: id, title: `Edycja ${o?.no ?? ''}`, icon: FilePlus2 })
@@ -347,10 +352,10 @@ function Shell() {
   const stala = useStaleFunkcje()
 
   const api = useMemo<AppApi>(() => ({
-    openOrder, gotoOrders, gotoStock, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,
+    openOrder, gotoOrders, gotoStock, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,
     setStatusCtx: () => undefined,
     appRef, scale: vp.scale, prosty, panel, panelWybor, setPanel,
-  }), [openOrder, gotoOrders, gotoStock, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
+  }), [openOrder, gotoOrders, gotoStock, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
 
   const badges = useMemo(() => {
     // Kolor licznika = najpoważniejsza sprawa: czerwony tylko, gdy jest coś krytycznego (UX-22).
@@ -448,6 +453,7 @@ function Shell() {
     { id: 'new', label: 'Nowe zamówienie', icon: <Plus size={16} />, kbd: 'Ctrl+N', primary: true, split: true, run: newOrder, menu: [
       { header: 'Nowy dokument' },
       { label: 'Zamówienie klienta', icon: <FilePlus2 size={15} />, kbd: 'Ctrl+N', onSelect: newOrder },
+      { label: 'Wyjazd sztuk', icon: <Truck size={15} />, onSelect: () => wyjazdSztuk() },
       { label: 'Przyjęcie surowca', icon: <PackageOpen size={15} />, onSelect: newReception },
       { label: 'Zlecenie masowania', icon: <Layers size={15} />, onSelect: () => openModule('plan-masowania') },
       { label: 'Plan produkcji', icon: <ClipboardList size={15} />, onSelect: () => openModule('plan-produkcji') },
@@ -470,7 +476,7 @@ function Shell() {
     ] },
   ]
 
-  const currentKey = activeTab.kind === 'module' ? activeTab.key : activeTab.kind === 'order' || activeTab.kind === 'new-order' || activeTab.kind === 'edit-order' || activeTab.kind === 'wz' || activeTab.kind === 'split' ? 'zamowienia' : activeTab.kind === 'new-reception' || activeTab.kind === 'edit-reception' ? 'przyjecia' : activeTab.kind === 'wz-stock' ? (wzSurowiec.current[activeTab.id] ? 'surowce' : 'magazyn-wg') : activeTab.kind === 'kurs' ? 'wysylki' : ''
+  const currentKey = activeTab.kind === 'module' ? activeTab.key : activeTab.kind === 'order' || activeTab.kind === 'new-order' || activeTab.kind === 'edit-order' || activeTab.kind === 'wyjazd-sztuk' || activeTab.kind === 'wz' || activeTab.kind === 'split' ? 'zamowienia' : activeTab.kind === 'new-reception' || activeTab.kind === 'edit-reception' ? 'przyjecia' : activeTab.kind === 'wz-stock' ? (wzSurowiec.current[activeTab.id] ? 'surowce' : 'magazyn-wg') : activeTab.kind === 'kurs' ? 'wysylki' : ''
 
   const renderTab = (t: WTab) => {
     const setTabCtx = ctxFor(t.id)
@@ -483,6 +489,8 @@ function Shell() {
     if (t.kind === 'wz-stock' && wzSurowiec.current[t.id]) return <WzZamowienia surowiec={wzSurowiec.current[t.id]} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); delete wzSurowiec.current[t.id]; openModule('surowce') })} />
     if (t.kind === 'wz-stock') return <WzZamowienia wybor={wzWybor.current[t.id] ?? []} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); delete wzWybor.current[t.id]; gotoStock() })} />
     if (t.kind === 'wz') return <WzZamowienia orderId={t.key} active={isActive} setCmds={setCmds} onDone={stala(done, () => { closeTab(t.id); gotoOrders({ select: t.key, tab: 'documents' }) })} />
+    if (t.kind === 'wyjazd-sztuk') return <WyjazdEditor tabId={t.id} wyjazdId={t.key || undefined} active={isActive} setCmds={setCmds}
+      onDone={stala(done, (id?: string) => { closeTab(t.id); if (id) gotoOrders({ view: 'sztuki', select: id }) })} />
     if (t.kind === 'new-order' || t.kind === 'edit-order') return <OrderEditor tabId={t.id} active={isActive} setCmds={setCmds}
       orderId={t.kind === 'edit-order' ? t.key : undefined} copyFromId={t.kind === 'new-order' && t.key ? t.key : undefined}
       onDone={stala(done, (id?: string) => { closeTab(t.id); if (id) gotoOrders({ select: id, tab: 'lines', view: 'active' }) })} />
