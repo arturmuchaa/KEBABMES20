@@ -6,7 +6,7 @@ import { Pusto } from '../../ui/Pusto'
 import { useNaZywo } from '@/hooks/useNaZywo'
 import { planowanieApi, type PlanDzien, type PlanWidok, type PlanWskazniki } from '@/lib/api'
 import { KalendarzMiesiaca } from './KalendarzMiesiaca'
-import { WAGA, ddmm, dodajDni, dzienTyg, isoDnia, kg, paskiMasowania, proc } from './model'
+import { WAGA, akcjeWyjazdu, ddmm, dodajDni, dzienTyg, isoDnia, kg, paskiMasowania, proc } from './model'
 
 type Widok = 'dni' | 'kalendarz'
 
@@ -82,7 +82,10 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                 {dane.dni.map(d => (
                   <div key={d.data} className={`pl-c${!d.pracuje.wyjazdy ? ' wolne' : ''}`}>
                     {d.wyjazdy.length === 0 ? <span className="faint">—</span> : d.wyjazdy.slice(0, 4).map(w => (
-                      <div key={w.orderId} className="pl-wyj" title={`${w.orderNo} · ${w.klient}`}><b>{w.klient || w.orderNo}</b><span className="tnum">{kg(w.kg)}</span></div>
+                      <div key={w.orderId} className="pl-wyjazd" title={`${w.orderNo} · ${w.klient}`}>
+                        <div className="pl-wyj"><b>{w.klient || w.orderNo}</b><span className="tnum">{kg(w.kg)}</span></div>
+                        {akcjeWyjazdu(w).map(a => <div key={a.tekst} className={`pl-akcja ${a.ton}`}>{a.tekst}</div>)}
+                      </div>
                     ))}
                     {d.wyjazdy.length > 4 && <div className="faint">+{d.wyjazdy.length - 4} więcej</div>}
                   </div>

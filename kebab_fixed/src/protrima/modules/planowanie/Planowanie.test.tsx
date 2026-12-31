@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({ widok: vi.fn(), wskazniki: vi.fn(), kalendarz: v
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), planowanieApi: api }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => 'online' }))
 import { PlanowanieModule } from './PlanowanieModule'
-import { paskiMasowania, kg } from './model'
+import { akcjeWyjazdu, paskiMasowania, kg } from './model'
 
 const pracuje = { masownia: true, produkcja: true, magazyn: true, wyjazdy: true }
 const dzien = (data: string, o: object = {}) => ({
@@ -59,6 +59,21 @@ describe('Planowanie', () => {
     expect(t.indexOf('BEYAZ AFIYET')).toBeLessThan(t.indexOf('KIRMIZI'))
     expect(t).toContain('6 000 kg')
     expect(t).not.toMatch(/wsad|×/)     // o masownicach decyduje hala
+  })
+
+  it('przy wyjeździe widać, co zostało do zrobienia', async () => {
+    const stan = { brakKg: 320, doSpakowaniaKg: 2250, doSpakowaniaKartonow: 3, bezRozpisuKg: 0, doMrozniKartonow: 0, doPoprawyKartonow: 0, naAucie: false }
+    const w = { ...WIDOK.dni[1].wyjazdy[0], stan } as any
+    api.widok.mockResolvedValue({ ...WIDOK, dni: [WIDOK.dni[0], { ...WIDOK.dni[1], wyjazdy: [w] }, WIDOK.dni[2]] })
+    mount()
+    expect(await screen.findByText('brak 320 kg')).toBeTruthy()
+    expect(screen.getByText('do spakowania 2 250 kg (3 kartony)')).toBeTruthy()
+    const pusty = { ...stan, brakKg: 0, doSpakowaniaKg: 0, doSpakowaniaKartonow: 0 }
+    expect(akcjeWyjazdu({ ...w, stan: pusty })).toEqual([{ tekst: 'gotowe do załadunku', ton: 'dobrze' }])
+    expect(akcjeWyjazdu({ ...w, stan: { ...pusty, naAucie: true } })[0].tekst).toBe('na aucie')
+    expect(akcjeWyjazdu({ ...w, stan: { ...pusty, bezRozpisuKg: 1650 } })[0].tekst).toBe('rozpisz na kartony 1 650 kg')
+    expect(akcjeWyjazdu({ ...w, status: 'done', stan: null })[0].tekst).toBe('wysłane')
+    expect(akcjeWyjazdu({ ...w, stan: undefined })).toEqual([])      // starszy serwer
   })
 
   it('zamówienie bez terminu: zamiast daty wyjazdu „bez terminu”', async () => {

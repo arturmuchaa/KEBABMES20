@@ -6,7 +6,7 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 import { planowanieApi, type PlanDzien, type PlanWidok } from '@/lib/api'
 import { Dialog, useApp } from '../shell/context'
 import { inneMieso } from '../modules/plan-masowania/model'
-import { ddmm, dodajDni, isoDnia, kg, paskiMasowania, WAGA, zIso } from '../modules/planowanie/model'
+import { akcjeWyjazdu, ddmm, dodajDni, isoDnia, kg, paskiMasowania, WAGA, zIso } from '../modules/planowanie/model'
 import { ile } from '../data/tekst'
 import { Barwa } from './Wyrob'
 
@@ -76,7 +76,7 @@ export function DzienPlanu({ dzien }: { dzien: string }) {
       {!!d.mieso?.rodzaje.length && <section className="t-p" aria-label="Mięso"><h2>Mięso</h2><dl className="t-dane">{d.mieso.rodzaje.map(r => <div key={r.rodzaj}><dt>{r.nazwa}, potrzeba {kg(r.potrzeba)}</dt>
         <dd>{r.brak > 0 ? d.mieso!.twarde ? <span className="zle">brakuje {kg(r.brak)}</span> : <em>z dostaw {kg(r.brak)}</em> : <span className="dobrze">wystarczy</span>}</dd></div>)}</dl></section>}
       <section className="t-p" aria-label="Wyjazdy"><h2>Wyjazdy</h2>{!d.wyjazdy.length ? <p className="t-czeka">Tego dnia nic nie wyjeżdża</p>
-        : d.wyjazdy.map(x => <a key={x.orderId} className="t-w" href={`#/zamowienie/${encodeURIComponent(x.orderId)}`}><span><b>{x.klient || x.orderNo}</b><small>{x.orderNo}</small></span><span className="r"><b>{kg(x.kg)}</b></span></a>)}</section></>}
+        : d.wyjazdy.map(x => <a key={x.orderId} className="t-w" href={`#/zamowienie/${encodeURIComponent(x.orderId)}`}><span><b>{x.klient || x.orderNo}</b><small>{x.orderNo}</small>{akcjeWyjazdu(x).map(a => <small key={a.tekst} className={a.ton === 'uwaga' ? 't-uw' : a.ton}>{a.tekst}</small>)}</span><span className="r"><b>{kg(x.kg)}</b></span></a>)}</section></>}
     {pyta && d && <Dialog title={`Szkic na ${pelnyDzien(dzien).toLowerCase()}`} onClose={() => setPyta(false)} footer={<><button className="btn" onClick={() => setPyta(false)}>Wróć</button>
       <button className="btn primary" disabled={busy} onClick={() => void uloz()}>{busy ? 'Układam…' : d.masowanieSzkicKg > 0 ? 'Zastąp szkic' : 'Ułóż szkic'}</button></>}>
       <p>System ułoży masowanie ({kg(d.masowanieDoZaplanowaniaKg)} mięsa) i produkcję na następny dzień: pilne, potem białe, potem żółte.</p>

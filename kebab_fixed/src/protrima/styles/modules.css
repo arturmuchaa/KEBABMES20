@@ -1909,6 +1909,9 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .pl-c { display: flex; flex-direction: column; gap: 3px; }
 .pl-c.wolne { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--surface-sunk) 8px 9px); }
 .pl-wyj { display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-sm); }
+.pl-wyjazd + .pl-wyjazd { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+.pl-akcja { font-size: var(--fs-sm); line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.pl-akcja.zle { color: var(--crit-ink); font-weight: 600; } .pl-akcja.uwaga { color: var(--warn-ink); font-weight: 500; } .pl-akcja.dobrze { color: var(--ok-ink); }
 .pl-wyj .tnum { white-space: nowrap; flex-shrink: 0; }
 .pl-wyj b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pl-fig { font-size: calc(var(--fs-fig)); font-weight: 600; letter-spacing: -.01em; }

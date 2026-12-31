@@ -6066,10 +6066,16 @@ export const kartaDostawyApi = {
 
 // ── Planowanie produkcji i masowania (19.12.2026) ────────────────────────
 export type Dzial = 'masownia' | 'produkcja' | 'magazyn' | 'wyjazdy'
+/** Co zostało przed wyjazdem; null = już wysłane, brak pola = starszy serwer. */
+export interface PlanWyjazdStan {
+  brakKg: number; doSpakowaniaKg: number; doSpakowaniaKartonow: number; bezRozpisuKg: number
+  doMrozniKartonow: number; doPoprawyKartonow: number; naAucie: boolean
+}
+export interface PlanWyjazd { orderId: string; orderNo: string; klient: string; kg: number; status: string; stan?: PlanWyjazdStan | null }
 export interface PlanDzien {
   data: string
   pracuje: Record<Dzial, boolean>
-  wyjazdy: Array<{ orderId: string; orderNo: string; klient: string; kg: number; status: string }>
+  wyjazdy: PlanWyjazd[]
   masowanieZaplanowaneKg: number
   masowanieDoZaplanowaniaKg: number
   masowanieSzkicKg: number

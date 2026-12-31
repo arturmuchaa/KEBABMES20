@@ -401,13 +401,14 @@ def widok(od: Optional[date] = None, dni: int = 5) -> Dict[str, Any]:
 
     wyjazdy: Dict[date, List[dict]] = defaultdict(list)
     from app.services.orders_service import list_orders
-    for o in list_orders(None):
-        d = _d(o.get('delivery_date'))
-        if d is None or not (od <= d <= do) or (o.get('status') or '') == 'cancelled':
-            continue
+    from app.services.wyjazd_stan import stan_wyjazdow
+    jada = [(d, o) for o in list_orders(None) for d in [_d(o.get('delivery_date'))]
+            if d is not None and od <= d <= do and (o.get('status') or '') != 'cancelled']
+    stany = stan_wyjazdow([o for _d_wyj, o in jada if (o.get('status') or '') != 'done'])
+    for d, o in jada:
         wyjazdy[d].append({'orderId': o['id'], 'orderNo': o.get('order_no') or '',
                            'klient': o.get('client_name') or '', 'kg': round(_kg_zamowienia(o), 1),
-                           'status': o.get('status') or ''})
+                           'status': o.get('status') or '', 'stan': stany.get(o['id'])})
 
     dni_mas = [dzis + timedelta(days=i) for i in range(0, (do - dzis).days + 1)
                if kal.pracuje(dzis + timedelta(days=i), 'masownia')]

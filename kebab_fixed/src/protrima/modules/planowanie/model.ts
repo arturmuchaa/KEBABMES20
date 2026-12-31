@@ -1,3 +1,6 @@
+import type { PlanWyjazd } from '@/lib/api'
+import { ile } from '../../data/tekst'
+
 /** Planowanie — pomocnicze czyste funkcje widoku (19.12.2026). */
 export const DNI_TYG = ['niedz.', 'pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.']
 export const DNI_KROTKO = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb']
@@ -35,3 +38,20 @@ export const WAGA: Record<number, { kolor: string; tlo: string; etykieta: string
 export const DZIALY_ETYKIETY: Array<[import('@/lib/api').Dzial, string]> = [
   ['masownia', 'Masownia'], ['produkcja', 'Produkcja'], ['magazyn', 'Magazyn (pakowanie)'], ['wyjazdy', 'Wyjazdy'],
 ]
+
+export interface AkcjaWyjazdu { tekst: string; ton: 'zle' | 'uwaga' | 'dobrze' | 'cicho' }
+
+/** Co trzeba zrobić, żeby zamówienie mogło wyjechać; bez zaległości: jedno słowo o stanie. */
+export function akcjeWyjazdu(w: PlanWyjazd): AkcjaWyjazdu[] {
+  if (w.status === 'done') return [{ tekst: 'wysłane', ton: 'cicho' }]
+  const s = w.stan
+  if (!s) return []
+  const kartonow = (n: number) => ile(n, 'karton', 'kartony', 'kartonów')
+  const out: AkcjaWyjazdu[] = []
+  if (s.brakKg > 0) out.push({ tekst: `brak ${kg(s.brakKg)}`, ton: 'zle' })
+  if (s.doSpakowaniaKg > 0) out.push({ tekst: `do spakowania ${kg(s.doSpakowaniaKg)} (${kartonow(s.doSpakowaniaKartonow)})`, ton: 'uwaga' })
+  if (s.bezRozpisuKg > 0) out.push({ tekst: `rozpisz na kartony ${kg(s.bezRozpisuKg)}`, ton: 'uwaga' })
+  if (s.doPoprawyKartonow > 0) out.push({ tekst: `do poprawy ${kartonow(s.doPoprawyKartonow)}`, ton: 'uwaga' })
+  if (s.doMrozniKartonow > 0) out.push({ tekst: `do zważenia ${kartonow(s.doMrozniKartonow)}`, ton: 'uwaga' })
+  return out.length ? out : [{ tekst: s.naAucie ? 'na aucie' : 'gotowe do załadunku', ton: 'dobrze' }]
+}
