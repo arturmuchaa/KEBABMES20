@@ -71,7 +71,7 @@ describe('Planowanie', () => {
     const pusty = { ...stan, brakKg: 0, doSpakowaniaKg: 0, doSpakowaniaKartonow: 0 }
     expect(akcjeWyjazdu({ ...w, stan: pusty })).toEqual([{ tekst: 'gotowe do załadunku', ton: 'dobrze' }])
     expect(akcjeWyjazdu({ ...w, stan: { ...pusty, naAucie: true } })[0].tekst).toBe('na aucie')
-    expect(akcjeWyjazdu({ ...w, stan: { ...pusty, bezRozpisuKg: 1650 } })[0].tekst).toBe('rozpisz na kartony 1 650 kg')
+    expect(akcjeWyjazdu({ ...w, stan: { ...pusty, bezRozpisuKg: 1650 } })[0].tekst.replace(/\u00A0/g, ' ')).toBe('rozpisz na kartony 1 650 kg')
     expect(akcjeWyjazdu({ ...w, status: 'done', stan: null })[0].tekst).toBe('wysłane')
     expect(akcjeWyjazdu({ ...w, stan: undefined })).toEqual([])      // starszy serwer
   })

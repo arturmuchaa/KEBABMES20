@@ -99,7 +99,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                     <div key={d.data} className={`pl-c${!d.pracuje.produkcja ? ' wolne' : ''}`} data-testid={`produkcja-${d.data}`}>
                       {!d.pracuje.produkcja ? <span className="faint">wolne</span> : <>
                         <div className="pl-fig tnum">{kg(razem)}</div>
-                        <div className="pl-sub">{d.produkcjaZaplanowanaKg > 0 && <>w planie {kg(d.produkcjaZaplanowanaKg)}</>}{d.produkcjaDoZaplanowaniaKg > 0 && <> · do zaplanowania {kg(d.produkcjaDoZaplanowaniaKg)}</>}</div>
+                        <div className="pl-sub">{d.produkcjaZaplanowanaKg > 0 && <>w planie {kg(d.produkcjaZaplanowanaKg)}</>}{d.produkcjaDoZaplanowaniaKg > 0 && <>{d.produkcjaZaplanowanaKg > 0 && ' · '}do zaplanowania {kg(d.produkcjaDoZaplanowaniaKg)}</>}</div>
                         {d.limitProdukcjiKg != null && <div className={ponad ? 'pl-alarm' : 'pl-sub'}>możliwości {kg(d.limitProdukcjiKg)}{ponad ? ` — przejdzie dalej ${kg(razem - d.limitProdukcjiKg)}` : ''}</div>}
                       </>}
                     </div>

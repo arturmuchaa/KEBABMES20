@@ -46,11 +46,13 @@ export function akcjeWyjazdu(w: PlanWyjazd): AkcjaWyjazdu[] {
   if (w.status === 'done') return [{ tekst: 'wysłane', ton: 'cicho' }]
   const s = w.stan
   if (!s) return []
-  const kartonow = (n: number) => ile(n, 'karton', 'kartony', 'kartonów')
+  // Twarde spacje: w wąskiej kolumnie dnia liczba nie łamie się w środku.
+  const razem = (t: string) => t.replace(/ /g, '\u00A0'), wagi = (n: number) => razem(kg(n))
+  const kartonow = (n: number) => razem(ile(n, 'karton', 'kartony', 'kartonów'))
   const out: AkcjaWyjazdu[] = []
-  if (s.brakKg > 0) out.push({ tekst: `brak ${kg(s.brakKg)}`, ton: 'zle' })
-  if (s.doSpakowaniaKg > 0) out.push({ tekst: `do spakowania ${kg(s.doSpakowaniaKg)} (${kartonow(s.doSpakowaniaKartonow)})`, ton: 'uwaga' })
-  if (s.bezRozpisuKg > 0) out.push({ tekst: `rozpisz na kartony ${kg(s.bezRozpisuKg)}`, ton: 'uwaga' })
+  if (s.brakKg > 0) out.push({ tekst: `brak ${wagi(s.brakKg)}`, ton: 'zle' })
+  if (s.doSpakowaniaKg > 0) out.push({ tekst: `do spakowania ${wagi(s.doSpakowaniaKg)} (${kartonow(s.doSpakowaniaKartonow)})`, ton: 'uwaga' })
+  if (s.bezRozpisuKg > 0) out.push({ tekst: `rozpisz na kartony ${wagi(s.bezRozpisuKg)}`, ton: 'uwaga' })
   if (s.doPoprawyKartonow > 0) out.push({ tekst: `do poprawy ${kartonow(s.doPoprawyKartonow)}`, ton: 'uwaga' })
   if (s.doMrozniKartonow > 0) out.push({ tekst: `do zważenia ${kartonow(s.doMrozniKartonow)}`, ton: 'uwaga' })
   return out.length ? out : [{ tekst: s.naAucie ? 'na aucie' : 'gotowe do załadunku', ton: 'dobrze' }]
