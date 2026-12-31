@@ -4,8 +4,9 @@ import { inneMieso } from '../plan-masowania/model'
 import { useApp, CommandBar, Dialog, type Cmd } from '../../shell/context'
 import { Pusto } from '../../ui/Pusto'
 import { useNaZywo } from '@/hooks/useNaZywo'
-import { planowanieApi, type PlanDzien, type PlanWidok, type PlanWskazniki } from '@/lib/api'
+import { planowanieApi, type PlanDzien, type PlanWidok, type PlanWskazniki, type PlanWyjazd } from '@/lib/api'
 import { KalendarzMiesiaca } from './KalendarzMiesiaca'
+import { WyjazdAkcje } from './WyjazdAkcje'
 import { WAGA, akcjeWyjazdu, ddmm, dodajDni, dzienTyg, isoDnia, kg, paskiMasowania, proc } from './model'
 
 type Widok = 'dni' | 'kalendarz'
@@ -26,6 +27,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
   const [blad, setBlad] = useState<string | null>(null)
   const [wybrany, setWybrany] = useState<string | null>(null)
   const [ustawienia, setUstawienia] = useState(false)
+  const [akcje, setAkcje] = useState<{ w: PlanWyjazd; data: string } | null>(null)
   const [szkicDla, setSzkicDla] = useState<PlanDzien | null>(null)
 
   const wczytaj = useCallback(() => {
@@ -85,6 +87,7 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
                       <div key={w.orderId} className="pl-wyjazd" title={`${w.orderNo} · ${w.klient}`}>
                         <div className="pl-wyj"><b>{w.klient || w.orderNo}</b><span className="tnum">{kg(w.kg)}</span></div>
                         {akcjeWyjazdu(w).map(a => <div key={a.tekst} className={`pl-akcja ${a.ton}`}>{a.tekst}</div>)}
+                        {w.stan && <button className="btn sm pl-co" onClick={() => setAkcje({ w, data: d.data })} aria-label={`Co zrobić: ${w.klient || w.orderNo}`}>Co zrobić?</button>}
                       </div>
                     ))}
                     {d.wyjazdy.length > 4 && <div className="faint">+{d.wyjazdy.length - 4} więcej</div>}
@@ -181,6 +184,8 @@ export function PlanowanieModule({ active, setCtx, setCmds }: { active: boolean;
             </div>
           </div>
         )}
+      {akcje && <WyjazdAkcje w={akcje.w} data={akcje.data} onClose={() => setAkcje(null)} onZmiana={wczytaj}
+        onEdytuj={() => app.editOrder(akcje.w.orderId)} onKartony={() => app.gotoOrders({ select: akcje.w.orderId, tab: 'pallets' })} />}
       {ustawienia && dane && <UstawieniaDialog cel={dane.ustawienia.celKg} maks={dane.ustawienia.maxKg} onClose={() => setUstawienia(false)}
         onZapis={() => { app.toast({ kind: 'ok', title: 'Zapisano cel masowni' }); wczytaj() }} />}
       {szkicDla && <SzkicDialog d={szkicDla} onClose={() => setSzkicDla(null)}

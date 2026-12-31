@@ -5,7 +5,8 @@ import React from 'react'
 import { AppCtx, type AppApi } from '../../shell/context'
 
 const api = vi.hoisted(() => ({ widok: vi.fn(), wskazniki: vi.fn(), kalendarz: vi.fn(), zapiszDzien: vi.fn(), ustawienia: vi.fn(), szkic: vi.fn() }))
-vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), planowanieApi: api }))
+const zam = vi.hoisted(() => ({ braki: vi.fn(), zmniejszOBraki: vi.fn(), przelozWyjazd: vi.fn() }))
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), planowanieApi: api, clientOrdersApi: zam }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => 'online' }))
 import { PlanowanieModule } from './PlanowanieModule'
 import { akcjeWyjazdu, paskiMasowania, kg } from './model'
@@ -33,7 +34,7 @@ const WSK = {
   zagrozenia: [{ typ: 'wyjazd_bez_kompletu', waga: 3, tekst: 'Z/1 TEST KLIENT A: wyjazd jutro, brakuje 400 kg wyrobu' },
     { typ: 'zamiana', waga: 2, tekst: 'Zmień MAS/2 (1 000 kg) z BEYAZ na KIRMIZI — jeszcze nie rozpoczęte' }],
 }
-const app = { toast: vi.fn(), setPanel: vi.fn(), panel: 'bok' } as unknown as AppApi
+const app = { toast: vi.fn(), editOrder: vi.fn(), gotoOrders: vi.fn(), setPanel: vi.fn(), panel: 'bok' } as unknown as AppApi
 const mount = () => render(<AppCtx.Provider value={app}><PlanowanieModule active setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>)
 afterEach(cleanup)
 beforeEach(() => {
@@ -74,6 +75,54 @@ describe('Planowanie', () => {
     expect(akcjeWyjazdu({ ...w, stan: { ...pusty, bezRozpisuKg: 1650 } })[0].tekst.replace(/\u00A0/g, ' ')).toBe('rozpisz na kartony 1 650 kg')
     expect(akcjeWyjazdu({ ...w, status: 'done', stan: null })[0].tekst).toBe('wysłane')
     expect(akcjeWyjazdu({ ...w, stan: undefined })).toEqual([])      // starszy serwer
+  })
+
+  describe('Co zrobić? przy wyjeździe', () => {
+    const stan = { brakKg: 300, doSpakowaniaKg: 0, doSpakowaniaKartonow: 0, bezRozpisuKg: 0, doMrozniKartonow: 0, doPoprawyKartonow: 0, naAucie: false }
+    const B = { orderId: 'o1', orderNo: 'Z/1', klient: 'TEST KLIENT A', wyjazd: '2026-12-15', blokada: null, najwczesniej: '2026-12-17',
+      linie: [{ lineId: 'l1', nazwa: 'KEBAB UDO KIRMIZI', kgPerUnit: 15, zamowiono: 100, brak: 20, wPlanie: 0 }] }
+    const otworz = async (b: object = {}) => {
+      zam.braki.mockResolvedValue({ ...B, ...b })
+      api.widok.mockResolvedValue({ ...WIDOK, dni: [WIDOK.dni[0], { ...WIDOK.dni[1], wyjazdy: [{ ...WIDOK.dni[1].wyjazdy[0], stan }] }, WIDOK.dni[2]] })
+      mount(); fireEvent.click(await screen.findByRole('button', { name: 'Co zrobić: TEST KLIENT A' }))
+      await waitFor(() => expect(zam.braki).toHaveBeenCalledWith('o1'))
+    }
+
+    it('zmniejsza o wybrane sztuki i mówi, które kartki wydrukować', async () => {
+      zam.zmniejszOBraki.mockResolvedValue({ ok: true, kartony: [{ kartonNo: 1001, zabrano: 5, zostalo: 15 }] })
+      await otworz()
+      const pole = await screen.findByLabelText('Zdejmij KEBAB UDO KIRMIZI 15 kg')
+      fireEvent.change(pole, { target: { value: '21' } })
+      expect((screen.getByRole('button', { name: /Zmniejsz o/ }) as HTMLButtonElement).disabled).toBe(true)
+      fireEvent.change(pole, { target: { value: '5' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Zmniejsz o 75 kg' }))
+      await waitFor(() => expect(zam.zmniejszOBraki).toHaveBeenCalledWith('o1', { l1: 5 }))
+      await waitFor(() => expect(app.toast).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Wydrukuj nowe kartki kartonów: 1001.' })))
+      expect(api.widok).toHaveBeenCalledTimes(2)      // plan przeliczony od nowa
+    })
+
+    it('przekłada wyjazd, podpowiadając najbliższy możliwy dzień', async () => {
+      zam.przelozWyjazd.mockResolvedValue({ ok: true, wyjazd: '2026-12-17' })
+      await otworz()
+      await waitFor(() => expect((screen.getByLabelText('Nowy dzień wyjazdu') as HTMLInputElement).value).toBe('2026-12-17'))
+      fireEvent.click(screen.getByRole('button', { name: 'Przełóż' }))
+      await waitFor(() => expect(zam.przelozWyjazd).toHaveBeenCalledWith('o1', '2026-12-17'))
+    })
+
+    it('wystawione dokumenty: zmiany zablokowane, edycja i kartony otwierają zamówienie', async () => {
+      await otworz({ blokada: 'Wystawiony WM/1' })
+      expect(await screen.findByText('Wystawiony WM/1')).toBeTruthy()
+      expect((screen.getByRole('button', { name: 'Zmniejsz o 300 kg' }) as HTMLButtonElement).disabled).toBe(true)
+      expect((screen.getByRole('button', { name: 'Przełóż' }) as HTMLButtonElement).disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Kartony zamówienia' }))
+      expect(app.gotoOrders).toHaveBeenCalledWith({ select: 'o1', tab: 'pallets' })
+    })
+
+    it('odmowa serwera zostaje w oknie', async () => {
+      zam.zmniejszOBraki.mockRejectedValue(new Error('Braki się zmieniły'))
+      await otworz(); fireEvent.click(await screen.findByRole('button', { name: 'Zmniejsz o 300 kg' }))
+      expect((await screen.findByRole('alert')).textContent).toBe('Braki się zmieniły')
+    })
   })
 
   it('zamówienie bez terminu: zamiast daty wyjazdu „bez terminu”', async () => {

@@ -2185,7 +2185,19 @@ export interface OrderDocuments {
   faktury?: OrderDocumentRow[]
 }
 
+export interface BrakiZamowienia {
+  orderId: string; orderNo: string; klient: string; wyjazd: string
+  /** Dlaczego zamówienia nie wolno teraz zmienić (np. wystawione dokumenty). */
+  blokada: string | null
+  najwczesniej: string | null
+  linie: Array<{ lineId: string; nazwa: string; kgPerUnit: number; zamowiono: number; brak: number; wPlanie: number }>
+}
+
 export const clientOrdersApi = {
+  braki:        (id: string) => get<BrakiZamowienia>(`/client-orders/${encodeURIComponent(id)}/braki`),
+  zmniejszOBraki: (id: string, linie: Record<string, number>) =>
+    post<{ ok: boolean; kartony: Array<{ kartonNo: number; zabrano: number; zostalo: number }> }>(`/client-orders/${encodeURIComponent(id)}/zmniejsz-o-braki`, { linie }),
+  przelozWyjazd: (id: string, data: string) => patch<{ ok: boolean; wyjazd: string }>(`/client-orders/${encodeURIComponent(id)}/wyjazd`, { data }),
   /** Wszystkie nieanulowane dokumenty zamówienia: WM/WZ, HDI, CMR. */
   documents:    (id: string) => get<OrderDocuments>(`/client-orders/${encodeURIComponent(id)}/documents`),
   list:         (status?: string, planning = false) => {

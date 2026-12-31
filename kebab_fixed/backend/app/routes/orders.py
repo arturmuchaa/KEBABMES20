@@ -5,7 +5,9 @@ from app.auth.audit import _subject_label
 from app.models.orders import (
     ClientOrderCreate,
     PalletsRequest,
+    PrzelozWyjazd,
     RequirementsPreviewRequest,
+    ZmniejszOBraki,
 )
 from app.services import orders_service as svc
 from app.services import material_requirements_service as mrs
@@ -13,6 +15,7 @@ from app.services import pallets_service
 from app.services import stock_carton_link_service
 from app.services import stock_carton_match_service
 from app.services import stock_cartons_service
+from app.services import wyjazd_akcje
 
 router = APIRouter(prefix="/api/client-orders", tags=["client-orders"])
 
@@ -66,6 +69,22 @@ def ustaw_priorytet(order_id: str, body: dict):
     except (TypeError, ValueError):
         raise HTTPException(400, "Priorytet: 0, 1 albo 2")
     return svc.ustaw_priorytet(order_id, wartosc)
+
+
+@router.get("/{order_id}/braki")
+def braki(order_id: str):
+    """Czego brakuje przed wyjazdem i na kiedy zdąży — okno „Co zrobić?” w planerze."""
+    return wyjazd_akcje.braki(order_id)
+
+
+@router.post("/{order_id}/zmniejsz-o-braki")
+def zmniejsz_o_braki(order_id: str, body: ZmniejszOBraki):
+    return wyjazd_akcje.zmniejsz(order_id, body.linie)
+
+
+@router.patch("/{order_id}/wyjazd")
+def przeloz_wyjazd(order_id: str, body: PrzelozWyjazd):
+    return wyjazd_akcje.przeloz(order_id, body.data)
 
 
 @router.post("/{order_id}/cofnij-realizacje")

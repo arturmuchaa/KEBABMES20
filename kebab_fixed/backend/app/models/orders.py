@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -36,6 +36,15 @@ class ClientOrderCreate(BaseModel):
     lines: List[OrderLineCreate]
     #: Inne towary (jogurt, tortilla). `None` = starszy formularz ich nie zna, zostają bez zmian.
     towary: Optional[List[TowarZamowienia]] = None
+
+
+class ZmniejszOBraki(BaseModel):
+    #: pozycja zamówienia → ile brakujących sztuk zdjąć
+    linie: Dict[str, int]
+
+
+class PrzelozWyjazd(BaseModel):
+    data: str
 
 
 class RequirementsPreviewItem(BaseModel):
