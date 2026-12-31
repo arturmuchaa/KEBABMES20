@@ -2453,6 +2453,78 @@ _DDL: list[str] = [
     "ALTER TABLE towary ADD COLUMN IF NOT EXISTS cena_zakupu NUMERIC(12,4)",
     "ALTER TABLE towary ADD COLUMN IF NOT EXISTS vat SMALLINT",
     "ALTER TABLE towary_ruchy ADD COLUMN IF NOT EXISTS cena_zakupu NUMERIC(12,4)",
+    # Wyjazd pojedynczych sztuk (31.12.2026). Zapowiedź żyje tutaj; zamówienie i kurs powstają przy załadowaniu.
+    # `wlasciciel` = pula odbiorcy (grupa albo klient), której towar tylko przechowujemy; NULL = nasz.
+    "ALTER TABLE towary ADD COLUMN IF NOT EXISTS wlasciciel TEXT",
+    "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS rodzaj TEXT NOT NULL DEFAULT 'zwykle'",
+    """CREATE TABLE IF NOT EXISTS wyjazdy_sztuk (
+        id            TEXT PRIMARY KEY,
+        client_id     TEXT NOT NULL REFERENCES clients(id),
+        data          DATE NOT NULL,
+        plate         TEXT NOT NULL DEFAULT '',
+        uwagi         TEXT NOT NULL DEFAULT '',
+        faktura       TEXT NOT NULL DEFAULT 'pozniej' CHECK (faktura IN ('pozniej','od_razu')),
+        status        TEXT NOT NULL DEFAULT 'szkic' CHECK (status IN ('szkic','wyslany','zaladowany','anulowany')),
+        cudze         BOOLEAN NOT NULL DEFAULT false,
+        brak_uwaga    TEXT NOT NULL DEFAULT '',
+        utworzyl      TEXT NOT NULL DEFAULT '',
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+        wyslany_at    TIMESTAMPTZ,
+        zaladowany_at TIMESTAMPTZ,
+        zaladowal     TEXT NOT NULL DEFAULT '',
+        order_id      TEXT REFERENCES client_orders(id) ON DELETE SET NULL,
+        loading_id    TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_wyjazdy_sztuk_status ON wyjazdy_sztuk (status, data)",
+    """CREATE TABLE IF NOT EXISTS wyjazdy_sztuk_pozycje (
+        id                TEXT PRIMARY KEY,
+        wyjazd_id         TEXT NOT NULL REFERENCES wyjazdy_sztuk(id) ON DELETE CASCADE,
+        position          INTEGER NOT NULL DEFAULT 0,
+        product_type_id   TEXT NOT NULL,
+        recipe_id         TEXT NOT NULL,
+        kg_per_unit       NUMERIC(10,3) NOT NULL CHECK (kg_per_unit > 0),
+        qty               INTEGER NOT NULL CHECK (qty >= 0),
+        bez_partii        INTEGER NOT NULL DEFAULT 0 CHECK (bez_partii >= 0)
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_wyjazdy_sztuk_pozycje ON wyjazdy_sztuk_pozycje (wyjazd_id)",
+    """CREATE TABLE IF NOT EXISTS wyjazdy_sztuk_partie (
+        id         TEXT PRIMARY KEY,
+        pozycja_id TEXT NOT NULL REFERENCES wyjazdy_sztuk_pozycje(id) ON DELETE CASCADE,
+        goods_id   TEXT NOT NULL,
+        pallet_id  TEXT,
+        unit_id    TEXT,
+        qty        INTEGER NOT NULL CHECK (qty > 0)
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_wyjazdy_sztuk_partie ON wyjazdy_sztuk_partie (pozycja_id)",
+    """CREATE TABLE IF NOT EXISTS wyjazdy_sztuk_towary (
+        id        TEXT PRIMARY KEY,
+        wyjazd_id TEXT NOT NULL REFERENCES wyjazdy_sztuk(id) ON DELETE CASCADE,
+        position  INTEGER NOT NULL DEFAULT 0,
+        towar_id  TEXT NOT NULL REFERENCES towary(id),
+        ilosc     NUMERIC(12,3) NOT NULL CHECK (ilosc >= 0),
+        jest      BOOLEAN NOT NULL DEFAULT false
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_wyjazdy_sztuk_towary ON wyjazdy_sztuk_towary (wyjazd_id)",
+    # Zmiana ilości po wysłaniu: magazyn widzi zmiany biura (i dzwoni od nowa), biuro — zmiany magazynu.
+    """CREATE TABLE IF NOT EXISTS wyjazdy_sztuk_zmiany (
+        id        BIGSERIAL PRIMARY KEY,
+        wyjazd_id TEXT NOT NULL REFERENCES wyjazdy_sztuk(id) ON DELETE CASCADE,
+        skad      TEXT NOT NULL CHECK (skad IN ('biuro','magazyn')),
+        kto       TEXT NOT NULL DEFAULT '',
+        opis      TEXT NOT NULL,
+        kiedy     TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_wyjazdy_sztuk_zmiany ON wyjazdy_sztuk_zmiany (wyjazd_id)",
+    # „Powiadom magazyn”: auto podjechało. Zamówienia i kolejność są w `vehicle_loading_orders`.
+    """CREATE TABLE IF NOT EXISTS wezwania_zaladunku (
+        vehicle_id  TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+        id          TEXT NOT NULL,
+        uwagi       TEXT NOT NULL DEFAULT '',
+        wezwal      TEXT NOT NULL DEFAULT '',
+        wezwano_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        odebral     TEXT NOT NULL DEFAULT '',
+        odebrano_at TIMESTAMPTZ
+    )""",
     # Symbole, których Subiekt nie zna — z nich okno pyta „Założyć?”.
     "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS brak_towarow JSONB",
     # Starszy program przy Subiekcie zna tylko kilogramy.

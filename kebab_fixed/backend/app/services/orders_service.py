@@ -477,7 +477,7 @@ def zamknij_wyslane_zamowienia(numery: List[str]) -> List[str]:
     if not numery:
         return []
     orders = query_all(
-        "SELECT id, order_no FROM client_orders "
+        "SELECT id, order_no, rodzaj FROM client_orders "
         "WHERE order_no = ANY(%s) AND status NOT IN ('done', 'cancelled')",
         (numery,),
     )
@@ -496,8 +496,8 @@ def zamknij_wyslane_zamowienia(numery: List[str]) -> List[str]:
                for l in lines):
             from app.services.dispatch_completeness import dispatch_contents_cx
             with transaction() as conn:
-                _, checked = dispatch_contents_cx(conn, o["id"], shipped_only=True)
-                if not checked["complete"]:
+                # Wyjazd sztuk nie ma palet: powstał z tego, co pojechało, więc pokrycie z WM wystarcza.
+                if o["rodzaj"] != "sztuki" and not dispatch_contents_cx(conn, o["id"], shipped_only=True)[1]["complete"]:
                     continue
                 cx_execute(conn, "UPDATE client_orders SET status='done' WHERE id=%s", (o["id"],))
             zamkniete.append(o["order_no"])

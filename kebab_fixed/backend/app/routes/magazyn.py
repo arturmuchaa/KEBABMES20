@@ -233,6 +233,8 @@ def mroznia_wazenia():
 # Biuro wystawia WZ przez /api/dispatches/{id}/close, potem HDI i CMR.
 
 from app.services import wydanie_sztuk_service as wydanie_sztuk  # noqa: E402
+from app.services import wezwanie_zaladunku_service as wezwanie
+from app.services import wyjazd_sztuk_service as wyjazd_sztuk
 
 
 class NoweWydanieSztuk(BaseModel):
@@ -292,3 +294,92 @@ def wydanie_sztuk_przekaz(dispatch_id: str, request: Request):
 @router.delete("/wydanie-sztuk/{dispatch_id}")
 def wydanie_sztuk_porzuc(dispatch_id: str):
     return wydanie_sztuk.porzuc(dispatch_id)
+
+
+# ── Wyjazd sztuk i auto pod rampą (31.12.2026) ──────────────────────────────
+
+class WyborPartii(BaseModel):
+    pozycja_id: str
+    goods_id: str
+    pallet_id: Optional[str] = None
+    qty: int
+
+
+class BezPartii(BaseModel):
+    pozycja_id: str
+    qty: int
+
+
+class TowarWyjazdu(BaseModel):
+    id: str
+    jest: bool
+
+
+class ZmianaIlosci(BaseModel):
+    id: str
+    qty: float
+    powod: str
+
+
+class Zaladowane(BaseModel):
+    niepelny: bool = False
+
+
+class UwagaBraku(BaseModel):
+    uwaga: str = ""
+
+
+@router.get("/wyjazdy")
+def wyjazdy_hala():
+    """Wszystko, na co magazyn ma dzwonek: wyjazdy sztuk i auta, które podjechały."""
+    return {"sztuki": wyjazd_sztuk.na_hale(), "auta": wezwanie.oczekujace()}
+
+
+@router.post("/wyjazdy/auto/{vehicle_id}/odbierz")
+def wyjazdy_odbierz(vehicle_id: str, request: Request):
+    return wezwanie.odbierz(vehicle_id, _operator(request))
+
+
+@router.get("/wyjazdy/{wyjazd_id}")
+def wyjazd_hala(wyjazd_id: str):
+    return wyjazd_sztuk.szczegoly(wyjazd_id)
+
+
+@router.post("/wyjazdy/{wyjazd_id}/skan")
+def wyjazd_skan(wyjazd_id: str, body: SkanWydania):
+    return wyjazd_sztuk.skanuj(wyjazd_id, body.code)
+
+
+@router.post("/wyjazdy/{wyjazd_id}/partia")
+def wyjazd_partia(wyjazd_id: str, body: WyborPartii):
+    return wyjazd_sztuk.wybierz(wyjazd_id, body.pozycja_id, body.goods_id, body.pallet_id, body.qty)
+
+
+@router.post("/wyjazdy/{wyjazd_id}/bez-partii")
+def wyjazd_bez_partii(wyjazd_id: str, body: BezPartii):
+    return wyjazd_sztuk.bez_partii(wyjazd_id, body.pozycja_id, body.qty)
+
+
+@router.delete("/wyjazdy/{wyjazd_id}/partia/{wiersz_id}")
+def wyjazd_cofnij(wyjazd_id: str, wiersz_id: str):
+    return wyjazd_sztuk.cofnij(wyjazd_id, wiersz_id)
+
+
+@router.post("/wyjazdy/{wyjazd_id}/towar")
+def wyjazd_towar(wyjazd_id: str, body: TowarWyjazdu):
+    return wyjazd_sztuk.ustaw_towar(wyjazd_id, body.id, body.jest)
+
+
+@router.post("/wyjazdy/{wyjazd_id}/ilosc")
+def wyjazd_ilosc(wyjazd_id: str, body: ZmianaIlosci, request: Request):
+    return wyjazd_sztuk.zmien_ilosc(wyjazd_id, body.id, body.qty, body.powod, _operator(request))
+
+
+@router.post("/wyjazdy/{wyjazd_id}/brak")
+def wyjazd_brak(wyjazd_id: str, body: UwagaBraku, request: Request):
+    return wyjazd_sztuk.zglos_brak(wyjazd_id, body.uwaga, _operator(request))
+
+
+@router.post("/wyjazdy/{wyjazd_id}/zaladowane")
+def wyjazd_zaladowane(wyjazd_id: str, body: Zaladowane, request: Request):
+    return wyjazd_sztuk.zaladuj(wyjazd_id, body.niepelny, _operator(request))

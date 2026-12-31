@@ -42,6 +42,11 @@ TEMATY: dict[str, tuple[str, ...]] = {
         "meat_stock", "meat_pallets", "zamkniecie_dnia_wpisy", "zamkniecie_dnia",
     ),
     "zaloga": ("workers", "worker_hours", "worker_deductions", "payroll_settlements", "payroll_kg_adjustments"),
+    # Wołanie magazynu: wyjazd sztuk i auto pod rampą (31.12.2026).
+    "wyjazdy": (
+        "wyjazdy_sztuk", "wyjazdy_sztuk_pozycje", "wyjazdy_sztuk_partie", "wyjazdy_sztuk_towary", "wyjazdy_sztuk_zmiany",
+        "wezwania_zaladunku", "vehicle_loading_orders", "finished_goods", "towary_ruchy",
+    ),
     "opakowania": (
         "packaging", "ingredients", "ingredient_stock", "ingredient_receptions",
         "ingredient_reception_packaging", "document_signatures",

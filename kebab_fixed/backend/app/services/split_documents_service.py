@@ -206,6 +206,7 @@ def wystaw_wz_wewnetrzny(order_id: str) -> Dict[str, Any]:
         lines = build_goods_wz_lines(
             goods_with_counts,
             *naming_context(str(order.get("client_id") or ""), order.get("client_name") or ""))
+        lines += towary_service.linie_wm(order_id, shipment.scope_id())
         wid = _insert_wz(
             conn, source_type="order", source_id=order_id, seller=_seller_block(),
             buyer=_order_buyer(conn, order), valued=False, lines=lines, total=0.0,

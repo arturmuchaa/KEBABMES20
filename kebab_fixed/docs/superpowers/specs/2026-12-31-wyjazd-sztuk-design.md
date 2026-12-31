@@ -21,7 +21,8 @@ a fakturę wystawia parę dni później z kilku dostaw, licząc ręcznie. System
 3. Osobny moduł: drugi zestaw dokumentów obok istniejącego; rozjechałby się z pierwszym.
 
 ## Dane
-- `client_orders.rodzaj`: `zwykle` (domyślnie) | `sztuki`.
+- Zapowiedziany wyjazd żyje we własnych tabelach. Zamówienie (`client_orders.rodzaj` = `sztuki`) i kurs powstają dopiero
+  przy załadowaniu, w jednej transakcji — planowanie, palety i pokrycie zamówień nie widzą więc zapowiedzi.
 - `wyjazdy_sztuk`: order_id, pojazd, numer auta, kiedy wysłano na halę, kto i kiedy załadował, zgoda na cudze kartony.
 - `wyjazdy_sztuk_partie`: pozycja zamówienia, wiersz `finished_goods`, karton albo luz, sztuka QR (gdy skan), liczba.
 - `towary.wlasciciel`: pusty = nasz; inaczej grupa odbiorców albo klient. Taki towar nie ma cen.
@@ -39,6 +40,12 @@ a fakturę wystawia parę dni później z kilku dostaw, licząc ręcznie. System
 - Papiery drukuje biuro. Hala nie widzi cen ani faktur.
 - CMR dla polskiego klienta nie powstaje; zagraniczny idzie zwykłym oknem papierów.
 - Poprawka partii w biurze jest możliwa, dopóki nic z dostawy nie jest na fakturze; numery WM i HDI zostają.
+
+## Powiadom magazyn o aucie (właściciel 31.12.2026)
+- Podjeżdża TIR: biuro wybiera auto, zamówienia i ich kolejność załadunku (np. 1. ALFA, 2. BETA, 3. GAMMA) i klika „Powiadom magazyn”. Zamówienia trafiają na listę auta
+  (`vehicle_loading_orders`), a HMI dzwoni i mruga tak samo jak przy wyjeździe sztuk.
+- „Pokaż” otwiera załadunek tego auta. Mruganie kończy się, gdy magazyn otworzy załadunek („przyjęte”) albo kurs się zamknie;
+  biuro widzi, czy magazyn odebrał. Załadunek i papiery działają bez zmian.
 
 ## Do wyfakturowania
 - Pokazuje sztuki wydane minus sztuki na fakturach, które zajmują (`czeka`, `w_toku`, `wystawiona`, `do_sprawdzenia`).

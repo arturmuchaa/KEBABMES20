@@ -23,6 +23,8 @@ class Towar(BaseModel):
     aktywny: bool = True
     cena_zakupu: Liczba = None
     vat: Optional[int] = None
+    #: Klient albo grupa, której towar przechowujemy; '' = nasz, None = starszy program (bez zmian).
+    wlasciciel: Optional[str] = None
 
 
 class Przyjecie(BaseModel):

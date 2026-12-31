@@ -234,6 +234,9 @@ def permission_for_path(path: str, method: str = "GET") -> str:
     # Przyjęcie dostawy z rampy (25.12.2026): magazynier liczy i mierzy sam.
     if _matches(path, "/api/magazyn/przyjecia"):
         return "wydanie"
+    # Wyjazd sztuk i auto pod rampą (31.12.2026): magazyn ładuje, biuro zapowiada (`/api/wyjazdy-sztuk`).
+    if _matches(path, "/api/magazyn/wyjazdy"):
+        return "wydanie"
     if _matches(path, "/api/magazyn"):
         return "pakowanie|wydanie" if method == "GET" else "office"
     # Lista aut: skaner załadunku wybiera z niej pojazd. Kartoteka aut
