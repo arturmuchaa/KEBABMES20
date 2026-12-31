@@ -20,8 +20,8 @@ const cena = { v: 17 as number | null }
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset()); Object.values(app).forEach(f => f.mockReset()); cena.v = 17
   api.dostawy.mockResolvedValue([K([D(1), D(2), D(3)])]); api.wystawione.mockResolvedValue([]); api.stan.mockResolvedValue({ wlaczone: true, skonfigurowany: true, polaczony: true, podmiot: '', ostatnio: null })
-  api.dostawyPropozycja.mockImplementation(async (_: string[], f: any[]) => f.map(x => { const kg = x.ilosci.reduce((s: number, i: any) => s + i.ilosc * i.kg_per_unit, 0)
-    return { clientId: x.client_id, clientName: '', currency: 'PLN', wdt: false, powod: '', terminDni: 7, kg, blad: '', lines: [{ productTypeId: 'pt', recipeId: 'r', name: 'UDO WROCŁAW', invoiceName: 'Kebab z kurczaka', kg, price: cena.v }] } }))
+  api.dostawyPropozycja.mockImplementation(async (ids: string[], f: any[]) => f.map(x => { const kg = x.ilosci.reduce((s: number, i: any) => s + i.ilosc * i.kg_per_unit, 0)
+    return { clientId: x.client_id, clientName: '', currency: 'PLN', wdt: false, powod: '', terminDni: 7, kg, blad: '', wm: ids.map(o => `WM/${o.slice(1)}/01/27`), dataDostawy: `2027-01-0${ids[ids.length - 1].slice(1)}`, lines: [{ productTypeId: 'pt', recipeId: 'r', name: 'UDO WROCŁAW', invoiceName: 'Kebab z kurczaka', kg, price: cena.v }] } }))
   api.zlecDostawy.mockResolvedValue([{}])
 })
 afterEach(cleanup)
@@ -60,7 +60,7 @@ describe('Faktury: do wyfakturowania', () => {
     ekran()
     expect(await screen.findByText('03.01.2027')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('Dostawa 02.01, WM/2/01/27'))
-    expect(screen.getByText('WM/1/01/27, WM/3/01/27')).toBeTruthy()
+    expect(await screen.findByText('WM/1/01/27, WM/3/01/27')).toBeTruthy()
     const b = await wystaw(); await waitFor(() => expect(b.disabled).toBe(false)); fireEvent.click(b)
     await waitFor(() => expect(api.zlecDostawy.mock.calls[0][0]).toEqual(['o1', 'o3']))
     expect(api.zlecDostawy.mock.calls[0][1][0].ilosci[0].ilosc).toBe(10)

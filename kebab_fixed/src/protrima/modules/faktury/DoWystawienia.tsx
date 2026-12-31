@@ -9,9 +9,10 @@ import { SzkieletWierszy } from '../../ui/Szkielet'
 import { cenaZPola } from '../kontrahenci/Cennik'
 import { Marza } from '../inne-towary/marza'
 import { dataZa, komunikat, kwota, wartosc } from '../wysylki/FakturaSubiekt'
-import { cenaKlucz, dniTerminu, doWyslania, ilosc, ilosciFirmy, inneCeny, ostatniaWm, podzialZDostaw, poleCeny, rozneMiesiace, waluta, wiersze, zostaje, type Podzial, type Ustalenia } from './model'
+import { cenaKlucz, dniTerminu, doWyslania, ilosc, ilosciFirmy, inneCeny, podzialZDostaw, poleCeny, rozneMiesiace, waluta, wiersze, zostaje, type Podzial, type Ustalenia } from './model'
 
 const dzien = (iso: string) => iso.slice(5, 10).split('-').reverse().join('.')
+const pelna = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00`).toLocaleDateString('pl-PL')
 const suma = (k: KlientDoFaktury) => k.dostawy.reduce((s, d) => s + d.pozycje.reduce((a, p) => a + (p.jm ? 0 : p.zostalo), 0), 0)
 
 export function DoWystawienia({ klienci, blad, stan, odswiez, onWystawione }: { klienci: KlientDoFaktury[] | null; blad: string | null; stan: StanSubiekta | null; odswiez: () => Promise<void>; onWystawione: () => void }) {
@@ -108,7 +109,7 @@ function Klient({ k, stan, odswiez, onWystawione }: { k: KlientDoFaktury; stan: 
                 onChange={e => { const v = e.target.value; setWpisy({ ...podzial, [x.klucz]: { ...podzial[x.klucz], [f.id]: v } }) }} /><span>{x.jm || 'szt.'}</span></span></td> })}
               <td className="num">{reszta[i] === null ? '' : reszta[i]! < 0 ? <span className="tag crit">za dużo o {num(-reszta[i]!)}</span> : num(reszta[i]!)}</td></tr>)}</tbody></table></div>
           {faktury.map(x => <Firma key={x.f.id} nazwa={x.f.nazwa} nip={x.f.nip} p={prop?.lista.find(p => p.clientId === x.f.id)} u={ust[x.f.id]} ustaw={z => ustaw(x.f.id, z)} />)}
-          <p className="muted">{faktury.length > 1 ? 'Data wystawienia: dzisiaj. Data zakończenia dostawy: ostatnia WM każdej faktury. W uwagach będą numery jej WM.' : <>Data wystawienia: dzisiaj. Data zakończenia dostawy: <b>{ostatniaWm(wybrane).split('-').reverse().join('.')}</b> (ostatnia WM). W uwagach faktury będą numery WM: <b>{wybrane.map(d => d.wm).join(', ')}</b>.</>} Towar klienta (np. jego bułki) nie wchodzi na fakturę.</p>
+          <p className="muted">Towar klienta (np. jego bułki) nie wchodzi na fakturę.</p>
         </>}
       </div></div>
     </div>
@@ -124,7 +125,9 @@ function Firma({ nazwa, nip, p, u, ustaw }: { nazwa: string; nip: string; p: Pro
     <section className="box fv-firma" aria-label={`Faktura ${nazwa}`}>
       <div className="row-wrap"><h3>{nazwa}</h3>{nip && <span className="muted">NIP {nip}</span>}
         <div className="seg" role="group" aria-label={`Waluta: ${nazwa}`}>{(['PLN', 'EUR'] as const).map(x => <button key={x} type="button" aria-pressed={wal === x} onClick={() => { if (x !== wal) ustaw({ waluta: x, ceny: {} }) }}>{x}</button>)}</div>
-        <span className={p.wdt ? 'tag info' : 'tag outline'}>{p.wdt ? 'WDT, VAT 0 %' : 'z VAT'}</span>{p.powod && <span className="tag warn">{p.powod}</span>}</div>
+        <span className={p.wdt ? 'tag info' : 'tag outline'}>{p.wdt ? 'WDT, VAT 0 %' : 'z VAT'}</span>{p.powod && <span className="tag warn">{p.powod}</span>}
+        <dl className="fv-daty"><dt>Data wystawienia</dt><dd>{dataZa(0)}</dd><dt>Data zakończenia dostawy</dt><dd>{p.dataDostawy ? pelna(p.dataDostawy) : 'brak'}</dd></dl></div>
+      <p className="muted">W uwagach faktury: <b>{p.wm.join(', ')}</b></p>
       <table className="tbl fs-tbl" aria-label={`Pozycje faktury ${nazwa}`}><thead><tr><th>Pozycja na fakturze</th><th className="num">Ilość</th><th className="num">Cena netto</th><th className="num">Wartość netto</th></tr></thead>
         <tbody>{p.lines.map((l, i) => { const c = ceny[i]; return <tr key={cenaKlucz(l)} className="row">
           <td><b>{l.invoiceName || l.name}</b>{l.invoiceName && <div className="fs-nazwa">{l.name}</div>}{l.zakup && typeof c === 'number' && <div className="fs-marza"><Marza cena={c} zakup={l.zakup[wal]} waluta={wal} /></div>}</td>

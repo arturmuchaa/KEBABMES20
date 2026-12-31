@@ -3515,7 +3515,7 @@ export interface DostawaDoFaktury { wyjazd_id: string; order_id: string | null; 
 export interface KlientDoFaktury { id: string; nazwa: string; firmy: Array<{ id: string; nazwa: string; nip: string }>; dostawy: DostawaDoFaktury[] }
 export interface FirmaFaktury { client_id: string; currency: WalutaCennika; gotowka: boolean; termin_dni: number | null
   ilosci: Array<{ product_type_id: string; recipe_id: string; kg_per_unit: number; ilosc: number }>; lines: Array<{ product_type_id: string; recipe_id: string; price: number; zapisz: boolean }> }
-export interface PropozycjaFirmy extends PropozycjaFaktury { clientId: string; blad: string }
+export interface PropozycjaFirmy extends PropozycjaFaktury { clientId: string; blad: string; /** Z których WM są sztuki tej faktury. */ wm: string[]; /** Data zakończenia dostawy: ostatnia WM. */ dataDostawy: string | null }
 /** `reczna` = numer wpisany w Rozrachunkach, bez zlecenia do Subiekta. */
 export interface WystawionaFaktura extends FakturaSubiekt { data: string; wm: string[]; zrodlo: 'zbiorcza' | 'kurs' | 'reczna'; termin: string | null }
 const mapPropozycja = (r: any): PropozycjaFaktury => ({
@@ -3545,7 +3545,7 @@ export const fakturySubiektApi = {
   pdfUrl: (id: string) => `${BASE}/faktury-subiekt/${encodeURIComponent(id)}/pdf`,
   /** Dział Faktury: dostawy sztuk czekające na fakturę i faktura z kilku dostaw. */
   dostawy: () => get<KlientDoFaktury[]>('/faktury-subiekt/dostawy'),
-  dostawyPropozycja: (dostawy: string[], faktury: FirmaFaktury[]) => post<any[]>('/faktury-subiekt/dostawy/propozycja', { dostawy, faktury }).then(r => r.map((x): PropozycjaFirmy => ({ ...mapPropozycja(x), clientId: x.client_id, blad: x.blad ?? '' }))),
+  dostawyPropozycja: (dostawy: string[], faktury: FirmaFaktury[]) => post<any[]>('/faktury-subiekt/dostawy/propozycja', { dostawy, faktury }).then(r => r.map((x): PropozycjaFirmy => ({ ...mapPropozycja(x), clientId: x.client_id, blad: x.blad ?? '', wm: x.wm ?? [], dataDostawy: x.data_dostawy ?? null }))),
   zlecDostawy: (dostawy: string[], faktury: FirmaFaktury[]) => post<any[]>('/faktury-subiekt/dostawy', { dostawy, faktury }).then(r => r.map(mapFakturaSubiekt)),
   wystawione: () => get<any[]>('/faktury-subiekt/wystawione').then(r => (Array.isArray(r) ? r : []).map((x): WystawionaFaktura => ({ ...mapFakturaSubiekt(x), data: x.data, wm: x.wm ?? [], zrodlo: x.zrodlo, termin: x.due_date ?? null }))),
   ponow: (id: string) => post<any>(`/faktury-subiekt/${encodeURIComponent(id)}/ponow`, {}).then(mapFakturaSubiekt),

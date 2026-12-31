@@ -65,6 +65,8 @@ def test_trzy_dostawy_na_dwie_firmy_z_numerami_wm_w_uwagach(dostawy):
 def test_data_zakonczenia_dostawy_to_ostatnia_wm_z_tej_faktury(dostawy):
     for wm, dzien in zip(dostawy["wm"], ("2027-01-04", "2027-01-05", "2027-01-07")):
         execute("UPDATE wz_documents SET issued_date=%s, release_date=%s WHERE number=%s", (dzien, dzien, wm))
+    podpowiedz = z.propozycje(dostawy["ids"], [_f("ca", 8), _f("cp", 2)])
+    assert [(p["data_dostawy"], p["wm"]) for p in podpowiedz] == [("2027-01-05", dostawy["wm"][:2]), ("2027-01-07", dostawy["wm"][2:])]
     z.zlec(dostawy["ids"], [_f("ca", 8), _f("cp", 2)], "biuro")          # druga firma bierze resztę: tylko ostatnia dostawa
     assert [svc.pobierz("TEST", True, True, True, True)["data_dostawy"] for _ in range(2)] == ["2027-01-05", "2027-01-07"]
     assert z.wystawione()[0]["status"] == "w_toku"

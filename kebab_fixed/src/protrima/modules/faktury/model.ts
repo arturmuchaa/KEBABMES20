@@ -66,7 +66,5 @@ export function doWyslania(firma: string, ilosci: FirmaFaktury['ilosci'], p: Pro
   return { client_id: firma, currency: waluta(u, p), gotowka: !!u?.gotowka, termin_dni: u?.gotowka ? 0 : dni, ilosci,
     lines: p.lines.map((l, i) => ({ product_type_id: l.productTypeId, recipe_id: l.recipeId, price: ceny[i], zapisz })) }
 }
-/** Data zakończenia dostawy na fakturze: ostatnia WM. */
-export const ostatniaWm = (dostawy: DostawaDoFaktury[]) => dostawy.map(d => d.wm_data ?? '').sort().pop() ?? ''
 /** Dostawy z więcej niż jednego miesiąca: biuro ma to zauważyć przed wystawieniem. */
 export const rozneMiesiace = (dostawy: DostawaDoFaktury[]) => new Set(dostawy.map(d => (d.wm_data ?? d.data).slice(0, 7))).size > 1

@@ -139,15 +139,46 @@ def _wycena(firma: Dict[str, Any], ilosci: Dict[Klucz, Decimal], opisy: Dict[Klu
     return svc._wycena(firma, kg, {k[:2]: o["nazwa"] for k, o in opisy.items()}, inne)
 
 
+def _wolne(dostawy: List[Dict[str, Any]]) -> Dict[tuple, Decimal]:
+    return {(d["order_id"], k): Decimal(str(p["zostalo"])) for d in dostawy for k, p in d["poz"].items()}
+
+
+def _przydziel(client_id: str, ilosci: Dict[Klucz, Decimal], dostawy: List[Dict[str, Any]], wolne: Dict[tuple, Decimal],
+               opisy: Dict[Klucz, Dict[str, Any]]) -> List[tuple]:
+    """Z których dostaw są sztuki tej faktury: najpierw z wysłanych na tę firmę, potem od najstarszej. Zmniejsza `wolne`."""
+    przydzial = []
+    for k, ile in ilosci.items():
+        brak = ile
+        for d in sorted(dostawy, key=lambda d: d["client_id"] != client_id):
+            biore = min(brak, wolne.get((d["order_id"], k), Decimal(0)))
+            if biore > 0:
+                wolne[(d["order_id"], k)] -= biore
+                brak -= biore
+                przydzial.append((d["order_id"], d["loading_id"], k, biore))
+        if brak > 0:
+            waga = f" {k[2]:g} kg" if k[2] else ""
+            raise HTTPException(409, f"{opisy[k]['nazwa']}{waga}: w zaznaczonych dostawach zostało {float(ile - brak):g}, a na fakturze jest {float(ile):g}")
+    return przydzial
+
+
+def _z_dostaw(przydzial: List[tuple], dostawy: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Właściciel 31.12.2026: data zakończenia dostawy to data ostatniej WM z tej faktury."""
+    uzyte = {p[0] for p in przydzial}
+    z = [d for d in dostawy if d["order_id"] in uzyte]
+    return {"wm": [d["wm"] for d in z], "data_dostawy": max((d["wm_data"] for d in z if d["wm_data"]), default=None)}
+
+
 def propozycje(order_ids: List[str], faktury: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Ceny i zasady VAT dla każdej firmy. Kłopot jednej firmy (np. niesprawdzony VAT UE) nie zasłania pozostałych."""
     dostawy = _wybrane(order_ids)
-    opisy = {k: p for d in dostawy for k, p in d["poz"].items()}
+    opisy, wolne = {k: p for d in dostawy for k, p in d["poz"].items()}, _wolne(dostawy)
     out = []
     for f in faktury:
         firma = _firma(f["client_id"], dostawy[0]["pula"])
         try:
-            out.append({**_wycena(firma, _ilosci(f, opisy), opisy), "blad": ""})
+            ilosci = _ilosci(f, opisy)
+            z = _z_dostaw(_przydziel(f["client_id"], ilosci, dostawy, wolne, opisy), dostawy)
+            out.append({**_wycena(firma, ilosci, opisy), **z, "blad": ""})
         except HTTPException as e:
             out.append({"client_id": f["client_id"], "client_name": firma["client_name"], "lines": [], "blad": str(e.detail)})
     return out
@@ -194,31 +225,18 @@ def zlec(order_ids: List[str], faktury: List[Dict[str, Any]], operator: str) -> 
         _blokada(conn, order_ids)
         dostawy = _wybrane(order_ids)
         opisy = {k: p for d in dostawy for k, p in d["poz"].items()}
-        wolne = {(d["order_id"], k): Decimal(str(p["zostalo"])) for d in dostawy for k, p in d["poz"].items()}
+        wolne = _wolne(dostawy)
         for f in faktury:
             firma, ilosci = _firma(f["client_id"], dostawy[0]["pula"]), _ilosci(f, opisy)
             if not ilosci:
                 raise HTTPException(400, f"{firma['client_name']}: wpisz, ile idzie na fakturę")
-            przydzial = []
-            for k, ile in ilosci.items():
-                brak = ile
-                for d in sorted(dostawy, key=lambda d: d["client_id"] != f["client_id"]):
-                    biore = min(brak, wolne.get((d["order_id"], k), Decimal(0)))
-                    if biore > 0:
-                        wolne[(d["order_id"], k)] -= biore
-                        brak -= biore
-                        przydzial.append((d["order_id"], d["loading_id"], k, biore))
-                if brak > 0:
-                    waga = f" {k[2]:g} kg" if k[2] else ""
-                    raise HTTPException(409, f"{opisy[k]['nazwa']}{waga}: w zaznaczonych dostawach zostało {float(ile - brak):g}, a na fakturze jest {float(ile):g}")
+            przydzial = _przydziel(f["client_id"], ilosci, dostawy, wolne, opisy)
             w = _wycena(firma, ilosci, opisy)
             pozycje, netto = svc.z_cenami(w["lines"], f["lines"])
-            uzyte = {p[0] for p in przydzial}
+            z = _z_dostaw(przydzial, dostawy)
             nowe.append((_zapisz(conn, {**w, "currency": f["currency"], "lines": pozycje, "net_value": netto, "gotowka": f.get("gotowka", False),
                                         "termin_dni": 0 if f.get("gotowka") else w["termin_dni"] if f.get("termin_dni") is None else f["termin_dni"],
-                                        "uwagi": _uwagi(firma["country"], [d["wm"] for d in dostawy if d["order_id"] in uzyte]),
-                                        # Właściciel 31.12.2026: data zakończenia dostawy to data ostatniej WM z tej faktury.
-                                        "data_dostawy": max((d["wm_data"] for d in dostawy if d["order_id"] in uzyte and d["wm_data"]), default=None)}, przydzial, operator),
+                                        "uwagi": _uwagi(firma["country"], z["wm"]), "data_dostawy": z["data_dostawy"]}, przydzial, operator),
                          f, pozycje))
     for fid, f, pozycje in nowe:
         svc.zapamietaj_ceny(f["client_id"], f["currency"], pozycje, f["lines"], operator)
