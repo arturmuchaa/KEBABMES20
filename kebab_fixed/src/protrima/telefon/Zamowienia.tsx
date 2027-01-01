@@ -44,7 +44,7 @@ function Wiersz({ o, m }: { o: Order; m: Metrics }) {
   const e = etapZamowienia(o, m), otwarte = !isClosed(o), brak = otwarte && o.status !== 'draft' && m.missingKg > 0
   return <a className="t-zam" href={`#/zamowienie/${encodeURIComponent(o.id)}`}>
     <Kartka d={o.delivery} zle={m.bucket === 'overdue'} />
-    <span className="t-zam-t"><span className="t-l"><b className="t-nazwa">{o.client.name}</b><b className="nw">{kg(m.orderedKg)}</b></span>
+    <span className="t-zam-t"><span className="t-l"><b className="t-nazwa">{o.client.name}{o.doPrzodu && <small className="t-przod">do przodu</small>}</b><b className="nw">{kg(m.orderedKg)}</b></span>
       <small>{o.no}{e.tekst !== 'Potwierdzone' && `, ${e.tekst.toLowerCase()}`}{e.szczegol ? `, ${e.szczegol}` : ''}</small>
       {otwarte && <span className="t-zam-p"><span className="t-pasek" aria-hidden="true"><i className={poziomPokrycia(m.coverPct)} style={{ width: `${Math.min(100, m.coverPct)}%` }} /></span><b>{pctPokrycia(m.coverPct)}%</b></span>}
       {brak ? <em>brakuje {num(m.missingQty)} szt., {kg(m.missingKg)}</em> : otwarte && o.status !== 'draft' && <small className="dobrze">wyrób kompletny</small>}</span>

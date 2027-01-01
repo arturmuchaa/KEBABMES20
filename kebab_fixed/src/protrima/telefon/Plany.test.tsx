@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import React from 'react'
 
-const pl = vi.hoisted(() => ({ widok: vi.fn(), wskazniki: vi.fn(), szkic: vi.fn(), szkiceMasowania: vi.fn(), usunSzkic: vi.fn() }))
+const pl = vi.hoisted(() => ({ widok: vi.fn(), wskazniki: vi.fn(), szkic: vi.fn(), szkiceMasowania: vi.fn(), usunSzkic: vi.fn(), doPrzodu: vi.fn(), dodajDoPrzodu: vi.fn() }))
 const mix = vi.hoisted(() => ({ dayPlan: vi.fn(), saveDayPlan: vi.fn(), demand: vi.fn(), stale: vi.fn() }))
 const prod = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), updateStatus: vi.fn() }))
 const units = vi.hoisted(() => ({ generateFromPlanLine: vi.fn() }))
@@ -66,6 +66,33 @@ describe('Planowanie z telefonu', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Wyślij na produkcję' })); expect(prod.updateStatus).not.toHaveBeenCalled()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Wyślij' }))
     await waitFor(() => expect(prod.updateStatus).toHaveBeenCalledWith('pp', 'active')); await waitFor(() => expect(units.generateFromPlanLine).toHaveBeenCalledWith('l1'))
+  })
+  it('plan dnia pokazuje, co jest robione, także zamówienia bez terminu', async () => {
+    const P = { dzienMasowania: D, dzienProdukcji: '2099-01-06', orderId: 'o1', orderNo: 'A/1', klient: 'KLIENT TEST', recipeId: 'k', recipeName: 'KIRMIZI', grupa: 2, wyjazd: '2099-01-08', kgMiesa: 800, kgWyrobu: 1000, ponadCel: false }
+    pl.widok.mockResolvedValue({ dzis: D, od: D, dni: [DZIEN], przydzialy: [P, { ...P, orderId: 'o2', orderNo: 'B/1', klient: 'DRUGI TEST', wyjazd: '' }], ostrzezenia: [], ustawienia: { celKg: 8000, maxKg: 9000 }, masowanieDnia: [] })
+    location.hash = `#/dzien/${D}`; render(<Telefon />)
+    const r = await screen.findByRole('region', { name: 'Zamówienia w planie' })
+    expect(tekst(r)).toContain('KLIENT TESTKIRMIZI, wyjazd 08.01'); expect(tekst(r)).toContain('DRUGI TESTKIRMIZI, bez terminu'); expect(tekst(r)).toContain('masowanie 05.01, produkcja 06.01')
+  })
+  describe('Produkcja do przodu', () => {
+    const p = { clientId: 'c1', recipeId: 'k', recipeName: 'KIRMIZI', productTypeId: 'u', productTypeName: 'KEBAB UDO', packagingId: 'm', packagingName: 'METAL', kgPerUnit: 25, propozycja: 30, gotowe: 5, doPrzodu: 0, otwarte: 12, okresy: [30, 35, 40], coIleDni: 14, ostatnio: '2098-12-14' }
+    beforeEach(() => pl.doPrzodu.mockResolvedValue({ dzis: D, dni: 14, wolne: [{ data: D, kg: 600 }], klienci: [{ id: 'c1', klient: 'KLIENT TEST', trafnosc: 97, pozycje: [p] }] }))
+    it('klient zwinięty, nic nie zaznaczone samo; poprawiona ilość idzie do planu', async () => {
+      pl.dodajDoPrzodu.mockResolvedValue({ ok: true, zamowienia: ['A/1'] })
+      location.hash = '#/plan'; render(<Telefon />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Produkcja do przodu' }))
+      const okno = await screen.findByRole('dialog'); const rozwin = await within(okno).findByRole('button', { name: 'Pozycje: KLIENT TEST' })
+      expect((within(okno).getByRole('button', { name: 'Dodaj do planu' }) as HTMLButtonElement).disabled).toBe(true)
+      expect(within(okno).queryByLabelText(/KEBAB UDO KIRMIZI/)).toBeNull()
+      fireEvent.click(rozwin); fireEvent.click(within(okno).getByLabelText('KLIENT TEST KEBAB UDO KIRMIZI 25 kg'))
+      fireEvent.change(within(okno).getByLabelText(/Ile zrobić/), { target: { value: '20' } }); expect(tekst(okno)).toContain('Wybrano 500 kg')
+      fireEvent.click(within(okno).getByRole('button', { name: 'Dodaj do planu' }))
+      await waitFor(() => expect(pl.dodajDoPrzodu).toHaveBeenCalledWith([{ clientId: 'c1', recipeId: 'k', productTypeId: 'u', packagingId: 'm', kgPerUnit: 25, qty: 20 }]))
+    })
+    it('konto „tylko podgląd” nie ma przycisku', async () => {
+      auth.user = { kind: 'office', role: 'podglad' }; location.hash = '#/plan'; render(<Telefon />)
+      await screen.findByRole('region', { name: 'Najbliższe dni' }); expect(screen.queryByRole('button', { name: 'Produkcja do przodu' })).toBeNull()
+    })
   })
   it('niezapisany plan: wyjście pyta, a po odmowie zostaje na ekranie', async () => {
     location.hash = `#/masowanie/${D}`; render(<Telefon />); fireEvent.click(await screen.findByRole('button', { name: 'Przenieś do planu' }))

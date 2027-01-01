@@ -6,6 +6,7 @@ import { useNaZywo } from '@/hooks/useNaZywo'
 import { planowanieApi, type PlanDzien, type PlanWidok, type PlanWyjazd } from '@/lib/api'
 import { Dialog, useApp } from '../shell/context'
 import { inneMieso } from '../modules/plan-masowania/model'
+import { DoPrzodu } from '../modules/planowanie/DoPrzodu'
 import { WyjazdAkcje } from '../modules/planowanie/WyjazdAkcje'
 import { akcjeWyjazdu, ddmm, dodajDni, isoDnia, jestCoRobic, kg, paskiMasowania, WAGA, zIso } from '../modules/planowanie/model'
 import { ile } from '../data/tekst'
@@ -30,7 +31,7 @@ const razem = (a: number, b: number) => (a + b > 0 ? kg(a + b) : '—')
 export function Plan() {
   const dzis = isoDnia(new Date())
   const widok = useApi(() => planowanieApi.widok(dzis, 7)), wsk = useApi(() => planowanieApi.wskazniki())
-  const [wszystkie, setWszystkie] = useState(false)
+  const [wszystkie, setWszystkie] = useState(false), [przod, setPrzod] = useState(false), { user } = useAuth()
   useNaZywo(['plan', 'zamowienia', 'wyrob'], () => { void widok.refetch(); void wsk.refetch() }, { aktywny: true, minOdstepMs: 3000 })
   const w = widok.data, zag = wsk.data?.zagrozenia ?? []
   if (!w) return <p className={widok.error ? 'pusto zle' : 'pusto'}>{widok.error ? `Nie udało się policzyć planu. ${widok.error}` : 'Liczę plan…'}</p>
@@ -43,7 +44,9 @@ export function Plan() {
           <span><b>{pelnyDzien(d.data)}</b><small>{[kiedy(d.data), d.wyjazdy.length ? ile(d.wyjazdy.length, 'wyjazd', 'wyjazdy', 'wyjazdów') : ''].filter(Boolean).join(', ') || 'bez wyjazdów'}</small></span>
           <span className="r">{d.pracuje.masownia ? <><b>{razem(d.masowanieZaplanowaneKg, d.masowanieDoZaplanowaniaKg)}</b>{czeka && <em>{d.masowanieSzkicKg > 0 ? 'szkic' : 'do ułożenia'}</em>}</> : <small>wolne</small>}</span>
           <span className="r">{d.pracuje.produkcja ? <><b>{razem(d.produkcjaZaplanowanaKg, d.produkcjaDoZaplanowaniaKg)}</b>{d.produkcjaDoZaplanowaniaKg > 0 && <em>do ułożenia</em>}</> : <small>wolne</small>}</span></a>
-      })}</section>
+      })}
+      {user?.role !== 'podglad' && <div className="t-akcje"><button type="button" className="btn" onClick={() => setPrzod(true)}>Produkcja do przodu</button></div>}</section>
+    {przod && <DoPrzodu telefon onClose={() => setPrzod(false)} onZmiana={() => { void widok.refetch(); void wsk.refetch() }} />}
     <section className="t-p" aria-label="Zagrożenia"><h2>Zagrożenia{zag.length > 0 && <small>{zag.length}</small>}</h2>
       {!zag.length ? <p className="t-czeka">{wsk.data ? 'Brak. Plan idzie zgodnie z zamówieniami.' : wsk.error ? 'Nie udało się pobrać.' : 'Liczę…'}</p>
         : <ul className="t-zag">{(wszystkie ? zag : zag.slice(0, 5)).map((z, i) => <li key={i}><b style={{ color: WAGA[z.waga]?.kolor }}>{WAGA[z.waga]?.etykieta}</b><span>{z.tekst}</span></li>)}</ul>}
@@ -75,6 +78,7 @@ export function DzienPlanu({ dzien }: { dzien: string }) {
           {d.produkcjaDoZaplanowaniaKg > 0 && <div><dt>Do ułożenia</dt><dd><em>{kg(d.produkcjaDoZaplanowaniaKg)}</em></dd></div>}
           {d.limitProdukcjiKg != null && <div><dt>Możliwości tego dnia</dt><dd>{kg(d.limitProdukcjiKg)}</dd></div>}</dl>}
         <a className="t-w" href={adres('produkcja', dzien)}><span><b>Plan produkcji</b><small>pozycje, palety, wysłanie na halę</small></span><ChevronRight size={20} aria-hidden="true" /></a></section>
+      <Przydzialy w={w} dzien={dzien} />
       {!!d.mieso?.rodzaje.length && <section className="t-p" aria-label="Mięso"><h2>Mięso</h2><dl className="t-dane">{d.mieso.rodzaje.map(r => <div key={r.rodzaj}><dt>{r.nazwa}, potrzeba {kg(r.potrzeba)}</dt>
         <dd>{r.brak > 0 ? d.mieso!.twarde ? <span className="zle">brakuje {kg(r.brak)}</span> : <em>z dostaw {kg(r.brak)}</em> : <span className="dobrze">wystarczy</span>}</dd></div>)}</dl></section>}
       <section className="t-p" aria-label="Wyjazdy"><h2>Wyjazdy</h2>{!d.wyjazdy.length ? <p className="t-czeka">Tego dnia nic nie wyjeżdża</p>
@@ -87,6 +91,15 @@ export function DzienPlanu({ dzien }: { dzien: string }) {
       <p className="muted">Hala nic nie zobaczy, dopóki nie zapiszesz planu masowania i nie wyślesz planu produkcji.</p>
       {d.masowanieSzkicKg > 0 && <p className="note warn">Na ten dzień jest już szkic ({kg(d.masowanieSzkicKg)}). Zostanie zastąpiony.</p>}</Dialog>}
   </>
+}
+
+/** Które zamówienia robimy tego dnia, także te bez terminu i „do przodu”. */
+function Przydzialy({ w, dzien }: { w: PlanWidok; dzien: string }) {
+  const p = w.przydzialy.filter(x => x.dzienMasowania === dzien || x.dzienProdukcji === dzien)
+  if (!p.length) return null
+  return <section className="t-p" aria-label="Zamówienia w planie"><h2>Zamówienia w planie<small>{p.length}</small></h2>
+    {p.map((x, i) => <a key={i} className="t-w" href={`#/zamowienie/${encodeURIComponent(x.orderId)}`}><span><b>{x.klient || x.orderNo}</b><small>{x.recipeName}, {x.wyjazd ? `wyjazd ${ddmm(x.wyjazd)}` : 'bez terminu'}</small>
+      <small>masowanie {ddmm(x.dzienMasowania)}, produkcja {ddmm(x.dzienProdukcji)}</small></span><span className="r"><b>{kg(x.kgWyrobu)}</b></span></a>)}</section>
 }
 
 function Masownia({ d, w, mozna, onUloz }: { d: PlanDzien; w: PlanWidok; mozna: boolean; onUloz: () => void }) {

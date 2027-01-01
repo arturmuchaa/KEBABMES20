@@ -7,3 +7,10 @@
 .dp-tab .num { text-align: right; white-space: nowrap; } .dp-tab .field { width: 72px; text-align: right; }
 .dp-tab label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .dp-tab td:first-child label { padding-left: 20px; }
 .dp-tab .dp-klient th { padding-top: 14px; font-weight: 600; } .dp-tab .dp-klient td { padding-top: 14px; font-weight: 600; } .dp-klient .pl-akcja { margin-left: 14px; }
+/* Telefon: klienci zwinięci, pozycja w jednym bloku z ilością po prawej (nie ładuje modules.css, stąd kolor alarmu). */
+.dp-stopka { display: grid; gap: 10px; } .dp-stopka > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .dp-stopka .pl-alarm { color: var(--crit-ink); font-weight: 600; }
+.dp-k { border-top: 1px solid var(--line); } .dp-k small { display: block; font-size: 13px; line-height: 1.4; color: var(--ink-3); } .dp-k .pl-akcja.dobrze { color: var(--ok-ink); } .dp-k .pl-akcja.uwaga { color: var(--warn-ink); }
+.dp-kh { display: flex; align-items: center; gap: 12px; } .dp-kh > button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 0; text-align: left; } .dp-kh > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dp-kh svg { flex: none; transition: transform .15s; } .dp-kh [aria-expanded="true"] svg { transform: rotate(180deg); }
+.dp-p { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); } .dp-p > label { flex: 1; min-width: 0; display: flex; gap: 12px; } .dp-p > label > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dp-ile { flex: none; width: 84px; text-align: right; font-variant-numeric: tabular-nums; } .dp-ile .field { text-align: right; }

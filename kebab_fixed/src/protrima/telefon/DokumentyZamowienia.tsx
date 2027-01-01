@@ -17,7 +17,7 @@ export function DokumentyZamowienia({ o }: { o: Order }) {
   // Otwarte bez papierów: od tego jest „Przygotuj do wyjazdu” wyżej.
   if (!isClosed(o) && !papiery.length) return null
   return <section className="t-p" aria-label="Dokumenty"><h2>Dokumenty{papiery.length > 0 && <small>{papiery.length}</small>}</h2>
-    {papiery.length ? <Paczka papiery={papiery} nazwa={res.data?.client_name || o.client.name} onOtworz={setOtwarty} onZmiana={res.refetch} />
+    {papiery.length ? <Paczka papiery={papiery} zrodlo={res.data ?? undefined} nazwa={res.data?.client_name || o.client.name} onOtworz={setOtwarty} onZmiana={res.refetch} />
       : <p className="t-czeka">{res.data ? 'Do tego zamówienia nie wystawiono dokumentów w PROTRIMIE' : res.error ? 'Nie udało się pobrać dokumentów' : 'Wczytuję dokumenty…'}</p>}
     {res.data?.kurs && <p><a className="btn" href={adresWyjazdu(res.data.kurs.id)}>Papiery kursu, zmiana podziału</a></p>}
     {otwarty && <PodgladPdf tytul={otwarty.numer.startsWith('W') ? otwarty.numer : `${otwarty.etykieta} ${otwarty.numer}`} url={otwarty.url} plik={otwarty.plik} onClose={() => setOtwarty(null)} />}</section>

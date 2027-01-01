@@ -210,3 +210,6 @@ input, select, textarea, .t-form .field, .t-log input, .t-okres-d .field, .t-lic
 .t-po-zmianie { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 12px var(--bok); } .t-po-zmianie:empty { display: none; }
 .zpd-po { display: flex; flex-direction: column; gap: 10px; }
 .pyt { display: grid; gap: 10px; margin: 12px 0; padding: 12px; border: 1px solid var(--line-field); border-radius: var(--r-sm); } .pyt.uwaga { border-color: var(--warn); } .pyt > .muted { font-size: 13.5px; } .pyt-w { display: grid; gap: 6px; } .pyt-w > span { font-weight: 600; } .pyt .fld { display: grid; gap: 5px; } .pyt .field { width: 100%; min-height: 48px; }
+/* Saldo na WZ pod wierszem WZ, zamówienie „do przodu” na liście */
+.t-saldo-wz { display: flex; align-items: center; gap: 12px; padding: 0 var(--bok) 12px 52px; } .t-saldo-wz > span { flex: none; font-size: 13.5px; color: var(--ink-2); } .t-saldo-wz .field { flex: 1; min-width: 0 !important; height: 44px; }
+.t-przod { margin-left: 8px; padding: 1px 6px; border: 1px solid var(--line-field); border-radius: var(--r-sm); font-weight: 400; white-space: nowrap; }
