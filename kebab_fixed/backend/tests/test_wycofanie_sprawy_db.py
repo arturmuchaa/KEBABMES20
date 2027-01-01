@@ -1,10 +1,14 @@
 """Wycofanie z rynku — założenie sprawy z migawką śledzenia (dane fikcyjne)."""
 import json
+from datetime import date
 
 import pytest
 
 from app.db import execute
 from app.services.wycofanie import sprawy
+
+# Numer sprawy bierze rok z dnia założenia.
+ROK = f"{date.today():%y}"
 
 
 @pytest.fixture
@@ -27,7 +31,7 @@ def test_numeracja_osobna_dla_testu(baza):
     a = sprawy.zaloz("partia_wyrobu", "271126 743", "wycofanie", "am")
     t = sprawy.zaloz("partia_wyrobu", "271126 743", "test", "am")
     b = sprawy.zaloz("wsad", "743", "wycofanie", "am")
-    assert (a["number"], t["number"], b["number"]) == ("W/1/26", "T/1/26", "W/2/26")
+    assert (a["number"], t["number"], b["number"]) == (f"W/1/{ROK}", f"T/1/{ROK}", f"W/2/{ROK}")
 
 
 def test_odbiorcy_i_dane_z_migawki(baza):
@@ -37,7 +41,7 @@ def test_odbiorcy_i_dane_z_migawki(baza):
     [o] = s["odbiorcy"]
     assert (o["name"], o["shipped_szt"], o["phone"], o["documents"]) == ("Klient Testowy", 20, "+48 600 000 000", ["52/11/26"])
     assert s["bilans"]["wyprodukowano"] == 30 and s["bilans"]["w_zakladzie_stan"] == 10
-    assert s["zdarzenia"][0]["text"].startswith("Założono sprawę W/1/26")
+    assert s["zdarzenia"][0]["text"].startswith(f"Założono sprawę W/1/{ROK}")
 
 
 def test_migawka_nie_zmienia_sie(baza):
@@ -53,4 +57,4 @@ def test_migawka_nie_zmienia_sie(baza):
 def test_lista(baza):
     sprawy.zaloz("partia_wyrobu", "271126 743", "test", "am")
     [x] = sprawy.lista()
-    assert x["number"] == "T/1/26" and x["kind"] == "test" and x["odbiorcow"] == 1
+    assert x["number"] == f"T/1/{ROK}" and x["kind"] == "test" and x["odbiorcow"] == 1
