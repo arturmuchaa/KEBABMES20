@@ -2520,6 +2520,14 @@ _DDL: list[str] = [
         kiedy     TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
     "CREATE INDEX IF NOT EXISTS ix_wyjazdy_sztuk_zmiany ON wyjazdy_sztuk_zmiany (wyjazd_id)",
+    # Kartoteka towarów: nazwa kebabu na fakturze i symbol w Subiekcie wpisane przez biuro (2.01.2027).
+    """CREATE TABLE IF NOT EXISTS nazwy_faktury_rodzajow (
+        product_type_id TEXT PRIMARY KEY REFERENCES product_types(id) ON DELETE CASCADE,
+        nazwa           TEXT NOT NULL CHECK (nazwa <> ''),
+        symbol          TEXT NOT NULL CHECK (symbol <> ''),
+        zapisal         TEXT NOT NULL DEFAULT '',
+        zapisano        TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
     # „Powiadom magazyn”: auto podjechało. Zamówienia i kolejność są w `vehicle_loading_orders`.
     """CREATE TABLE IF NOT EXISTS wezwania_zaladunku (
         vehicle_id  TEXT PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,

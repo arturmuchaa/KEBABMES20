@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app.routes.biuro import _operator
+from app.services import poprawka_wyjazdu_service as poprawka
 from app.services import wezwanie_zaladunku_service as wezwanie
 from app.services import wyjazd_sztuk_service as svc
 
@@ -47,6 +48,22 @@ class Partia(BaseModel):
     goods_id: str
     pallet_id: Optional[str] = None
     qty: int
+
+
+class PoprawionaPartia(BaseModel):
+    goods_id: str
+    pallet_id: Optional[str] = None
+    qty: int
+
+
+class PoprawionaPozycja(BaseModel):
+    id: str
+    partie: List[PoprawionaPartia]
+
+
+class Poprawka(BaseModel):
+    pozycje: List[PoprawionaPozycja]
+    towary: List[Towar] = []
 
 
 class Zgoda(BaseModel):
@@ -123,3 +140,14 @@ def partia(wyjazd_id: str, dto: Partia):
 def dokumenty(wyjazd_id: str, request: Request):
     """Biuro podało partie po załadunku — powstaje WM i HDI."""
     return svc.dokoncz(wyjazd_id, _operator(request))
+
+
+@router.get("/{wyjazd_id}/poprawka")
+def okno_poprawki(wyjazd_id: str):
+    return poprawka.okno(wyjazd_id)
+
+
+@router.post("/{wyjazd_id}/poprawka")
+def popraw(wyjazd_id: str, dto: Poprawka, request: Request):
+    """Auto już pojechało, a magazyn się pomylił: inna partia albo ilość, te same numery WM i HDI."""
+    return poprawka.popraw(wyjazd_id, dto.model_dump(), _operator(request))

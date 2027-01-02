@@ -31,7 +31,7 @@ from app.logging_config import get_logger
 from app.services import cennik_service, towary_service
 from app.services.faktura_jedna_strona import na_jednej
 from app.services.adresy import KRAJE_UE
-from app.services.nazwy_faktury import nazwa_na_fakturze
+from app.services.nazwy_faktury import dla_rodzajow
 from app.services.order_split import podziel_ze_stalymi, sprawdz_sztuki
 from app.utils.ids import cuid
 
@@ -236,13 +236,12 @@ def _wycena(r: Dict[str, Any], kg: Dict[tuple, Decimal], nazwy: Dict[tuple, str]
     """Pozycje faktury dla firmy `r`: nazwy z faktury, ceny z jej cennika, VAT i termin."""
     c = cennik_service.cennik(r["client_id"])
     ceny = {(p["product_type_id"], p["recipe_id"]): p for p in c["items"]}
-    na_fakturze = {}
+    na_fakturze = dla_rodzajow({t for t, _ in kg})
     for t in {t for t, _ in kg}:
-        rodzaj = query_one("SELECT name, components FROM product_types WHERE id=%s", (t,)) or {}
-        na_fakturze[t] = nazwa_na_fakturze(rodzaj.get("name"), rodzaj.get("components"))
-        if not na_fakturze[t]:
-            raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}” — "
-                                     "uzupełnij skład mięsa w rodzaju kebabu albo wystaw tę fakturę w Subiekcie")
+        if not na_fakturze.get(t):
+            rodzaj = query_one("SELECT name FROM product_types WHERE id=%s", (t,)) or {}
+            raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}”. "
+                                     "Wpisz nazwę w Magazynie, w Kartotece towarów")
     ceny_innych = towary_service.ceny(r["client_id"], c["currency"], inne)
     return {"client_id": r["client_id"], "client_name": r["client_name"],
             "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())),
