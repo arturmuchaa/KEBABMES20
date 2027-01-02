@@ -110,21 +110,22 @@ export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palet
     ? [klient.destName || klient.name, klient.destAddress, klient.destCity].filter(Boolean).join(', ') : ''
   const zPal = u.znanePalety
   const lista = listaPalet && palety && palety.length > 0 ? palety : null
-  // Wysokość treści w mm (strona ma 268): karty palet pod pozycjami tylko wtedy, gdy zmieszczą się z podpisami.
   const wierszy = u.grupy.reduce((s, g) => s + g.wiersze.length, 0)
-  const mm = 128 + wierszy * 6.8 + u.grupy.length * 19 + (towary.length ? 12 + towary.length * 7 : 0) + (o.notes ? 16 : 0) + (miejsce ? 8 : 0)
+  const gesto = wierszy + 2 * u.grupy.length > 17
+  // Wysokość treści w mm (strona ma 268): karty palet pod pozycjami tylko wtedy, gdy zmieszczą się z podpisami.
+  const mm = 112 + wierszy * (gesto ? 5.9 : 7) + u.grupy.length * (gesto ? 15 : 18.5) + (towary.length ? 12 + towary.length * 7 : 0) + (o.notes ? 15 : 0) + (miejsce ? 8 : 0)
   const osobno = !!lista && mm + wierszeRozpisu(lista) * 5 > 268
   const rozpis = lista && <RozpisPalet o={o} pallets={lista} dlaKlienta nowaStrona={osobno} />
   return (
     <article className="doc-zk" aria-label="Zamówienie dla klienta">
-      <div className="zk-strona">
+      <div className={`zk-strona${gesto ? ' zk-gesto' : ''}`}>
         <NaglowekDruku firma={firma as CompanySettings} jezyk={j} strona="odbiorca" tytul="m_zamowienie" numer={o.orderNo}
           klient={{ nazwa: klient?.name || o.clientName || '', adres: [klient?.address, [klient?.postalCode, klient?.city].filter(Boolean).join(' ')].filter(Boolean).join('\n'), nip: klient?.nip ?? '' }}
           dane={[['z_data', dataPl(o.orderDate)], ['z_wyjazd', o.deliveryDate ? dataPl(o.deliveryDate) : <Dw k="z_uzgodnic" j={j} />]]} />
         {miejsce && <p className="zk-miejsce"><Dw k="z_miejsce" j={j} /><b>{miejsce}</b></p>}
 
         {u.grupy.length > 0 && <table className="zk-tbl">
-          <colgroup><col />{zPal && <col style={{ width: '24mm' }} />}<col style={{ width: '42mm' }} /><col style={{ width: '32mm' }} /></colgroup>
+          <colgroup><col style={{ width: '66mm' }} />{zPal && <col style={{ width: '20mm' }} />}<col /><col style={{ width: '34mm' }} /></colgroup>
           <thead><tr>
             <th><Dw k="z_ile" j={j} pod /></th>{zPal && <th className="r"><Dw k="z_palety" j={j} pod /></th>}
             <th className="t"><Dw k="z_tuleja" j={j} pod /></th><th className="r"><Dw k="d_razem_kg" j={j} pod /></th>
@@ -160,7 +161,7 @@ export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palet
 
         <footer className="zk-podpisy">
           <div><span>{wystawil || '\u00a0'}</span><small><Dw k="z_wystawil" j={j} /></small></div>
-          <div><span>{'\u00a0'}</span><small><Dw k="z_potwierdzam" j={j} /></small></div>
+          <div><Dw k="z_potwierdzam" j={j} pod /></div>
         </footer>
       </div>
       {osobno && rozpis}

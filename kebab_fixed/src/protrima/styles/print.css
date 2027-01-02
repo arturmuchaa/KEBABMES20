@@ -67,28 +67,32 @@
 .doc-zk .zk-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .doc-zk .zk-tbl th, .doc-zk .zk-tbl td { border: 0; background: transparent !important; color: inherit !important; text-align: left; vertical-align: baseline; height: auto; }
 .doc-zk .zk-tbl th { font-size: 7.9pt; font-weight: 600; line-height: 1.3; vertical-align: bottom; padding: 0 0 1.8mm; border-bottom: .75pt solid #1a1d21; }
-.doc-zk .zk-tbl td { padding: .9mm 0; border-bottom: .75pt solid #dfe3e7; white-space: nowrap; }
-.doc-zk .zk-tbl .r { text-align: right; } .doc-zk .zk-tbl .t { padding-left: 12mm; }
+.doc-zk .zk-tbl td { --zk-il: 13pt; vertical-align: top !important; padding: .6mm 0; border-bottom: .75pt solid #dfe3e7; white-space: nowrap; }
+/* W druku Chrome nie wyrównuje komórek do linii pisma; pusty znak wielkości ilości w każdej komórce robi to samo. */
+.doc-zk .zk-tbl tr:not(.zk-g) td::before { content: '\200b'; font-size: var(--zk-il); line-height: 1.2; }
+.doc-zk .zk-tbl .r { text-align: right; } .doc-zk .zk-tbl .t { padding-left: 18mm; }
 .doc-zk .zk-tbl td.t { color: #41474f !important; }
-.doc-zk .zk-g td { padding: 4.2mm 0 1.4mm; border-bottom: .75pt solid #1a1d21; white-space: normal; }
+.doc-zk .zk-tbl .zk-g td { padding: 4.2mm 0 1.4mm; border-bottom: .75pt solid #1a1d21; white-space: normal; }
 .zk-g b { font-size: 12.5pt; line-height: 1.2; } .zk-g span { margin-left: 2.5mm; color: #5d646d; font-size: 9pt; }
-.zk-il { display: inline-block; min-width: 11mm; text-align: right; font-size: 13pt; font-weight: 700; line-height: 1.2; }
+.zk-il { display: inline-block; min-width: 11mm; text-align: right; font-size: var(--zk-il); font-weight: 600; line-height: 1.2; }
 .zk-x { display: inline-block; width: 6mm; text-align: center; color: #5d646d; }
 .zk-kg { font-size: 11pt; font-weight: 600; }
 .doc-zk .zk-tbl td small { display: block; margin-left: 17mm; font-size: 8pt; color: #41474f; white-space: normal; }
 .zk-pal { position: relative; } .zk-pal sup { position: absolute; left: 100%; top: -.35em; font-size: .9em; line-height: 1; }
-.doc-zk .zk-suma td { border-bottom: 0; font-weight: 600; font-size: 10.5pt; padding-top: 1.4mm; } .zk-suma .zk-il { font-size: 10.5pt; font-weight: 600; }
+.doc-zk .zk-tbl .zk-suma td { --zk-il: 10.5pt; border-bottom: 0; font-weight: 600; font-size: 10.5pt; padding-top: 1.2mm; }
 .doc-zk tfoot { display: table-row-group; }
-.doc-zk .zk-razem td { border-top: 1.5pt solid #1a1d21; border-bottom: 0; padding-top: 2mm; font-size: 12.5pt; font-weight: 600; }
+.doc-zk .zk-strona .zk-tbl .zk-razem td { --zk-il: 12.5pt; border-top: 1.5pt solid #1a1d21; border-bottom: 0; padding-top: 2mm; font-size: 12.5pt; font-weight: 600; }
 .zk-razem b { margin-left: 5mm; }
 .doc-zk .zk-przypis { margin: 2mm 0 0; font-size: 8pt; }
 .zk-towary, .zk-uwagi { margin-top: 5mm; break-inside: avoid; }
 .zk-towary h3 { padding-bottom: 1.2mm; border-bottom: .75pt solid #1a1d21; }
 .zk-towary > div { display: flex; justify-content: space-between; padding: 1.3mm 0; border-bottom: .75pt solid #dfe3e7; }
 .doc-zk .zk-uwagi p { margin: .5mm 0 0; white-space: pre-wrap; }
-.zk-podpisy { margin-top: auto; padding-top: 16mm; display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; break-inside: avoid; }
+.zk-podpisy { margin-top: auto; padding-top: 13mm; display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; break-inside: avoid; }
 .zk-podpisy > div { display: flex; flex-direction: column; border-top: .75pt solid #1a1d21; padding-top: 1.4mm; }
 .zk-podpisy small { font-size: 8pt; }
+/* Długie zamówienie (YALCIN, 19 pozycji): ciaśniej, żeby podpisy zostały na tej samej kartce. */
+.doc-zk .zk-gesto .zk-tbl td { --zk-il: 12pt; padding: .25mm 0; } .doc-zk .zk-gesto .zk-tbl .zk-g td { padding: 2.6mm 0 1mm; } .doc-zk .zk-gesto .zk-tbl .zk-suma td { --zk-il: 10.5pt; padding-top: .7mm; }
 .zk-tbl tr { break-inside: avoid; } .zk-tbl .zk-g { break-after: avoid; } .zk-tbl .zk-suma, .zk-tbl .zk-razem { break-before: avoid; }
 
 /* ─── Stan magazynowy dla klienta — szablon dokumentów rozrachunków ───── */
