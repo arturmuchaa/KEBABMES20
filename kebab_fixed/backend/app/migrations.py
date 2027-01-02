@@ -191,6 +191,36 @@ _DDL: list[str] = [
     )""",
     "CREATE INDEX IF NOT EXISTS idx_print_log_order ON print_log(order_id, at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_print_log_pallets ON print_log USING GIN (pallet_ids)",
+    # Druk z telefonu (2.01.2027): potwierdzone komputery biura i zlecenia, każde wydawane raz.
+    """CREATE TABLE IF NOT EXISTS druk_komputery (
+        id TEXT PRIMARY KEY,
+        nazwa TEXT NOT NULL,
+        drukarka TEXT,
+        subiekt BOOLEAN NOT NULL DEFAULT false,
+        potwierdzil TEXT,
+        potwierdzono TIMESTAMPTZ NOT NULL DEFAULT now(),
+        ostatnio TIMESTAMPTZ
+    )""",
+    """CREATE TABLE IF NOT EXISTS druk_zlecenia (
+        id TEXT PRIMARY KEY,
+        paczka TEXT NOT NULL,
+        lp INTEGER NOT NULL DEFAULT 0,
+        komputer_id TEXT NOT NULL,
+        rodzaj TEXT NOT NULL,
+        tytul TEXT NOT NULL,
+        url TEXT,
+        pdf BYTEA,
+        kopie INTEGER NOT NULL DEFAULT 1,
+        stan TEXT NOT NULL DEFAULT 'czeka',
+        proba INTEGER NOT NULL DEFAULT 0,
+        powod TEXT,
+        zlecil TEXT,
+        utworzono TIMESTAMPTZ NOT NULL DEFAULT now(),
+        pobrano TIMESTAMPTZ,
+        zakonczono TIMESTAMPTZ
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_druk_zlecenia_paczka ON druk_zlecenia(paczka, lp)",
+    "CREATE INDEX IF NOT EXISTS idx_druk_zlecenia_czeka ON druk_zlecenia(komputer_id, utworzono) WHERE stan='czeka'",
     # Wykaz partii na etykiecie ważenia („3 szt 290926 591") — migawka z chwili ważenia.
     "ALTER TABLE cold_storage_weighings ADD COLUMN IF NOT EXISTS batches JSONB NOT NULL DEFAULT '[]'::jsonb",
     """CREATE TABLE IF NOT EXISTS warehouse_events (

@@ -242,6 +242,9 @@ def permission_for_path(path: str, method: str = "GET") -> str:
     # Lista aut: skaner załadunku wybiera z niej pojazd. Kartoteka aut
     # (dodanie, edycja, usunięcie) zostaje w biurze.
     # Rejestr wydruków: drukuje każdy dział, wpis nie może odpaść na uprawnieniach.
+    # Druk z telefonu (2.01.2027): zleca i odbiera tylko biuro; każdy dział pisze tylko do rejestru.
+    if _matches(path, "/api/druk") and not _matches(path, "/api/druk/rejestr"):
+        return "office"
     if _matches(path, "/api/druk"):
         return "any"
     if _matches(path, "/api/vehicles"):

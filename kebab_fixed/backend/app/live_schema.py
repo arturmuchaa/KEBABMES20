@@ -51,6 +51,8 @@ TEMATY: dict[str, tuple[str, ...]] = {
         "packaging", "ingredients", "ingredient_stock", "ingredient_receptions",
         "ingredient_reception_packaging", "document_signatures",
     ),
+    # Druk z telefonu: nowe zlecenie dla komputera w biurze i wynik dla telefonu (2.01.2027).
+    "druk": ("druk_zlecenia",),
     "przyjecia": (
         "receptions", "reception_checks", "reception_hall", "reception_supplier_batches", "raw_batches",
         "meat_stock", "meat_pallets",
