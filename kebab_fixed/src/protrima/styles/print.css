@@ -86,7 +86,7 @@
 .doc-zk .zk-przypis { margin: 2mm 0 0; font-size: 8pt; }
 .zk-towary, .zk-uwagi { margin-top: 5mm; break-inside: avoid; }
 .zk-towary h3 { padding-bottom: 1.2mm; border-bottom: .75pt solid #1a1d21; }
-.zk-towary > div { display: flex; justify-content: space-between; padding: 1.3mm 0; border-bottom: .75pt solid #dfe3e7; }
+.zk-towary > div { display: flex; align-items: flex-end; justify-content: space-between; padding: 1.3mm 0; border-bottom: .75pt solid #dfe3e7; }
 .doc-zk .zk-uwagi p { margin: .5mm 0 0; white-space: pre-wrap; }
 .zk-podpisy { margin-top: auto; padding-top: 13mm; display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; break-inside: avoid; }
 .zk-podpisy > div { display: flex; flex-direction: column; border-top: .75pt solid #1a1d21; padding-top: 1.4mm; }
@@ -94,6 +94,14 @@
 /* Długie zamówienie (YALCIN, 19 pozycji): ciaśniej, żeby podpisy zostały na tej samej kartce. */
 .doc-zk .zk-gesto .zk-tbl td { --zk-il: 12pt; padding-top: .15mm; padding-bottom: .15mm; }
 .doc-zk .zk-gesto .zk-podpisy { padding-top: 9mm; } .doc-zk .zk-gesto .zk-tbl .zk-g td { padding: 2.6mm 0 1mm; } .doc-zk .zk-gesto .zk-tbl .zk-suma td { --zk-il: 10.5pt; padding-top: .7mm; }
+/* Miejsce na ceny wpisywane długopisem. */
+.doc-zk .zk-strona .zk-tbl .zk-wycena td { vertical-align: bottom !important; padding-top: 0; padding-bottom: 0; }
+.doc-zk .zk-tbl .zk-wycena td:last-child::before { display: none; }
+.doc-zk .zk-strona .zk-tbl tbody:last-of-type .zk-wycena td { padding-bottom: 2.5mm; }
+.zk-cena, .zk-cena-razem { display: flex; justify-content: flex-end; align-items: flex-end; gap: 1.5mm; white-space: nowrap; font-weight: 600; }
+.zk-cena { height: 8.5mm; font-size: 10.5pt; } .zk-cena i { font-style: normal; font-weight: 400; }
+.zk-cena u, .zk-cena-razem u { flex: none; width: 21mm; border-bottom: .75pt solid #1a1d21; text-decoration: none; } .zk-cena u.w { width: 31mm; }
+.zk-cena-razem { height: 13mm; font-size: 12.5pt; } .zk-cena-razem u { width: 45mm; }
 .zk-tbl tr { break-inside: avoid; } .zk-tbl .zk-g { break-after: avoid; } .zk-tbl .zk-suma, .zk-tbl .zk-razem { break-before: avoid; }
 
 /* ─── Stan magazynowy dla klienta — szablon dokumentów rozrachunków ───── */

@@ -199,6 +199,7 @@ export const TEKSTY = {
     'na paletě společně s jinou položkou', 'na paleti skupaj z drugo postavko', 'sur une palette avec un autre article'),
   z_towary: w('Pozostałe towary', 'Weitere Waren', 'Other goods', 'Ostatný tovar', 'Ostatní zboží', 'Drugo blago', 'Autres marchandises'),
   z_wystawil: w('Wystawił(a)', 'Ausgestellt von', 'Issued by', 'Vystavil', 'Vystavil', 'Izdal', 'Établi par'),
+  z_suma: w('Suma zamówienia', 'Gesamtbetrag', 'Order total', 'Celková cena', 'Celková cena', 'Skupni znesek', 'Montant total'),
   z_potwierdzam: w('Potwierdzam zamówienie: data, podpis', 'Bestellung bestätigt: Datum, Unterschrift', 'Order confirmed: date, signature', 'Objednávku potvrdzujem: dátum, podpis',
     'Objednávku potvrzuji: datum, podpis', 'Naročilo potrjujem: datum, podpis', 'Commande confirmée : date, signature'),
 } as const

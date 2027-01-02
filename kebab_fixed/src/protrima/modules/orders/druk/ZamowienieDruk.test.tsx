@@ -48,6 +48,21 @@ describe('zamówienie dla klienta', () => {
     render(<DokumentZamowienia o={z} firma={{ name: 'F' }} uwagiPoz />)
     expect([...document.querySelectorAll('.zk-suma')].map(tekst)).toEqual(['5 szt.140 kg'])
   })
+  it('miejsce na ceny: udo, filet, reszta; przy każdym rodzaju i towarze kratka na cenę i sumę', () => {
+    const l = (id: string, pt: string, r: string, qty: number, kg: number) => ({ id, qty, kg_per_unit: kg, recipe_name: r, product_type_name: pt })
+    const z = { ...mapClientOrder({ id: 'o3', order_no: 'N', client_id: 'c', client_name: 'X', status: 'confirmed', order_date: '2027-01-02', lines: [
+      l('a', 'KEBAB YAPRAK', 'YAPRAK', 23, 15), l('b', 'KEBAB UDO 100%', 'BEYAZ', 30, 30), l('c', 'KEBAB MIX 95/5', 'KIRMIZI', 20, 40), l('d', 'KEBAB UDO 100%', 'KIRMIZI', 30, 30), l('e', 'KEBAB UDO 100%', 'KIRMIZI', 10, 20)] }),
+      towary: [{ id: 't', towarId: 'j', nazwa: 'JOGURT', jednostka: 'szt', ilosc: 12 }] } as any
+    const { rerender } = render(<DokumentZamowienia o={z} firma={{ name: 'F' }} klient={klient} uwagiPoz ceny />)
+    expect([...document.querySelectorAll('.zk-g b')].map(tekst)).toEqual(['KIRMIZI', 'BEYAZ', 'KIRMIZI FILET', 'KEBAB YAPRAK'])
+    expect([...document.querySelectorAll('.zk-cena')].map(tekst)).toEqual(['1 100 kg×€=€', '900 kg×€=€', '800 kg×€=€', '345 kg×€=€', '12 szt.×€=€'])
+    expect(tekst(document.querySelector('.zk-cena-razem'))).toContain('Suma zamówienia')
+    rerender(<DokumentZamowienia o={z} firma={{ name: 'F' }} uwagiPoz ceny />)
+    expect(tekst(document.querySelector('.zk-cena'))).toBe('1 100 kg×zł=zł')
+    rerender(<DokumentZamowienia o={z} firma={{ name: 'F' }} klient={klient} uwagiPoz />)
+    expect(document.querySelector('.zk-cena')).toBeNull()
+    expect(tekst(document.querySelector('.zk-g b'))).toBe('KEBAB YAPRAK')
+  })
   it('inne miejsce dostawy i towary bez wagi', () => {
     const z = { ...o, deliveryDate: '', towary: [{ id: 't', towarId: 'j', nazwa: 'JOGURT', jednostka: 'szt', ilosc: 12 }] } as any
     render(<DokumentZamowienia o={z} firma={{ name: 'F' }} uwagiPoz klient={{ ...klient, nip: '', destName: 'ISSA LYON', destAddress: '2 RUE Y', destCity: 'LYON' }} />)

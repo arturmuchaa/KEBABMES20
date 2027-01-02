@@ -13,7 +13,7 @@ import type { ClientOrder } from '@/lib/mockApi'
 import { NaglowekDruku } from '@/features/rozliczenia/NaglowekDruku'
 import { Dw, jezykKlienta } from '@/features/rozliczenia/jezykDruku'
 import type { Firma } from '../../../zaklad/zaklad'
-import { ukladZamowienia } from './zamowienieModel'
+import { ukladZCenami, ukladZamowienia } from './zamowienieModel'
 
 /** Liczba po polsku z odstępem tysięcy także dla 4 cyfr („1 600”, jak w całej aplikacji). */
 const nf = (n: number, d = 0) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d === 0 ? 3 : d }).format(n)
@@ -40,6 +40,11 @@ export function ZamowienieDrukDialog({ orderId, onClose }: { orderId: string; on
   const [zPaletami, setZPaletami] = useState(false)
   const paletyRes = useApi(() => orderPalletsApi.list(orderId), [orderId])
   const palety = (paletyRes.data ?? []) as OrderPallet[]
+  // Miejsce na ceny wpisywane długopisem (właściciel 2.01.2027); wybór pamiętany osobno dla klienta.
+  const kluczCen = o?.clientId ? `protrima.druk.zamowienie.ceny.${o.clientId}` : ''
+  const [wybraneCeny, setWybraneCeny] = useState<boolean | null>(null)
+  const ceny = wybraneCeny ?? (!!kluczCen && localStorage.getItem(kluczCen) === '1')
+  const zmienCeny = (v: boolean) => { setWybraneCeny(v); if (kluczCen) localStorage.setItem(kluczCen, v ? '1' : '0') }
   const [druk, setDruk] = useState<false | 'druk' | 'pdf'>(false)
   const app = useApp()
   const err = orderRes.error || firmaRes.error || klienciRes.error
@@ -58,7 +63,7 @@ export function ZamowienieDrukDialog({ orderId, onClose }: { orderId: string; on
   }, [druk, o]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const doc = gotowe ? <DokumentZamowienia o={o!} firma={firmaRes.data!} klient={klient} wystawil={user?.name} uwagiPoz={uwagiPoz}
-    palety={palety} listaPalet={zPaletami} /> : null
+    palety={palety} listaPalet={zPaletami} ceny={ceny} /> : null
   return (
     <>
       <Dialog wide title={o ? `Zamówienie ${o.orderNo} — wydruk dla klienta` : 'Wydruk zamówienia'} icon={<Printer size={20} color="var(--accent)" />} onClose={onClose}
@@ -68,6 +73,8 @@ export function ZamowienieDrukDialog({ orderId, onClose }: { orderId: string; on
             <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}
               data-tip={palety.length ? 'Pod pozycjami, gdy się mieści — inaczej cała lista na następnej stronie' : 'Zamówienie nie ma jeszcze rozpisanych palet'}>
               <input type="checkbox" className="cbx" checked={zPaletami} disabled={!palety.length} onChange={e => setZPaletami(e.target.checked)} />Lista palet{palety.length ? ` (${palety.length})` : ''}</label>
+            <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }} data-tip="Puste kratki na cenę i sumę do wpisania długopisem. Program zapamięta wybór dla tego klienta.">
+              <input type="checkbox" className="cbx" checked={ceny} onChange={e => zmienCeny(e.target.checked)} />Miejsce na ceny</label>
           </span>
           <button className="btn" onClick={onClose}>Zamknij</button>
           <button className="btn" disabled={!gotowe || !!druk} onClick={() => setDruk('pdf')} data-tip="Plik PDF od razu do folderu Pobrane"><FileDown size={15} />{druk === 'pdf' ? 'Zapisuję…' : 'Zapisz PDF'}</button>
@@ -93,27 +100,38 @@ export async function zapiszJakoPdf(o: ClientOrder, klient: string, app: Pick<Ap
   } catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się zapisać PDF', detail: e instanceof Error ? e.message : String(e) }) }
 }
 
+/** „1 700 kg × ____ € = ____ €” — do wpisania długopisem. */
+const Kratki = ({ ile, waluta }: { ile: string; waluta: string }) => (
+  <div className="zk-cena"><span>{ile}</span><i>×</i><u /><span>{waluta}</span><i>=</i><u className="w" /><span>{waluta}</span></div>
+)
+
 /**
  * Kartka z rodziny WZ i WM (ten sam nagłówek, drugi język wg klienta). Wzór właściciela z 2.01.2027:
  * receptura raz, pod nią ilość × waga, palety (gdy pozycja jest już rozpisana), tuleja, waga pozycji.
  */
-export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palety, listaPalet = false }: {
+export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palety, listaPalet = false, ceny = false }: {
   o: ClientOrder; firma: Firma; klient?: Klient; wystawil?: string; uwagiPoz: boolean
   palety?: OrderPallet[]
   /** Dołącz karty wszystkich palet (na życzenie); sama liczba palet w wierszach jest zawsze. */
   listaPalet?: boolean
+  /** Puste miejsce na cenę i sumę przy każdym rodzaju oraz na sumę zamówienia. */
+  ceny?: boolean
 }) {
-  const u = useMemo(() => ukladZamowienia(o, { palety, uwagi: uwagiPoz }), [o, palety, uwagiPoz])
+  const u = useMemo(() => {
+    const x = ukladZamowienia(o, { palety, uwagi: uwagiPoz })
+    return ceny ? ukladZCenami(x) : x
+  }, [o, palety, uwagiPoz, ceny])
   const j = jezykKlienta(klient?.language, klient?.nip)
+  const waluta = j === 'pl' ? 'zł' : '€'
   const towary = o.towary ?? []
   const miejsce = klient?.destName || klient?.destAddress
     ? [klient.destName || klient.name, klient.destAddress, klient.destCity].filter(Boolean).join(', ') : ''
   const zPal = u.znanePalety
   const lista = listaPalet && palety && palety.length > 0 ? palety : null
   const wierszy = u.grupy.reduce((s, g) => s + g.wiersze.length, 0)
-  const gesto = wierszy + 2 * u.grupy.length > 17
+  const gesto = wierszy + 2 * u.grupy.length > (ceny ? 11 : 17)
   // Wysokość treści w mm (strona ma 268): karty palet pod pozycjami tylko wtedy, gdy zmieszczą się z podpisami.
-  const mm = 112 + wierszy * (gesto ? 5.9 : 7) + u.grupy.length * (gesto ? 15 : 18.5) + (towary.length ? 12 + towary.length * 7 : 0) + (o.notes ? 15 : 0) + (miejsce ? 8 : 0)
+  const mm = 112 + wierszy * (gesto ? 5.9 : 7) + u.grupy.length * (gesto ? 15 : 18.5) + (towary.length ? 12 + towary.length * 7 : 0) + (o.notes ? 15 : 0) + (miejsce ? 8 : 0) + (ceny ? 14 + u.grupy.length * 5 : 0)
   const osobno = !!lista && mm + wierszeRozpisu(lista) * 5 > 268
   const rozpis = lista && <RozpisPalet o={o} pallets={lista} dlaKlienta nowaStrona={osobno} />
   return (
@@ -141,7 +159,11 @@ export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palet
                   <td className="r">{nf(w.kg)} kg</td>
                 </tr>
               ))}
-              {u.grupy.length > 1 && g.wiersze.length > 1 && <tr className="zk-suma">
+              {ceny && <tr className="zk-suma zk-wycena">
+                <td>{g.wiersze.length > 1 && <><span className="zk-il">{nf(g.qty)}</span> szt.</>}</td>{zPal && <td className="r">{g.wiersze.length > 1 ? g.palety ?? '' : ''}</td>}
+                <td colSpan={2}><Kratki ile={`${nf(g.kg)} kg`} waluta={waluta} /></td>
+              </tr>}
+              {!ceny && u.grupy.length > 1 && g.wiersze.length > 1 && <tr className="zk-suma">
                 <td><span className="zk-il">{nf(g.qty)}</span> szt.</td>{zPal && <td className="r">{g.palety ?? ''}</td>}<td /><td className="r">{nf(g.kg)} kg</td>
               </tr>}
             </tbody>
@@ -154,8 +176,11 @@ export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palet
 
         {towary.length > 0 && <section className="zk-towary">
           <h3><Dw k="z_towary" j={j} /></h3>
-          {towary.map(t => <div key={t.id}><b>{t.nazwa}</b><b>{nf(t.ilosc)} {t.jednostka === 'szt' ? 'szt.' : t.jednostka}</b></div>)}
+          {towary.map(t => <div key={t.id}><b>{t.nazwa}</b>{ceny
+            ? <Kratki ile={`${nf(t.ilosc)} ${t.jednostka === 'szt' ? 'szt.' : t.jednostka}`} waluta={waluta} />
+            : <b>{nf(t.ilosc)} {t.jednostka === 'szt' ? 'szt.' : t.jednostka}</b>}</div>)}
         </section>}
+        {ceny && <div className="zk-cena-razem"><Dw k="z_suma" j={j} /><u /><span>{waluta}</span></div>}
         {o.notes && <section className="zk-uwagi"><h3><Dw k="p_uwagi" j={j} /></h3><p>{o.notes}</p></section>}
         {!osobno && rozpis}
 

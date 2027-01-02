@@ -59,3 +59,15 @@ export function ukladZamowienia(o: ClientOrder, { palety = [], uwagi = true }: {
     ...razem(wszystkie), znanePalety: wszystkie.some(w => w.palety != null), wspolne: wszystkie.some(w => w.wspolna),
   }
 }
+
+/** Wersja z miejscem na ceny (właściciel 2.01.2027): udo, potem filet/mix (dopisane FILET), na końcu reszta; w rodzaju od największej wagi. */
+export function ukladZCenami(u: UkladZamowienia): UkladZamowienia {
+  const rodzaj = (g: GrupaZamowienia) => g.rodzaj || g.nazwa
+  const filet = (g: GrupaZamowienia) => /\b(MIX|FILET)\b/i.test(rodzaj(g))
+  const miejsce = (g: GrupaZamowienia) => filet(g) ? 1 : /\bUDO\b/i.test(rodzaj(g)) ? 0 : 2
+  return {
+    ...u,
+    grupy: [...u.grupy].sort((a, b) => miejsce(a) - miejsce(b) || b.kg - a.kg)
+      .map(g => filet(g) && g.rodzaj && !/FILET/i.test(g.nazwa) ? { ...g, nazwa: `${g.nazwa} FILET` } : g),
+  }
+}
