@@ -45,7 +45,7 @@ _MAX_PDF = 10 * 1024 * 1024
 _ZAJMUJE = ("czeka", "w_toku", "wystawiona", "do_sprawdzenia")
 _POLA = ("id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg, szt, lines, net_value, status, "
          "invoice_no, invoice_net, invoice_vat, invoice_gross, due_date, error, (pdf IS NOT NULL) AS has_pdf, przed_zaladunkiem, "
-         "created_at, created_by, issued_at, brak_towarow, "
+         "created_at, created_by, issued_at, brak_towarow, czesc, podzial, "
          "COALESCE(pdf_prosba_at > now() - interval '5 minutes', false) AS pdf_czeka")
 
 
@@ -71,14 +71,16 @@ def przejmij_do_kursu_cx(conn, loading_id: str, order_ids: List[str]) -> None:
 
 def faktura_przed(order_id: str) -> Optional[str]:
     """Opis faktury wystawionej (albo właśnie wystawianej) przed załadunkiem tego zamówienia."""
-    r = query_one("SELECT invoice_no FROM faktury_subiekt WHERE loading_id=%s AND status = ANY(%s)",
+    r = query_all("SELECT invoice_no FROM faktury_subiekt WHERE loading_id=%s AND status = ANY(%s) ORDER BY czesc",
                   (klucz_przed(order_id), list(_ZAJMUJE)))
-    return f"faktura {r['invoice_no'] or 'w trakcie wystawiania'}" if r else None
+    return f"faktura {', '.join(f['invoice_no'] or 'w trakcie wystawiania' for f in r)}" if r else None
 
 
-def do_druku(loading_id: str, order_id: str) -> Optional[Dict[str, Any]]:
-    return query_one("SELECT id, invoice_no AS number FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s "
-                     "AND status='wystawiona' AND pdf IS NOT NULL", (loading_id, order_id))
+def do_druku(loading_id: str, order_id: str) -> Dict[str, Any]:
+    """`faktura` = pierwsza, `faktury` = pozostałe, gdy wysyłka jest na kilku."""
+    f = query_all("SELECT id, invoice_no AS number FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s "
+                     "AND status='wystawiona' AND pdf IS NOT NULL ORDER BY czesc", (loading_id, order_id))
+    return {"faktura": f[0] if f else None, "faktury": f[1:]}
 
 
 # ── Połączenie z programem przy Subiekcie ──────────────────────────────
@@ -216,12 +218,104 @@ def _vat(r: Dict[str, Any]) -> Dict[str, Any]:
     raise HTTPException(409, "VAT UE klienta nie jest sprawdzony — sprawdź go, zanim wystawisz fakturę")
 
 
-def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+# ── Jedna wysyłka na kilku fakturach (2.01.2027) ───────────────────────
+# Klient chce np. 3000 i 3500 kg na dwóch fakturach, a resztę na WZ. Papiery są jedne i niosą oba numery;
+# każda faktura to osobne zlecenie z `czesc` 1..n i całym planem w `podzial`.
+
+_MAX_CZESCI = 6
+
+
+def _plan(linie: List[Dict[str, Any]], szt: Dict[str, int], czesci: Optional[List[float]]) -> List[Dict[str, Any]]:
+    """Kilogramy faktur → sztuki każdej z nich. Ostatnia bierze dokładnie to, co zostało, więc nic nie ginie."""
+    if not czesci:
+        return []
+    razem = round(sum(szt[l["id"]] * float(l["kg_per_unit"] or 0) for l in linie), 3)
+    if not 2 <= len(czesci) <= _MAX_CZESCI or any(not k > 0 for k in czesci) or abs(sum(czesci) - razem) > 0.01:
+        raise HTTPException(400, f"Kilogramy na fakturach muszą dać razem {razem:g} kg (od 2 do {_MAX_CZESCI} faktur)")
+    zostalo, plan = dict(szt), []
+    for i, cel in enumerate(czesci):
+        biore = dict(zostalo) if i == len(czesci) - 1 else {
+            l["id"]: int(l["qty_invoice"]) for l in _podziel([{**l, "qty": zostalo[l["id"]]} for l in linie], cel)["lines"]}
+        kg = round(sum(biore[l["id"]] * float(l["kg_per_unit"] or 0) for l in linie), 3)
+        if kg <= 0:
+            raise HTTPException(400, "Z pełnych sztuk nie da się złożyć tylu faktur. Zmień kilogramy")
+        zostalo = {k: v - biore[k] for k, v in zostalo.items()}
+        plan.append({"kg": kg, "szt": {k: v for k, v in biore.items() if v}})
+    return plan
+
+
+def _czesci(loading_id: str, order_id: str) -> List[Dict[str, Any]]:
+    """Ostatnie zlecenie każdej części (jedna faktura = jedna część o numerze 0). Korygowane to już historia."""
+    return query_all(f"""SELECT DISTINCT ON (czesc) {_POLA} FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s
+                          AND status NOT IN ('anulowana','korygowana') ORDER BY czesc, created_at DESC, id""", (loading_id, order_id))
+
+
+def _rozpoczety(loading_id: str, order_id: str) -> Optional[Dict[str, Any]]:
+    """Plan kilku faktur, z których choć jedna już jest: dalej można tylko dokończyć pozostałe."""
+    zajete = {f["czesc"]: f for f in _czesci(loading_id, order_id) if f["status"] in _ZAJMUJE}
+    if not zajete or 0 in zajete:
+        return None
+    return {"plan": _json(next(iter(zajete.values()))["podzial"]), "zajete": zajete}
+
+
+def _sztuki_planu(linie: List[Dict[str, Any]], plan: List[Dict[str, Any]]) -> Dict[str, int]:
+    return {l["id"]: sum(int(c["szt"].get(l["id"]) or 0) for c in plan) for l in linie}
+
+
+_WAZNOSC = ("do_sprawdzenia", "w_toku", "czeka", "blad", "wystawiona")
+
+
+def _scal(wiersze: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Kilka faktur jednej wysyłki jako jedna pozycja dla okna i papierów: razem kg i sztuki, wszystkie numery.
+    Stan bierze z faktury, przy której jest coś do zrobienia; jej też dotyczy `id`."""
+    if not wiersze[0]["podzial"]:
+        return {**wiersze[0], "czesci": []}
+    plan, po = _json(wiersze[0]["podzial"]), {f["czesc"]: f for f in wiersze}
+    brak = {**wiersze[0], "status": "blad", "error": "Jeszcze nie wystawiona", "invoice_no": "", "invoice_gross": None, "has_pdf": False, "brak_towarow": None}
+    lista = [po.get(i + 1) or {**brak, "czesc": i + 1} for i in range(len(plan))]
+    g = min(lista, key=lambda f: _WAZNOSC.index(f["status"]))
+    wystawione = [f for f in lista if f["status"] == "wystawiona"]
+    kwoty = [f["invoice_gross"] for f in lista]
+    szt: Dict[str, int] = {}
+    for c in plan:
+        for k, v in c["szt"].items():
+            szt[k] = szt.get(k, 0) + int(v)
+    kg = round(sum(c["kg"] for c in plan), 3)
+    return {**g, "kg": kg, "cel_kg": kg, "szt": szt, "invoice_no": ", ".join(f["invoice_no"] for f in wystawione),
+            "invoice_gross": None if any(k is None for k in kwoty) else sum(kwoty),
+            "has_pdf": all(f["has_pdf"] for f in lista), "pdf_czeka": any(f["pdf_czeka"] for f in lista),
+            "error": f"Faktura {g['czesc']} z {len(plan)}: {g['error']}" if g["error"] else "",
+            "czesci": [{"id": f["id"], "kg": c["kg"], "status": f["status"], "invoice_no": f["invoice_no"], "gross": f["invoice_gross"],
+                        "has_pdf": f["has_pdf"], "pdf_czeka": f["pdf_czeka"]} for f, c in zip(lista, plan)]}
+
+
+def _numery_czesci(f: Dict[str, Any], numer: str) -> Optional[List[str]]:
+    """Numery z papierów przypisane do kolejnych faktur. Brakującą biuro mogło wystawić samo w Subiekcie."""
+    wpisane = [n.strip() for n in str(numer or "").split(",") if n.strip()]
+    reszta = [n for n in wpisane if n not in {c["invoice_no"] for c in f["czesci"]}]
+    brak = sum(1 for c in f["czesci"] if not c["invoice_no"])
+    if len(wpisane) != len(f["czesci"]) or len(set(wpisane)) != len(wpisane) or len(reszta) != brak:
+        return None
+    return [c["invoice_no"] or reszta.pop(0) for c in f["czesci"]]
+
+
+def do_salda(loading_id: str, order_id: str, numer: str) -> Optional[List[Dict[str, Any]]]:
+    """Osobny numer i kilogramy każdej z kilku faktur; None = zwykła, jedna faktura."""
+    f = next((f for f in faktury_kursu(loading_id) if f["order_id"] == order_id and f["czesci"]), None)
+    numery = _numery_czesci(f, numer) if f else None
+    return [{"invoice_no": n, "kg": c["kg"]} for n, c in zip(numery, f["czesci"])] if numery else None
+
+
+def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[Dict[str, int]] = None,
+               czesci: Optional[List[float]] = None) -> Dict[str, Any]:
     r = _pozycja_kursu(loading_id, order_id)
     if not r["client_id"]:
         raise HTTPException(409, "Zamówienie nie ma klienta z kartoteki")
     linie = linie_do_podzialu(r, order_id)
-    szt = _sztuki(linie, cel_kg, szt_fv)
+    zaczete = _rozpoczety(loading_id, order_id)
+    plan = zaczete["plan"] if zaczete else []
+    szt = _sztuki_planu(linie, plan) if zaczete else _sztuki(linie, cel_kg, szt_fv)
+    plan = plan or _plan(linie, szt, czesci)
     kg = _kg_pozycji(linie, szt)
     if not kg:
         raise HTTPException(409, "Nic nie idzie na fakturę")
@@ -229,7 +323,13 @@ def propozycja(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[D
              f"{l.get('product_type_name') or ''} {l.get('recipe_name') or ''}".strip() for l in linie}
     inne = [t for t in towary_service.wysylki(order_id, None if loading_id == klucz_przed(order_id) else loading_id, True)
             if t["strona"] == "fv"]
-    return {"loading_id": loading_id, "order_id": order_id, "szt": szt, **_wycena(r, kg, nazwy, inne)}
+    faktury = []
+    for i, c in enumerate(plan):
+        # Inne towary (jogurt) idą na pierwszą fakturę.
+        w = _wycena(r, _kg_pozycji(linie, {l["id"]: int(c["szt"].get(l["id"]) or 0) for l in linie}), nazwy, [] if i else inne)
+        zajeta = (zaczete or {"zajete": {}})["zajete"].get(i + 1)
+        faktury.append({"kg": w["kg"], "lines": w["lines"], "numer": (zajeta["invoice_no"] or "w trakcie") if zajeta else ""})
+    return {"loading_id": loading_id, "order_id": order_id, "szt": szt, "plan": plan, "faktury": faktury, **_wycena(r, kg, nazwy, inne)}
 
 
 def _wycena(r: Dict[str, Any], kg: Dict[tuple, Decimal], nazwy: Dict[tuple, str], inne: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -274,8 +374,15 @@ def _faktura(faktura_id: str) -> Dict[str, Any]:
 def faktury_kursu(loading_id: str) -> List[Dict[str, Any]]:
     """Ostatnie zlecenie każdego odbiorcy kursu (anulowane pomijamy)."""
     _oznacz_przerwane()
-    return query_all(f"""SELECT DISTINCT ON (order_id) {_POLA} FROM faktury_subiekt
-                          WHERE loading_id=%s AND status<>'anulowana' ORDER BY order_id, created_at DESC, id""", (loading_id,))
+    out = []
+    for r in query_all(f"""SELECT DISTINCT ON (order_id) {_POLA} FROM faktury_subiekt
+                            WHERE loading_id=%s AND status<>'anulowana' ORDER BY order_id, created_at DESC, id""", (loading_id,)):
+        out.append(_scal([f for f in _czesci(loading_id, r["order_id"]) if f["podzial"] == r["podzial"]] or [r]) if r["podzial"] else {**r, "czesci": []})
+    return out
+
+
+def _wysylki(loading_id: str, order_id: str) -> Dict[str, Any]:
+    return next(f for f in faktury_kursu(loading_id) if f["order_id"] == order_id)
 
 
 def sprawdz_platnosc(currency: str, gotowka: bool, termin_dni: Optional[int]) -> None:
@@ -329,17 +436,20 @@ def zapamietaj_ceny(client_id: str, currency: str, pozycje: List[Dict[str, Any]]
 
 def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
          lines: List[Dict[str, Any]], operator: str, gotowka: bool = False, termin_dni: Optional[int] = None,
-         szt_fv: Optional[Dict[str, int]] = None, zaloz: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
-    """Zleć fakturę. `zaloz` = towar → VAT, które biuro kazało założyć w Subiekcie. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
+         szt_fv: Optional[Dict[str, int]] = None, zaloz: Optional[Dict[str, int]] = None,
+         czesci: Optional[List[float]] = None) -> Dict[str, Any]:
+    """Zleć fakturę, a przy `czesci` (kilogramy) kilka naraz; z rozpoczętych zleca tylko te, których jeszcze nie ma. `zaloz` = towar → VAT, które biuro kazało założyć w Subiekcie. Kilogramy liczy serwer; z okna przychodzą ceny i płatność."""
     _oznacz_przerwane()
     sprawdz_platnosc(currency, gotowka, termin_dni)
     if loading_id != klucz_przed(order_id):
         from app.services.faktury_zbiorcze_service import na_fakturach
         if na_fakturach(loading_id, order_id):
             raise HTTPException(409, "Ta dostawa jest już na fakturze z działu Faktury")
-    p = propozycja(loading_id, order_id, cel_kg, szt_fv)
+    p = propozycja(loading_id, order_id, cel_kg, szt_fv, czesci)
     pozycje, netto = z_cenami(p["lines"], lines, zaloz)
-    fid = cuid()
+    # (część, kg, sztuki, pozycje, netto); przy jednej fakturze część ma numer 0
+    zlecenia = [(i + 1, f["kg"], p["plan"][i]["szt"], *z_cenami(f["lines"], lines, zaloz)) for i, f in enumerate(p["faktury"]) if not f["numer"]] \
+        if p["plan"] else [(0, p["kg"], p["szt"], pozycje, netto)]
     with transaction() as conn:
         # Blokada odbiorcy kursu: dwa kliknięcia albo dwa komputery = jedna faktura.
         przed = loading_id == klucz_przed(order_id)
@@ -359,9 +469,12 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
             if wczesniej:
                 raise HTTPException(409, f"To zamówienie ma już fakturę {wczesniej['invoice_no'] or 'w trakcie wystawiania'} "
                                          "wystawioną na całość przed załadunkiem")
-        jest = cx_query_one(conn, "SELECT invoice_no FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s AND status = ANY(%s)",
-                            (loading_id, order_id, list(_ZAJMUJE)))
-        if jest:
+        # Kolidują: ta sama część, a przy jednej fakturze (0) cokolwiek; przy kilku także jedna na całość albo inny plan.
+        jest = cx_query_one(conn, "SELECT invoice_no FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s AND status = ANY(%s) "
+                                  "AND (czesc = ANY(%s) OR %s OR podzial IS DISTINCT FROM %s::jsonb) ORDER BY czesc LIMIT 1",
+                            (loading_id, order_id, list(_ZAJMUJE), [z[0] for z in zlecenia], not p["plan"], json.dumps(p["plan"])))
+        if jest or not zlecenia:
+            jest = jest or {"invoice_no": ", ".join(f["numer"] for f in p["faktury"])}
             raise HTTPException(409, f"Ta wysyłka ma już fakturę {jest['invoice_no'] or 'w trakcie wystawiania'}")
         if (poz or {}).get("wz_status") == "wystawiony":
             # Po zmianie podziału (`zmiana_podzialu_service`) stara faktura jest korygowana, a nowa
@@ -372,23 +485,25 @@ def zlec(loading_id: str, order_id: str, cel_kg: float, currency: str,
             na_papierach = {l["id"]: int(l.get("qty_invoice") or 0) for l in linie_do_podzialu(_pozycja_kursu(loading_id, order_id), order_id)}
             if na_papierach != p["szt"]:
                 raise HTTPException(409, "Papiery mają inny podział niż ta faktura. Odśwież okno")
-        cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg,
-                                lines, net_value, status, created_by, przed_zaladunkiem, gotowka, termin_dni, szt)
-                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s,%s::jsonb)""",
-                   (fid, loading_id, order_id, p["client_id"], p["client_name"], currency, p["wdt"], cel_kg, p["kg"],
-                    json.dumps(pozycje), netto, operator, przed, gotowka,
-                    0 if gotowka else p["termin_dni"] if termin_dni is None else termin_dni,
-                    json.dumps(p["szt"])))
+        for czesc, kg, szt, linie, wartosc in zlecenia:
+            # clock_timestamp: numery w Subiekcie idą w kolejności faktur z okna.
+            cx_execute(conn, """INSERT INTO faktury_subiekt (id, loading_id, order_id, client_id, client_name, currency, wdt, cel_kg, kg,
+                                    lines, net_value, status, created_by, przed_zaladunkiem, gotowka, termin_dni, szt, czesc, podzial, created_at)
+                                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,'czeka',%s,%s,%s,%s,%s::jsonb,%s,%s::jsonb,clock_timestamp())""",
+                       (cuid(), loading_id, order_id, p["client_id"], p["client_name"], currency, p["wdt"], kg if czesc else cel_kg, kg,
+                        json.dumps(linie), wartosc, operator, przed, gotowka,
+                        0 if gotowka else p["termin_dni"] if termin_dni is None else termin_dni,
+                        json.dumps(szt), czesc, json.dumps(p["plan"]) if czesc else None))
     zapamietaj_ceny(p["client_id"], currency, pozycje, lines, operator)
-    logger.info("faktura_subiekt.zlecona", extra={"faktura_id": fid, "loading_id": loading_id, "order_id": order_id})
-    return _faktura(fid)
+    logger.info("faktura_subiekt.zlecona", extra={"loading_id": loading_id, "order_id": order_id, "faktur": len(zlecenia)})
+    return _wysylki(loading_id, order_id)
 
 
 def zaloz_i_wystaw(faktura_id: str, towary: List[Dict[str, Any]], cel_kg: float, szt_fv: Optional[Dict[str, int]],
                    operator: str) -> Dict[str, Any]:
     """Biuro zgodziło się założyć brakujące towary w Subiekcie. Nazwy zostają w kartotece, faktura idzie z tymi
     samymi cenami i płatnością. Zakładamy tylko to, czego Subiekt przed chwilą nie znalazł."""
-    r = query_one("SELECT loading_id, order_id, currency, lines, gotowka, termin_dni, status, brak_towarow "
+    r = query_one("SELECT loading_id, order_id, currency, lines, gotowka, termin_dni, status, brak_towarow, podzial "
                   "FROM faktury_subiekt WHERE id=%s", (faktura_id,))
     if not r:
         raise HTTPException(404, "Nie ma takiego zlecenia faktury")
@@ -403,13 +518,21 @@ def zaloz_i_wystaw(faktura_id: str, towary: List[Dict[str, Any]], cel_kg: float,
     if r["loading_id"].startswith(ZBIORCZA):
         from app.services.faktury_zbiorcze_service import ponow
         return ponow(faktura_id, operator, zaloz)
+    plan = _json(r["podzial"]) or []
+    if plan:                        # ceny pozycji, których na tej fakturze nie było, są na pozostałych
+        linie += [l for f in _czesci(r["loading_id"], r["order_id"]) for l in _json(f["lines"])]
     return zlec(r["loading_id"], r["order_id"], cel_kg, r["currency"], [{**l, "zapisz": False} for l in linie], operator,
-                gotowka=r["gotowka"], termin_dni=r["termin_dni"], szt_fv=szt_fv, zaloz=zaloz)
+                gotowka=r["gotowka"], termin_dni=r["termin_dni"], szt_fv=szt_fv, zaloz=zaloz, czesci=[c["kg"] for c in plan] or None)
 
 
 def anuluj(faktura_id: str) -> Dict[str, Any]:
     """Wycofaj zlecenie, którego program jeszcze nie wziął albo które się nie udało."""
-    r = query_one("UPDATE faktury_subiekt SET status='anulowana' WHERE id=%s AND status IN ('czeka','blad') RETURNING id", (faktura_id,))
+    # Z kilku faktur jednej wysyłki żadna jeszcze nie zaczęła powstawać → wycofujemy wszystkie, podział wraca do biura.
+    r = query_one("""UPDATE faktury_subiekt f SET status='anulowana' FROM faktury_subiekt w
+                      WHERE w.id=%s AND w.status IN ('czeka','blad') AND f.status IN ('czeka','blad') AND (f.id=w.id OR (w.czesc > 0
+                        AND f.loading_id=w.loading_id AND f.order_id=w.order_id AND NOT EXISTS (SELECT 1 FROM faktury_subiekt x
+                            WHERE x.loading_id=w.loading_id AND x.order_id=w.order_id AND x.status IN ('w_toku','wystawiona','do_sprawdzenia'))))
+                  RETURNING f.id""", (faktura_id,))
     if not r:
         _faktura(faktura_id)
         raise HTTPException(409, "Tego zlecenia nie można już wycofać")
@@ -620,9 +743,15 @@ def sprawdz_decyzje(loading_id: str, decyzje: List[Dict[str, Any]]) -> None:
     po = {f["order_id"]: f for f in faktury_kursu(loading_id)}
     for d in decyzje or []:
         f = po.get(str(d.get("order_id") or ""))
-        if not f or f["status"] == "blad":
+        wystawiona_czesc = bool(f) and any(c["invoice_no"] for c in f["czesci"])
+        if not f or (f["status"] == "blad" and not wystawiona_czesc):
             continue
         kto = f["client_name"] or "odbiorca"
+        if f["status"] == "blad":
+            # Jedna z kilku faktur już jest, drugiej Subiekt odmówił: albo ponowić, albo wpisać numer wystawionej ręcznie.
+            if not _numery_czesci(f, d.get("invoice_no")):
+                raise HTTPException(409, f"{kto}: {f['error']}. Wystaw ją ponownie albo wpisz wszystkie numery po przecinku ({len(f['czesci'])})")
+            f = {**f, "status": "wystawiona", "invoice_no": str(d.get("invoice_no") or "").strip()}
         if f["status"] != "wystawiona":
             raise HTTPException(409, f"{kto}: faktura jest w trakcie wystawiania w Subiekcie — poczekaj na numer")
         cel = float(f["cel_kg"])

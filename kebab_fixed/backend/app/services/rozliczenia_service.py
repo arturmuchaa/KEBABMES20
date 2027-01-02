@@ -1167,9 +1167,9 @@ def dodaj_zalegle(client_id: str, dokumenty: list, kto: str) -> list[dict]:
 
 # ── FV z papierów kursu (D4) ────────────────────────────────────────────
 
-def _klucz_kursu(loading_id: str, order_id: Any) -> str:
-    """Klucz zamówienia kursu w `rozl_dokumenty.kurs_zamowienia`."""
-    return f"{loading_id}/{order_id}"
+def _klucz_kursu(loading_id: str, order_id: Any, czesc: Optional[int] = None) -> str:
+    """Klucz zamówienia kursu w `rozl_dokumenty.kurs_zamowienia`; druga i następna faktura tej samej wysyłki ma „#2”."""
+    return f"{loading_id}/{order_id}" + (f"#{czesc}" if (czesc or 0) > 1 else "")
 
 
 def _mapa(x: Any) -> dict:
@@ -1206,7 +1206,7 @@ def zapisz_fv_z_kursu(loading_id: str, pozycje: list[dict]) -> list[str]:
     for p in pozycje or []:
         numer = str(p.get("invoice_no") or "").strip()
         kg = kilogramy(p.get("kg"))
-        klucz = _klucz_kursu(loading_id, p.get("order_id"))
+        klucz = _klucz_kursu(loading_id, p.get("order_id"), p.get("czesc"))
         if not numer or kg <= 0:
             stara = query_one(
                 "SELECT numer FROM rozl_dokumenty WHERE zrodlo='kurs' AND usuniety_at IS NULL "

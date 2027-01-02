@@ -6,7 +6,7 @@ import { FlagIcon } from '../../ui/Glyphs'
 import { VatUeBadge } from '../kontrahenci/VatUeBadge'
 import { otworzKontrahenta } from '../kontrahenci/KontrahenciModule'
 import {
-  NAZWA_PRZED, PUSTA_DECYZJA, bezCenyNaWz, opisCenNaWz, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, zSaldem, zCmr, wyborSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
+  NAZWA_PRZED, PUSTA_DECYZJA, bezCenyNaWz, opisCenNaWz, calosc, dzieliPozycje, grupyPozycji, stronaGrupy, kgWpisane, sztukiFaktury, doPola, kiloFaktur, papieryKursu, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, papieryPozycji, zSaldem, zCmr, wyborSalda, saldoPozycji, uklad, wpiszKg, type Decyzja, type Kurs, type PozycjaKursu,
 } from './kurs'
 import type { TowarKursu } from './kurs'
 import { doPolaCeny } from '../kontrahenci/Cennik'
@@ -14,7 +14,8 @@ import { Kolko, Praca } from '../../ui/Praca'
 import { PapierChip, PracaPapierow, useZaznaczonePapiery } from './Papiery'
 import { PodzialPozycji } from './PodzialPozycji'
 import { SaldoNaWz, zakresSalda, type ZakresSalda } from './SaldoNaWz'
-import { FakturaOdbiorcy, PdfPonownie, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
+import { PodzialFaktur } from './PodzialFaktur'
+import { FakturaOdbiorcy, zamykaPapiery, PdfPonownie, StanSubiektaChip, useFakturyKursu } from './FakturaSubiekt'
 import { opisUkladu, usePapieryKursu, useRozklad } from './usePapieryKursu'
 import { TowaryOdbiorcy } from './TowaryOdbiorcy'
 import { CenyNaWz } from './CenyNaWz'
@@ -231,8 +232,12 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
   const ustaw = (patch: Partial<Decyzja>) => zmien({ ...d, ...patch })
   const faktura = faktury.lista.find(f => f.orderId === p.order_id)
   const zFaktury = !!sztukiFaktury(p, faktura?.szt)
-  // Od zlecenia faktury jej kilogramów nie można już zmienić w papierach.
-  const zamkniete = !!faktura && faktura.status !== 'blad'
+  const zamkniete = zamykaPapiery(faktura)
+  const kilo = d.czesci && !zamkniete ? kiloFaktur(fv, d.czesci) : undefined
+  // Po odświeżeniu okna podział pokazujemy z wystawionych faktur.
+  const czesci = zamkniete ? faktura?.czesci?.slice(0, -1).map(c => doPola(c.kg)) : d.czesci
+  const podzialFaktur = (czesci || (faktury.stan?.wlaczone && faktury.stan.skonfigurowany)) && !(dzieli && !d.szt)
+    ? <PodzialFaktur razem={fv} czesci={czesci} zamkniete={zamkniete} kto={kto} zmien={czesci => ustaw({ czesci })} /> : null
   const glowka = <div className="ko-h"><b>{p.client_name || '—'}</b><span className="muted">{p.order_no}</span>
     <span className="ko-kg">{przed ? 'do wysłania' : 'wyjechało'} <b>{kg(p.kg_zaladowane)}</b> · {num(p.zaladowano.length)} poz.
       {usluga > 0 && <> · <span className="tag info" data-tip="Towar usługobiorcy: WM i osobne HDI „usługa”, bez WZ i faktury">w tym usługa {kg(usluga)}</span></>}</span>
@@ -262,9 +267,9 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
       {dzieli && !!d.szt && Math.abs(kgWpisane(p, d) - fv) >= 0.01 && <div className="note info"><FlagIcon level="info" size={15} /><div>Wpisane na fakturę: {kg(kgWpisane(p, d))}. Z wybranych pozycji i pełnych sztuk wychodzi <b>{kg(fv)}</b>.</div></div>}
   </>
   const bladRozkladu = bladPodzialu && <div className="note crit" role="alert"><FlagIcon level="crit" size={15} /><div>{bladPodzialu} <button type="button" className="btn sm" onClick={ponow}>Przelicz ponownie</button></div></div>
-  const nrFaktury = <input className="field" value={d.fakturaNr} readOnly={zamkniete} placeholder={zwin ? 'Nr faktury' : 'FV 11/10/2026'} onChange={e => ustaw({ fakturaNr: e.target.value })} aria-label={`Nr faktury, ${kto}`} />
+  const nrFaktury = <input className="field" value={d.fakturaNr} readOnly={zamkniete && faktura?.status !== 'blad'} placeholder={zwin ? 'Nr faktury' : 'FV 11/10/2026'} onChange={e => ustaw({ fakturaNr: e.target.value })} aria-label={`Nr faktury, ${kto}`} />
   const zSubiekta = <>
-            <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} szt={dzieli ? d.szt : undefined} liczy={dzieli && !d.szt} faktura={faktura} faktury={faktury} zwarta={!!zwin} onOdlaczona={przed ? () => ustaw({ fakturaNr: '' }) : undefined} />
+            <FakturaOdbiorcy kursId={kursId} orderId={p.order_id} klient={kto} celKg={fv} szt={dzieli ? d.szt : undefined} czesci={kilo ?? undefined} liczy={(dzieli && !d.szt) || kilo === null} faktura={faktura} faktury={faktury} zwarta={!!zwin} onOdlaczona={przed ? () => ustaw({ fakturaNr: '' }) : undefined} />
             {faktura?.status === 'wystawiona' && (zFaktury ? faktura.kg > fv + 1e-3 : faktura.celKg > baza + 1e-3) && <div className="note warn" role="alert" style={{ flexBasis: '100%' }}><FlagIcon level="warn" size={15} /><div>Faktura <b>{faktura.invoiceNo}</b> jest na {kg(faktura.kg)}, a wyjechało z niej {kg(zFaktury ? fv : baza)}. Skoryguj ją w Subiekcie.</div></div>}
   </>
   const inne = p.towary?.length ? <TowaryOdbiorcy p={p} kursId={kursId} naFakture={u !== 'wz'} zamkniete={zamkniete} zmien={zmienTowar} /> : null
@@ -273,7 +278,7 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
 
   if (zwin) {
     const cale = dzieli ? grupyPozycji(p).filter(g => stronaGrupy(g, d) === 'wz').map(g => g.nazwa) : []
-    const skrot = [u === 'podzial' || dzieli ? `na fakturę ${kg(fv)}, na WZ ${kg(wz)}` : '', cale.length ? `w całości na WZ: ${cale.join(', ')}` : '', p.towary?.length ? `inne towary: ${p.towary.map(t => `${t.nazwa} ${num(t.ilosc)} ${t.jednostka}`).join(', ')}` : '', u !== 'wz' && d.hdiFv ? 'z HDI do faktury' : '', bezCenyNaWz(p, d).length ? 'WZ bez cen' : ''].filter(Boolean).join('; ')
+    const skrot = [u === 'podzial' || dzieli ? `na fakturę ${kg(fv)}, na WZ ${kg(wz)}` : '', cale.length ? `w całości na WZ: ${cale.join(', ')}` : '', p.towary?.length ? `inne towary: ${p.towary.map(t => `${t.nazwa} ${num(t.ilosc)} ${t.jednostka}`).join(', ')}` : '', u !== 'wz' && d.hdiFv ? 'z HDI do faktury' : '', bezCenyNaWz(p, d).length ? 'WZ bez cen' : '', u !== 'wz' && kilo ? `faktury: ${kilo.map(k => kg(k)).join(' i ')}` : ''].filter(Boolean).join('; ')
     const sama = tylkoUsluga(p)
     return (
       <div className={`box kurs-odb ko-zw${zwin.otwarty ? ' otwarty' : ''}`} aria-label={`Odbiorca ${kto}`}>
@@ -297,6 +302,7 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
             {szczegoly}
             {ceny}
             {inne}
+            {u !== 'wz' && podzialFaktur}
             {u !== 'wz' && hdiFv}</>}
         </div>}
       </div>
@@ -319,7 +325,7 @@ function KartaOdbiorcy({ p, d, zmien, zmienTowar, vatUe, vatOk, zwin, kursId, fa
       {bladRozkladu}
       <div className="ko-f">
         {u !== 'wz'
-          ? <><label className="fld"><span className="label">Nr faktury (CMR, pole 5)</span>{nrFaktury}</label>{zSubiekta}{hdiFv}</>
+          ? <><label className="fld"><span className="label">Nr faktury (CMR, pole 5)</span>{nrFaktury}</label>{zSubiekta}{hdiFv}{podzialFaktur}</>
           : <span className="muted ko-nota">Całość na WZ: powstanie WZ dla klienta, HDI i CMR na całość — bez dokumentów do faktury.</span>}
         {u === 'podzial' && !dzieli && <span className="faint ko-nota">Podział idzie pełnymi sztukami — na dokumentach może wyjść kilka kg inaczej.</span>}
       </div>

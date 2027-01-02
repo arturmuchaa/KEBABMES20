@@ -80,7 +80,7 @@ def widok(order_id: str) -> Dict[str, Any]:
             **pytania_papierow(order_id, o["client_id"]),
             "faktura_nr": wstepne["faktura_nr"], "wz": wz, "hdi": hdi, "cmr": cmr, "palety": [],
             "ujecia": ujecie_kartonu_service.dla_papierow(order_id),
-            "faktura": faktury_subiekt_service.do_druku(klucz, order_id),
+            **faktury_subiekt_service.do_druku(klucz, order_id),
         }],
     }
 

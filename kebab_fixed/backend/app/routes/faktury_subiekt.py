@@ -22,6 +22,8 @@ class Wysylka(BaseModel):
     order_id: str
     cel_kg: float
     szt_fv: Optional[Dict[str, int]] = None
+    # Kilka faktur na jedną wysyłkę: kilogramy każdej z nich.
+    czesci: Optional[List[float]] = None
 
 
 class PozycjaFaktury(BaseModel):
@@ -72,13 +74,13 @@ def polacz(request: Request):
 
 @router.post("/propozycja")
 def propozycja(dto: Wysylka):
-    return svc.propozycja(dto.loading_id, dto.order_id, dto.cel_kg, dto.szt_fv)
+    return svc.propozycja(dto.loading_id, dto.order_id, dto.cel_kg, dto.szt_fv, dto.czesci)
 
 
 @router.post("")
 def zlec(dto: Zlecenie, request: Request):
     return svc.zlec(dto.loading_id, dto.order_id, dto.cel_kg, dto.currency, [l.model_dump() for l in dto.lines], _operator(request),
-                    gotowka=dto.gotowka, termin_dni=dto.termin_dni, szt_fv=dto.szt_fv)
+                    gotowka=dto.gotowka, termin_dni=dto.termin_dni, szt_fv=dto.szt_fv, czesci=dto.czesci)
 
 
 @router.get("/kurs/{loading_id}")

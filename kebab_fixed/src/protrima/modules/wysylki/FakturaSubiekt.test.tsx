@@ -53,6 +53,43 @@ describe('Faktura w Subiekcie', () => {
     expect(fs.zlec).toHaveBeenCalledWith('k1', 'o1', 1000, 'EUR', [
       { productTypeId: 't1', recipeId: 'r1', price: 3.2, zapisz: true }, { productTypeId: 't2', recipeId: 'r1', price: 4, zapisz: true }], { gotowka: false, terminDni: 7 })
   })
+  it('część fakturowa na dwóch fakturach: wpisana pierwsza, druga bierze resztę, jedno zlecenie', async () => {
+    fs.propozycja.mockResolvedValue({ ...PROP, lines: [PROP.lines[0]], faktury: [{ kg: 250, numer: '', lines: [{ ...PROP.lines[0], kg: 250 }] }, { kg: 350, numer: '', lines: [{ ...PROP.lines[0], kg: 350 }] }] })
+    mount(); await wystawBtn()
+    fireEvent.click(screen.getByRole('button', { name: 'Podziel na dwie faktury, TESTOWY GMBH' }))
+    const p1 = screen.getByLabelText('kg na fakturze 1, TESTOWY GMBH') as HTMLInputElement
+    for (const zle of ['', '0', '1000', '-5']) { fireEvent.change(p1, { target: { value: zle } }); expect((await wystawBtn()).disabled).toBe(true) }
+    fireEvent.change(p1, { target: { value: '250' } })
+    fireEvent.click(await wystawBtn())
+    const okno = await screen.findByRole('dialog')
+    expect(fs.propozycja).toHaveBeenLastCalledWith('k1', 'o1', 1000, undefined, [250, 750])
+    expect(await within(okno).findByText('Faktura 2', { selector: 'th' })).toBeTruthy()
+    expect(within(okno).getByText(/^1\s?120,00 €$/)).toBeTruthy()
+    fireEvent.click(within(okno).getByRole('button', { name: 'Wystaw 2 faktury w Subiekcie' }))
+    await waitFor(() => expect(fs.zlec).toHaveBeenCalledTimes(1))
+    expect(fs.zlec.mock.calls[0].slice(6)).toEqual([undefined, [250, 750]])
+  })
+  it('druga faktura nie powstała: kilogramy zostają zamknięte, ponowić można tylko ją albo dopisać numer', async () => {
+    fs.kurs.mockResolvedValue([{ ...F, status: 'blad', invoiceNo: 'FS 1/01/2027', error: 'Faktura 2 z 2: odmowa', czesci: [
+      { id: 'f1', kg: 250, status: 'wystawiona', invoiceNo: 'FS 1/01/2027', hasPdf: true, pdfCzeka: false }, { id: 'f2', kg: 350, status: 'blad', invoiceNo: '', hasPdf: false, pdfCzeka: false }] }])
+    mount(); expect(await wystawBtn()).toBeTruthy()
+    const nr = screen.getByLabelText('Nr faktury, TESTOWY GMBH') as HTMLInputElement
+    await waitFor(() => expect(nr.value).toBe('FS 1/01/2027'))
+    expect(screen.getByText('faktury gotowe: 1 z 2')).toBeTruthy(); expect(nr.readOnly).toBe(false)
+    expect((screen.getByLabelText('kg na fakturę, TESTOWY GMBH').closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
+    fireEvent.change(nr, { target: { value: 'FS 1/01/2027, FS 9/01/2027' } })
+    await waitFor(() => expect(nr.value).toBe('FS 1/01/2027, FS 9/01/2027'))
+  })
+  it('obie wystawione: dwa numery w papierach i dwa PDF-y do druku', async () => {
+    fs.pdfPonownie.mockResolvedValue(F)
+    fs.kurs.mockResolvedValue([{ ...F, invoiceNo: 'FS 1/01/2027, FS 2/01/2027', czesci: [
+      { id: 'f1', kg: 250, status: 'wystawiona', invoiceNo: 'FS 1/01/2027', hasPdf: true, pdfCzeka: false }, { id: 'f2', kg: 350, status: 'wystawiona', invoiceNo: 'FS 2/01/2027', hasPdf: true, pdfCzeka: false }] }])
+    mount()
+    await waitFor(() => expect((screen.getByLabelText('Nr faktury, TESTOWY GMBH') as HTMLInputElement).value).toBe('FS 1/01/2027, FS 2/01/2027'))
+    fireEvent.click(screen.getByRole('button', { name: 'FS 2/01/2027: Pobierz PDF ponownie' }))
+    expect(fs.pdfPonownie).toHaveBeenCalledWith('f2')
+    expect(papieryPozycji({ wz: [], hdi: [], cmr: [], client_id: 'c1', client_name: 'X', faktura: { id: 'f1', number: 'FS 1' }, faktury: [{ id: 'f2', number: 'FS 2' }] }).map(p => p.numer)).toEqual(['FS 1', 'FS 2'])
+  })
   it('płatność: termin można zmienić albo wybrać gotówkę', async () => {
     fs.propozycja.mockResolvedValue({ ...PROP, lines: [PROP.lines[0]] })
     mount(); fireEvent.click(await wystawBtn())

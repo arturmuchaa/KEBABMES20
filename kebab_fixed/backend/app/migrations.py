@@ -2586,8 +2586,12 @@ _DDL: list[str] = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
     # Druga linia obrony przed podwójną fakturą — pilnuje jej sama baza.
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_faktury_subiekt_wysylka ON faktury_subiekt (loading_id, order_id) "
+    # Jedna wysyłka na kilku fakturach (2.01.2027): numer części i cały plan [{"kg", "szt"}]; 0 = jedna faktura.
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS czesc SMALLINT NOT NULL DEFAULT 0",
+    "ALTER TABLE faktury_subiekt ADD COLUMN IF NOT EXISTS podzial JSONB",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_faktury_subiekt_czesc ON faktury_subiekt (loading_id, order_id, czesc) "
     "WHERE status IN ('czeka','w_toku','wystawiona','do_sprawdzenia')",
+    "DROP INDEX IF EXISTS uq_faktury_subiekt_wysylka",
     # Historia sprawdzeń = dowód dla urzędu przy WDT 0 %: numer potwierdzenia
     # VIES i do jakiej wysyłki (kurs / zamówienie / WZ) sprawdzenie należy.
     """CREATE TABLE IF NOT EXISTS vat_ue_checks (

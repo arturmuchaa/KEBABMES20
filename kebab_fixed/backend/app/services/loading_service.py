@@ -927,7 +927,7 @@ def zaladunek(loading_id: str) -> Dict[str, Any]:
                 "AND (loading_id=%s OR (loading_id IS NULL AND %s)) ORDER BY created_at", (oid, loading_id, legacy_scope)),
             "palety": palety_kursu_service.druki_palet(oid, loading_id),
             # Faktura z Subiekta do druku razem z kompletem (22.12.2026).
-            "faktura": faktury_subiekt_service.do_druku(loading_id, oid),
+            **faktury_subiekt_service.do_druku(loading_id, oid),
         })
     return {**kurs, "transport": transport, "pozycje": pozycje}
 
@@ -1094,6 +1094,7 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
     Idempotentne: każdy krok składowy jest idempotentny per zamówienie, więc
     powtórne kliknięcie oddaje TE SAME dokumenty i nie zdejmuje stanu drugi raz.
     """
+    from app.services import faktury_subiekt_service
     from app.services.shipment_documents import shipment_context
 
     kurs = query_one("SELECT id FROM loadings WHERE id=%s", (loading_id,))
@@ -1121,7 +1122,9 @@ def _wystaw_z_kursu_atomowo(loading_id: str, decyzje: List[Dict[str, Any]],
 
         with shipment_context(oid, loading_id):
             wyniki.append(_wystaw_odbiorce_z_kursu(loading_id, oid, d, forma_cmr, hdi_fv, operator))
-            faktury.append(_faktura_do_rozrachunkow(oid, d, forma_cmr))
+            fv = _faktura_do_rozrachunkow(oid, d, forma_cmr)
+            czesci = faktury_subiekt_service.do_salda(loading_id, oid, fv["invoice_no"])
+            faktury += [{**fv, **c, "czesc": i} for i, c in enumerate(czesci, 1)] if czesci else [fv]
 
     if czeka:
         _numer_na_papierach(loading_id)

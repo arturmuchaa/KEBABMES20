@@ -31,8 +31,13 @@ def _json(v: Any) -> Any:
 
 
 def _aktywna_faktura(loading_id: str, order_id: str) -> Optional[Dict[str, Any]]:
-    return query_one("SELECT id, status, invoice_no FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s AND status = ANY(%s) "
-                     "ORDER BY created_at DESC LIMIT 1", (loading_id, order_id, ["czeka", "w_toku", "wystawiona", "do_sprawdzenia"]))
+    """Faktura tej wysyłki; przy kilku razem: wszystkie numery, a stan tej, która jeszcze powstaje."""
+    f = query_all("SELECT id, status, invoice_no FROM faktury_subiekt WHERE loading_id=%s AND order_id=%s AND status = ANY(%s) "
+                  "ORDER BY czesc, created_at DESC", (loading_id, order_id, ["czeka", "w_toku", "wystawiona", "do_sprawdzenia"]))
+    if not f:
+        return None
+    return {"ids": [x["id"] for x in f], "status": next((x["status"] for x in f if x["status"] != "wystawiona"), "wystawiona"),
+            "invoice_no": ", ".join(x["invoice_no"] for x in f if x["invoice_no"])}
 
 
 def _numer_na_cmr(order_id: str, loading_id: str) -> str:
@@ -93,7 +98,8 @@ def zmien(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[Dict[s
     f = _aktywna_faktura(loading_id, order_id)
     if f and f["status"] != "wystawiona":
         raise HTTPException(409, "Faktura jest w trakcie wystawiania. Poczekaj na numer albo ją wycofaj")
-    numer = (f or {}).get("invoice_no") or _numer_na_cmr(order_id, loading_id)
+    # Na papierach może być jeszcze numer faktury wystawionej ręcznie obok naszej.
+    numer = max((f or {}).get("invoice_no") or "", _numer_na_cmr(order_id, loading_id), key=lambda n: (bool(n), n.count(",")))
     if numer and not korekta:
         raise HTTPException(409, f"Faktura {numer} jest już wystawiona. Potwierdź, że korygujesz ją do zera w Subiekcie")
     with shipment.shipment_context(order_id, loading_id) as wysylka:
@@ -107,7 +113,7 @@ def zmien(loading_id: str, order_id: str, cel_kg: float, szt_fv: Optional[Dict[s
         for l in linie:
             l["qty_invoice"] = szt[l["id"]]
         if f:
-            execute("UPDATE faktury_subiekt SET status='korygowana' WHERE id=%s", (f["id"],))
+            execute("UPDATE faktury_subiekt SET status='korygowana' WHERE id = ANY(%s)", (f["ids"],))
         wz = _wz(order_id, ceny_wz, operator)
         hdi = _hdi(order_id, loading_id)
         cmr = _cmr(order_id, loading_id)
@@ -216,14 +222,19 @@ def dla_kursu(loading_id: str) -> Dict[str, Dict[str, Any]]:
     return wynik
 
 
+def _pojedyncze(numery: List[str]) -> List[str]:
+    """„FS 1, FS 2” to dwie faktury; zapis z jednym wspólnym numerem też zostaje na liście."""
+    return list(dict.fromkeys(n for nr in numery for n in (nr, *(x.strip() for x in nr.split(",")))))
+
+
 def _usun_stare(loading_id: str, order_id: str, nowy: str = "") -> None:
     from app.services.rozliczenia_service import usun_dokument
     klient = papiery._zamowienie(order_id)["client_id"]
-    for nr in stare_numery(loading_id, order_id):
+    for nr in _pojedyncze(stare_numery(loading_id, order_id)):
         # Tylko faktura samej tej wysyłki; wspólna z innym zamówieniem zostaje do decyzji biura.
         for d in query_all("SELECT id, kurs_zamowienia FROM rozl_dokumenty WHERE client_id=%s AND zrodlo='kurs' AND numer=%s "
                            "AND usuniety_at IS NULL", (klient, nr)):
-            if nr != nowy and set(_json(d["kurs_zamowienia"]) or {}) == {f"{loading_id}/{order_id}"}:
+            if nr != nowy and {k.split("#")[0] for k in _json(d["kurs_zamowienia"]) or {}} == {f"{loading_id}/{order_id}"}:
                 usun_dokument(d["id"], POWOD, "MES")
 
 
@@ -235,7 +246,7 @@ def wpisz_numer(loading_id: str, order_id: str, numer: str) -> Dict[str, Any]:
     query_one("SELECT 1 AS x FROM loading_orders WHERE loading_id=%s AND order_id=%s FOR UPDATE", (loading_id, order_id))
     if not numer:
         raise HTTPException(400, "Wpisz numer nowej faktury")
-    if numer in stare_numery(loading_id, order_id):
+    if numer in _pojedyncze(stare_numery(loading_id, order_id)):
         raise HTTPException(409, f"{numer} to faktura do korekty. Wpisz numer nowej")
     if not czeka_na_fakture(loading_id, order_id):
         raise HTTPException(409, "Te papiery nie czekają na nową fakturę")

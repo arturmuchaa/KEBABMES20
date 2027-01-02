@@ -271,7 +271,8 @@ def przejmij_do_kursu_cx(conn, loading_id: str, order_ids: List[str]) -> None:
 def _na_wystawionej_fakturze(order_id: str, loading_id: Optional[str]) -> Optional[set]:
     """Towary z faktury, która już jest (albo powstaje); None = faktury nie ma."""
     from app.services.faktury_subiekt_service import _ZAJMUJE, klucz_przed
-    f = query_one("SELECT lines FROM faktury_subiekt WHERE order_id=%s AND loading_id=%s AND status = ANY(%s)",
+    # Przy kilku fakturach inne towary są na pierwszej; dopóki jej nie ma, nic nie rozstrzyga.
+    f = query_one("SELECT lines FROM faktury_subiekt WHERE order_id=%s AND loading_id=%s AND status = ANY(%s) AND czesc <= 1",
                   (order_id, loading_id or klucz_przed(order_id), list(_ZAJMUJE)))
     return None if not f else {l["recipe_id"] for l in f["lines"] if l["product_type_id"] == RODZAJ}
 

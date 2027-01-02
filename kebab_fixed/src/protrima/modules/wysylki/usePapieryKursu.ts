@@ -9,7 +9,7 @@ import {
   czyPrzed, zamowieniePrzed, PUSTA_DECYZJA, startowaDecyzja, dzieliPozycje, kgWpisane, sztukiFaktury, zCmr, zeSztuk, doPola, doWystawienia, kgNaFakture, kgNaWz, kgSprzedazy, tylkoUsluga, uklad, wpiszKg, zamowieniaDoWystawienia,
   type Decyzja, type Kurs, type PozycjaKursu, type Transport,
 } from './kurs'
-import { useFakturyKursu } from './FakturaSubiekt'
+import { czescioweWystawiona, useFakturyKursu } from './FakturaSubiekt'
 
 /**
  * Papiery kursu bez wyglądu: dane, decyzje faktura/WZ, przewoźnik i wystawienie.
@@ -77,7 +77,7 @@ export function usePapieryKursu(kursId: string, active: boolean) {
   const faktury = useFakturyKursu(kursId, active)
   // Numer z Subiekta sam wchodzi do papierów; kilogramy zostają takie jak na fakturze.
   useEffect(() => {
-    const gotowe = faktury.lista.filter(f => f.status === 'wystawiona')
+    const gotowe = faktury.lista.filter(f => f.status === 'wystawiona' || czescioweWystawiona(f))
     if (!gotowe.length || !kurs) return
     setDecyzje(s => {
       let zmiana = false
@@ -89,8 +89,10 @@ export function usePapieryKursu(kursId: string, active: boolean) {
         const szt = sztukiFaktury(p, f.szt)
         const cel = szt ? kgNaFakture(p, zeSztuk(p, PUSTA_DECYZJA, szt)) : Math.min(f.celKg, kgSprzedazy(p))
         const teSame = !szt || !d.szt || Object.keys(szt).every(k => szt[k] === d.szt![k])
-        if (d.fakturaNr === f.invoiceNo && teSame && Math.abs((szt ? kgNaFakture(p, d) : kgWpisane(p, d)) - cel) < 1e-6 && (!szt || !dzieliPozycje(p, d) || d.szt)) continue
-        n[f.orderId] = { ...(szt ? zeSztuk(p, d, szt) : wpiszKg(p, d, 'fv', doPola(cel))), fakturaNr: f.invoiceNo }; zmiana = true
+        // Druga faktura jeszcze nie powstała: biuro mogło dopisać jej numer samo.
+        const nr = f.status === 'blad' && d.fakturaNr.startsWith(f.invoiceNo) ? d.fakturaNr : f.invoiceNo
+        if (d.fakturaNr === nr && teSame && Math.abs((szt ? kgNaFakture(p, d) : kgWpisane(p, d)) - cel) < 1e-6 && (!szt || !dzieliPozycje(p, d) || d.szt)) continue
+        n[f.orderId] = { ...(szt ? zeSztuk(p, d, szt) : wpiszKg(p, d, 'fv', doPola(cel))), fakturaNr: nr }; zmiana = true
       }
       return zmiana ? n : s
     })
@@ -99,10 +101,10 @@ export function usePapieryKursu(kursId: string, active: boolean) {
   // i rozrachunki są już na serwerze. Każdą pobieramy raz — bez PDF-a z Subiekta nie wejdzie na listę.
   const pobrane = useRef(new Set<string>())
   useEffect(() => {
-    const nowe = faktury.lista.filter(f => f.status === 'wystawiona' && !pobrane.current.has(f.id)
-      && kurs?.pozycje.some(p => p.order_id === f.orderId && p.faktura?.id !== f.id))
+    const nowe = faktury.lista.filter(f => f.status === 'wystawiona' && !pobrane.current.has(f.id + f.invoiceNo)
+      && kurs?.pozycje.some(p => p.order_id === f.orderId && (p.faktura?.id !== f.id || (f.czesci?.length ?? 1) > 1 + (p.faktury?.length ?? 0))))
     if (!nowe.length) return
-    nowe.forEach(f => pobrane.current.add(f.id))
+    nowe.forEach(f => pobrane.current.add(f.id + f.invoiceNo))
     void wczytaj()
   }, [faktury.lista, kurs, wczytaj])
   // Podział zmieniony po wystawieniu: stara faktura do korekty, nowa czeka na numer.

@@ -13,7 +13,7 @@ import { cenaZPola, doPolaCeny } from '../kontrahenci/Cennik'
 
 export interface DokKursu { id: string; number: string; doc_series?: string; split_scope?: string | null; scope?: string | null; date?: string | null; status?: string | null; /** WZ z cenami. */ valued?: boolean; loading_status?: string | null }
 /** Tyle wystarczy, żeby złożyć listę papierów: pozycja kursu albo dokumenty zamówienia. */
-export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'saldo_zakres' | 'faktura'> & { faktury?: DokKursu[] }
+export type ZrodloPapierow = Pick<PozycjaKursu, 'wz' | 'hdi' | 'cmr' | 'palety' | 'client_id' | 'client_name' | 'rozliczenia_otwarte' | 'saldo_na_wz' | 'saldo_zakres' | 'faktura'> & { faktury?: Array<Pick<DokKursu, 'id' | 'number' | 'date'>> }
 export interface LiniaKursu { id: string; nazwa: string; /** rodzaj + receptura */ rodzaj: string; kg_per_unit: number; qty: number; qty_invoice: number | null }
 /** `cena` i `zakup` w walucie WZ klienta (`waluta`). */
 export interface TowarKursu { id: string; towar_id?: string; nazwa: string; jednostka: string; ilosc: number; strona: 'fv' | 'wz'; cena?: number | null; waluta?: string; zakup?: number | null }
@@ -60,6 +60,8 @@ export interface PozycjaKursu {
   ujecia?: import('@/lib/api').UjecieKartonu[]
   /** Faktura wystawiona w Subiekcie z tego kursu — tylko gdy jest jej PDF. */
   faktura?: { id: string; number: string } | null
+  /** Pozostałe faktury tej wysyłki, gdy jest ich kilka. */
+  faktury?: Array<{ id: string; number: string }>
 }
 export interface Kurs {
   id: string; plate: string; finished_at: string | null; printed_at: string | null; pozycje: PozycjaKursu[]
@@ -94,7 +96,9 @@ export interface Decyzja { kgFv: string; kgWz: string; fakturaNr: string; hdiFv:
   cenyWz?: Record<string, string>
   walutaWz?: WalutaWz
   /** Odpowiedź na pytanie o CMR (klienci z Polski); brak = podpowiedź z serwera. */
-  cmr?: boolean }
+  cmr?: boolean
+  /** Kilka faktur: kilogramy wszystkich oprócz ostatniej (tekst z pól), ostatnia bierze resztę. */
+  czesci?: string[] }
 /** HDI do faktury domyślnie WYŁĄCZONE (właściciel 30.12.2026; wcześniej biuro drukowało zawsze dwa). */
 export const PUSTA_DECYZJA: Decyzja = { kgFv: '', kgWz: '', fakturaNr: '', hdiFv: false }
 /** Czy odbiorca dostaje CMR: decyzja biura, a bez niej podpowiedź (polski NIP = bez CMR). */
@@ -102,6 +106,12 @@ export const zCmr = (p: Pick<PozycjaKursu, 'cmr_pytanie'>, d: Decyzja) => (p.cmr
 
 export interface Transport { carrier_id: string; plate: string; invoice_no: string; instructions: string }
 
+/** Kilogramy kolejnych faktur; null = nie da się tak podzielić. */
+export function kiloFaktur(razem: number, czesci: string[]): number[] | null {
+  const k = czesci.map(c => (/^\d[\d\s]*([.,]\d{1,3})?$/.test(c.trim()) ? liczba(c) : 0))
+  const reszta = Math.round((razem - k.reduce((s, x) => s + x, 0)) * 1000) / 1000
+  return k.every(x => x > 0) && reszta > 0 ? [...k, reszta] : null
+}
 const liczba = (s: string) => { const v = parseFloat(String(s ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(v) ? v : 0 }
 
 /**

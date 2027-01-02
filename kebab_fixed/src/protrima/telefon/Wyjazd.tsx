@@ -4,7 +4,7 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { Dialog, useApp } from '../shell/context'
 import { kg } from '../data/model'
 import { Praca } from '../ui/Praca'
-import { FakturaOdbiorcy, type Faktury } from '../modules/wysylki/FakturaSubiekt'
+import { FakturaOdbiorcy, zamykaPapiery, type Faktury } from '../modules/wysylki/FakturaSubiekt'
 import { PodzialPozycji } from '../modules/wysylki/PodzialPozycji'
 import { opisUkladu, usePapieryKursu, useRozklad } from '../modules/wysylki/usePapieryKursu'
 import { bezPrzewoznika, PytaniaWystawienia } from '../modules/wysylki/PytaniaWystawienia'
@@ -69,7 +69,7 @@ function Odbiorca({ p, d, zmien, kursId, przed, faktury, vat, zablokowane, zwin 
   const [pisze, setPisze] = useState(false)
   const faktura = faktury.lista.find(f => f.orderId === p.order_id)
   // Od zlecenia faktury jej kilogramów nie można już zmienić (jak w biurze).
-  const zamkniete = zablokowane || (!!faktura && faktura.status !== 'blad')
+  const zamkniete = zablokowane || zamykaPapiery(faktura)
   const baza = kgSprzedazy(p), fv = kgNaFakture(p, d), wz = kgNaWz(p, d), usluga = p.kg_usluga ?? 0
   const pole = (co: 'fv' | 'wz', n: number, wpis: string) => <label>{co === 'fv' ? 'Na fakturę, kg' : 'Na WZ, kg'}
     <input className="field num" inputMode="decimal" value={!pisze && d.szt ? doPola(n) : wpis} onFocus={e => { setPisze(true); e.currentTarget.select() }} onBlur={() => setPisze(false)} onChange={e => zmien(wpiszKg(p, d, co, e.target.value))} aria-label={`kg na ${co === 'fv' ? 'fakturę' : 'WZ'}, ${kto}`} /></label>

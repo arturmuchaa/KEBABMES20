@@ -192,7 +192,7 @@ def _faktury(conn, r: Dict[str, Any]) -> List[str]:
         SELECT f.invoice_no AS nr, f.created_at FROM faktury_subiekt f WHERE f.status = ANY(%s) AND ((f.loading_id=%s AND f.order_id=%s)
                OR EXISTS (SELECT 1 FROM faktury_dostawy d WHERE d.faktura_id=f.id AND d.loading_id=%s AND d.order_id=%s))
         UNION ALL SELECT lo.faktura_nr, now() FROM loading_orders lo WHERE lo.loading_id=%s AND lo.order_id=%s AND COALESCE(lo.faktura_nr,'')<>''
-               AND NOT EXISTS (SELECT 1 FROM faktury_subiekt f WHERE f.invoice_no=lo.faktura_nr)
+               AND NOT EXISTS (SELECT 1 FROM faktury_subiekt f WHERE f.invoice_no=lo.faktura_nr OR (f.loading_id=lo.loading_id AND f.order_id=lo.order_id AND f.czesc>0 AND f.status='wystawiona'))
         ORDER BY 2""", (list(_ZAJMUJE), *para, *para, *para))]
 
 
