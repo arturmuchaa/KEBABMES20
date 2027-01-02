@@ -92,7 +92,7 @@
 .zk-podpisy > div { display: flex; flex-direction: column; border-top: .75pt solid #1a1d21; padding-top: 1.4mm; }
 .zk-podpisy small { font-size: 8pt; }
 /* Długie zamówienie (YALCIN, 19 pozycji): ciaśniej, żeby podpisy zostały na tej samej kartce. */
-.doc-zk .zk-gesto .zk-tbl td { --zk-il: 12pt; padding: .25mm 0; } .doc-zk .zk-gesto .zk-tbl .zk-g td { padding: 2.6mm 0 1mm; } .doc-zk .zk-gesto .zk-tbl .zk-suma td { --zk-il: 10.5pt; padding-top: .7mm; }
+.doc-zk .zk-gesto .zk-tbl td { --zk-il: 12pt; padding-top: .35mm; padding-bottom: .35mm; } .doc-zk .zk-gesto .zk-tbl .zk-g td { padding: 2.6mm 0 1mm; } .doc-zk .zk-gesto .zk-tbl .zk-suma td { --zk-il: 10.5pt; padding-top: .7mm; }
 .zk-tbl tr { break-inside: avoid; } .zk-tbl .zk-g { break-after: avoid; } .zk-tbl .zk-suma, .zk-tbl .zk-razem { break-before: avoid; }
 
 /* ─── Stan magazynowy dla klienta — szablon dokumentów rozrachunków ───── */
@@ -126,7 +126,7 @@
    nawet duże zamówienie (YALCIN, 21 palet) weszło na jedną kartkę A4. */
 .dk-rozpis { display: block; margin-top: 14px; break-inside: avoid; page-break-inside: avoid; }
 .dk-rozpis h3 { margin: 0 0 6px; font-size: 10pt; }
-.dk-rozpis .dk-pals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.dk-rozpis .dk-pals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding-right: 1px; }
 .dk-rozpis .dk-pal-card { border: 1px solid #aaa; border-radius: 3px; padding: 4px 6px; font-size: 8pt; line-height: 1.3; break-inside: avoid; }
 .dk-rozpis .dk-pal-h { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
 .dk-rozpis .dk-pal-l { display: flex; justify-content: space-between; gap: 6px; }

@@ -107,7 +107,8 @@ function WidokSpisu({ id, active, setCtx, setCmds, onWstecz }: Props & { id: str
       setSekcja(cur => cur ?? (SEKCJE.find(x => s.wiersze.some(w => w.sekcja === x.key))?.key ?? 'surowiec'))
     }).catch(e => setErr(blad(e)))
   }, [id])
-  useEffect(() => { wczytaj() }, [wczytaj])
+  // Także po powrocie do zakładki: pozycje mógł dopisać ktoś inny.
+  useEffect(() => { if (active) wczytaj() }, [active, wczytaj])
 
   const zatwierdzony = spis?.status === 'zatwierdzony'
   const wiersze = useMemo(() => (spis?.wiersze ?? []).filter(w => w.sekcja === sekcja), [spis, sekcja])
