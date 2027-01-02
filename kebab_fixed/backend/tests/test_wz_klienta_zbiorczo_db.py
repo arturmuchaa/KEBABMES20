@@ -106,10 +106,10 @@ def test_pozycja_niesie_nazwe_z_faktury(monkeypatch):
     """Właściciel 24.12.2026: na WZ klienta „zbiorczo kurczak razem, tak samo
     jak na fakturze”. Receptury zostają osobno w dokumencie (po nich idą ceny),
     a wydruk scala je po `invoice_name`."""
-    from app.services import split_documents_service as s
+    from app.services import nazwy_faktury, split_documents_service as s
 
     monkeypatch.setattr(s, "naming_context", lambda *a: ("type_recipe", {}, {}))
-    monkeypatch.setattr(s, "query_all", lambda *a: [
+    monkeypatch.setattr(nazwy_faktury, "query_all", lambda sql, *a: [] if "nazwy_faktury_rodzajow" in sql else [
         {"id": "pt1", "name": "KEBAB UDO", "components": [{"name": "Udo z kurczaka", "pct": 100}]},
         {"id": "pt2", "name": "KEBAB X", "components": []}])
     def linia(pt, pt_name, r, r_name, qty, kg):
