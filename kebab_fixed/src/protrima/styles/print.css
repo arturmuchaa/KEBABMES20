@@ -92,7 +92,8 @@
 .zk-podpisy > div { display: flex; flex-direction: column; border-top: .75pt solid #1a1d21; padding-top: 1.4mm; }
 .zk-podpisy small { font-size: 8pt; }
 /* Długie zamówienie (YALCIN, 19 pozycji): ciaśniej, żeby podpisy zostały na tej samej kartce. */
-.doc-zk .zk-gesto .zk-tbl td { --zk-il: 12pt; padding-top: .35mm; padding-bottom: .35mm; } .doc-zk .zk-gesto .zk-tbl .zk-g td { padding: 2.6mm 0 1mm; } .doc-zk .zk-gesto .zk-tbl .zk-suma td { --zk-il: 10.5pt; padding-top: .7mm; }
+.doc-zk .zk-gesto .zk-tbl td { --zk-il: 12pt; padding-top: .15mm; padding-bottom: .15mm; }
+.doc-zk .zk-gesto .zk-podpisy { padding-top: 9mm; } .doc-zk .zk-gesto .zk-tbl .zk-g td { padding: 2.6mm 0 1mm; } .doc-zk .zk-gesto .zk-tbl .zk-suma td { --zk-il: 10.5pt; padding-top: .7mm; }
 .zk-tbl tr { break-inside: avoid; } .zk-tbl .zk-g { break-after: avoid; } .zk-tbl .zk-suma, .zk-tbl .zk-razem { break-before: avoid; }
 
 /* ─── Stan magazynowy dla klienta — szablon dokumentów rozrachunków ───── */

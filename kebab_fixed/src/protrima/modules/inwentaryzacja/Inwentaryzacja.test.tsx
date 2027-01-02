@@ -77,6 +77,16 @@ describe('Inwentaryzacja — przepisywanie', () => {
 })
 
 describe('Inwentaryzacja — powłoka', () => {
+  it('powrót do zakładki pobiera spis na nowo', async () => {
+    const ui = (active: boolean) => <AppCtx.Provider value={app}><InwentaryzacjaModule active={active} setCtx={vi.fn()} setCmds={vi.fn()} /></AppCtx.Provider>
+    const { rerender } = render(ui(true))
+    fireEvent.click(await screen.findByText('INW/1/12/26'))
+    await screen.findByRole('tablist', { name: 'Sekcje spisu' })
+    const przed = api.pobierz.mock.calls.length
+    rerender(ui(false))
+    rerender(ui(true))
+    await waitFor(() => expect(api.pobierz.mock.calls.length).toBe(przed + 1))
+  })
   it('otwarty spis nie wpada w pętlę ustawiania poleceń (rodzic trzyma polecenia w stanie)', async () => {
     const bledy = vi.spyOn(console, 'error').mockImplementation(() => {})
     let renderow = 0

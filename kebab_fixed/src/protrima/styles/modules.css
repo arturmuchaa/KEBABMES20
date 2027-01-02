@@ -1965,6 +1965,7 @@ tr:hover .pp-pilne.off, .pp-pilne.off:focus-visible { opacity: 1; }
 .inw-tbl .inw-pole { width: 190px; }
 /* Duże okienka: spis przepisuje się szybko z kartki (właściciel 2.01.2027). */
 .inw-tbl tbody td { height: 54px; }
+.inw-tbl tbody td.num { text-align: right; }
 .inw-tbl .inw-pole .field { width: 170px; text-align: right; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; height: 44px; padding: 0 12px; }
 .inw-tbl tr.inw-dopisany td { background: var(--accent-tint-2); }
 .inw-minus { color: var(--crit-ink); font-weight: 600; }
