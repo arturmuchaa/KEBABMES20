@@ -16,7 +16,7 @@ describe('mapMasowniaMeat', () => {
     })
     expect(out.lots[0]).toEqual({
       meatStockId: 'ms1', lotNo: '511', materialName: 'Mięso z/s',
-      materialTypeId: 'mat-mieso-zs', kgFree: 1800, expiryDate: '2026-10-01',
+      materialTypeId: 'mat-mieso-zs', kgFree: 1800, kgStock: 1800, expiryDate: '2026-10-01',
       reservedByOrder: {},
     })
     expect(out.taken).toEqual({ p1: 140 })
