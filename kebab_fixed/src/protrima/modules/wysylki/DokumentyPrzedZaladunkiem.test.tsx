@@ -45,7 +45,7 @@ describe('Dokumenty przed załadunkiem', () => {
     expect(await within(karta).findByRole('button', { name: 'Wystaw fakturę w Subiekcie, TESTOWY GMBH' })).toBeTruthy()
     expect(zal.get).not.toHaveBeenCalled()
     expect(fs.kurs).toHaveBeenCalledWith('przed:o1')
-    expect(vat.sprawdzKlienta).toHaveBeenCalledWith('c1', { context: 'zamowienie', orderId: 'o1' })
+    await waitFor(() => expect(vat.sprawdzKlienta).toHaveBeenCalledWith('c1', { context: 'zamowienie', orderId: 'o1' }))
     expect(ma('printed')).toBe(false)
     fireEvent.change(within(karta).getByLabelText('kg na WZ, TESTOWY GMBH'), { target: { value: '400' } })
     fireEvent.change(within(karta).getByLabelText('Nr faktury, TESTOWY GMBH'), { target: { value: 'FV 7' } })

@@ -9,7 +9,7 @@ vi.mock('@/lib/api', async o => { const a = await o<typeof import('@/lib/api')>(
 vi.mock('../../shell/context', () => ({ useApp: () => ({ toast: vi.fn() }) }))
 vi.mock('../../data/store', () => ({ useOrders: () => ({ refresh: async () => undefined }) }))
 vi.mock('@/hooks/useNaZywo', () => ({ useNaZywo: () => undefined }))
-vi.mock('./FakturaSubiekt', () => ({ useFakturyKursu: () => m.faktury }))
+vi.mock('./FakturaSubiekt', async orig => ({ ...(await orig() as object), useFakturyKursu: () => m.faktury }))
 import { usePapieryKursu } from './usePapieryKursu'
 
 // Dane fikcyjne.
