@@ -35,6 +35,8 @@ class Wyjazd(BaseModel):
     faktura: Literal["pozniej", "od_razu"] = "pozniej"
     pozycje: List[Pozycja]
     towary: List[Towar] = []
+    # Miejsce rozładunku na HDI: brak pola = bez zmiany, '' = z kartoteki firmy.
+    rozladunek: Optional[str] = None
 
 
 class Stan(BaseModel):
@@ -74,6 +76,7 @@ class Poprawka(BaseModel):
     towary: List[Towar] = []
     # Inna firma tego samego klienta; puste = bez zmiany.
     client_id: str = ""
+    rozladunek: Optional[str] = None
 
 
 class Zgoda(BaseModel):
@@ -104,6 +107,11 @@ def stan(dto: Stan):
 @router.get("/ostatni/{client_id}")
 def ostatni(client_id: str):
     return svc.ostatni(client_id)
+
+
+@router.get("/firmy/{client_id}")
+def firmy(client_id: str):
+    return svc.firmy(client_id)
 
 
 @router.get("/auta")

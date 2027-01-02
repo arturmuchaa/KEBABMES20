@@ -399,19 +399,24 @@ def client_naming(client: Optional[Dict[str, Any]]) -> tuple:
     return (c.get("hdi_name_mode") or "type_recipe"), client_recipe_names(c.get("id") or "")
 
 
+def miejsce_rozladunku(client: Dict[str, Any], fallback_name: str = "") -> str:
+    """Rozładunek na HDI z kartoteki odbiorcy.
+
+    Ptaszek „stosuj na HDI": wyłączony → rozładunek = adres odbiorcy, nawet gdy miejsce
+    przeznaczenia jest wypełnione (np. ISSA: CMR jedzie na Farmex, HDI na adres klienta).
+    Brak kolumny (None) = true."""
+    dest = "" if client.get("dest_for_hdi") is False else " ".join(
+        x for x in [client.get('dest_name', ''), client.get('dest_address', ''), client.get('dest_city', '')] if x).strip()
+    adres = f"{client.get('address','')}, {client.get('city','')}".strip(", ")
+    return dest or ", ".join(x for x in [client.get("name") or fallback_name, adres] if x)
+
+
 def _hdi_header(client: Dict[str, Any], fallback_name: str) -> tuple:
     """Nagłówek HDI z kartoteki odbiorcy. Wspólny dla HDI z zamówienia i z WZ."""
     co = get_company()
     lang = client.get("language") or lang_from_nip(client.get("nip") or "")
     company_addr = f"{co.get('address','')}, {co.get('postal_code','')} {co.get('city','')}".strip(", ")
     client_addr = f"{client.get('address','')}, {client.get('city','')}".strip(", ")
-    # Ptaszek „stosuj na HDI" w kartotece: wyłączony → rozładunek = adres
-    # odbiorcy, nawet gdy miejsce przeznaczenia jest wypełnione (np. ISSA:
-    # CMR jedzie na Farmex, HDI na adres klienta). Brak kolumny (None) = true.
-    use_dest = client.get("dest_for_hdi")
-    dest = "" if use_dest is False else " ".join(
-        x for x in [client.get('dest_name', ''), client.get('dest_address', ''),
-                    client.get('dest_city', '')] if x).strip()
     client_name = client.get("name") or fallback_name
     recipient = ", ".join(x for x in [client_name, client_addr, client.get("nip", "")] if x)
     header = {
@@ -421,7 +426,7 @@ def _hdi_header(client: Dict[str, Any], fallback_name: str) -> tuple:
         "market_domestic": bool(co.get("market_domestic", True)),
         "market_eu": bool(co.get("market_eu", True)),
         "recipient": recipient,
-        "unload": dest or ", ".join(x for x in [client_name, client_addr] if x),
+        "unload": miejsce_rozladunku(client, fallback_name),
         "load": co.get("load_place") or company_addr,
         "seller": f"{co.get('name', '')}, {company_addr}".strip(", "),
         # Nr rejestracyjny / typ samochodu — uzupełniany przy załadunku (wybór
@@ -534,6 +539,10 @@ def build_hdi(order_id: str, scope: str = ZAKRES_CALOSC) -> Dict[str, Any]:
     incomplete = ordered_qty > 0 and total_qty < ordered_qty
 
     header, lang = _hdi_header(client, order.get("client_name", ""))
+    if order.get("rodzaj") == "sztuki":
+        # Wyjazd sztuk może jechać w inne miejsce, niż firma ma w kartotece — wybiera je biuro.
+        wybrane = query_one("SELECT rozladunek FROM wyjazdy_sztuk WHERE order_id=%s LIMIT 1", (order_id,))
+        header["unload"] = (wybrane or {}).get("rozladunek") or header["unload"]
     return {"order_id": order_id, "client_name": order.get("client_name", ""), "language": lang,
             "incomplete": incomplete, "header": header, "items": items, "scope": scope,
             "totals": {"qty": total_qty, "kg": total_kg}}

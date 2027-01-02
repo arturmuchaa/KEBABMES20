@@ -80,14 +80,8 @@ def okno(wyjazd_id: str) -> Dict[str, Any]:
                     **{k: x[k] for k in ("goods_id", "pallet_id", "partia", "karton", "obcy")}, "szt": 0, "max": 0})
                 z["max"] += x["szt"]
             pozycje.append({**{k: p[k] for k in ("id", "rodzaj", "receptura", "kg_per_unit", "qty")}, "partie": list(partie.values())})
-        return {"przeszkoda": _przeszkoda(conn, r), "pula": pula, "client_id": r["client_id"], "firmy": _firmy(conn, pula), "pozycje": pozycje,
+        return {"przeszkoda": _przeszkoda(conn, r), "pula": pula, "client_id": r["client_id"], "firmy": w.firmy_cx(conn, pula), "rozladunek": r["rozladunek"], "pozycje": pozycje,
                 "mozna_dodac": _mozna_dodac(conn, pula, r["cudze"], pelny["pozycje"]), "towary": [t for t in pelny["towary"] if t["ilosc"]]}
-
-
-def _firmy(conn, pula: str) -> List[Dict[str, Any]]:
-    """Firmy tego klienta. Nazwa pełna i miasto, bo dwie spółki potrafią mieć tę samą nazwę skróconą."""
-    return cx_query_all(conn, "SELECT id, name AS nazwa, COALESCE(city,'') AS miasto, COALESCE(nip,'') AS nip FROM clients "
-                              "WHERE COALESCE(NULLIF(group_id,''), id)=%s ORDER BY name, id", (pula,))
 
 
 def _mozna_dodac(conn, pula: str, cudze: bool, pozycje: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -151,6 +145,7 @@ def _popraw(wyjazd_id: str, dto: Dict[str, Any], kto: str) -> None:
                                 "AND COALESCE(status,'')<>'anulowany' FOR UPDATE", (r["loading_id"], r["order_id"]))
         ruch = _Ruch(conn, r, wm["id"] if wm and kurs["wz_status"] == "wystawiony" else None, kto)
         firma = _firma(conn, r, dto.get("client_id") or "")
+        firma += _rozladunek(conn, r, dto.get("rozladunek"))
         _nowe_pozycje(conn, wyjazd_id, dto["pozycje"])
         zmiany = firma + _kebab(conn, r, dto["pozycje"], ruch) + _towary(conn, r, dto["towary"])
         if not zmiany:
@@ -171,6 +166,15 @@ def _popraw(wyjazd_id: str, dto: Dict[str, Any], kto: str) -> None:
 def popraw(wyjazd_id: str, dto: Dict[str, Any], kto: str) -> Dict[str, Any]:
     _popraw(wyjazd_id, dto, kto)
     return w.szczegoly(wyjazd_id)
+
+
+def _rozladunek(conn, r: Dict[str, Any], miejsce: Optional[str]) -> List[str]:
+    """Miejsce rozładunku na HDI: None = bez zmiany, '' = z kartoteki firmy."""
+    nowe = (miejsce or "").strip()[:200]
+    if miejsce is None or nowe == r["rozladunek"]:
+        return []
+    cx_execute(conn, "UPDATE wyjazdy_sztuk SET rozladunek=%s WHERE id=%s", (nowe, r["id"]))
+    return [f"rozładunek: {nowe or 'adres firmy z kartoteki'}"]
 
 
 class _Ruch:

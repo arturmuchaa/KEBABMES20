@@ -2216,3 +2216,4 @@ button.pm-wiersz:hover { background: var(--surface-alt); }
 .ws-pop-in > span { min-width: 62px; text-align: left; }
 .fv-ile .field { width: 78px; font-weight: 600; }
 .ws-pop-dodaj { align-self: flex-start; width: 340px; max-width: 100%; }
+.ws-rozl { flex: 1 1 300px; min-width: 0; }

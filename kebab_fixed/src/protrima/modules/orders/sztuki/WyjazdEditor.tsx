@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, FileText, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { CommandBar, Dialog, oknoOtwarte, useApp, type Cmd } from '../../../shell/context'
 import { useApi } from '@/hooks/useApi'
-import { clientsApi, productTypesApi, recipesApi, vehiclesApi, wyjazdySztukApi, type WyjazdSztuk } from '@/lib/api'
+import { clientsApi, productTypesApi, recipesApi, vehiclesApi, wyjazdySztukApi, type FirmaKlienta, type WyjazdSztuk } from '@/lib/api'
 import { filterRecipesFor } from '@/features/orders/order-form/types'
 import { num } from '@/features/orders/order-entry/model'
 import { kg } from '../../../data/model'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { SzkieletBloku } from '../../../ui/Szkielet'
+import { MiejsceRozladunku } from './MiejsceRozladunku'
 import { Wybor } from '../../../ui/Wybor'
 import { dzisIso, poDniach } from '../edytor/model'
 import { InneTowary } from '../edytor/InneTowary'
@@ -33,6 +34,7 @@ export function WyjazdEditor({ tabId, wyjazdId, active, setCmds, onDone }: {
   const [pytaj, setPytaj] = useState(false)
   const [stan, setStan] = useState<Record<string, { na_stanie: number; u_innych: number }>>({})
   const [ostatni, setOstatni] = useState<WyjazdSztuk | null>(null)
+  const [firmy, setFirmy] = useState<FirmaKlienta[]>([])
   const zasiane = useRef(false), lock = useRef(false)
   useEffect(() => {
     if (zasiane.current || !zrodlo.data) return
@@ -57,6 +59,13 @@ export function WyjazdEditor({ tabId, wyjazdId, active, setCmds, onDone }: {
     if (!wyjazdId && f.clientId) wyjazdySztukApi.ostatni(f.clientId).then(w => { if (zywe) setOstatni(w) }).catch(() => {})
     return () => { zywe = false }
   }, [f.clientId, wyjazdId])
+
+  useEffect(() => {
+    let zywe = true
+    if (!f.clientId) { setFirmy([]); return }
+    wyjazdySztukApi.firmy(f.clientId).then(x => { if (zywe) setFirmy(x) }).catch(() => {})
+    return () => { zywe = false }
+  }, [f.clientId])
 
   // Stan pod palcami biura: ile sztuk leży dla tego klienta, zanim magazyn dostanie wyjazd.
   const klucz = (l: WierszSztuk) => `${f.clientId}|${l.productTypeId}|${l.recipeId}|${num(l.kg)}`
@@ -128,7 +137,7 @@ export function WyjazdEditor({ tabId, wyjazdId, active, setCmds, onDone }: {
             <Wybor id={`${tabId}-client`} label="Klient" items={klienci.map(k => ({ id: k.id, label: k.displayName || k.name, sub: k.city }))} value={f.clientId} placeholder="Wpisz nazwę klienta…" autoFocus={!wyjazdId}
               invalid={proba && !f.clientId} disabled={zamkniety} onChange={v => {
                 const n = klienci.find(k => k.id === v)
-                upd({ clientId: v, ...(n && (n.groupId || n.id) === pula ? {} : { klienta: [] }) })
+                upd({ clientId: v, ...(n && (n.groupId || n.id) === pula ? {} : { klienta: [], rozladunek: '' }) })
               }} onDalej={() => fokus('p-0')} /></div>
           <div className="fld"><label className="label" htmlFor={`${tabId}-data`}>Wyjazd</label><input id={`${tabId}-data`} type="date" className="field" value={f.data} disabled={zamkniety} onChange={e => upd({ data: e.target.value })} /></div>
           <div className="fld" style={{ width: 150 }}><label className="label" htmlFor={`${tabId}-auto`}>Auto</label><input id={`${tabId}-auto`} className="field" list={`${tabId}-auta`} maxLength={20} value={f.plate} disabled={zamkniety} placeholder="nr rej." onChange={e => upd({ plate: e.target.value })} />
@@ -136,6 +145,7 @@ export function WyjazdEditor({ tabId, wyjazdId, active, setCmds, onDone }: {
           <div className="fld"><span className="label">Faktura</span><div className="seg" role="group" aria-label="Kiedy faktura">
             {([['pozniej', 'Później, z kilku dostaw'], ['od_razu', 'Od razu']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={f.faktura === v} disabled={zamkniety} onClick={() => upd({ faktura: v })}>{l}</button>)}</div></div>
           <div className="fld" style={{ flex: '1 1 220px' }}><label className="label" htmlFor={`${tabId}-uwagi`}>Uwagi dla magazynu</label><input id={`${tabId}-uwagi`} className="field" maxLength={200} value={f.uwagi} disabled={zamkniety} onChange={e => upd({ uwagi: e.target.value })} /></div>
+          {f.clientId && <MiejsceRozladunku firmy={firmy} clientId={f.clientId} value={f.rozladunek} disabled={zamkniety} onChange={rozladunek => upd({ rozladunek })} />}
         </div>
 
         <div className="sect-h"><h3>Kebab</h3><span className="sub">ze stanu, bez planowania produkcji</span><div className="tools"><button className="btn sm" disabled={zamkniety} onClick={dodaj}><Plus size={15} />Dodaj pozycję</button></div></div>

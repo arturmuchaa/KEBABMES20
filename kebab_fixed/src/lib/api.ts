@@ -5342,13 +5342,13 @@ export interface PozycjaSztuk {
 export interface TowarSztuk { id: string; towar_id: string; nazwa: string; jednostka: string; ilosc: number; jest: boolean; klienta: boolean }
 export interface WyjazdSztuk {
   id: string; client_id: string; klient: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'
-  status: 'szkic' | 'wyslany' | 'zaladowany' | 'anulowany'; cudze: boolean; zaladowal: string; order_id: string | null; order_no: string | null; loading_id: string | null
+  status: 'szkic' | 'wyslany' | 'zaladowany' | 'anulowany'; cudze: boolean; zaladowal: string; order_id: string | null; order_no: string | null; loading_id: string | null; rozladunek?: string
   pozycje: PozycjaSztuk[]; towary: TowarSztuk[]; zmiany: Array<{ id: number; skad: 'biuro' | 'magazyn'; kto: string; opis: string; kiedy: string }>
   /** Nowa wartość = magazyn ma zadzwonić jeszcze raz. */ dzwonek: string
   szt: number; kg: number; czeka_na_partie: boolean; dokumenty: { wm: string; hdi: string | null } | null; /** Numery faktur z tym wyjazdem. */ faktury?: string[]; /** Dlaczego WM i HDI nie powstały od razu. */ powod?: string
 }
 export interface WyjazdSztukForm {
-  client_id: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'
+  client_id: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'; rozladunek?: string
   pozycje: Array<{ product_type_id: string; recipe_id: string; kg_per_unit: number; qty: number }>; towary: Array<{ towar_id: string; ilosc: string }>
 }
 /** Poprawka po załadunku: co pojechało według programu i z jakich partii można to zmienić. */
@@ -5356,12 +5356,13 @@ export interface PartiaPoprawki { goods_id: string; pallet_id: string | null; pa
 export interface OknoPoprawki {
   przeszkoda: string; /** Grupa klienta: po niej poznajemy towar, który dla niego trzymamy. */ pula: string; towary: TowarSztuk[]
   pozycje: Array<{ id: string; rodzaj: string; receptura: string; kg_per_unit: number; qty: number; partie: PartiaPoprawki[] }>
-  client_id?: string; /** Firmy tego samego klienta, na które można przepisać wyjazd. */ firmy?: Array<{ id: string; nazwa: string; miasto: string; nip: string }>
+  client_id?: string; /** Firmy tego samego klienta, na które można przepisać wyjazd. */ firmy?: FirmaKlienta[]; /** Wybrane miejsce rozładunku na HDI; puste = z kartoteki firmy. */ rozladunek?: string
   /** Kebab na stanie, którego w wyjeździe nie ma. */
   mozna_dodac?: KebabDoDodania[]
 }
+export interface FirmaKlienta { id: string; nazwa: string; miasto: string; nip: string; /** Miejsce rozładunku, jakie trafi na HDI z kartoteki tej firmy. */ rozladunek?: string }
 export interface KebabDoDodania { product_type_id: string; recipe_id: string; rodzaj: string; receptura: string; kg_per_unit: number; partie: PartiaPoprawki[] }
-export interface PoprawkaWyjazdu { client_id?: string; pozycje: Array<{ id: string; nowy?: { product_type_id: string; recipe_id: string; kg_per_unit: number }; partie: Array<{ goods_id: string; pallet_id: string | null; qty: number }> }>; towary: Array<{ towar_id: string; ilosc: string }> }
+export interface PoprawkaWyjazdu { client_id?: string; rozladunek?: string; pozycje: Array<{ id: string; nowy?: { product_type_id: string; recipe_id: string; kg_per_unit: number }; partie: Array<{ goods_id: string; pallet_id: string | null; qty: number }> }>; towary: Array<{ towar_id: string; ilosc: string }> }
 export interface WezwanieAuta { vehicle_id: string; id: string; auto: string; plate: string; uwagi: string; wezwal: string; wezwano_at: string; odebral: string; odebrano_at: string | null
   zamowienia: Array<{ id: string; numer: string; klient: string; szt: number; kg: number }> }
 export type SkanSztuki = { result: 'OK' | 'JUZ_JEST' | 'INNY_WYJAZD' | 'WYDANA' | 'BEZ_PRODUKCJI' | 'INNY_WYROB' | 'NADMIAR' | 'CUDZA' | 'BRAK_NA_STANIE' | 'NIEZNANA' | 'KTORY_KARTON'; /** Do KTORY_KARTON: gdzie ta sztuka może leżeć ('' = luzem). */ miejsca?: Array<{ pallet_id: string; karton: string; szt: number }>; kg?: number; partia?: string; klient?: string; wyjazd?: WyjazdSztuk }
@@ -5370,6 +5371,7 @@ export const wyjazdySztukApi = {
   lista: () => get<WyjazdSztuk[]>('/wyjazdy-sztuk'),
   jeden: (id: string) => get<WyjazdSztuk>(wyjazd(id)),
   ostatni: (clientId: string) => get<WyjazdSztuk | null>(wyjazd('ostatni', `/${encodeURIComponent(clientId)}`)),
+  firmy: (clientId: string) => get<FirmaKlienta[]>(wyjazd('firmy', `/${encodeURIComponent(clientId)}`)),
   stan: (clientId: string, pozycje: WyjazdSztukForm['pozycje'], id = '') => post<Array<{ na_stanie: number; u_innych: number }>>('/wyjazdy-sztuk/stan', { client_id: clientId, pozycje, wyjazd_id: id }),
   zapisz: (f: WyjazdSztukForm, id?: string) => (id ? put<WyjazdSztuk>(wyjazd(id), f) : post<WyjazdSztuk>('/wyjazdy-sztuk', f)),
   wyslij: (id: string) => post<WyjazdSztuk>(wyjazd(id, '/wyslij'), {}),

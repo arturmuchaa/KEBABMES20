@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react'
 import { towaryApi, wyjazdySztukApi, type KebabDoDodania, type OknoPoprawki, type PartiaPoprawki, type PoprawkaWyjazdu, type Towar, type WyjazdSztuk } from '@/lib/api'
 import { Dialog } from '../../../shell/context'
 import { num } from '../../../data/model'
+import { MiejsceRozladunku } from './MiejsceRozladunku'
 import { FlagIcon } from '../../../ui/Glyphs'
 
 const k = (z: PartiaPoprawki) => `${z.goods_id}|${z.pallet_id ?? ''}`
@@ -20,6 +21,7 @@ export function PoprawWyjazd({ w, onClose, onZapis }: { w: WyjazdSztuk; onClose:
   const [wpisy, setWpisy] = useState<Record<string, Record<string, string>>>({})
   const [towary, setTowary] = useState<WierszTowaru[]>([])
   const [firma, setFirma] = useState('')
+  const [rozladunek, setRozladunek] = useState('')
   const [dodane, setDodane] = useState<KebabDoDodania[]>([])
   const [kartoteka, setKartoteka] = useState<Towar[]>([])
   const [blad, setBlad] = useState<string | null>(null)
@@ -28,7 +30,7 @@ export function PoprawWyjazd({ w, onClose, onZapis }: { w: WyjazdSztuk; onClose:
   useEffect(() => {
     let zywe = true
     wyjazdySztukApi.oknoPoprawki(w.id).then(o => { if (!zywe) return
-      setOkno(o); setFirma(o.client_id ?? ''); setTowary(o.towary.map(t => ({ id: t.towar_id, nazwa: t.nazwa, jm: t.jednostka, bylo: t.ilosc, jest: String(t.ilosc).replace('.', ',') })))
+      setOkno(o); setFirma(o.client_id ?? ''); setRozladunek(o.rozladunek ?? ''); setTowary(o.towary.map(t => ({ id: t.towar_id, nazwa: t.nazwa, jm: t.jednostka, bylo: t.ilosc, jest: String(t.ilosc).replace('.', ',') })))
     }).catch(e => { if (zywe) setBlad(e instanceof Error ? e.message : 'Nie udało się pobrać wyjazdu') })
     towaryApi.list().then(t => { if (zywe) setKartoteka(t) }).catch(() => {})
     return () => { zywe = false }
@@ -42,14 +44,15 @@ export function PoprawWyjazd({ w, onClose, onZapis }: { w: WyjazdSztuk; onClose:
   const tow = towary.map(t => ({ t, n: ilosc(t.jest) }))
   const zleTowary = tow.some(x => x.n === null), zmianaTowarow = tow.some(x => x.n !== x.t.bylo)
   const zmianaFirmy = !!okno?.client_id && firma !== okno.client_id
+  const zmianaRozladunku = !!okno && rozladunek.trim() !== (okno.rozladunek ?? '')
   const dodanyBezSztuk = poz.some(x => x.p.nowy && !x.razem)
   const pusto = okno !== null && poz.every(x => !x.razem)
-  const mozna = !!okno && !okno.przeszkoda && !busy && !pusto && !dodanyBezSztuk && !zleTowary && !poz.some(x => x.zle) && (zmianaFirmy || zmianaTowarow || poz.some(x => x.zmiana))
+  const mozna = !!okno && !okno.przeszkoda && !busy && !pusto && !dodanyBezSztuk && !zleTowary && !poz.some(x => x.zle) && (zmianaFirmy || zmianaRozladunku || zmianaTowarow || poz.some(x => x.zmiana))
   const zapisz = async () => {
     if (!mozna || lock.current) return
     lock.current = true; setBusy(true); setBlad(null)
     const dto: PoprawkaWyjazdu = {
-      ...(zmianaFirmy ? { client_id: firma } : {}),
+      ...(zmianaFirmy ? { client_id: firma } : {}), ...(zmianaRozladunku ? { rozladunek: rozladunek.trim() } : {}),
       pozycje: poz.map(x => ({ ...(x.p.nowy ? { id: '', nowy: { product_type_id: x.p.nowy.product_type_id, recipe_id: x.p.nowy.recipe_id, kg_per_unit: x.p.nowy.kg_per_unit } } : { id: x.p.id }), partie: x.partie.filter(y => y.n).map(y => ({ goods_id: y.z.goods_id, pallet_id: y.z.pallet_id, qty: y.n! })) })),
       towary: tow.filter(x => x.n).map(x => ({ towar_id: x.t.id, ilosc: x.t.jest.trim().replace(',', '.') })),
     }
@@ -70,6 +73,7 @@ export function PoprawWyjazd({ w, onClose, onZapis }: { w: WyjazdSztuk; onClose:
         <p className="muted">Wpisz, co naprawdę pojechało. Stan magazynu poprawi się sam{papiery && <>, a {papiery} zachowają numery. Potem wydrukuj je jeszcze raz</>}.</p>
         {firmy.length > 1 && <label className="fld"><span className="label">Firma na WM i HDI</span>
           <select className="field" value={firma} onChange={e => setFirma(e.target.value)}>{firmy.map(f => <option key={f.id} value={f.id}>{[f.nazwa, f.miasto, f.nip && `NIP ${f.nip}`].filter(Boolean).join(', ')}</option>)}</select></label>}
+        {firmy.length > 0 && <MiejsceRozladunku firmy={firmy} clientId={firma} value={rozladunek} onChange={setRozladunek} />}
         {poz.map(({ p, partie, razem, zmiana }) => <section key={p.id} className="box ws-pop" aria-label={`${num(p.kg_per_unit)} kg ${p.receptura}`}>
           <div className="ws-pop-h"><h3>{num(p.kg_per_unit)} kg</h3><span>{p.rodzaj} {p.receptura}</span><b className={zmiana ? 'zm' : ''}>{zmiana && razem !== p.qty ? `${p.qty} → ${razem}` : razem} szt.</b>
             {p.nowy && <button type="button" className="btn sm ghost" onClick={() => { setDodane(s => s.filter(d => klucz(d) !== p.id)); setWpisy(({ [p.id]: _, ...s }) => s) }}>Usuń</button>}</div>

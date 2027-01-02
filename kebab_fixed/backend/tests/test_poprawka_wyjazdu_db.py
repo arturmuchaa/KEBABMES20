@@ -217,3 +217,31 @@ def test_zmiana_firmy_w_grupie(wyjazd):
 def test_zmiana_firmy_tylko_w_tej_samej_grupie(wyjazd):
     _odmowa(lambda: p.popraw(wyjazd["id"], {**_partie(wyjazd, ("f1", 2)), "client_id": "cb"}, "Biuro"), 400)
     assert query_one("SELECT client_id FROM client_orders")["client_id"] == "ca"
+
+
+def _rozladunek():
+    return _j(_hdi()["header"])["unload"]
+
+
+def test_miejsce_rozladunku_do_wyboru(wyjazd):
+    """Spółka nie ma w kartotece miejsca dostawy, a towar jedzie do lokalu grupy (właściciel 2.01.2027: „chcę mieć wybór”)."""
+    execute("UPDATE clients SET dest_name='LOKAL ALFA', dest_address='Nowa 3', dest_city='Kraków' WHERE id='ca'")
+    firmy = {f["id"]: f["rozladunek"] for f in w.firmy("ca")}
+    assert firmy["ca"] == "LOKAL ALFA Nowa 3 Kraków" and "ALFA DONER POŁUDNIE" in firmy["cp"]
+    o = p.okno(wyjazd["id"])
+    assert o["rozladunek"] == "" and {f["id"]: f["rozladunek"] for f in o["firmy"]} == firmy
+    r = p.popraw(wyjazd["id"], {**_partie(wyjazd, ("f1", 2)), "client_id": "cp", "rozladunek": firmy["ca"]}, "Biuro")
+    assert _rozladunek() == firmy["ca"] and "ALFA DONER POŁUDNIE" in _j(_hdi()["header"])["recipient"] and r["rozladunek"] == firmy["ca"]
+    assert "rozładunek" in r["zmiany"][0]["opis"]
+    p.popraw(wyjazd["id"], _partie(wyjazd, ("f1", 1)), "Biuro")                            # następna poprawka nie gubi wyboru
+    assert _rozladunek() == firmy["ca"]
+    p.popraw(wyjazd["id"], {**_partie(wyjazd, ("f1", 1)), "rozladunek": ""}, "Biuro")      # z powrotem adres z kartoteki
+    assert _rozladunek() == firmy["cp"]
+
+
+def test_rozladunek_wpisany_przy_nowym_wyjezdzie(baza):  # noqa: F811
+    _wyrob("f1", 5)
+    x = _wyslany(rozladunek=" Hala 7, Łódź "); _wez(x)
+    assert x["rozladunek"] == "Hala 7, Łódź"
+    w.zaladuj(x["id"], False, "Jan")
+    assert _rozladunek() == "Hala 7, Łódź"

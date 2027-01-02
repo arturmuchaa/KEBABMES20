@@ -5,15 +5,15 @@ import { iloscTowaru, pustyTowar, type Bledy, type WierszTowaru } from '../edyto
 
 export interface WierszSztuk { productTypeId: string; recipeId: string; qty: string; kg: string }
 export interface FormSztuk {
-  clientId: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'
+  clientId: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'; /** Miejsce rozładunku na HDI; puste = z kartoteki firmy. */ rozladunek: string
   linie: WierszSztuk[]; nasze: WierszTowaru[]; klienta: WierszTowaru[]
 }
 export const nowaLinia = (po?: WierszSztuk): WierszSztuk => ({ productTypeId: po?.productTypeId ?? '', recipeId: po?.recipeId ?? '', qty: '', kg: '' })
-export const nowyWyjazd = (data: string): FormSztuk => ({ clientId: '', data, plate: '', uwagi: '', faktura: 'pozniej', linie: [nowaLinia()], nasze: [], klienta: [] })
+export const nowyWyjazd = (data: string): FormSztuk => ({ clientId: '', data, plate: '', uwagi: '', faktura: 'pozniej', rozladunek: '', linie: [nowaLinia()], nasze: [], klienta: [] })
 const zLiczby = (n: number) => String(n).replace('.', ',')
 
 export const zWyjazdu = (w: WyjazdSztuk): FormSztuk => ({
-  clientId: w.client_id, data: w.data, plate: w.plate, uwagi: w.uwagi, faktura: w.faktura,
+  clientId: w.client_id, data: w.data, plate: w.plate, uwagi: w.uwagi, faktura: w.faktura, rozladunek: w.rozladunek ?? '',
   linie: w.pozycje.filter(p => p.qty > 0).map(p => ({ productTypeId: p.product_type_id, recipeId: p.recipe_id, qty: String(p.qty), kg: zLiczby(p.kg_per_unit) })),
   nasze: towary(w, false), klienta: towary(w, true),
 })
@@ -39,7 +39,7 @@ export const bledyTowarow = (t: WierszTowaru[]): Bledy => Object.fromEntries(t.f
   : [!x.towarId ? [`x${i}`, 'Wybierz towar.'] : null, iloscTowaru(x) > 0 ? null : [`y${i}`, 'Wpisz ilość.']].filter((y): y is string[] => !!y))))
 
 export const doApi = (f: FormSztuk): WyjazdSztukForm => ({
-  client_id: f.clientId, data: f.data, plate: f.plate, uwagi: f.uwagi, faktura: f.faktura,
+  client_id: f.clientId, data: f.data, plate: f.plate, uwagi: f.uwagi, faktura: f.faktura, rozladunek: f.rozladunek.trim(),
   pozycje: pozycjeApi(f.linie.filter(l => !pustaLinia(l))),
   towary: [...f.nasze, ...f.klienta].filter(t => t.towarId).map(t => ({ towar_id: t.towarId, ilosc: t.ilosc.trim().replace(',', '.') })),
 })

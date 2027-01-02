@@ -2480,6 +2480,8 @@ _DDL: list[str] = [
         order_id      TEXT REFERENCES client_orders(id) ON DELETE SET NULL,
         loading_id    TEXT
     )""",
+    # Miejsce rozładunku na HDI wybrane dla tego wyjazdu; puste = z kartoteki firmy.
+    "ALTER TABLE wyjazdy_sztuk ADD COLUMN IF NOT EXISTS rozladunek TEXT NOT NULL DEFAULT ''",
     "CREATE INDEX IF NOT EXISTS ix_wyjazdy_sztuk_status ON wyjazdy_sztuk (status, data)",
     """CREATE TABLE IF NOT EXISTS wyjazdy_sztuk_pozycje (
         id                TEXT PRIMARY KEY,

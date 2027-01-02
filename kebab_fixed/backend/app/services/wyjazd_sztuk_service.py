@@ -217,6 +217,18 @@ def na_hale() -> List[Dict[str, Any]]:
         return [_pelny(conn, r, True) for r in cx_query_all(conn, _SQL + " WHERE w.status='wyslany' ORDER BY w.data, w.wyslany_at")]
 
 
+def firmy(client_id: str) -> List[Dict[str, Any]]:
+    """Firmy tego klienta z miejscem rozładunku, jakie trafiłoby na HDI."""
+    with transaction() as conn:
+        return firmy_cx(conn, _pula(conn, client_id))
+
+
+def firmy_cx(conn, pula: str) -> List[Dict[str, Any]]:
+    from app.services.hdi_service import CLIENT_COLS, miejsce_rozladunku
+    return [{"id": c["id"], "nazwa": c["name"], "miasto": c["city"] or "", "nip": c["nip"] or "", "rozladunek": miejsce_rozladunku(c)}
+            for c in cx_query_all(conn, f"SELECT {CLIENT_COLS} FROM clients WHERE COALESCE(NULLIF(group_id,''), id)=%s ORDER BY name, id", (pula,))]
+
+
 def ostatni(client_id: str) -> Optional[Dict[str, Any]]:
     """„Powtórz ostatni wyjazd” — tego klienta albo jego grupy."""
     with transaction() as conn:
@@ -281,6 +293,8 @@ def zapisz(dto: Dict[str, Any], kto: str, wyjazd_id: Optional[str] = None) -> Di
             stary, wyjazd_id = None, cuid()
             cx_execute(conn, "INSERT INTO wyjazdy_sztuk (client_id, data, plate, uwagi, faktura, id, utworzyl) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                        (*pola, wyjazd_id, kto))
+        if dto.get("rozladunek") is not None:
+            cx_execute(conn, "UPDATE wyjazdy_sztuk SET rozladunek=%s WHERE id=%s", (str(dto["rozladunek"]).strip()[:200], wyjazd_id))
         zmiany = _uzgodnij(conn, wyjazd_id, pozycje, ilosci)
         if stary and stary["status"] == "wyslany":
             if stary["client_id"] != dto["client_id"]:
