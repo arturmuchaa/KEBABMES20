@@ -27,9 +27,11 @@ def test_nowy_rok_od_jedynki_a_grudzien_liczy_dalej(db):
     assert _partia("2027-01-03")["internal_batch_no"] == "2"
 
 
-def test_usluga_tez_od_jedynki(db):
+def test_usluga_bierze_numer_ze_wspolnej_kolejki(db):
+    """Od 2027 towar na usługę ma zwykły numer partii, bez osobnej serii „U” (właściciel 2.01.2027)."""
     _start(db)
-    assert _partia("2027-01-02", isService=True, materialTypeId="mat-mieso-zs")["internal_batch_no"] == "1U"
+    assert _partia("2027-01-02", isService=True, materialTypeId="mat-mieso-zs")["internal_batch_no"] == "1"
+    assert _partia("2027-01-02")["internal_batch_no"] == "2"
 
 
 def test_zwolniony_numer_wraca_do_swojego_roku(db):

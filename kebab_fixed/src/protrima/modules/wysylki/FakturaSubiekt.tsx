@@ -193,7 +193,7 @@ function WystawDialog({ kursId, orderId, klient, celKg, szt, czesci, onClose }: 
     if (!p || !komplet || lock.current) return
     lock.current = true; setBusy(true); setBlad(null)
     try {
-      await fakturySubiektApi.zlec(kursId, orderId, celKg, waluta, p.lines.map((l, i) => ({ productTypeId: l.productTypeId, recipeId: l.recipeId, price: wpisane[i] as number, zapisz: zapisz && inne })), { gotowka, terminDni: gotowka ? 0 : terminDni! }, ...(czesci ? [szt, czesci] : szt ? [szt] : []))
+      await fakturySubiektApi.zlec(kursId, orderId, celKg, waluta, p.lines.map((l, i) => ({ productTypeId: l.productTypeId, recipeId: l.recipeId, price: wpisane[i] as number, zapisz: zapisz && inne })), { gotowka, terminDni: gotowka ? 0 : terminDni! }, ...((czesci ? [szt, czesci] : szt ? [szt] : []) as [Record<string, number>?, number[]?]))
       onClose()
     } catch (e) { setBlad(komunikat(e, 'Nie udało się zlecić faktury')); lock.current = false; setBusy(false) }
   }
