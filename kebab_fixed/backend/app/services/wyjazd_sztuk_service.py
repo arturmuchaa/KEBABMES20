@@ -174,12 +174,26 @@ def _pelny(conn, r: Dict[str, Any], zrodla: bool) -> Dict[str, Any]:
     papiery = cx_query_one(conn, """SELECT (SELECT number FROM wz_documents WHERE loading_id=%s AND doc_series='WM' AND COALESCE(status,'')<>'anulowany' LIMIT 1) AS wm,
                                            (SELECT number FROM hdi_documents WHERE loading_id=%s AND COALESCE(status,'')<>'anulowany' ORDER BY number LIMIT 1) AS hdi""",
                            (r["loading_id"], r["loading_id"])) if r["loading_id"] else None
-    return {**{k: _iso(v) for k, v in r.items()}, "pozycje": pozycje, "towary": towary, "zmiany": zmiany,
+    return {**{k: _iso(v) for k, v in r.items()}, "faktury": _faktury(conn, r), "pozycje": pozycje, "towary": towary, "zmiany": zmiany,
             # Nowy numer = HMI dzwoni jeszcze raz.
             "dzwonek": f"{r['id']}:{max((z['id'] for z in zmiany if z['skad'] == 'biuro'), default=0)}",
             "szt": sum(p["qty"] for p in pozycje), "kg": round(sum(p["qty"] * p["kg_per_unit"] for p in pozycje), 3),
             "czeka_na_partie": r["status"] == "zaladowany" and r["order_id"] is None,
             "dokumenty": papiery if papiery and papiery["wm"] else None}
+
+
+def _faktury(conn, r: Dict[str, Any]) -> List[str]:
+    """Numery faktur z tym wyjazdem; faktura bez numeru jeszcze powstaje w Subiekcie."""
+    if not r["loading_id"]:
+        return []
+    from app.services.faktury_subiekt_service import _ZAJMUJE
+    para = (r["loading_id"], r["order_id"])
+    return [x["nr"] or "w trakcie" for x in cx_query_all(conn, """
+        SELECT f.invoice_no AS nr, f.created_at FROM faktury_subiekt f WHERE f.status = ANY(%s) AND ((f.loading_id=%s AND f.order_id=%s)
+               OR EXISTS (SELECT 1 FROM faktury_dostawy d WHERE d.faktura_id=f.id AND d.loading_id=%s AND d.order_id=%s))
+        UNION ALL SELECT lo.faktura_nr, now() FROM loading_orders lo WHERE lo.loading_id=%s AND lo.order_id=%s AND COALESCE(lo.faktura_nr,'')<>''
+               AND NOT EXISTS (SELECT 1 FROM faktury_subiekt f WHERE f.invoice_no=lo.faktura_nr)
+        ORDER BY 2""", (list(_ZAJMUJE), *para, *para, *para))]
 
 
 def szczegoly(wyjazd_id: str) -> Dict[str, Any]:

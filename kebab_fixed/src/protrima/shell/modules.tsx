@@ -48,7 +48,7 @@ export const AREAS: AreaDef[] = [
     { key: 'magazyn-wg', label: 'Wyrób gotowy', icon: Package, info: ['Stany z automatycznym łączeniem partii', 'Kartony magazynowe i przydział do zamówień'] },
     { key: 'palety', label: 'Palety i kartony', icon: Boxes, info: ['Stałe numery palet i kartonów', 'Skanowanie pakowania, mroźnia, załadunek'] },
     { key: 'inwentaryzacja', label: 'Inwentaryzacja', icon: ListChecks },
-    { key: 'inne-towary', label: 'Inne towary', icon: ShoppingBasket },
+    { key: 'inne-towary', label: 'Kartoteka towarów', icon: ShoppingBasket },
     { key: 'opakowania', label: 'Opakowania i przyprawy', icon: Archive },
   ] },
   { key: 'jakosc', label: 'Jakość', icon: ShieldCheck, modules: [

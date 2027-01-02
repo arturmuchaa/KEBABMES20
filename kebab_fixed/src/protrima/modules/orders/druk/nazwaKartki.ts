@@ -26,7 +26,7 @@ type RecepturaNa = (c: { id?: string; name?: string }, recipeId: string | undefi
 
 /**
  * Pełna nazwa z cennika klienta („KEBAB UDO KIRMIZI”) rozdzielona na rodzaj i recepturę, żeby wybór
- * przy druku działał (ZAGROS 02.01.2027: wybrana receptura, drukował się też rodzaj). Nazwa, której
+ * przy druku działał (02.01.2027: wybrana receptura, drukował się też rodzaj). Nazwa, której
  * nie da się rozdzielić, zostaje w całości. `receptury`: najpierw nazwa u klienta, potem z kartoteki.
  */
 export function rozdzielNazwe(wlasna: string, rodzaj: string, receptury: string[]): { rodzaj: string; receptura: string } {

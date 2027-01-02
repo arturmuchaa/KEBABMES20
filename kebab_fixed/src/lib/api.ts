@@ -3515,6 +3515,12 @@ export const cennikApi = {
     currency: h.currency, oldPrice: h.old_price ?? null, newPrice: h.new_price ?? null, changedBy: h.changed_by ?? '', changedAt: h.changed_at,
     productTypeName: h.product_type_name ?? '', recipeName: h.recipe_name ?? '' }))),
 }
+/** Kartoteka towarów: jak rodzaj kebabu nazywa się na fakturze i WZ oraz pod jakim symbolem jest w Subiekcie. */
+export interface NazwaKebabu { id: string; nazwa: string; sklad: Array<{ nazwa: string; pct: number }>; nazwa_faktury: string; symbol: string; /** Wpisana przez biuro, a nie według mięsa. */ wlasna: boolean; /** Inne rodzaje z tym samym symbolem. */ razem_z: string[] }
+export const nazwyFakturyApi = {
+  lista: () => get<NazwaKebabu[]>('/nazwy-faktury'),
+  zapisz: (id: string, nazwa: string, symbol: string) => put<NazwaKebabu[]>(`/nazwy-faktury/${encodeURIComponent(id)}`, { nazwa_faktury: nazwa, symbol }),
+}
 /** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
 export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana' | 'korygowana'
 export interface FakturaSubiekt { id: string; orderId: string; clientName: string; currency: WalutaCennika; wdt: boolean; celKg: number; kg: number; /** Sztuki na fakturze per pozycja zamówienia. */ szt?: Record<string, number> | null; netValue: number; status: StatusFaktury; invoiceNo: string; gross: number | null; hasPdf: boolean; /** Subiekt robi PDF jeszcze raz. */ pdfCzeka?: boolean; error: string; /** Symbole innych towarów, których Subiekt nie zna. */ brakTowarow: string[] }
@@ -5336,12 +5342,19 @@ export interface WyjazdSztuk {
   status: 'szkic' | 'wyslany' | 'zaladowany' | 'anulowany'; cudze: boolean; zaladowal: string; order_id: string | null; order_no: string | null; loading_id: string | null
   pozycje: PozycjaSztuk[]; towary: TowarSztuk[]; zmiany: Array<{ id: number; skad: 'biuro' | 'magazyn'; kto: string; opis: string; kiedy: string }>
   /** Nowa wartość = magazyn ma zadzwonić jeszcze raz. */ dzwonek: string
-  szt: number; kg: number; czeka_na_partie: boolean; dokumenty: { wm: string; hdi: string | null } | null; /** Dlaczego WM i HDI nie powstały od razu. */ powod?: string
+  szt: number; kg: number; czeka_na_partie: boolean; dokumenty: { wm: string; hdi: string | null } | null; /** Numery faktur z tym wyjazdem. */ faktury?: string[]; /** Dlaczego WM i HDI nie powstały od razu. */ powod?: string
 }
 export interface WyjazdSztukForm {
   client_id: string; data: string; plate: string; uwagi: string; faktura: 'pozniej' | 'od_razu'
   pozycje: Array<{ product_type_id: string; recipe_id: string; kg_per_unit: number; qty: number }>; towary: Array<{ towar_id: string; ilosc: string }>
 }
+/** Poprawka po załadunku: co pojechało według programu i z jakich partii można to zmienić. */
+export interface PartiaPoprawki { goods_id: string; pallet_id: string | null; partia: string; karton: string; obcy: string; /** Tyle jest teraz w wyjeździe. */ szt: number; /** Tyle najwyżej może być. */ max: number }
+export interface OknoPoprawki {
+  przeszkoda: string; /** Grupa klienta: po niej poznajemy towar, który dla niego trzymamy. */ pula: string; towary: TowarSztuk[]
+  pozycje: Array<{ id: string; rodzaj: string; receptura: string; kg_per_unit: number; qty: number; partie: PartiaPoprawki[] }>
+}
+export interface PoprawkaWyjazdu { pozycje: Array<{ id: string; partie: Array<{ goods_id: string; pallet_id: string | null; qty: number }> }>; towary: Array<{ towar_id: string; ilosc: string }> }
 export interface WezwanieAuta { vehicle_id: string; id: string; auto: string; plate: string; uwagi: string; wezwal: string; wezwano_at: string; odebral: string; odebrano_at: string | null
   zamowienia: Array<{ id: string; numer: string; klient: string; szt: number; kg: number }> }
 export type SkanSztuki = { result: 'OK' | 'JUZ_JEST' | 'INNY_WYJAZD' | 'WYDANA' | 'BEZ_PRODUKCJI' | 'INNY_WYROB' | 'NADMIAR' | 'CUDZA' | 'BRAK_NA_STANIE' | 'NIEZNANA' | 'KTORY_KARTON'; /** Do KTORY_KARTON: gdzie ta sztuka może leżeć ('' = luzem). */ miejsca?: Array<{ pallet_id: string; karton: string; szt: number }>; kg?: number; partia?: string; klient?: string; wyjazd?: WyjazdSztuk }
@@ -5358,6 +5371,8 @@ export const wyjazdySztukApi = {
   partia: (id: string, pozycjaId: string, z: { goods_id: string; pallet_id: string | null }, qty: number) =>
     post<WyjazdSztuk>(wyjazd(id, '/partia'), { pozycja_id: pozycjaId, goods_id: z.goods_id, pallet_id: z.pallet_id, qty }),
   dokumenty: (id: string) => post<WyjazdSztuk>(wyjazd(id, '/dokumenty'), {}),
+  oknoPoprawki: (id: string) => get<OknoPoprawki>(wyjazd(id, '/poprawka')),
+  popraw: (id: string, p: PoprawkaWyjazdu) => post<WyjazdSztuk>(wyjazd(id, '/poprawka'), p),
   auta: () => get<WezwanieAuta[]>('/wyjazdy-sztuk/auta'),
   powiadom: (vehicleId: string, orderIds: string[], uwagi: string) => post<WezwanieAuta>('/wyjazdy-sztuk/auta', { vehicle_id: vehicleId, order_ids: orderIds, uwagi }),
 }

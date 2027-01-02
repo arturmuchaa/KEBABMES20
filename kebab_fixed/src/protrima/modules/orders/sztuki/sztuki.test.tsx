@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WyjazdSztuk } from '@/lib/api'
 import { AppCtx, type Cmd } from '../../../shell/context'
 
-const api = vi.hoisted(() => ({ wyjazdy: { zapisz: vi.fn(), wyslij: vi.fn(), ostatni: vi.fn(), stan: vi.fn(), jeden: vi.fn(), partia: vi.fn(), auta: vi.fn(), powiadom: vi.fn() }, stanAuta: vi.fn(), toast: vi.fn(), orders: [] as unknown[] }))
+const api = vi.hoisted(() => ({ wyjazdy: { zapisz: vi.fn(), wyslij: vi.fn(), ostatni: vi.fn(), stan: vi.fn(), jeden: vi.fn(), partia: vi.fn(), auta: vi.fn(), powiadom: vi.fn(), oknoPoprawki: vi.fn(), popraw: vi.fn() }, stanAuta: vi.fn(), toast: vi.fn(), orders: [] as unknown[] }))
 vi.mock('@/lib/api', async o => ({ ...(await o() as object),
   wyjazdySztukApi: api.wyjazdy, vehicleLoadingApi: { state: api.stanAuta },
   clientsApi: { list: async () => [{ id: 'c1', name: 'ALFA', displayName: 'ALFA DONER', groupId: 'g1' }] },
@@ -15,6 +15,7 @@ vi.mock('../../../data/model', async o => ({ ...(await o() as object), computeMe
 import { braki, doApi, nowyWyjazd, stanWyjazdu, zWyjazdu } from './model'
 import { PowiadomMagazyn } from './PowiadomMagazyn'
 import { WyjazdEditor } from './WyjazdEditor'
+import { WyjazdySztuk } from './WyjazdySztuk'
 
 const app = (x: React.ReactNode) => render(<AppCtx.Provider value={{ toast: api.toast, appRef: { current: document.body }, scale: 1 } as never}>{x}</AppCtx.Provider>)
 const W = (p: Partial<WyjazdSztuk> = {}): WyjazdSztuk => ({ id: 'w1', client_id: 'c1', klient: 'ALFA DONER', data: '2027-01-04', plate: 'KR 1TEST', uwagi: '', faktura: 'pozniej', status: 'szkic', cudze: false, zaladowal: '', order_id: null, order_no: null, loading_id: null,
@@ -64,5 +65,39 @@ describe('wyjazd sztuk w biurze', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Powiadom magazyn' }))
     await waitFor(() => expect(api.wyjazdy.powiadom).toHaveBeenCalledWith('v1', ['3', '1', '2'], ''))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+})
+
+describe('wyjazd po załadunku', () => {
+  const po = W({ status: 'zaladowany', order_id: 'o1', loading_id: 'l1', dokumenty: { wm: 'WM/1/01/27', hdi: '1/01/27' }, faktury: [],
+    pozycje: [{ ...W().pozycje[0], gotowe: 2, wybrane: [{ id: 'c1', goods_id: 'f1', pallet_id: null, unit_id: null, qty: 2, partia: '281226 802', karton: '' }] }] })
+  const okno = { przeszkoda: '', pula: 'g1', towary: [{ id: 't2', towar_id: 'bul', nazwa: 'BUŁKI', jednostka: 'opak.', ilosc: 5, jest: true, klienta: true }],
+    pozycje: [{ id: 'p1', rodzaj: 'KEBAB UDO', receptura: 'WROCŁAW', kg_per_unit: 50, qty: 2, partie: [
+      { goods_id: 'f1', pallet_id: null, partia: '281226 802', karton: '', obcy: '', szt: 2, max: 46 }, { goods_id: 'f2', pallet_id: null, partia: '311226 809', karton: '', obcy: '', szt: 0, max: 8 }] }] }
+  const goto = vi.fn()
+  const lista = (w: WyjazdSztuk) => { api.wyjazdy.jeden.mockResolvedValue(w)
+    return render(<AppCtx.Provider value={{ toast: api.toast, gotoFaktury: goto, appRef: { current: document.body }, scale: 1 } as never}><WyjazdySztuk lista={[w]} blad={null} sel="w1" onSel={() => {}} odswiez={() => {}} /></AppCtx.Provider>) }
+
+  it('biuro poprawia partię i bułki jednym zapisem', async () => {
+    api.wyjazdy.oknoPoprawki.mockResolvedValue(okno); api.wyjazdy.popraw.mockResolvedValue(po)
+    lista(po)
+    fireEvent.click(await screen.findByRole('button', { name: 'Popraw wyjazd…' }))
+    const a = await screen.findByLabelText('50 kg, partia 281226 802'), b = screen.getByLabelText('50 kg, partia 311226 809')
+    const zapisz = screen.getByRole('button', { name: 'Zapisz poprawkę' }) as HTMLButtonElement
+    expect(zapisz.disabled).toBe(true)                                     // nic się nie zmieniło
+    fireEvent.change(a, { target: { value: '0' } }); expect(zapisz.disabled).toBe(true)      // auto nie mogło jechać puste
+    fireEvent.change(b, { target: { value: '9' } }); expect(zapisz.disabled).toBe(true)      // tyle nie ma
+    fireEvent.change(b, { target: { value: '2' } }); fireEvent.change(screen.getByLabelText('BUŁKI'), { target: { value: '6' } })
+    fireEvent.click(zapisz)
+    await waitFor(() => expect(api.wyjazdy.popraw).toHaveBeenCalledWith('w1', { pozycje: [{ id: 'p1', partie: [{ goods_id: 'f2', pallet_id: null, qty: 2 }] }], towary: [{ towar_id: 'bul', ilosc: '6' }] }))
+    await waitFor(() => expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Wydrukuj jeszcze raz: WM/1/01/27, HDI 1/01/27' })))
+  })
+  it('wystaw fakturę prowadzi do działu Faktury; po fakturze nie ma już ani jej, ani poprawki', async () => {
+    lista(po)
+    fireEvent.click(await screen.findByRole('button', { name: 'Wystaw fakturę…' }))
+    expect(goto).toHaveBeenCalledWith('w1')
+    cleanup(); lista({ ...po, faktury: ['FS 1/01/2027'] })
+    expect((await screen.findAllByText('FS 1/01/2027')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Wystaw fakturę…' })).toBeNull(); expect(screen.queryByRole('button', { name: 'Popraw wyjazd…' })).toBeNull()
   })
 })

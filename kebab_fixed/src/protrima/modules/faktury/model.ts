@@ -27,6 +27,9 @@ export function podzialZDostaw(dostawy: DostawaDoFaktury[]): Podzial {
   return Object.fromEntries(Object.entries(suma).map(([k, f]) => [k, Object.fromEntries(Object.entries(f).map(([id, n]) => [id, String(n).replace('.', ',')]))]))
 }
 
+/** Wszystko na jedną firmę. */
+export const calosc = (w: WierszPodzialu[], firma: string): Podzial => Object.fromEntries(w.map(x => [x.klucz, { [firma]: String(x.zostalo).replace('.', ',') }]))
+
 /** Ilość z pola: puste = 0, błędny wpis = null. Kebab tylko w całych sztukach. */
 export function ilosc(t: string | undefined, jm: string): number | null {
   const s = (t ?? '').replace(/\s/g, '').replace(',', '.')

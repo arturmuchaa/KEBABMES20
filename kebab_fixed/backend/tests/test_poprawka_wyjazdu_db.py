@@ -116,6 +116,7 @@ def test_na_fakturze_juz_nie_mozna(wyjazd):
     execute("INSERT INTO faktury_dostawy (faktura_id, order_id, loading_id, product_type_id, recipe_id, kg_per_unit, ilosc) VALUES ('fa',%s,%s,'pt1','r1',50,2)",
             (r["order_id"], r["loading_id"]))
     assert "FS 1/01/2027" in p.okno(r["id"])["przeszkoda"]
+    assert r["faktury"] == [] and w.szczegoly(r["id"])["faktury"] == ["FS 1/01/2027"]
     assert "FS 1/01/2027" in _odmowa(lambda: p.popraw(r["id"], _partie(r, ("f2", 2)), "Biuro"))
 
 

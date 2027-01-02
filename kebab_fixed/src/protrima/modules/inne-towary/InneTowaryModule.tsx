@@ -20,7 +20,7 @@ const COLS = 7
  * Inne towary — jogurt, tortilla i podobne (właściciel 24.12.2026). Osobno od
  * magazynu mięsa: przyjęcie to ilość, dostawca i numer, bez kontroli HACCP i partii.
  */
-export function InneTowaryModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
+export function InneTowaryModule({ active, setCtx, setCmds, zakladki }: { /** Przełącznik kartoteki: inne towary albo kebab. */ zakladki?: React.ReactNode; active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
   const app = useApp()
   const [lista, setLista] = useState<Towar[] | null>(null)
   const [blad, setBlad] = useState<string | null>(null)
@@ -44,8 +44,9 @@ export function InneTowaryModule({ active, setCtx, setCmds }: { active: boolean;
   const zapisany = (tytul: string) => (t: Towar) => { setId(t.id); wczytaj(); app.toast({ kind: 'ok', title: `${tytul}: ${t.nazwa}` }) }
   return (
     <>
-      <CommandBar title="Inne towary" count="jogurt, tortilla i podobne, poza HACCP" cmds={cmds} />
+      <CommandBar title="Kartoteka towarów" cmds={cmds} />
       <div className="toolbar" role="toolbar" aria-label="Filtry">
+        {zakladki}
         <div className="field-wrap search"><Search size={15} /><input className="field" placeholder="Nazwa towaru…" value={szukaj} onChange={e => setSzukaj(e.target.value)} aria-label="Szukaj towaru" /></div>
       </div>
       <div className="workarea side">
@@ -59,7 +60,7 @@ export function InneTowaryModule({ active, setCtx, setCmds }: { active: boolean;
                 akcja={szukaj ? undefined : <button className="btn sm" onClick={() => setOkno('nowy')}><Plus size={14} />Dodaj towar</button>}>{szukaj ? 'Zmień wyszukiwanie.' : 'Dodaj jogurt albo tortillę, a potem wybierzesz je w zamówieniu.'}</Pusto></td></tr>}
               {widoczne.map((t, i) => { const zostanie = t.stan - t.zamowione; return (
                 <tr key={t.id} className={`row${i % 2 ? ' zebra' : ''}${wybrany?.id === t.id ? ' sel' : ''}`} aria-selected={wybrany?.id === t.id} onClick={() => setId(t.id)}>
-                  <td className="strong">{t.nazwa}{!t.aktywny && <span className="tag outline" style={{ marginLeft: 8 }}>wycofany</span>}{t.wlasciciel && <span className="tag info" style={{ marginLeft: 8 }}>własność: {t.wlascicielNazwa}</span>}</td>
+                  <td className="strong">{t.nazwa}{!t.aktywny && <span className="tag outline" style={{ marginLeft: 8 }}>wycofany</span>}{t.wlasciciel && <span className="tag info" style={{ marginLeft: 8 }}>własność: {t.wlascicielNazwa}</span>}{t.nazwaFaktury && t.nazwaFaktury !== t.nazwa && <div className="sub">na fakturze: {t.nazwaFaktury}</div>}</td>
                   <td className="num">{t.liczony ? `${num(t.stan)} ${t.jednostka}` : <span className="muted">bez stanu</span>}</td>
                   <td className="num">{t.zamowione ? `${num(t.zamowione)} ${t.jednostka}` : <span className="faint">—</span>}</td>
                   <td className="num">{!t.liczony ? <span className="faint">—</span> : zostanie < 0 ? <span className="tag warn">brakuje {num(-zostanie)} {t.jednostka}</span> : `${num(zostanie)} ${t.jednostka}`}</td>

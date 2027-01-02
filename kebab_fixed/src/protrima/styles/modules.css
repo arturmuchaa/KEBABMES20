@@ -2175,9 +2175,36 @@ button.pm-wiersz:hover { background: var(--surface-alt); }
 .pm-akcje { display: flex; }
 
 /* ── Dział Faktury (31.12.2026) ── */
-.fv-firma { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.fv-firma { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .fv-firma h3 { font-size: var(--fs-lg); }
-.fv-daty { margin: 0 0 0 auto; display: grid; grid-template-columns: auto auto; gap: 2px 10px; font-size: var(--fs-sm); }
-.fv-daty dt { color: var(--ink-3); }
-.fv-daty dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.fv-glowa { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+.fv-glowa > div:first-child { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fv-netto { flex: none; display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fv-netto b { font-size: 20px; }
+.fv-daty { margin: 0; display: flex; flex-wrap: wrap; gap: 8px 32px; }
+.fv-daty dt { color: var(--ink-3); font-size: var(--fs-sm); }
+.fv-daty dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fv-poza .ws-zaw, .fv-poza td { color: var(--ink-3); }
+/* Na kogo faktura: cała dostawa jednym kliknięciem albo podział. */
+.fv-kto { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.fv-kto button { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; text-align: left; border-radius: var(--r-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-1); cursor: pointer; }
+.fv-kto button span { color: var(--ink-3); font-size: var(--fs-sm); }
+.fv-kto button:hover { background: var(--surface-alt); }
+.fv-kto button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.fv-podzial th, .fv-podzial td { white-space: normal; height: auto; padding-top: 9px; padding-bottom: 9px; vertical-align: top; }
+.fv-podzial th .sub { font-weight: 400; }
+.fv-podzial td .btn { display: block; margin: 4px 0 0 auto; }
+/* Zawartość wyjazdu sztuk: każda rzecz w swojej linijce, liczby w kolumnach. */
+.ws-zaw { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 3px 12px; }
+.ws-zaw li { display: contents; }
+.ws-zaw b { text-align: right; }
+.ws-lista td { white-space: normal !important; height: auto !important; padding-top: 9px; padding-bottom: 9px; vertical-align: top; }
+.ws-lista td:first-child, .ws-lista td.num { white-space: nowrap !important; }
+.ws-pop { flex-shrink: 0; }
+.ws-pop-h { display: flex; align-items: baseline; gap: 10px; padding: 11px 14px; }
+.ws-pop-h > b, .ws-pop-h > .field { margin-left: auto; }
+.ws-pop-h > .field { width: 220px; }
+.ws-pop-h .zm { color: var(--accent); }
+.ws-pop-in .field { width: 76px; font-weight: 600; }
+.ws-pop-in > span { min-width: 62px; text-align: left; }
 .fv-ile .field { width: 78px; font-weight: 600; }

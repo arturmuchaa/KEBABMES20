@@ -9,8 +9,9 @@ import { DoWystawienia } from './DoWystawienia'
 import { Wystawione } from './Wystawione'
 
 /** Dział Faktury: co z dostaw czeka na fakturę i wszystkie nasze faktury w jednym miejscu. */
-export function FakturyModule({ active, setCtx, setCmds }: { active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
+export function FakturyModule({ cmd, active, setCtx, setCmds }: { /** Wejście z wyjazdu sztuk: pokaż tę jedną dostawę. */ cmd?: { n: number; wyjazd?: string }; active: boolean; setCtx: (n: React.ReactNode) => void; setCmds: (c: Cmd[]) => void }) {
   const [zakladka, setZakladka] = useState<'czekaja' | 'wystawione'>('czekaja')
+  useEffect(() => { if (cmd?.wyjazd) setZakladka('czekaja') }, [cmd])
   const czekaja = useApi(() => fakturySubiektApi.dostawy())
   const wystawione = useApi(() => fakturySubiektApi.wystawione())
   const stan = useApi(() => fakturySubiektApi.stan())
@@ -38,7 +39,7 @@ export function FakturyModule({ active, setCtx, setCmds }: { active: boolean; se
         <span style={{ marginLeft: 'auto' }}><StanSubiektaChip stan={stan.data} onZmiana={async () => { await stan.refetch() }} /></span>
       </div>
       {zakladka === 'czekaja'
-        ? <DoWystawienia klienci={czekaja.data} blad={czekaja.error} stan={stan.data} odswiez={odswiez} onWystawione={() => { setZakladka('wystawione'); void odswiez() }} />
+        ? <DoWystawienia cel={cmd} klienci={czekaja.data} blad={czekaja.error} stan={stan.data} odswiez={odswiez} onWystawione={() => { setZakladka('wystawione'); void odswiez() }} />
         : <Wystawione lista={wystawione.data} blad={wystawione.error} polaczony={!!stan.data?.polaczony} odswiez={odswiez} />}
     </>
   )

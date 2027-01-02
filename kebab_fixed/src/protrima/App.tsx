@@ -28,7 +28,7 @@ import { DokumentyModule } from './modules/dokumenty/DokumentyModule'
 import { FakturyModule } from './modules/faktury/FakturyModule'
 import { SaldoPaletModule } from './modules/saldo-palet/SaldoPaletModule'
 import { OpakowaniaModule } from './modules/opakowania/OpakowaniaModule'
-import { InneTowaryModule } from './modules/inne-towary/InneTowaryModule'
+import { KartotekaTowarow } from './modules/inne-towary/KartotekaTowarow'
 import { GodzinyModule } from './modules/pracownicy/GodzinyModule'
 import { WyplatyModule } from './modules/pracownicy/WyplatyModule'
 import { PracownicyModule } from './modules/pracownicy/PracownicyModule'
@@ -162,6 +162,7 @@ function Shell() {
   activeRef.current = active
   const [ordersCmd, setOrdersCmd] = useState<OrdersCmd>({ n: 0 })
   const [stockCmd, setStockCmd] = useState<{ n: number; select?: string; dodaj?: boolean }>({ n: 0 })
+  const [fakturyCmd, setFakturyCmd] = useState<{ n: number; wyjazd?: string }>({ n: 0 })
   const [recCmd, setRecCmd] = useState<{ n: number; select?: string; zawieszki?: boolean }>({ n: 0 })
   const [ctx, setCtx] = useState<Record<string, React.ReactNode>>({})
   const [cmdMap, setCmdMap] = useState<Record<string, Cmd[]>>({})
@@ -266,6 +267,10 @@ function Shell() {
     openModule('zamowienia')
     setOrdersCmd({ ...cmd, n: Date.now() })
   }, [openModule])
+  const gotoFaktury = useCallback((wyjazd: string) => {
+    openModule('faktury')
+    setFakturyCmd({ n: Date.now(), wyjazd })
+  }, [openModule])
   const recSeq = useRef(0)
   const newReception = useCallback(() => {
     recSeq.current += 1
@@ -353,10 +358,10 @@ function Shell() {
   const stala = useStaleFunkcje()
 
   const api = useMemo<AppApi>(() => ({
-    openOrder, gotoOrders, gotoStock, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,
+    openOrder, gotoOrders, gotoStock, gotoFaktury, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,
     setStatusCtx: () => undefined,
     appRef, scale: vp.scale, prosty, panel, panelWybor, setPanel,
-  }), [openOrder, gotoOrders, gotoStock, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
+  }), [openOrder, gotoOrders, gotoStock, gotoFaktury, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
 
   const badges = useMemo(() => {
     // Kolor licznika = najpoważniejsza sprawa: czerwony tylko, gdy jest coś krytycznego (UX-22).
@@ -510,11 +515,11 @@ function Shell() {
     if (t.key === 'plan-produkcji') return <PlanProdukcjiModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'etykiety') return <EtykietyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'dokumenty') return <DokumentyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
-    if (t.key === 'faktury') return <FakturyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'faktury') return <FakturyModule cmd={fakturyCmd} active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'planowanie') return <PlanowanieModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'saldo-palet') return <SaldoPaletModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'opakowania') return <OpakowaniaModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
-    if (t.key === 'inne-towary') return <InneTowaryModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
+    if (t.key === 'inne-towary') return <KartotekaTowarow active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'godziny') return <GodzinyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'wyplaty') return <WyplatyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />
     if (t.key === 'pracownicy') return <PracownicyModule active={isActive} setCtx={setTabCtx} setCmds={setCmds} />

@@ -80,7 +80,7 @@ def okno(wyjazd_id: str) -> Dict[str, Any]:
                     **{k: x[k] for k in ("goods_id", "pallet_id", "partia", "karton", "obcy")}, "szt": 0, "max": 0})
                 z["max"] += x["szt"]
             pozycje.append({**{k: p[k] for k in ("id", "rodzaj", "receptura", "kg_per_unit", "qty")}, "partie": list(partie.values())})
-        return {"przeszkoda": _przeszkoda(conn, r), "pozycje": pozycje, "towary": [t for t in pelny["towary"] if t["ilosc"]]}
+        return {"przeszkoda": _przeszkoda(conn, r), "pula": pula, "pozycje": pozycje, "towary": [t for t in pelny["towary"] if t["ilosc"]]}
 
 
 @atomic_operation

@@ -28,7 +28,7 @@ beforeEach(() => {
   api.zlecDostawy.mockResolvedValue([{}])
 })
 afterEach(cleanup)
-const ekran = () => render(<AppCtx.Provider value={{ ...app, appRef: { current: document.body }, scale: 1 } as never}><FakturyModule active setCtx={() => {}} setCmds={() => {}} /></AppCtx.Provider>)
+const ekran = (cmd?: { n: number; wyjazd?: string }) => render(<AppCtx.Provider value={{ ...app, appRef: { current: document.body }, scale: 1 } as never}><FakturyModule cmd={cmd} active setCtx={() => {}} setCmds={() => {}} /></AppCtx.Provider>)
 const wystaw = (n = /Wystaw fakturę w Subiekcie/) => screen.findByRole('button', { name: n }) as Promise<HTMLButtonElement>
 
 describe('Faktury: podział', () => {
@@ -46,11 +46,12 @@ describe('Faktury: podział', () => {
 describe('Faktury: do wyfakturowania', () => {
   it('trzy dostawy, dwie firmy: wysyła obie faktury i przechodzi do wystawionych', async () => {
     ekran()
-    fireEvent.change(await screen.findByLabelText('Dodaj firmę do podziału'), { target: { value: 'cp' } })
+    fireEvent.click(await screen.findByRole('button', { name: /^Podziel/ }))
     const pole = (f: string) => screen.getByLabelText(`UDO WROCŁAW 50 kg: ${f}`)
     fireEvent.change(pole('ALFA POŁUDNIE'), { target: { value: '5' } })
     expect(screen.getByText('za dużo o 5')).toBeTruthy()
-    fireEvent.change(pole('ALFA'), { target: { value: '10' } })
+    fireEvent.click(screen.getByLabelText('Reszta tutaj: UDO WROCŁAW 50 kg: ALFA'))
+    expect((pole('ALFA') as HTMLInputElement).value).toBe('10'); expect(screen.getByText('podzielone')).toBeTruthy()
     const b = await wystaw(/Wystaw 2 faktury/); await waitFor(() => expect(b.disabled).toBe(false))
     fireEvent.click(b)
     await waitFor(() => expect(api.zlecDostawy).toHaveBeenCalled())
@@ -58,6 +59,19 @@ describe('Faktury: do wyfakturowania', () => {
     expect(ids).toEqual(['o1', 'o2', 'o3'])
     expect(f.map((x: any) => [x.client_id, x.ilosci[0].ilosc, x.lines[0].price, x.lines[0].zapisz, x.termin_dni])).toEqual([['ca', 10, 17, false, 7], ['cp', 5, 17, false, 7]])
     expect(await screen.findByLabelText('Szukaj faktury')).toBeTruthy()
+  })
+  it('wszystko na drugą firmę z grupy jednym kliknięciem', async () => {
+    ekran()
+    fireEvent.click(await screen.findByRole('button', { name: /^ALFA POŁUDNIE/ }))
+    const b = await wystaw(); await waitFor(() => expect(b.disabled).toBe(false)); fireEvent.click(b)
+    await waitFor(() => expect(api.zlecDostawy).toHaveBeenCalled())
+    expect(api.zlecDostawy.mock.calls[0][1].map((x: any) => [x.client_id, x.ilosci[0].ilosc])).toEqual([['cp', 15]])
+  })
+  it('wejście z wyjazdu zaznacza tylko jego dostawę', async () => {
+    api.dostawy.mockResolvedValue([{ ...K([D(7)]), id: 'inny', nazwa: 'BETA' }, K([D(1), D(2), D(3)])])
+    ekran({ n: 1, wyjazd: 'w2' })
+    expect((await screen.findByLabelText('Dostawa 02.01, WM/2/01/27') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('Dostawa 01.01, WM/1/01/27') as HTMLInputElement).checked).toBe(false)
   })
   it('odznaczona dostawa wypada z faktury i z uwag', async () => {
     ekran()

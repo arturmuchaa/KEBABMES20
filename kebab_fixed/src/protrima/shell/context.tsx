@@ -12,6 +12,8 @@ export interface AppApi {
   openOrder(id: string): void
   gotoOrders(cmd?: Omit<OrdersCmd, 'n'>): void
   gotoStock(select?: string): void
+  /** Dział Faktury z zaznaczonym tym jednym wyjazdem sztuk. */
+  gotoFaktury(wyjazdId: string): void
   openModule(key: string): void
   newOrder(): void
   /** Karta wyjazdu sztuk: nowy albo zmiana istniejącego. */
