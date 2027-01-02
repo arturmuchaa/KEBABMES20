@@ -33,9 +33,6 @@
 .dz-no { font-size: 12pt; font-weight: 600; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
 .dz-title dl { display: grid; grid-template-columns: auto auto; gap: 1px 12px; margin: 0; font-size: 8.5pt; }
 .dz-title dt { color: #666; } .dz-title dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.dz-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
-.dz-parties > div { display: flex; flex-direction: column; border: 1px solid #d8dde3; border-radius: 4px; padding: 8px 10px; font-size: 9pt; }
-.dz-parties strong { font-size: 10pt; }
 .dz-tbl { width: 100%; border-collapse: collapse; font-size: 9pt; }
 .dz-tbl th { background: #1d2b3a; color: #fff; font-weight: 600; text-align: left; padding: 5px 8px; font-size: 8pt; letter-spacing: .03em; }
 .dz-tbl td { padding: 5px 8px; border-bottom: 1px solid #e3e6ea; vertical-align: top; font-variant-numeric: tabular-nums; }
@@ -43,7 +40,6 @@
 .dz-tbl .r { text-align: right; white-space: nowrap; }
 .dz-tbl .c-lp { width: 26px; color: #666; }
 .dz-tbl small { display: block; color: #666; font-size: 8pt; }
-.dz-tbl .dz-note { font-style: italic; }
 .dz-sum { display: flex; justify-content: space-between; gap: 20px; margin-top: 10px; }
 .dz-notes { flex: 1; font-size: 9pt; } .dz-notes p { margin: 0; white-space: pre-wrap; }
 .dz-totals { display: grid; grid-template-columns: auto auto; gap: 2px 18px; margin: 0; min-width: 220px; border-top: 2px solid #1d2b3a; padding-top: 6px; font-variant-numeric: tabular-nums; }
@@ -60,6 +56,40 @@
   .print-sheet .dz-tbl td { border: 0; border-bottom: 1px solid #e3e6ea; }
   .print-sheet .dz-tbl tbody tr:nth-child(even) td { background: #f6f7f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ─── Zamówienie dla klienta: kartka z rodziny WZ i WM ────────────────── */
+.doc-zk { background: #fff; color: #1a1d21; font-family: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif; font-size: 9.5pt; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.doc-paper:has(> .doc-zk) { padding: 12mm; }
+.zk-strona { display: flex; flex-direction: column; min-height: 268mm; }
+.doc-zk b { font-weight: 600; }
+.doc-zk h3 { margin: 0; font-size: 9.5pt; font-weight: 600; color: #1a1d21; letter-spacing: 0; text-transform: none; }
+.doc-zk .zk-miejsce { margin: -2mm 0 5mm; } .zk-miejsce b { margin-left: 3mm; }
+.doc-zk .zk-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.doc-zk .zk-tbl th, .doc-zk .zk-tbl td { border: 0; background: transparent !important; color: inherit !important; text-align: left; vertical-align: baseline; height: auto; }
+.doc-zk .zk-tbl th { font-size: 7.9pt; font-weight: 600; line-height: 1.3; vertical-align: bottom; padding: 0 0 1.8mm; border-bottom: .75pt solid #1a1d21; }
+.doc-zk .zk-tbl td { padding: .9mm 0; border-bottom: .75pt solid #dfe3e7; white-space: nowrap; }
+.doc-zk .zk-tbl .r { text-align: right; } .doc-zk .zk-tbl .t { padding-left: 12mm; }
+.doc-zk .zk-tbl td.t { color: #41474f !important; }
+.doc-zk .zk-g td { padding: 4.2mm 0 1.4mm; border-bottom: .75pt solid #1a1d21; white-space: normal; }
+.zk-g b { font-size: 12.5pt; line-height: 1.2; } .zk-g span { margin-left: 2.5mm; color: #5d646d; font-size: 9pt; }
+.zk-il { display: inline-block; min-width: 11mm; text-align: right; font-size: 13pt; font-weight: 700; line-height: 1.2; }
+.zk-x { display: inline-block; width: 6mm; text-align: center; color: #5d646d; }
+.zk-kg { font-size: 11pt; font-weight: 600; }
+.doc-zk .zk-tbl td small { display: block; margin-left: 17mm; font-size: 8pt; color: #41474f; white-space: normal; }
+.zk-pal { position: relative; } .zk-pal sup { position: absolute; left: 100%; top: -.35em; font-size: .9em; line-height: 1; }
+.doc-zk .zk-suma td { border-bottom: 0; font-weight: 600; font-size: 10.5pt; padding-top: 1.4mm; } .zk-suma .zk-il { font-size: 10.5pt; font-weight: 600; }
+.doc-zk tfoot { display: table-row-group; }
+.doc-zk .zk-razem td { border-top: 1.5pt solid #1a1d21; border-bottom: 0; padding-top: 2mm; font-size: 12.5pt; font-weight: 600; }
+.zk-razem b { margin-left: 5mm; }
+.doc-zk .zk-przypis { margin: 2mm 0 0; font-size: 8pt; }
+.zk-towary, .zk-uwagi { margin-top: 5mm; break-inside: avoid; }
+.zk-towary h3 { padding-bottom: 1.2mm; border-bottom: .75pt solid #1a1d21; }
+.zk-towary > div { display: flex; justify-content: space-between; padding: 1.3mm 0; border-bottom: .75pt solid #dfe3e7; }
+.doc-zk .zk-uwagi p { margin: .5mm 0 0; white-space: pre-wrap; }
+.zk-podpisy { margin-top: auto; padding-top: 16mm; display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; break-inside: avoid; }
+.zk-podpisy > div { display: flex; flex-direction: column; border-top: .75pt solid #1a1d21; padding-top: 1.4mm; }
+.zk-podpisy small { font-size: 8pt; }
+.zk-tbl tr { break-inside: avoid; } .zk-tbl .zk-g { break-after: avoid; } .zk-tbl .zk-suma, .zk-tbl .zk-razem { break-before: avoid; }
 
 /* ─── Stan magazynowy dla klienta — szablon dokumentów rozrachunków ───── */
 .doc-stan { display: flex; flex-direction: column; background: #fff; color: #1a1d21; font-family: 'Fira Sans', 'Segoe UI', Arial, sans-serif;

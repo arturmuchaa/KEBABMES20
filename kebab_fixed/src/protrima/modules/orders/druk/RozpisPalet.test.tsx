@@ -67,7 +67,7 @@ describe('lista kompletacji', () => {
 
 describe('zamówienie dla klienta', () => {
   it('lista palet na życzenie, bez uwag wewnętrznych palet', () => {
-    render(<DokumentZamowienia o={zamowienie(3)} firma={{ name: 'FHUP' }} uwagiPoz palety={palety(2)} />)
+    render(<DokumentZamowienia o={zamowienie(3)} firma={{ name: 'FHUP' }} uwagiPoz palety={palety(2)} listaPalet />)
     expect(screen.getByRole('region', { name: 'Rozpis palet' })).toBeTruthy()
     expect(screen.queryByText('uwaga wewnętrzna')).toBeNull()
   })

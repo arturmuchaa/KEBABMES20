@@ -7,26 +7,20 @@ import { zapiszPdf } from '@/lib/druk/zapis'
 import { zBase64 } from '@/lib/druk/base64'
 import { useApi } from '@/hooks/useApi'
 import { useAuth } from '@/features/auth/AuthContext'
-import { clientOrdersApi, clientsApi, orderPalletsApi, settingsApi, type OrderPallet } from '@/lib/api'
-import { RozpisPalet } from './RozpisPalet'
+import { clientOrdersApi, clientsApi, orderPalletsApi, settingsApi, type CompanySettings, type OrderPallet } from '@/lib/api'
+import { RozpisPalet, wierszeRozpisu } from './RozpisPalet'
 import type { ClientOrder } from '@/lib/mockApi'
-import { logoDokumentu, type Firma } from '../../../zaklad/zaklad'
+import { NaglowekDruku } from '@/features/rozliczenia/NaglowekDruku'
+import { Dw, jezykKlienta } from '@/features/rozliczenia/jezykDruku'
+import type { Firma } from '../../../zaklad/zaklad'
+import { ukladZamowienia } from './zamowienieModel'
 
 /** Liczba po polsku z odstępem tysięcy także dla 4 cyfr („1 600”, jak w całej aplikacji). */
 const nf = (n: number, d = 0) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d === 0 ? 3 : d }).format(n)
   .replace(/^(-?\d)(\d{3})(?=,|$)/, '$1 $2')
 const dataPl = (iso?: string) => { if (!iso) return '—'; const [y, m, d] = iso.slice(0, 10).split('-'); return d && m && y ? `${d}.${m}.${y}` : iso }
 
-interface Klient { id: string; name: string; displayName?: string; address?: string; postalCode?: string; city?: string; nip?: string; destName?: string; destAddress?: string; destCity?: string }
-
-/** Pozycje dokumentu — DOKŁADNIE zapisane warianty i wagi (jak stary wydruk), masa liczona w gramach bez ogonów. */
-export function pozycjeDokumentu(o: ClientOrder) {
-  const rows = o.lines.map((l, i) => ({
-    lp: i + 1, recipe: l.recipeName || l.productTypeName || 'Produkt', product: l.recipeName ? l.productTypeName : '',
-    packaging: l.packagingName || '', kgPerUnit: l.kgPerUnit, qty: l.qty, kg: Math.round(l.qty * l.kgPerUnit * 1000) / 1000, notes: l.notes || '',
-  }))
-  return { rows, qty: rows.reduce((a, r) => a + r.qty, 0), kg: rows.reduce((a, r) => a + Math.round(r.kg * 1000), 0) / 1000 }
-}
+interface Klient { id: string; name: string; displayName?: string; address?: string; postalCode?: string; city?: string; nip?: string; language?: string; destName?: string; destAddress?: string; destCity?: string }
 
 /**
  * Zamówienie dla klienta — podgląd i wydruk A4. „Drukuj” otwiera okno druku,
@@ -64,7 +58,7 @@ export function ZamowienieDrukDialog({ orderId, onClose }: { orderId: string; on
   }, [druk, o]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const doc = gotowe ? <DokumentZamowienia o={o!} firma={firmaRes.data!} klient={klient} wystawil={user?.name} uwagiPoz={uwagiPoz}
-    palety={zPaletami && palety.length > 0 ? palety : undefined} /> : null
+    palety={palety} listaPalet={zPaletami} /> : null
   return (
     <>
       <Dialog wide title={o ? `Zamówienie ${o.orderNo} — wydruk dla klienta` : 'Wydruk zamówienia'} icon={<Printer size={20} color="var(--accent)" />} onClose={onClose}
@@ -99,80 +93,77 @@ export async function zapiszJakoPdf(o: ClientOrder, klient: string, app: Pick<Ap
   } catch (e) { app.toast({ kind: 'warn', title: 'Nie udało się zapisać PDF', detail: e instanceof Error ? e.message : String(e) }) }
 }
 
-export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palety }: { o: ClientOrder; firma: Firma; klient?: Klient; wystawil?: string; uwagiPoz: boolean; palety?: OrderPallet[] }) {
-  const p = useMemo(() => pozycjeDokumentu(o), [o])
-  const logo = logoDokumentu(firma)
-  const dest = klient?.destName || klient?.destAddress
+/**
+ * Kartka z rodziny WZ i WM (ten sam nagłówek, drugi język wg klienta). Wzór właściciela z 2.01.2027:
+ * receptura raz, pod nią ilość × waga, palety (gdy pozycja jest już rozpisana), tuleja, waga pozycji.
+ */
+export function DokumentZamowienia({ o, firma, klient, wystawil, uwagiPoz, palety, listaPalet = false }: {
+  o: ClientOrder; firma: Firma; klient?: Klient; wystawil?: string; uwagiPoz: boolean
+  palety?: OrderPallet[]
+  /** Dołącz karty wszystkich palet (na życzenie); sama liczba palet w wierszach jest zawsze. */
+  listaPalet?: boolean
+}) {
+  const u = useMemo(() => ukladZamowienia(o, { palety, uwagi: uwagiPoz }), [o, palety, uwagiPoz])
+  const j = jezykKlienta(klient?.language, klient?.nip)
+  const towary = o.towary ?? []
+  const miejsce = klient?.destName || klient?.destAddress
+    ? [klient.destName || klient.name, klient.destAddress, klient.destCity].filter(Boolean).join(', ') : ''
+  const zPal = u.znanePalety
+  const lista = listaPalet && palety && palety.length > 0 ? palety : null
+  // Wysokość treści w mm (strona ma 268): karty palet pod pozycjami tylko wtedy, gdy zmieszczą się z podpisami.
+  const wierszy = u.grupy.reduce((s, g) => s + g.wiersze.length, 0)
+  const mm = 128 + wierszy * 6.8 + u.grupy.length * 19 + (towary.length ? 12 + towary.length * 7 : 0) + (o.notes ? 16 : 0) + (miejsce ? 8 : 0)
+  const osobno = !!lista && mm + wierszeRozpisu(lista) * 5 > 268
+  const rozpis = lista && <RozpisPalet o={o} pallets={lista} dlaKlienta nowaStrona={osobno} />
   return (
-    <article className="doc-zam" aria-label="Zamówienie dla klienta">
-      <header className="dz-head">
-        <div className="dz-firm">
-          {logo && <img src={logo} alt="" />}
-          <div>
-            <strong>{firma.name || 'Dane firmy nie zostały skonfigurowane'}</strong>
-            {firma.address && <span>{firma.address}</span>}
-            <span>{[firma.postalCode, firma.city].filter(Boolean).join(' ')}</span>
-            <span>{[firma.nip && `NIP ${firma.nip}`, firma.vetNumber && `Wet. ${firma.vetNumber}`].filter(Boolean).join(' · ')}</span>
-            <span>{[firma.phone, firma.email].filter(Boolean).join(' · ')}</span>
-          </div>
-        </div>
-        <div className="dz-title">
-          <span className="dz-kind">Zamówienie</span>
-          <span className="dz-no">{o.orderNo}</span>
-          <dl>
-            <dt>Data zamówienia</dt><dd>{dataPl(o.orderDate)}</dd>
-            <dt>Planowany wyjazd</dt><dd>{o.deliveryDate ? dataPl(o.deliveryDate) : 'do uzgodnienia'}</dd>
-          </dl>
-        </div>
-      </header>
+    <article className="doc-zk" aria-label="Zamówienie dla klienta">
+      <div className="zk-strona">
+        <NaglowekDruku firma={firma as CompanySettings} jezyk={j} strona="odbiorca" tytul="m_zamowienie" numer={o.orderNo}
+          klient={{ nazwa: klient?.name || o.clientName || '', adres: [klient?.address, [klient?.postalCode, klient?.city].filter(Boolean).join(' ')].filter(Boolean).join('\n'), nip: klient?.nip ?? '' }}
+          dane={[['z_data', dataPl(o.orderDate)], ['z_wyjazd', o.deliveryDate ? dataPl(o.deliveryDate) : <Dw k="z_uzgodnic" j={j} />]]} />
+        {miejsce && <p className="zk-miejsce"><Dw k="z_miejsce" j={j} /><b>{miejsce}</b></p>}
 
-      <section className="dz-parties">
-        <div><h3>Odbiorca</h3>
-          <strong>{klient?.name || o.clientName}</strong>
-          {klient?.address && <span>{klient.address}</span>}
-          <span>{[klient?.postalCode, klient?.city].filter(Boolean).join(' ')}</span>
-          {klient?.nip && <span>NIP / VAT: {klient.nip}</span>}
-        </div>
-        <div><h3>Miejsce dostawy</h3>
-          {dest ? <><strong>{klient?.destName || klient?.name}</strong><span>{klient?.destAddress}</span><span>{klient?.destCity}</span></>
-            : <><strong>{klient?.name || o.clientName}</strong><span>adres odbiorcy</span></>}
-        </div>
-      </section>
+        {u.grupy.length > 0 && <table className="zk-tbl">
+          <colgroup><col />{zPal && <col style={{ width: '24mm' }} />}<col style={{ width: '42mm' }} /><col style={{ width: '32mm' }} /></colgroup>
+          <thead><tr>
+            <th><Dw k="z_ile" j={j} pod /></th>{zPal && <th className="r"><Dw k="z_palety" j={j} pod /></th>}
+            <th className="t"><Dw k="z_tuleja" j={j} pod /></th><th className="r"><Dw k="d_razem_kg" j={j} pod /></th>
+          </tr></thead>
+          {u.grupy.map(g => (
+            <tbody key={g.id}>
+              <tr className="zk-g"><td colSpan={zPal ? 4 : 3}><b>{g.nazwa}</b>{g.rodzaj && <span>{g.rodzaj}</span>}</td></tr>
+              {g.wiersze.map(w => (
+                <tr key={w.id}>
+                  <td><span className="zk-il">{nf(w.qty)}</span><span className="zk-x">×</span><span className="zk-kg">{nf(w.kgPerUnit)} kg</span>{w.uwaga && <small>{w.uwaga}</small>}</td>
+                  {zPal && <td className="r">{w.palety == null ? '—' : <span className="zk-pal">{w.palety}{w.wspolna && <sup>*</sup>}</span>}</td>}
+                  <td className="t">{w.tuleja || '—'}</td>
+                  <td className="r">{nf(w.kg)} kg</td>
+                </tr>
+              ))}
+              {u.grupy.length > 1 && g.wiersze.length > 1 && <tr className="zk-suma">
+                <td><span className="zk-il">{nf(g.qty)}</span> szt.</td>{zPal && <td className="r">{g.palety ?? ''}</td>}<td /><td className="r">{nf(g.kg)} kg</td>
+              </tr>}
+            </tbody>
+          ))}
+          <tfoot><tr className="zk-razem">
+            <td><Dw k="razem" j={j} /><b>{nf(u.qty)} szt.</b></td>{zPal && <td className="r">{u.palety ?? ''}</td>}<td /><td className="r">{nf(u.kg)} kg</td>
+          </tr></tfoot>
+        </table>}
+        {u.wspolne && <p className="zk-przypis">* <Dw k="z_wspolna" j={j} /></p>}
 
-      <table className="dz-tbl">
-        <thead><tr><th className="c-lp">Lp.</th><th>Produkt</th><th>Opakowanie</th><th className="r">Ilość</th><th className="r">Waga sztuki</th><th className="r">Masa</th></tr></thead>
-        <tbody>{p.rows.map(r => (
-          <tr key={r.lp}>
-            <td className="c-lp">{r.lp}</td>
-            <td><b>{r.recipe}</b>{r.product && <small>{r.product}</small>}{uwagiPoz && r.notes && <small className="dz-note">{r.notes}</small>}</td>
-            <td>{r.packaging || '—'}</td>
-            <td className="r"><b>{nf(r.qty)}</b> szt.</td>
-            <td className="r">× {nf(r.kgPerUnit)} kg</td>
-            <td className="r">{nf(r.kg)} kg</td>
-          </tr>
-        ))}{(o.towary ?? []).map((t, i) => (
-          <tr key={t.id}>
-            <td className="c-lp">{p.rows.length + i + 1}</td><td><b>{t.nazwa}</b></td><td>—</td>
-            <td className="r"><b>{nf(t.ilosc)}</b> {t.jednostka === 'szt' ? 'szt.' : t.jednostka}</td><td className="r">—</td><td className="r">—</td>
-          </tr>
-        ))}</tbody>
-      </table>
+        {towary.length > 0 && <section className="zk-towary">
+          <h3><Dw k="z_towary" j={j} /></h3>
+          {towary.map(t => <div key={t.id}><b>{t.nazwa}</b><b>{nf(t.ilosc)} {t.jednostka === 'szt' ? 'szt.' : t.jednostka}</b></div>)}
+        </section>}
+        {o.notes && <section className="zk-uwagi"><h3><Dw k="p_uwagi" j={j} /></h3><p>{o.notes}</p></section>}
+        {!osobno && rozpis}
 
-      <section className="dz-sum">
-        <div className="dz-notes">{o.notes ? <><h3>Uwagi</h3><p>{o.notes}</p></> : null}</div>
-        <dl className="dz-totals">
-          <dt>Pozycji</dt><dd>{p.rows.length + (o.towary?.length ?? 0)}</dd>
-          <dt>{o.towary?.length ? 'Sztuk kebabu' : 'Łącznie sztuk'}</dt><dd>{nf(p.qty)}</dd>
-          <dt className="big">{o.towary?.length ? 'Masa kebabu' : 'Łączna masa'}</dt><dd className="big">{nf(p.kg)} kg</dd>
-        </dl>
-      </section>
-
-      <footer className="dz-foot">
-        <div className="dz-sign"><span>{wystawil || ' '}</span><small>wystawił(a)</small></div>
-        <div className="dz-sign"><span> </span><small>potwierdzenie odbiorcy</small></div>
-        <p>Dokument wygenerowany {new Date().toLocaleDateString('pl-PL')} · {firma.name ?? ''} · Zamówienie {o.orderNo}</p>
-      </footer>
-      {palety && palety.length > 0 && <RozpisPalet o={o} pallets={palety} dlaKlienta />}
+        <footer className="zk-podpisy">
+          <div><span>{wystawil || '\u00a0'}</span><small><Dw k="z_wystawil" j={j} /></small></div>
+          <div><span>{'\u00a0'}</span><small><Dw k="z_potwierdzam" j={j} /></small></div>
+        </footer>
+      </div>
+      {osobno && rozpis}
     </article>
   )
 }

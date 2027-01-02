@@ -9,7 +9,7 @@ const zapis = vi.hoisted(() => ({ zapiszPdf: vi.fn() }))
 vi.mock('@/lib/druk/zapis', () => zapis)
 const druk = vi.hoisted(() => ({ drukuj: vi.fn(() => Promise.resolve(true)) }))
 vi.mock('@/lib/print', () => druk)
-import { DokumentZamowienia, pozycjeDokumentu, zapiszJakoPdf } from './ZamowienieDruk'
+import { DokumentZamowienia, zapiszJakoPdf } from './ZamowienieDruk'
 
 afterEach(cleanup)
 const o = mapClientOrder({ id: 'o1', order_no: 'ISSA/Z/3/10/26', client_id: 'c1', client_name: 'ISSA', order_date: '2026-10-26', delivery_date: '2026-11-02', status: 'confirmed', notes: 'Awizacja dzień wcześniej',
@@ -19,22 +19,48 @@ const o = mapClientOrder({ id: 'o1', order_no: 'ISSA/Z/3/10/26', client_id: 'c1'
   ] })
 
 describe('zamówienie dla klienta', () => {
-  it('sumy bez ogonów zmiennoprzecinkowych', () => {
-    const p = pozycjeDokumentu(o)
-    expect(p.kg).toBe(700.3)
-    expect(p.qty).toBe(103)
+  const klient = { id: 'c1', name: 'Sas Issa Distrib', address: '1 RUE X', postalCode: '75001', city: 'PARIS', nip: 'FR123' }
+  const tekst = (e: Element | null) => (e?.textContent ?? '').replace(/\u00a0/g, ' ')
+  const wiersze = () => [...document.querySelectorAll('.zk-tbl tbody tr')].map(r => [...r.children].map(tekst).filter(Boolean).join('|'))
+  const pal = (no: number, ...items: [string, number][]) => ({ id: 'p' + no, palletNo: no, notes: '', items: items.map(([orderLineId, qty]) => ({ orderLineId, qty })) })
+
+  it('numer, daty, odbiorca z kartoteki, uwagi i suma; drugi język wg klienta', () => {
+    render(<DokumentZamowienia o={o} firma={{ name: 'FHUP TEST', nip: '1234567890', city: 'Opole' }} klient={klient} wystawil="Anna" uwagiPoz />)
+    for (const t of ['ISSA/Z/3/10/26', '26.10.2026', '02.11.2026', 'Sas Issa Distrib', 'etykiety FR', 'Awizacja dzień wcześniej', 'Commande', 'Anna']) expect(screen.getByText(t), t).toBeTruthy()
+    expect(tekst(document.querySelector('.zk-razem'))).toContain('103 szt.')
+    expect(tekst(document.querySelector('.zk-razem'))).toContain('700,3 kg')
   })
-  it('dokument: numer, daty, odbiorca z kartoteki, pozycje z opakowaniem i uwagami', () => {
-    render(<DokumentZamowienia o={o} firma={{ name: 'FHUP TEST', nip: '1234567890', city: 'Opole' }} klient={{ id: 'c1', name: 'SAS ISSA DISTRIB', address: '1 RUE X', postalCode: '75001', city: 'PARIS', nip: 'FR123' }} wystawil="Anna" uwagiPoz />)
-    expect(screen.getByText('ISSA/Z/3/10/26')).toBeTruthy()
-    expect(screen.getByText('26.10.2026')).toBeTruthy()
-    expect(screen.getByText('02.11.2026')).toBeTruthy()
-    expect(screen.getAllByText('SAS ISSA DISTRIB').length).toBeGreaterThan(0)
-    expect(screen.getByText('NIP / VAT: FR123')).toBeTruthy()
-    expect(screen.getByText('KARTON 45CM')).toBeTruthy()
-    expect(screen.getByText('etykiety FR')).toBeTruthy()
-    expect(screen.getByText('Awizacja dzień wcześniej')).toBeTruthy()
-    expect(document.querySelector('.dz-totals')!.textContent).toContain('700,3 kg')
+  it('wiersz: ilość × waga, potem tuleja i waga pozycji; bez rozpisu nie ma kolumny palet', () => {
+    render(<DokumentZamowienia o={o} firma={{ name: 'F' }} uwagiPoz={false} />)
+    expect(wiersze()).toEqual(['BEYAZ HALALKEBAB UDO 100%', '100×7 kg|KARTON 45CM|700 kg', '3×0,1 kg|—|0,3 kg'])
+    expect(screen.queryByText('Palety')).toBeNull()
+    expect(document.querySelector('[data-drugi-jezyk]')).toBeNull()
+  })
+  it('palety z rozpisu stoją zaraz po ilości i wadze; wspólna paleta ma gwiazdkę i objaśnienie', () => {
+    render(<DokumentZamowienia o={o} firma={{ name: 'F' }} uwagiPoz={false} palety={[pal(1, ['a', 60]), pal(2, ['a', 40], ['b', 3])]} />)
+    expect(wiersze().slice(1)).toEqual(['100×7 kg|2*|KARTON 45CM|700 kg', '3×0,1 kg|1*|—|0,3 kg'])
+    expect(tekst(document.querySelector('.zk-razem'))).toBe('Razem103 szt.2700,3 kg')
+    expect(screen.getByText(/na palecie razem z inną pozycją/)).toBeTruthy()
+  })
+  it('kilka receptur: suma pod każdą, przy jednym wierszu bez powtarzania', () => {
+    const z = mapClientOrder({ id: 'o2', order_no: 'N', client_id: 'c', client_name: 'X', status: 'confirmed', order_date: '2027-01-02', lines: [
+      { id: 'a', qty: 2, kg_per_unit: 40, recipe_name: 'BEYAZ' }, { id: 'b', qty: 3, kg_per_unit: 20, recipe_name: 'BEYAZ' }, { id: 'c', qty: 1, kg_per_unit: 20, recipe_name: 'KIRMIZI' }] })
+    render(<DokumentZamowienia o={z} firma={{ name: 'F' }} uwagiPoz />)
+    expect([...document.querySelectorAll('.zk-suma')].map(tekst)).toEqual(['5 szt.140 kg'])
+  })
+  it('inne miejsce dostawy i towary bez wagi', () => {
+    const z = { ...o, deliveryDate: '', towary: [{ id: 't', towarId: 'j', nazwa: 'JOGURT', jednostka: 'szt', ilosc: 12 }] } as any
+    render(<DokumentZamowienia o={z} firma={{ name: 'F' }} uwagiPoz klient={{ ...klient, nip: '', destName: 'ISSA LYON', destAddress: '2 RUE Y', destCity: 'LYON' }} />)
+    expect(tekst(document.querySelector('.zk-miejsce'))).toContain('ISSA LYON, 2 RUE Y, LYON')
+    expect(screen.getByText('do uzgodnienia')).toBeTruthy()
+    expect(tekst(document.querySelector('.zk-towary'))).toContain('JOGURT12 szt.')
+  })
+  it('lista palet tylko na życzenie, liczba palet niezależnie od niej', () => {
+    const palety = [pal(1, ['a', 100]), pal(2, ['b', 3])]
+    const { rerender } = render(<DokumentZamowienia o={o} firma={{ name: 'F' }} uwagiPoz palety={palety} />)
+    expect(screen.queryByRole('region', { name: 'Rozpis palet' })).toBeNull()
+    rerender(<DokumentZamowienia o={o} firma={{ name: 'F' }} uwagiPoz palety={palety} listaPalet />)
+    expect(screen.getByRole('region', { name: 'Rozpis palet' })).toBeTruthy()
   })
 })
 

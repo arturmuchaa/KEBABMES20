@@ -26,7 +26,7 @@ const WIERSZY_OBUDOWY = 16
 const KOLUMN = 3
 
 /** Wysokość rozpisu w wierszach: rząd kart = nagłówek karty + najdłuższa karta. */
-function wierszeRozpisu(pallets: OrderPallet[]): number {
+export function wierszeRozpisu(pallets: OrderPallet[]): number {
   let suma = 2
   for (let i = 0; i < pallets.length; i += KOLUMN) {
     const rzad = pallets.slice(i, i + KOLUMN)

@@ -187,6 +187,20 @@ export const TEKSTY = {
     'Žiadny tovar na sklade pre tohto odberateľa.', 'Žádné zboží na skladě pro tohoto odběratele.', 'Za tega kupca ni zaloge.', 'Aucun stock pour ce client.'),
   s_stopka: w('Zestawienie informacyjne — nie jest dokumentem wydania towaru.', 'Informative Aufstellung — kein Lieferschein.', 'For information only — not a delivery document.',
     'Informatívny prehľad — nie je dodacím dokladom.', 'Informativní přehled — není dodacím dokladem.', 'Informativni pregled — ni dobavni dokument.', 'Relevé informatif — ne constitue pas un bon de livraison.'),
+  // ── zamówienie dla klienta (wzór wybrany przez właściciela 2.01.2027) ──
+  z_data: w('Data zamówienia', 'Bestelldatum', 'Order date', 'Dátum objednávky', 'Datum objednávky', 'Datum naročila', 'Date de commande'),
+  z_wyjazd: w('Planowany wyjazd', 'Geplante Abfahrt', 'Planned dispatch', 'Plánovaný odchod', 'Plánovaný odjezd', 'Predviden odhod', 'Départ prévu'),
+  z_uzgodnic: w('do uzgodnienia', 'nach Absprache', 'to be agreed', 'podľa dohody', 'dle dohody', 'po dogovoru', 'à convenir'),
+  z_miejsce: w('Miejsce dostawy', 'Lieferort', 'Place of delivery', 'Miesto dodania', 'Místo dodání', 'Kraj dostave', 'Lieu de livraison'),
+  z_ile: w('Ilość × waga sztuki', 'Menge × Stückgewicht', 'Quantity × piece weight', 'Množstvo × hmotnosť kusa', 'Množství × hmotnost kusu', 'Količina × teža kosa', 'Quantité × poids unitaire'),
+  z_palety: w('Palety', 'Paletten', 'Pallets', 'Palety', 'Palety', 'Palete', 'Palettes'),
+  z_tuleja: w('Tuleja', 'Hülse', 'Sleeve', 'Dutinka', 'Dutinka', 'Tulec', 'Tube'),
+  z_wspolna: w('na palecie razem z inną pozycją', 'zusammen mit einer anderen Position auf der Palette', 'shares a pallet with another item', 'na palete spolu s inou položkou',
+    'na paletě společně s jinou položkou', 'na paleti skupaj z drugo postavko', 'sur une palette avec un autre article'),
+  z_towary: w('Pozostałe towary', 'Weitere Waren', 'Other goods', 'Ostatný tovar', 'Ostatní zboží', 'Drugo blago', 'Autres marchandises'),
+  z_wystawil: w('Wystawił(a)', 'Ausgestellt von', 'Issued by', 'Vystavil', 'Vystavil', 'Izdal', 'Établi par'),
+  z_potwierdzam: w('Potwierdzam zamówienie: data, podpis', 'Bestellung bestätigt: Datum, Unterschrift', 'Order confirmed: date, signature', 'Objednávku potvrdzujem: dátum, podpis',
+    'Objednávku potvrzuji: datum, podpis', 'Naročilo potrjujem: datum, podpis', 'Commande confirmée : date, signature'),
 } as const
 export type Klucz = keyof typeof TEKSTY
 
