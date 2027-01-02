@@ -3516,10 +3516,12 @@ export const cennikApi = {
     productTypeName: h.product_type_name ?? '', recipeName: h.recipe_name ?? '' }))),
 }
 /** Kartoteka towarów: jak rodzaj kebabu nazywa się na fakturze i WZ oraz pod jakim symbolem jest w Subiekcie. */
-export interface NazwaKebabu { id: string; nazwa: string; sklad: Array<{ nazwa: string; pct: number }>; nazwa_faktury: string; symbol: string; /** Wpisana przez biuro, a nie według mięsa. */ wlasna: boolean; /** Inne rodzaje z tym samym symbolem. */ razem_z: string[] }
+export interface NazwaReceptury { id: string; nazwa: string; nazwa_faktury: string; symbol: string; /** Wpisana przez biuro; bez niej receptura ma nazwę rodzaju, a rodzaj nazwę według mięsa. */ wlasna: boolean; /** Inne kebaby z tym samym symbolem. */ razem_z: string[] }
+export interface NazwaKebabu extends NazwaReceptury { sklad: Array<{ nazwa: string; pct: number }>; receptury: NazwaReceptury[] }
 export const nazwyFakturyApi = {
   lista: () => get<NazwaKebabu[]>('/nazwy-faktury'),
-  zapisz: (id: string, nazwa: string, symbol: string) => put<NazwaKebabu[]>(`/nazwy-faktury/${encodeURIComponent(id)}`, { nazwa_faktury: nazwa, symbol }),
+  /** `receptura` puste = cały rodzaj. */
+  zapisz: (id: string, nazwa: string, symbol: string, receptura = '') => put<NazwaKebabu[]>(`/nazwy-faktury/${encodeURIComponent(id)}`, { nazwa_faktury: nazwa, symbol, recipe_id: receptura }),
 }
 /** Faktury wystawiane w Subiekcie GT z papierów kursu. Do KSeF wysyła je biuro samo. */
 export type StatusFaktury = 'czeka' | 'w_toku' | 'wystawiona' | 'blad' | 'do_sprawdzenia' | 'anulowana' | 'korygowana'

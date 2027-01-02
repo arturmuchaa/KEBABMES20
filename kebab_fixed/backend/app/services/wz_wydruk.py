@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from app.db import cx_execute, cx_query_one, query_all, query_one, transaction
 from app.logging_config import get_logger
-from app.services.nazwy_faktury import dla_rodzajow
+from app.services.nazwy_faktury import dla_pozycji
 
 logger = get_logger(__name__)
 
@@ -30,9 +30,9 @@ def uzupelnij_do_wydruku(doc: Dict[str, Any]) -> None:
         return
     fg = {l["stock_id"] for l in lines if l.get("stock_type") == "fg" and l.get("stock_id") and not l.get("invoice_name")}
     if fg:
-        rodzaj = {r["id"]: r["product_type_id"] for r in query_all(
-            "SELECT id, product_type_id FROM finished_goods WHERE id = ANY(%s)", (list(fg),))}
-        wg_rodzaju = dla_rodzajow({t for t in rodzaj.values() if t})
+        rodzaj = {r["id"]: (r["product_type_id"] or "", r["recipe_id"] or "") for r in query_all(
+            "SELECT id, product_type_id, recipe_id FROM finished_goods WHERE id = ANY(%s)", (list(fg),))}
+        wg_rodzaju = dla_pozycji(rodzaj.values())
         nazwy = {i: wg_rodzaju.get(t) for i, t in rodzaj.items()}
         for l in lines:
             n = nazwy.get(l.get("stock_id")) if l.get("stock_type") == "fg" else None

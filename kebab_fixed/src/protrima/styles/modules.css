@@ -2174,6 +2174,7 @@ button.pm-wiersz:hover { background: var(--surface-alt); }
 .pm-nr { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pm-akcje { display: flex; }
 
+.kt-rec td:first-child { padding-left: 30px; }
 /* ── Dział Faktury (31.12.2026) ── */
 .fv-firma { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .fv-firma h3 { font-size: var(--fs-lg); }

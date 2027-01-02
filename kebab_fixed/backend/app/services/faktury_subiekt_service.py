@@ -31,7 +31,7 @@ from app.logging_config import get_logger
 from app.services import cennik_service, towary_service
 from app.services.faktura_jedna_strona import na_jednej
 from app.services.adresy import KRAJE_UE
-from app.services.nazwy_faktury import dla_rodzajow
+from app.services.nazwy_faktury import dla_pozycji
 from app.services.order_split import podziel_ze_stalymi, sprawdz_sztuki
 from app.utils.ids import cuid
 
@@ -236,9 +236,9 @@ def _wycena(r: Dict[str, Any], kg: Dict[tuple, Decimal], nazwy: Dict[tuple, str]
     """Pozycje faktury dla firmy `r`: nazwy z faktury, ceny z jej cennika, VAT i termin."""
     c = cennik_service.cennik(r["client_id"])
     ceny = {(p["product_type_id"], p["recipe_id"]): p for p in c["items"]}
-    na_fakturze = dla_rodzajow({t for t, _ in kg})
-    for t in {t for t, _ in kg}:
-        if not na_fakturze.get(t):
+    na_fakturze = dla_pozycji(kg)
+    for t, rec in kg:
+        if not na_fakturze.get((t, rec)):
             rodzaj = query_one("SELECT name FROM product_types WHERE id=%s", (t,)) or {}
             raise HTTPException(409, f"Nie wiem, jak nazwać na fakturze „{rodzaj.get('name') or 'nieznany rodzaj'}”. "
                                      "Wpisz nazwę w Magazynie, w Kartotece towarów")
@@ -246,7 +246,7 @@ def _wycena(r: Dict[str, Any], kg: Dict[tuple, Decimal], nazwy: Dict[tuple, str]
     return {"client_id": r["client_id"], "client_name": r["client_name"],
             "currency": c["currency"], **_vat(r), "termin_dni": _termin_klienta(r), "kg": float(sum(kg.values())),
             "lines": [{"product_type_id": t, "recipe_id": rec, "name": (ceny.get((t, rec)) or {}).get("name") or nazwy[(t, rec)],
-                       "invoice_name": na_fakturze[t]["nazwa"], "symbol": na_fakturze[t]["symbol"],
+                       "invoice_name": na_fakturze[(t, rec)]["nazwa"], "symbol": na_fakturze[(t, rec)]["symbol"],
                        "kg": float(v), "price": (ceny.get((t, rec)) or {}).get("price")} for (t, rec), v in kg.items()]
                      # Inny towar (jogurt): `ilosc` + `jm` zamiast kilogramów, reszta jak kebab.
                      + [{"product_type_id": towary_service.RODZAJ, "recipe_id": t["towar_id"], "name": t["nazwa"],

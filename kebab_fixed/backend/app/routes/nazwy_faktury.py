@@ -11,6 +11,8 @@ router = APIRouter(prefix="/api/nazwy-faktury", tags=["nazwy-faktury"])
 class Nazwa(BaseModel):
     nazwa_faktury: str = ""
     symbol: str = ""
+    #: Puste = cały rodzaj.
+    recipe_id: str = ""
 
 
 @router.get("")
@@ -20,4 +22,4 @@ def kartoteka():
 
 @router.put("/{product_type_id}")
 def zapisz(product_type_id: str, dto: Nazwa, request: Request):
-    return svc.zapisz(product_type_id, dto.nazwa_faktury, dto.symbol, _operator(request))
+    return svc.zapisz(product_type_id, dto.nazwa_faktury, dto.symbol, _operator(request), dto.recipe_id)

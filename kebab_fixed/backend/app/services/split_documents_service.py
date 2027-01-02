@@ -28,7 +28,7 @@ from app.logging_config import get_logger
 from app.services import cmr_service, hdi_service, towary_service
 from app.services.document_naming import tuleja_suffix
 from app.services.hdi_service import nazwa_u_odbiorcy
-from app.services.nazwy_faktury import dla_rodzajow
+from app.services.nazwy_faktury import dla_pozycji
 from app.services.loading_service import _order_buyer
 from app.services.order_stock_service import picks_for_order
 from app.services.orders_service import zamknij_wyslane_zamowienia
@@ -274,7 +274,7 @@ def _pozycje_niefakturowane(order: Dict[str, Any],
     # Właściciel 24.12.2026: na WZ klienta „zbiorczo kurczak razem, tak samo jak
     # na fakturze”. Pozycje zostają per receptura (po nich biuro wpisuje ceny),
     # a wydruk scala je po tej nazwie. Nieznane mięso → nazwa jak dotąd.
-    rodzaje = dla_rodzajow({l["product_type_id"] for l in linie if l.get("product_type_id")})
+    rodzaje = dla_pozycji((l.get("product_type_id"), l.get("recipe_id")) for l in linie)
     items: List[Dict[str, Any]] = []
     for l in linie:
         # Pozycja usługowa to towar usługobiorcy — na naszą WZ nie wchodzi.
@@ -296,7 +296,7 @@ def _pozycje_niefakturowane(order: Dict[str, Any],
             # Klucz POZYCJI CENNIKOWEJ — po nim scala `_scal_pozycje_cennikowe`.
             "product_type_id": l.get("product_type_id"),
             "recipe_id": l.get("recipe_id"),
-            "invoice_name": (rodzaje.get(l.get("product_type_id")) or {}).get("nazwa"),
+            "invoice_name": (rodzaje.get((l.get("product_type_id") or "", l.get("recipe_id") or "")) or {}).get("nazwa"),
         })
     return items
 

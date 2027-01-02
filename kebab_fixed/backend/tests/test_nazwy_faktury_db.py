@@ -40,7 +40,7 @@ def test_wlasny_symbol_odlacza_rodzaj(rodzaje):
 
 def test_nieznane_mieso_dostaje_nazwe_z_kartoteki(rodzaje):
     n.zapisz("x1", "Kebab rybny", "KEBAB RYBA", "Biuro")
-    assert n.dla_rodzajow(["x1"])["x1"] == {"nazwa": "Kebab rybny", "symbol": "KEBAB RYBA"}
+    assert n.dla_pozycji([("x1", None)])[("x1", "")] == {"nazwa": "Kebab rybny", "symbol": "KEBAB RYBA"}
 
 
 def test_odmowy(rodzaje):
@@ -59,3 +59,43 @@ def test_faktura_bierze_nazwe_z_kartoteki(kurs):  # noqa: F811
     n.zapisz(l["product_type_id"], "Kebab testowy", "KEBAB TEST", "Biuro")
     l = svc.propozycja(kurs, "o1", 300)["lines"][0]
     assert (l["invoice_name"], l["symbol"]) == ("Kebab testowy", "KEBAB TEST")
+
+
+# ── Receptura ma własną nazwę: WROCŁAW inaczej niż KIRMIZI ─────────────
+
+@pytest.fixture
+def receptury(rodzaje):
+    for i, nazwa in (("rw", "WROCŁAW"), ("rk", "KIRMIZI")):
+        execute("INSERT INTO recipes (id, name) VALUES (%s,%s) ON CONFLICT (id) DO NOTHING", (i, nazwa))
+
+
+def test_receptura_ma_wlasna_nazwe_a_reszta_nazwe_rodzaju(receptury):
+    n.zapisz("u1", "Kebab Wrocław / Frozen kebab", "KEBAB WROCLAW", "Biuro", "rw")
+    nazwy = n.dla_pozycji([("u1", "rw"), ("u1", "rk"), ("u2", "rw"), ("u1", "")])
+    assert nazwy[("u1", "rw")] == {"nazwa": "Kebab Wrocław / Frozen kebab", "symbol": "KEBAB WROCLAW"}
+    assert {nazwy[k]["symbol"] for k in (("u1", "rk"), ("u2", "rw"), ("u1", ""))} == {"KEBAB KURCZAK"}
+    r = next(x for x in _jeden("u1")["receptury"] if x["id"] == "rw")
+    assert (r["nazwa"], r["symbol"], r["wlasna"]) == ("WROCŁAW", "KEBAB WROCLAW", True) and not _jeden("u1")["wlasna"]
+    n.zapisz("u1", "", "", "Biuro", "rw")                           # puste = z powrotem jak cały rodzaj
+    assert n.dla_pozycji([("u1", "rw")])[("u1", "rw")]["symbol"] == "KEBAB KURCZAK"
+
+
+def test_nazwa_receptury_nie_zmienia_po_cichu_calego_rodzaju(receptury):
+    _odmowa(lambda: n.zapisz("u1", "Kebab Wrocław", "KEBAB KURCZAK", "", "rw"))   # ten symbol ma już nazwę kurczaka
+    _odmowa(lambda: n.zapisz("u1", "Kebab Wrocław", "KEBAB WROCLAW", "", "nie"), 404)
+    assert _jeden("u1")["nazwa_faktury"].startswith("Kebab mrożony kurczak")
+
+
+def test_wspolny_symbol_receptur_zmienia_nazwe_u_obu(receptury):
+    n.zapisz("u1", "Kebab W", "KEBAB W", "", "rw")
+    n.zapisz("u2", "Kebab W", "KEBAB W", "", "rw")
+    n.zapisz("u2", "Kebab Wu", "KEBAB W", "", "rw")
+    assert {v["nazwa"] for v in n.dla_pozycji([("u1", "rw"), ("u2", "rw")]).values()} == {"Kebab Wu"}
+
+
+def test_faktura_bierze_nazwe_receptury(kurs):  # noqa: F811
+    l = svc.propozycja(kurs, "o1", 300)["lines"][0]
+    execute("INSERT INTO recipes (id, name) VALUES (%s,'R') ON CONFLICT (id) DO NOTHING", (l["recipe_id"],))
+    n.zapisz(l["product_type_id"], "Kebab z receptury", "KEBAB REC", "Biuro", l["recipe_id"])
+    l = svc.propozycja(kurs, "o1", 300)["lines"][0]
+    assert (l["invoice_name"], l["symbol"]) == ("Kebab z receptury", "KEBAB REC")
