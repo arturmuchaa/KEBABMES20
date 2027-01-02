@@ -3,9 +3,9 @@
 **Po co:** właściciel jest poza biurem i chce, żeby papier wyszedł na biurowej drukarce. Zaakceptowane 2.01.2027.
 
 **Jak działa**
-1. Przy komputerze: Narzędzia → „Drukowanie z telefonu…” → nazwa komputera → „Potwierdź ten komputer”.
-2. PROTRIMA (Windows, otwarta i zalogowana kontem biura) co 15 s i na sygnał `druk` pyta serwer o zlecenie dla swojego komputera. To samo pytanie mówi serwerowi, że komputer jest gotowy.
-3. Telefon: „Drukuj w biurze” przy dokumentach → lista potwierdzonych komputerów (domyślnie ten z Subiektem albo ostatnio wybrany) → liczba kopii → Drukuj. Stan każdego dokumentu widać na telefonie.
+1. Bez potwierdzania i ustawiania (właściciel 2.01.2027): drukować może każdy komputer, na którym PROTRIMA jest otwarta i zalogowana kontem biura.
+2. PROTRIMA (Windows) co 15 s i na sygnał `druk` pyta serwer o zlecenie dla swojego komputera. To samo pytanie mówi serwerowi, że komputer jest gotowy; po zamknięciu programu znika z listy po 40 s.
+3. Telefon: „Drukuj w biurze” przy dokumentach → lista gotowych komputerów (domyślnie ostatnio wybrany albo ten z Subiektem) → liczba kopii → Drukuj. Stan każdego dokumentu widać na telefonie.
 4. Komputer pobiera PDF z serwera własnym kontem i oddaje go sterownikowi z ustawieniami zapamiętanymi dla rodzaju dokumentu. Bez zapamiętanych: drukarka innych dokumentów, zasobnik 1, czarno-biało. Nigdy domyślna drukarka Windows (bywa nią Zebra).
 
 **Zasady**

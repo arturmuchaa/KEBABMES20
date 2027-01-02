@@ -191,15 +191,13 @@ _DDL: list[str] = [
     )""",
     "CREATE INDEX IF NOT EXISTS idx_print_log_order ON print_log(order_id, at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_print_log_pallets ON print_log USING GIN (pallet_ids)",
-    # Druk z telefonu (2.01.2027): potwierdzone komputery biura i zlecenia, każde wydawane raz.
+    # Druk z telefonu (2.01.2027): komputery z otwartą PROTRIMĄ i zlecenia, każde wydawane raz.
     """CREATE TABLE IF NOT EXISTS druk_komputery (
         id TEXT PRIMARY KEY,
-        nazwa TEXT NOT NULL,
-        drukarka TEXT,
+        drukarka TEXT NOT NULL DEFAULT '',
         subiekt BOOLEAN NOT NULL DEFAULT false,
-        potwierdzil TEXT,
-        potwierdzono TIMESTAMPTZ NOT NULL DEFAULT now(),
-        ostatnio TIMESTAMPTZ
+        kto TEXT NOT NULL DEFAULT '',
+        ostatnio TIMESTAMPTZ NOT NULL DEFAULT now()
     )""",
     """CREATE TABLE IF NOT EXISTS druk_zlecenia (
         id TEXT PRIMARY KEY,

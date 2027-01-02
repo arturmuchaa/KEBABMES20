@@ -42,6 +42,7 @@ import { PoprawZamowienie } from './modules/orders/sztuki/PoprawZamowienie'
 import { OrderEditor } from './modules/orders/edytor/OrderEditor'
 import { ZamowienieDrukDialog } from './modules/orders/druk/ZamowienieDruk'
 import { KartkiPaletDialog } from './modules/orders/druk/KartkiPalet'
+import { useDrukZTelefonu } from './drukarka/DrukZTelefonu'
 import { DrukarkaDialog } from './drukarka/PanelDrukarki'
 import { WzZamowienia } from './modules/orders/wz/WzZamowienia'
 import { ListaKompletacjiDialog } from './modules/orders/druk/ListaKompletacji'
@@ -359,6 +360,7 @@ function Shell() {
   const cmdsFor = (id: string) => (cmdSetters.current[id] ??= (c: Cmd[]) => setTabCmds(id, c))
   // `onDone` kart roboczych — stały na okno; pisany w miejscu kręcił pętlę renderów (setCmds ↔ render powłoki).
   const stala = useStaleFunkcje()
+  useDrukZTelefonu(toast)
 
   const api = useMemo<AppApi>(() => ({
     openOrder, gotoOrders, gotoStock, gotoFaktury, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, poprawWyjazd, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,

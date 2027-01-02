@@ -12,6 +12,7 @@ import { natywny } from './natywny'
 import { NAZWA_RODZAJU, type RodzajDruku } from './rodzaje'
 import type { Drukarka, Funkcja } from './typy'
 import { czytajUstawienia, zapiszDokument, zapiszKolor } from './ustawienia'
+import { drukarkaDokumentow, jestZasobnik, lokalna, ustawStartowe } from './domyslne'
 import { poPolsku } from './tlumaczenia'
 import { MAKS_STRON_PODGLADU, stronyPodgladu, type StronaPodgladu } from './podglad'
 import './okno-druku.css'
@@ -23,8 +24,6 @@ export type WynikOkna =
   | { systemowe: true }
 
 const NA_GORZE = ['PageInputBin', 'JobInputBin', 'PageOutputColor', 'JobDuplexAllDocumentsContiguously', 'PageMediaSize', 'PageMediaType']
-const lokalna = (id: string) => id.slice(id.lastIndexOf('}') + 1)
-const jestZasobnik = (f: Funkcja) => ['PageInputBin', 'JobInputBin'].includes(lokalna(f.id))
 const tekstBledu = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const spolszcz = (fs: Funkcja[]): Funkcja[] => fs.map(f => ({ ...f, nazwa: poPolsku(f.id, f.nazwa), opcje: f.opcje.map(o => ({ ...o, nazwa: poPolsku(o.id, o.nazwa) })) }))
 const CZARNO_BIALO = /Monochrome|Grayscale|Mono|Black/i
@@ -85,16 +84,7 @@ export function OknoDruku({ rodzaj, tytul, zrodlo, onZamknij }: {
       const m = await natywny.mozliwosci(nazwa, t)
       let tk = m.ticket
       let fs = spolszcz(m.funkcje)
-      const ustaw = async (fid: string, oid: string) => {
-        tk = await natywny.ustawOpcje(tk, fid, oid)
-        fs = fs.map(f => (f.id === fid ? { ...f, wybrana: oid } : f))
-      }
-      if (domyslne) {
-        if (m.zasobnikDomyslny) await ustaw(m.zasobnikDomyslny[0], m.zasobnikDomyslny[1])
-        const kolor = fs.find(f => lokalna(f.id) === 'PageOutputColor')
-        const mono = kolor?.opcje.find(o => /Monochrome|Grayscale/.test(lokalna(o.id)))
-        if (kolor && mono) await ustaw(kolor.id, mono.id)
-      }
+      if (domyslne) { const s = await ustawStartowe({ ...m, funkcje: fs }); tk = s.ticket; fs = s.funkcje }
       setTicket(tk); setFunkcje(fs); setKopieMax(m.kopieMax || 999); setBlad(null)
     } catch (e) {
       setFunkcje([]); setBlad(`Nie można odczytać ustawień drukarki: ${tekstBledu(e)}`)
@@ -110,8 +100,7 @@ export function OknoDruku({ rodzaj, tytul, zrodlo, onZamknij }: {
         setDrukarki(lista); setKolory(u.koloryZasobnikow)
         const zapis = u.dokumenty[rodzaj]
         // Drukarką domyślną Windows bywa Zebra do etykiet: dokument A4 startuje wtedy z drukarki innych dokumentów.
-        const dokumentow = rodzaj === 'etykiety' ? undefined
-          : (['faktura', 'wz', 'cmr', 'hdi', 'wm'] as const).map(r => u.dokumenty[r]?.drukarka).find(n => n && lista.some(d => d.nazwa === n))
+        const dokumentow = rodzaj === 'etykiety' ? undefined : drukarkaDokumentow(u, lista)
         const domyslna = dokumentow ?? lista.find(d => d.domyslna)?.nazwa ?? lista[0]?.nazwa ?? ''
         const jest = zapis && lista.some(d => d.nazwa === zapis.drukarka)
         if (zapis && !jest) setUwaga(`Zapisana drukarka „${zapis.drukarka}” jest niedostępna — wybrano domyślną`)

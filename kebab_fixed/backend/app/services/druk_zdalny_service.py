@@ -1,6 +1,6 @@
 """Druk z telefonu na drukarce w biurze (2.01.2027).
 
-Telefon zleca, a PROTRIMA na potwierdzonym komputerze sama pyta o zlecenia, pobiera PDF
+Telefon zleca, a PROTRIMA otwarta i zalogowana na komputerze w biurze sama pyta o zlecenia, pobiera PDF
 swoim kontem i drukuje. Zlecenie wydawane jest raz: gdy nie wiadomo, czy papier wyszedł,
 decyduje człowiek. Spec: docs/superpowers/specs/2027-01-02-druk-z-telefonu-design.md
 """
@@ -42,58 +42,44 @@ def _tekst(v: Any, ile: int) -> str:
 
 # ── Komputery ──────────────────────────────────────────────────────────
 
-def potwierdz(komputer: str, nazwa: str, drukarka: str, subiekt: bool, kto: str) -> Dict[str, Any]:
-    komputer, nazwa = _tekst(komputer, 80), _tekst(nazwa, 60)
-    if not komputer:
-        raise HTTPException(400, "Nie udało się odczytać nazwy tego komputera")
-    execute("""INSERT INTO druk_komputery (id, nazwa, drukarka, subiekt, potwierdzil) VALUES (%s,%s,%s,%s,%s)
-               ON CONFLICT (id) DO UPDATE SET nazwa=EXCLUDED.nazwa, drukarka=EXCLUDED.drukarka, subiekt=EXCLUDED.subiekt,
-                 potwierdzil=EXCLUDED.potwierdzil, potwierdzono=now()""",
-            (komputer, nazwa or komputer, _tekst(drukarka, 200), bool(subiekt), kto or ""))
-    logger.info("druk_zdalny.potwierdzony", extra={"komputer": komputer, "kto": kto})
-    return {"ok": True}
-
-
-def wylacz(komputer: str) -> Dict[str, Any]:
-    with transaction() as conn:
-        cx_execute(conn, "DELETE FROM druk_komputery WHERE id=%s", (komputer,))
-        cx_execute(conn, "UPDATE druk_zlecenia SET stan='anulowane', powod='Na komputerze wyłączono druk z telefonu', zakonczono=now() "
-                         "WHERE komputer_id=%s AND stan='czeka'", (komputer,))
-    return {"ok": True}
-
-
 def komputery() -> List[Dict[str, Any]]:
-    """Lista dla telefonu. Sygnał budzi komputery, więc przy następnym pytaniu widać, kto naprawdę jest."""
-    rows = query_all("""SELECT id, nazwa, subiekt, COALESCE(ostatnio > now() - make_interval(secs => %s), false) AS gotowy
-                          FROM druk_komputery ORDER BY subiekt DESC, lower(nazwa), id""", (GOTOWY_S,))
+    """Komputery, które teraz mogą drukować: PROTRIMA otwarta i zalogowana, nic nie trzeba na nich potwierdzać.
+    Sygnał budzi programy, więc przy następnym pytaniu telefonu widać, kto naprawdę jest."""
+    rows = query_all("""SELECT id, subiekt, drukarka, kto FROM druk_komputery
+                         WHERE ostatnio > now() - make_interval(secs => %s) ORDER BY subiekt DESC, drukarka='', lower(id)""", (GOTOWY_S,))
     execute("SELECT pg_notify(%s, 'druk')", (KANAL,))
     return rows
 
 
-def pobierz(komputer: str) -> Dict[str, Any]:
+def pobierz(komputer: str, drukarka: Optional[str] = None, subiekt: bool = False, kto: str = "") -> Optional[Dict[str, Any]]:
     """Komputer mówi „jestem” i dostaje najstarsze swoje zlecenie, każde raz."""
+    komputer = _tekst(komputer, 80)
+    if not komputer:
+        raise HTTPException(400, "Nie udało się odczytać nazwy tego komputera")
     with transaction() as conn:
-        k = cx_query_one(conn, "UPDATE druk_komputery SET ostatnio=now() WHERE id=%s RETURNING nazwa", (komputer,))
-        if not k:
-            return {"potwierdzony": False, "nazwa": "", "zlecenie": None}
-        z = cx_query_one(conn, f"""UPDATE druk_zlecenia SET stan='drukuje', pobrano=now(), proba=proba+1, powod=NULL
-                WHERE id = (SELECT id FROM druk_zlecenia WHERE komputer_id=%s AND stan='czeka' AND utworzono > now() - interval '{WAZNE}'
-                             ORDER BY utworzono, paczka, lp LIMIT 1 FOR UPDATE SKIP LOCKED)
-            RETURNING id, proba, rodzaj, tytul, url, kopie, zlecil""", (komputer,))
+        if drukarka is not None:
+            cx_execute(conn, """INSERT INTO druk_komputery (id, drukarka, subiekt, kto, ostatnio) VALUES (%s,%s,%s,%s,now())
+                                ON CONFLICT (id) DO UPDATE SET drukarka=EXCLUDED.drukarka, subiekt=EXCLUDED.subiekt,
+                                  kto=EXCLUDED.kto, ostatnio=now()""", (komputer, _tekst(drukarka, 200), bool(subiekt), _tekst(kto, 80)))
+        # Najpierw odczyt: trigger „na żywo” działa na polecenie, więc UPDATE bez wierszy budziłby komputery w kółko.
+        n = cx_query_one(conn, f"""SELECT id FROM druk_zlecenia WHERE komputer_id=%s AND stan='czeka' AND utworzono > now() - interval '{WAZNE}'
+                                    ORDER BY utworzono, paczka, lp LIMIT 1 FOR UPDATE SKIP LOCKED""", (komputer,))
+        z = n and cx_query_one(conn, """UPDATE druk_zlecenia SET stan='drukuje', pobrano=now(), proba=proba+1, powod=NULL WHERE id=%s
+                                    RETURNING id, proba, rodzaj, tytul, url, kopie, zlecil""", (n["id"],))
     if z and not z["url"]:
         z["url"] = f"/druk/zlecenia/{z['id']}/pdf"
-    return {"potwierdzony": True, "nazwa": k["nazwa"], "zlecenie": z}
+    return z or None
 
 
 # ── Zlecenia ───────────────────────────────────────────────────────────
 
 def _gotowy(conn, komputer: str) -> None:
-    k = cx_query_one(conn, "SELECT nazwa, COALESCE(ostatnio > now() - make_interval(secs => %s), false) AS gotowy "
-                           "FROM druk_komputery WHERE id=%s", (GOTOWY_S, komputer))
+    k = cx_query_one(conn, "SELECT drukarka FROM druk_komputery WHERE id=%s AND ostatnio > now() - make_interval(secs => %s)",
+                     (komputer, GOTOWY_S))
     if not k:
-        raise HTTPException(404, "Ten komputer nie drukuje z telefonu. Wybierz inny z listy")
-    if not k["gotowy"]:
-        raise HTTPException(409, f"{k['nazwa']} nie odpowiada. Włącz na nim PROTRIMĘ i zaloguj się")
+        raise HTTPException(409, f"Komputer {komputer} nie odpowiada. Włącz na nim PROTRIMĘ i zaloguj się")
+    if not k["drukarka"]:
+        raise HTTPException(409, f"Komputer {komputer} nie ma jeszcze wybranej drukarki do dokumentów")
 
 
 def _wstaw(conn, komputer: str, paczka_id: str, lp: int, rodzaj: str, tytul: str, kopie: int, kto: str,
@@ -141,9 +127,8 @@ def zlec_plik(komputer: str, pdf: bytes, tytul: str, kto: str, paczka_id: str, k
 
 
 def paczka(paczka_id: str) -> List[Dict[str, Any]]:
-    return query_all(f"""SELECT z.id, z.tytul, z.rodzaj, z.kopie, {_STAN} AS stan, COALESCE(z.powod,'') AS powod,
-                                COALESCE(k.nazwa, z.komputer_id) AS komputer
-                           FROM druk_zlecenia z LEFT JOIN druk_komputery k ON k.id=z.komputer_id
+    return query_all(f"""SELECT z.id, z.tytul, z.rodzaj, z.kopie, {_STAN} AS stan, COALESCE(z.powod,'') AS powod, z.komputer_id AS komputer
+                           FROM druk_zlecenia z
                           WHERE z.paczka=%s ORDER BY z.lp""", (paczka_id,))
 
 

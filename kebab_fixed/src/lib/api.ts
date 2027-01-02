@@ -5,6 +5,7 @@
  *
  * BUGFIX: mapowanie snake_case (Python backend) → camelCase (TypeScript frontend)
  */
+import type { RodzajDruku } from './druk/rodzaje'
 import { tokenStore } from '@/features/auth/storage'
 import type { TakeSettlement, SettlementMeasurement, SettlementKind } from '@/features/deboning/settlement'
 import { formatCartonNo } from '@/lib/unitLocation'
@@ -5727,7 +5728,22 @@ export { BASE as API_BASE }
 export const drukApi = {
   rejestr: (wpis: object) => req<Record<string, unknown>>('POST', '/druk/rejestr', wpis),
   lista: (orderId: string) => req<Record<string, unknown>[]>('GET', `/druk/rejestr?order_id=${encodeURIComponent(orderId)}`),
+  // Druk z telefonu na drukarce w biurze (2.01.2027)
+  komputery: () => req<KomputerDruku[]>('GET', '/druk/komputery'),
+  pobierz: (komputer: string, o: { drukarka: string; subiekt: boolean }) => req<{ zlecenie: ZlecenieDruku | null }>('POST', `/druk/komputery/${encodeURIComponent(komputer)}/pobierz`, o),
+  wynik: (id: string, w: { proba: number; ok: boolean; powod?: string; drukarka?: string; zasobnik?: string; stron?: number }) => req<{ ok: boolean }>('POST', `/druk/zlecenia/${encodeURIComponent(id)}/wynik`, w),
+  zlec: (z: { komputerId: string; paczka: string; dokumenty: DokumentDoDruku[] }) => req<WydrukZdalny[]>('POST', '/druk/zlecenia', z),
+  paczka: (id: string) => req<WydrukZdalny[]>('GET', `/druk/paczki/${encodeURIComponent(id)}`),
+  anuluj: (id: string) => req<{ ok: boolean }>('POST', `/druk/paczki/${encodeURIComponent(id)}/anuluj`),
+  ponow: (id: string) => req<{ ok: boolean }>('POST', `/druk/zlecenia/${encodeURIComponent(id)}/ponow`),
+  wyszlo: (id: string) => req<{ ok: boolean }>('POST', `/druk/zlecenia/${encodeURIComponent(id)}/wyszlo`),
 }
+/** Komputer z otwartą i zalogowaną PROTRIMĄ. `drukarka` pusta = nie drukował jeszcze dokumentów. */
+export interface KomputerDruku { id: string; subiekt: boolean; drukarka: string; kto: string }
+export interface DokumentDoDruku { rodzaj: RodzajDruku; tytul: string; /** Ścieżka na serwerze, bez `BASE`. */ url: string; kopie: number }
+export interface ZlecenieDruku extends DokumentDoDruku { id: string; proba: number; zlecil: string }
+export interface WydrukZdalny { id: string; tytul: string; rodzaj: RodzajDruku; kopie: number; powod: string; komputer: string
+  stan: 'czeka' | 'drukuje' | 'wydrukowane' | 'blad' | 'niepewne' | 'wygaslo' | 'anulowane' }
 
 // ── Zamówienia z biura (26.11.2026): kurs, wyjazd kartonem, przeniesienie sztuk ──
 export interface ZaladunekZamowienie {

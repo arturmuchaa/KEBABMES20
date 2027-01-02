@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronRight, Share2 } from 'lucide-react'
+import { ChevronRight, Printer, Share2 } from 'lucide-react'
 import { fetchBlob } from '@/lib/api'
 import { ile } from '../data/tekst'
 import { Kolko } from '../ui/Praca'
@@ -7,6 +7,7 @@ import { polaczPdf, wyborSalda, type PapierKursu, type ZrodloPapierow } from '..
 import { useAuth } from '@/features/auth/AuthContext'
 import { SaldoNaWz, zakresSalda, type ZakresSalda } from '../modules/wysylki/SaldoNaWz'
 import { CenyWz } from './CenyWz'
+import { DrukujWBiurze } from './DrukujWBiurze'
 import { wyslijPliki } from './PodgladPdf'
 
 /** Wewnętrzny WM nie idzie do klienta, chyba że ktoś go sam zaznaczy. */
@@ -26,7 +27,7 @@ export function Paczka({ papiery, nazwa, zrodlo, onOtworz, onZmiana }: { /** Dok
   const [zmiany, setZmiany] = useState<Record<string, boolean>>({}), [osobno, setOsobno] = useState(false)
   const [pliki, setPliki] = useState<File[] | null>(null), [n, setN] = useState<number | null>(null), [blad, setBlad] = useState('')
   const tylkoPodglad = useAuth().user?.role === 'podglad'
-  const [ceny, setCeny] = useState<PapierKursu | null>(null), [wersja, setWersja] = useState(0)
+  const [ceny, setCeny] = useState<PapierKursu | null>(null), [wersja, setWersja] = useState(0), [druk, setDruk] = useState(false)
   const saldoSerwera = zrodlo ? zakresSalda(zrodlo) : 'wszystko', [saldo, setSaldo] = useState<ZakresSalda>(saldoSerwera), [zapisSalda, setZapisSalda] = useState(false)
   useEffect(() => setSaldo(saldoSerwera), [saldoSerwera])
   const ostatniaWz = zrodlo && wyborSalda(zrodlo) && !tylkoPodglad ? papiery.filter(d => d.etykieta === 'WZ').pop()?.key : undefined
@@ -57,6 +58,8 @@ export function Paczka({ papiery, nazwa, zrodlo, onOtworz, onZmiana }: { /** Dok
       {wybrane.some(d => d.bezCen) && <div className="t-uwaga" role="alert">{wybrane.filter(d => d.bezCen).map(d => d.numer).join(', ')}: na dokumencie nie ma cen. Wpisz je, zanim wyślesz klientowi.</div>}
       {blad && <div className="t-blad" role="alert">{blad}</div>}
       {pliki ? <button type="button" className="t-glowny" onClick={() => wyslijPliki(pliki).catch(e => setBlad((e as Error).message))}><Share2 size={18} aria-hidden="true" />Wyślij {ile(wybrane.length, 'dokument', 'dokumenty', 'dokumentów')}</button>
-        : <button type="button" className="btn" disabled={zajete || !wybrane.length} onClick={() => void przygotuj()}>{n !== null ? <><Kolko maly />Przygotowuję {n} z {wybrane.length}</> : wybrane.length ? `Przygotuj ${ile(wybrane.length, 'dokument', 'dokumenty', 'dokumentów')} do wysłania` : 'Zaznacz dokumenty'}</button>}</div>
+        : <button type="button" className="btn" disabled={zajete || !wybrane.length} onClick={() => void przygotuj()}>{n !== null ? <><Kolko maly />Przygotowuję {n} z {wybrane.length}</> : wybrane.length ? `Przygotuj ${ile(wybrane.length, 'dokument', 'dokumenty', 'dokumentów')} do wysłania` : 'Zaznacz dokumenty'}</button>}
+      {!tylkoPodglad && <button type="button" className="btn" disabled={zajete || !wybrane.length} onClick={() => setDruk(true)}><Printer size={18} aria-hidden="true" />Drukuj w biurze</button>}</div>
+    {druk && <DrukujWBiurze papiery={wybrane} onClose={() => setDruk(false)} />}
   </>
 }

@@ -44,8 +44,7 @@ def lista(order_id: str):
 
 # ── Druk z telefonu (2.01.2027) ────────────────────────────────────────
 
-class Potwierdzenie(BaseModel):
-    nazwa: str = ""
+class Zgloszenie(BaseModel):
     drukarka: str = ""
     subiekt: bool = False
 
@@ -77,19 +76,9 @@ def komputery():
     return zdalny.komputery()
 
 
-@router.post("/komputery/{komputer}")
-def potwierdz(komputer: str, body: Potwierdzenie, request: Request):
-    return zdalny.potwierdz(komputer, body.nazwa, body.drukarka, body.subiekt, _operator(request))
-
-
-@router.delete("/komputery/{komputer}")
-def wylacz(komputer: str):
-    return zdalny.wylacz(komputer)
-
-
 @router.post("/komputery/{komputer}/pobierz")
-def pobierz(komputer: str):
-    return zdalny.pobierz(komputer)
+def pobierz(komputer: str, body: Zgloszenie, request: Request):
+    return {"zlecenie": zdalny.pobierz(komputer, body.drukarka, body.subiekt, _operator(request))}
 
 
 @router.post("/zlecenia")
