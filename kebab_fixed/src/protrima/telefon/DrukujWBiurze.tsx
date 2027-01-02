@@ -59,8 +59,9 @@ export function DrukujWBiurze({ papiery, onClose }: { papiery: PapierKursu[]; on
           <button type="button" className="btn" disabled={zajete} aria-label={`Drukuj jeszcze raz, ${w.tytul}`} onClick={() => void poAkcji(() => drukApi.ponow(w.id))}>Drukuj jeszcze raz</button></span>}</li>)}</ul></>
     : <><fieldset className="t-dr-k"><legend>Komputer</legend>
       {lista.map(k => <label key={k.id} className={k.drukarka ? '' : 'nie'}><input type="radio" name="druk-komputer" checked={k.id === wybrany?.id} disabled={!k.drukarka} onChange={() => setWybor(k.id)} />
-        <span><b>{nazwa(k)}</b><small>{k.drukarka || 'nie drukował jeszcze dokumentów z PROTRIMY'}</small><small>{[k.subiekt && k.id, k.kto && `zalogowany: ${k.kto}`].filter(Boolean).join(', ')}</small></span></label>)}
+        <span><b>{nazwa(k)}</b><small>{k.drukarka || 'nie drukował jeszcze dokumentów z PROTRIMY'}</small><small>{[k.subiekt && k.id, k.kto && `konto: ${k.kto}`].filter(Boolean).join(', ')}</small></span></label>)}
       {!lista.length && (szukam ? <p className="t-dr-brak"><Kolko maly />Szukam komputerów w biurze…</p> : <p className="t-dr-brak">Żaden komputer teraz nie odpowiada. Włącz PROTRIMĘ na komputerze w biurze i zaloguj się, a pojawi się tutaj sam.</p>)}</fieldset>
+      <p className="t-dr-n" aria-hidden="true"><span>Dokument</span><span>Kopie</span></p>
       <ul className="t-dr-d" aria-label="Dokumenty i kopie">{papiery.map(p => { const n = doZlecenia(p).tytul; return <li key={p.key}><b>{n}</b>
         <span className="t-kopie"><button type="button" aria-label={`Mniej kopii, ${n}`} disabled={ileKopii(p) <= 1} onClick={() => zmien(p, -1)}><Minus size={18} /></button>
           <output aria-label={`Kopie, ${n}`}>{ileKopii(p)}</output><button type="button" aria-label={`Więcej kopii, ${n}`} disabled={ileKopii(p) >= MAKS_KOPII} onClick={() => zmien(p, 1)}><Plus size={18} /></button></span></li> })}</ul></>}
