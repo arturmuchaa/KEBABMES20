@@ -33,12 +33,20 @@ def _pallets() -> List[Dict[str, Any]]:
     Odpadają dwie grupy: zdjęte ręcznie (pomyłka zapisu) i ZUŻYTE — takie,
     których mięso zostało wymieszane i przeszło w przyprawione. Operator ma
     przed sobą to, po co może pojechać wózkiem, a nie historię ważeń.
+
+    Odpadają też palety partii, których nie ma już na stanie (zeszły spisem albo
+    masowaniem wpisanym w biurze): panel doliczał je do „Mięsa na magazynie”
+    i 2.01.2027 pokazał 26 538 kg zamiast 7 292.
     """
     rows = query_all(
         """
         SELECT p.id, p.pallet_no, p.kg_net, p.production_date, p.expiry_date
         FROM meat_pallets p
         WHERE p.deleted_at IS NULL AND p.consumed_at IS NULL
+          AND EXISTS (
+            SELECT 1 FROM meat_pallet_lots l JOIN meat_stock m ON m.lot_no = l.lot_no
+            WHERE l.pallet_id = p.id AND COALESCE(m.status, 'AVAILABLE') <> 'USED'
+              AND (m.kg_available > 0 OR COALESCE(m.kg_reserved, 0) > 0))
         ORDER BY p.production_date, p.pallet_no
         """
     )
@@ -134,6 +142,8 @@ def _lots() -> List[Dict[str, Any]]:
             float(r["kg_available"] or 0)
             - float(r["kg_reserved"] or 0)
             - w_maszynach.get(r["id"], 0.0), 3)),
+        # Ile partii naprawdę leży — razem z tym, co biuro zarezerwowało na zlecenia.
+        "kg_stock": max(0.0, round(float(r["kg_available"] or 0) - w_maszynach.get(r["id"], 0.0), 3)),
         "kg_in_machine": w_maszynach.get(r["id"], 0.0),
         "reserved_by_order": rezerwacje.get(r["id"], {}),
         "kg_reserved": float(r["kg_reserved"] or 0),

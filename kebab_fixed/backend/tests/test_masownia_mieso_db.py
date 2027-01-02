@@ -150,3 +150,22 @@ def test_partia_wzieta_w_calosci_do_masownicy_schodzi_do_zera():
         (cuid(), ch, "511", ms, 200),
     )
     assert svc.list_meat()["lots"][0]["kg_free"] == 0.0
+
+
+def test_zuzyte_partie_nie_zawyzaja_miesa_na_magazynie():
+    """2.01.2027: panel pokazał 26 538 kg, na stanie było 7 292 — doliczał palety partii, których już nie ma."""
+    def partia(nr, jest, rez, palety):
+        ms = cuid()
+        execute("INSERT INTO meat_stock (id, lot_no, material_name, kg_initial, kg_available, kg_reserved, production_date, expiry_date) "
+                "VALUES (%s,%s,'Mięso z/s',1000,%s,%s,'2026-12-30','2027-01-05')", (ms, nr, jest, rez))
+        for i in range(palety):
+            pid = cuid()
+            execute("INSERT INTO meat_pallets (id, pallet_no, target_kg, stack_kg, kg_net, production_date, expiry_date) "
+                    "VALUES (%s,%s,200,200,200,'2026-12-30','2027-01-05')", (pid, f"PAL/{nr}/{i}"))
+            execute("INSERT INTO meat_pallet_lots (id, pallet_id, lot_no, kg, seq) VALUES (%s,%s,%s,200,0)", (cuid(), pid, nr))
+    partia("901", 0, 0, 3)
+    partia("902", 450, 0, 2)
+    partia("903", 0, 200, 1)  # w całości zarezerwowana przez biuro
+    d = svc.list_meat()
+    assert sorted(p["pallet_no"] for p in d["pallets"]) == ["PAL/902/0", "PAL/902/1", "PAL/903/0"]
+    assert {l["lot_no"]: l["kg_stock"] for l in d["lots"]} == {"902": 450.0, "903": 0.0}

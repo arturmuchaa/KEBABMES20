@@ -1308,6 +1308,8 @@ export interface MasowniaTileLot {
   /** Ile kg tej partii trzyma które zlecenie — panel oddaje własną rezerwację. */
   reservedByOrder: Record<string, number>
   kgFree: number
+  /** Ile partii leży na magazynie, razem z rezerwacjami zleceń. */
+  kgStock: number
   expiryDate: string
 }
 
@@ -1329,6 +1331,7 @@ export function mapMasowniaMeat(raw: any): MasowniaMeat {
       materialName: l.material_name ?? l.materialName ?? '',
       materialTypeId: l.material_type_id ?? l.materialTypeId ?? '',
       kgFree:       Number(l.kg_free ?? l.kgFree ?? 0),
+      kgStock:      Number(l.kg_stock ?? l.kgStock ?? l.kg_free ?? l.kgFree ?? 0),
       reservedByOrder: Object.fromEntries(
         Object.entries(l.reserved_by_order ?? l.reservedByOrder ?? {}).map(([k, v]) => [k, Number(v)]),
       ),

@@ -188,9 +188,8 @@ export function MasowanieHmiPage() {
   const planKg = kolejka.reduce((s, o) => s + o.meatKg, 0)
   const zrobioneKg = kolejka.reduce((s, o) => s + o.kgDone, 0)
   // Słownictwo hali: „mięso na magazynie" w KILOGRAMACH, nie „palety wolne".
-  const miesoKg = Math.round(
-    mieso.pallets.reduce((s, p) => s + Math.max(0, p.kgNet - (mieso.taken[p.id] ?? 0)), 0),
-  )
+  // Ze stanu partii: zapis ważenia palety zostaje na zawsze, także gdy mięsa już nie ma.
+  const miesoKg = Math.round(mieso.lots.reduce((s, l) => s + (l.kgStock ?? 0), 0))
 
   // ── Tor 1: przyprawy ────────────────────────────────────────────────────
   const zacznijPrzyprawy = (orderId: string) => {

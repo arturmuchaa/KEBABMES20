@@ -147,6 +147,16 @@ describe('MasowanieHmiPage', () => {
     expect(screen.getByText('FILET Z KURCZAKA')).toBeInTheDocument()
   })
 
+  it('„Mięso na magazynie” to stan partii, a nie suma wszystkich zważonych palet', async () => {
+    stan.mieso = {
+      pallets: [1, 2, 3].map(i => ({ id: `p${i}`, palletNo: `PAL/${i}`, kgNet: 200, expiryDate: '2027-01-05', lots: [{ lotNo: '902', kg: 200 }] })),
+      lots: [{ meatStockId: 'ms-902', lotNo: '902', materialName: 'Mięso z/s', materialTypeId: 'mat-mieso-zs', kgFree: 50, kgStock: 450, expiryDate: '2027-01-05' }],
+      taken: {},
+    }
+    render(<MasowanieHmiPage />)
+    await waitFor(() => expect(screen.getByTestId('pasek-dnia')).toHaveTextContent('450 kg'))
+  })
+
   it('zlecenie na zwykłe z/s nie dostaje plakietki', async () => {
     stan.zlecenia = [{
       id: 'o1', orderNo: 'MAS/18/09/26', recipeId: 'r1', recipeName: 'KIRMIZI',
