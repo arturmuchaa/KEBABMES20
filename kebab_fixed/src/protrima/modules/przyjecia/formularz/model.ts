@@ -15,8 +15,6 @@ import { documentToForm, formToUpdatePayload, groupsToLines, withBatchIds, type 
 import { containersForKg } from '@/lib/containers'
 import type { CreateReceptionDto, ReceptionHeader } from '@/features/raw-batches/types'
 
-/** Usługa dotyczy WYŁĄCZNIE mięsa z/s — tylko ono bywa powierzone przez klienta. */
-export const SERVICE_MATERIAL_ID = 'mat-mieso-zs'
 /** Domyślny termin przydatności od uboju (jak stary formularz). */
 export const DNI_WAZNOSCI = 7
 
@@ -136,12 +134,14 @@ export const zamrozona = (f: FormPrzyjecia, frozen: Record<string, string>, grou
  */
 export function doEdycji(h: ReceptionHeader, groups: ReceptionGroup[]): UpdateReceptionDto {
   const dto = formToUpdatePayload(h, groups)
-  return { ...dto, groups: dto.groups.map((g, i) => ({ ...g, internalBatchNo: groups[i].sendBatchNo || undefined })) }
+  return { ...dto, isService: h.isService, pricePerKg: cenaPrzyjecia(h), groups: dto.groups.map((g, i) => ({ ...g, internalBatchNo: groups[i].sendBatchNo || undefined })) }
 }
+
+/** Towar powierzony przez klienta nie ma ceny zakupu, także gdy wpisano ją przed zaznaczeniem. */
+const cenaPrzyjecia = (h: ReceptionHeader) => (h.isService ? 0 : h.pricePerKg)
 
 /** POST /api/receptions — ten sam kształt co `useCreateReception.confirmSubmit`. */
 export function doUtworzenia(h: ReceptionHeader, groups: ReceptionGroup[]): CreateReceptionDto {
-  const usluga = h.isService && h.materialTypeId === SERVICE_MATERIAL_ID
   return {
     receptionNo: h.receptionNo,
     receivedDate: h.receivedDate,
@@ -153,9 +153,9 @@ export function doUtworzenia(h: ReceptionHeader, groups: ReceptionGroup[]): Crea
     // 0 = pole niewypełnione; null, żeby „nie podano” nie udawało zera kg.
     docKg: h.docKg || null,
     docContainers: h.docContainers || null,
-    pricePerKg: h.pricePerKg,
+    pricePerKg: cenaPrzyjecia(h),
     notes: h.notes,
-    isService: usluga,
+    isService: h.isService,
     storageState: h.storageState,
     groups: groups.map((g, i) => ({
       // Pusty = numer nadaje sekwencja backendu; wypełniony tylko po poprawce ołówkiem.

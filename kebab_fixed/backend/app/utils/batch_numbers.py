@@ -54,6 +54,17 @@ _DELIVERY_NO_RE = re.compile(r"^(\d+)\s*/\s*(\d{1,2})(?:\s*/\s*\d{2,4})?\s*([Uu]
 _DDFIP_NO_RE = re.compile(r"^[Dd]\s*[Ff]\s*/\s*(\d+)\s*/\s*(\d{1,2})(?:\s*/\s*\d{2,4})?$")
 
 
+#: Od tego roku towar na usługę idzie zwykłą numeracją (właściciel 2.01.2027).
+#: Litera „U" zostaje tylko przy dostawach z wcześniejszą datą.
+SERIA_U_DO_ROKU = 2026
+
+
+def seria_u(is_service: bool, when: Union[str, date, datetime, None]) -> bool:
+    """Czy dostawa dostaje numer z osobnej serii „U". ``when``: data albo okres „2026-08"."""
+    rok = str(when or date.today().isoformat())[:4]
+    return bool(is_service) and rok.isdigit() and int(rok) <= SERIA_U_DO_ROKU
+
+
 def _as_date(when: Union[str, date, datetime]) -> date:
     """Data z ISO stringa / date / datetime — wspólne wejście numeratorów."""
     if isinstance(when, str):

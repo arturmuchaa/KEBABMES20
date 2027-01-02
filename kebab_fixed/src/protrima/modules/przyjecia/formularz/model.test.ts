@@ -59,10 +59,10 @@ describe('grupy i numery', () => {
 })
 
 describe('DTO nowego przyjęcia', () => {
-  it('palety tylko na pierwszej grupie, docKg 0 → null, usługa tylko dla mięsa z/s', () => {
+  it('palety tylko na pierwszej grupie, docKg 0 → null', () => {
     const f = dwaNumery()
-    const dto = doUtworzenia({ ...f.header, isService: true }, grupy(f, false, '680'))
-    expect(dto.isService).toBe(false) // ćwiartka nie bywa usługą
+    const dto = doUtworzenia(f.header, grupy(f, false, '680'))
+    expect(dto.isService).toBe(false)
     expect(dto.docKg).toBeNull()
     expect(dto.docContainers).toBe(600)
     expect(dto.groups.map(g => [g.palletsH1, g.palletsOther])).toEqual([[12, 3], [0, 0]])
@@ -70,9 +70,9 @@ describe('DTO nowego przyjęcia', () => {
     expect(dto.groups[0].supplierBatches).toHaveLength(2)
     expect(dto.groups[0].supplierBatches[1]).toEqual({ supplierBatchNo: '112820', kgReceived: 2010, slaughterDate: '2026-10-28', expiryDate: '2026-11-04' })
   })
-  it('mięso z/s na usłudze zostaje usługą', () => {
+  it('usługa na każdym surowcu i zawsze bez ceny', () => {
     const f = dwaNumery()
-    expect(doUtworzenia({ ...f.header, materialTypeId: 'mat-mieso-zs', isService: true }, grupy(f, false, '48U')).isService).toBe(true)
+    expect(doUtworzenia({ ...f.header, isService: true, pricePerKg: 10 }, grupy(f, false, '2'))).toMatchObject({ isService: true, pricePerKg: 0 })
   })
 })
 

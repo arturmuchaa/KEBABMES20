@@ -79,8 +79,7 @@ class ReceptionUpdate(BaseModel):
 
     Kształt jak przy tworzeniu, bez pól, których edycja nie rusza: dostawcy
     (przesuwałby saldo pojemników i unieważniał opis wypalony na skanie HDI),
-    numeru przyjęcia (klucz ludzki w rejestrze i na wydrukach), trybu
-    usługowego (inna seria numerów) oraz skanu HDI (ma własny przycisk).
+    numeru przyjęcia (klucz ludzki w rejestrze i na wydrukach) oraz skanu HDI (ma własny przycisk).
     """
 
     model_config = ConfigDict(populate_by_name=True, validate_default=True)
@@ -93,5 +92,7 @@ class ReceptionUpdate(BaseModel):
     doc_containers: Optional[int] = Field(None, alias="docContainers", ge=0)
     price_per_kg: float = Field(0, alias="pricePerKg", ge=0)
     notes: str = ""
+    #: Towar na usługę; None = starszy program, znacznik bez zmian.
+    is_service: Optional[bool] = Field(None, alias="isService")
     storage_state: str = Field("chlodzony", alias="storageState")
     groups: List[ReceptionGroupIn] = Field(default_factory=list)

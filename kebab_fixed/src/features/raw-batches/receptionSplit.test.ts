@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  canSubmitReception, checkAgainstHdi, groupLines, nextSupplierBatchNo, normalizeStartNo, ordinalLabels, ordinalsToSend, parseKg, receptionIssues, receptionTotalKg, renumberAfterRemove, startNoIssue, type HdiLine, withContainers,
+  canSubmitReception, checkAgainstHdi, groupLines, nextSupplierBatchNo, normalizeStartNo, ordinalLabels, ordinalsToSend, parseKg, receptionIssues, receptionTotalKg, renumberAfterRemove, seriaU, startNoIssue, type HdiLine, withContainers,
 } from './receptionSplit'
 
 const line = (no: string, kg: number, group = 0, extra: Partial<HdiLine> = {}): HdiLine => ({
@@ -244,6 +244,10 @@ describe('numer porządkowy poprawiany ołówkiem', () => {
     // dostać tego samego numeru.
     expect(ordinalsToSend({}, ['477', '478'])).toEqual([undefined, undefined])
     expect(ordinalsToSend({ 0: '55U' }, ['55U', '56U'])).toEqual(['55U', '56U'])
+  })
+
+  it('od 2027 usługa nie ma osobnej serii', () => {
+    expect([seriaU(true, '2026-12-31'), seriaU(true, '2027-01-02'), seriaU(false, '2026-12-31')]).toEqual([true, false, false])
   })
 
   it('literę U dokleja i ucina wg znacznika usługi', () => {

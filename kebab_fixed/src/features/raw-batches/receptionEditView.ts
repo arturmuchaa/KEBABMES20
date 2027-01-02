@@ -30,6 +30,8 @@ export interface UpdateReceptionDto {
   hdiNo:          string
   notes:          string
   pricePerKg:     number
+  /** Towar na usługę; brak pola = znacznik bez zmian. */
+  isService?:     boolean
   groups: {
     batchId?:         string
     internalBatchNo?: string

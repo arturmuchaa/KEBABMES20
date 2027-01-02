@@ -15,6 +15,7 @@ from app.utils.batch_numbers import (
     format_reception_no,
     format_service_reception_no,
     parse_any_reception_no,
+    seria_u,
 )
 from app.utils.body import body_get
 from app.utils.containers import ASSET_TYPES, containers_for_kg
@@ -87,8 +88,8 @@ def _unbook_batch_containers(conn, batch_row: Dict) -> None:
         note="Anulowanie przyjęcia")
 
 
-#: Materiał, dla którego usługa ma sens — mięso powierzone przez klienta.
-SERVICE_MATERIAL_ID = "mat-mieso-zs"
+NUMER_U_WYGASZONY = ("Numery z literą U nie są już używane. Wpisz zwykły numer "
+                     "i zaznacz „Towar na usługę”.")
 
 
 def normalize_storage_state(value: Optional[str]) -> str:
@@ -101,7 +102,7 @@ def normalize_storage_state(value: Optional[str]) -> str:
     return "mrozony" if value == "mrozony" else "chlodzony"
 
 
-#: Sekwencje numerów przyjęcia: podstawowa i usługowa (rozłączne).
+#: Sekwencje numerów przyjęcia: podstawowa i dawna usługowa („48U", do końca 2026).
 _SEQ_KEY = {False: "batch_seq", True: "service_batch_seq"}
 _SEQ_START = {False: 171, True: 47}
 #: Numer nadawany, gdy sekwencji jeszcze nie ma w bazie. Seria usługowa
@@ -117,7 +118,7 @@ _SKOK_RECZNY = 50
 
 def _seria(is_service: bool, dzien: Optional[str]) -> tuple[str, int]:
     """(klucz licznika, pierwszy numer) dla dnia dostawy; brak dnia = dzisiaj."""
-    svc = bool(is_service)
+    svc = seria_u(is_service, dzien)
     rok = str(dzien or date.today().isoformat())[:4]
     if rok.isdigit() and int(rok) >= _OD_JEDYNKI_OD_ROKU:
         return f"{_SEQ_KEY[svc]}:{rok}", 1
@@ -143,7 +144,7 @@ def next_batch_number(is_service: bool = False, dzien: Optional[str] = None) -> 
     bez zapisania czegokolwiek.
     """
     klucz, pierwszy = _seria(is_service, dzien)
-    fmt = format_service_reception_no if is_service else format_reception_no
+    fmt = format_service_reception_no if seria_u(is_service, dzien) else format_reception_no
     wolny = query_one(
         "SELECT MIN(seq) AS seq FROM numery_zwolnione WHERE seria=%s", (klucz,))
     if wolny and wolny.get("seq"):
@@ -233,14 +234,12 @@ def create_batch_cx(
     powstają wszystkie, albo żadna — inaczej po błędzie w trzeciej grupie
     zostałyby dwie osierocone partie bez dokumentu przyjęcia.
 
-    Numer porządkowy (`internal_batch_no`) — dwie ROZŁĄCZNE serie:
-      - podstawowa: goły numer, np. „344" (`batch_seq`),
-      - usługowa:   numer z sufiksem U, np. „48U" (`service_batch_seq`) —
-        mięso powierzone przez klienta, z którego robimy kebab na jego
-        zlecenie. Towar jest cudzy, więc idzie własną numeracją, ale leży
-        w tym samym magazynie i normalnie się go masuje.
+    Numer porządkowy (`internal_batch_no`) to goły numer, np. „344" (`batch_seq`) —
+    od 2027 także dla towaru NA USŁUGĘ (powierzonego przez klienta): odróżnia go
+    `is_service` i brak ceny, nie numer. Dostawy usługowe do końca 2026 mają
+    dawną serię „48U" (`service_batch_seq`).
 
-    Numer podany ręcznie (np. „344" albo „48U") wygrywa i synchronizuje
+    Numer podany ręcznie (np. „344") wygrywa i synchronizuje
     SWOJĄ sekwencję do max(dotychczasowa, podana), żeby kolejne auto-numery
     były wyższe. Brak numeru = kolejny z właściwej sekwencji.
     """
@@ -249,15 +248,14 @@ def create_batch_cx(
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
-    # Sufiks U we wpisanym numerze też włącza usługę — operator nie musi
-    # pamiętać o przełączniku, gdy przepisuje numer z kartki.
+    dzien = dto.received_date
+    if no_is_service and not seria_u(True, dzien):
+        raise HTTPException(400, NUMER_U_WYGASZONY)
+    # Dostawy do końca 2026: sufiks U we wpisanym numerze też włącza usługę.
     is_service = bool(dto.is_service or no_is_service)
-    if is_service and (dto.material_type_id or "") != SERVICE_MATERIAL_ID:
-        raise HTTPException(
-            400, "Przyjęcie na usługę dotyczy wyłącznie mięsa z/s")
 
     seq_key, pierwszy = _seria(is_service, dto.received_date)
-    fmt = format_service_reception_no if is_service else format_reception_no
+    fmt = format_service_reception_no if seria_u(is_service, dzien) else format_reception_no
     custom_no = fmt(custom_seq) if custom_seq is not None else ""
 
     if custom_seq is not None:
@@ -363,7 +361,8 @@ def create_batch_cx(
             dto.received_date or None,
             dto.kg_received,
             dto.kg_received,
-            dto.price_per_kg,
+            # Towar powierzony nie ma ceny zakupu; zero udawałoby darmowe mięso.
+            None if is_service else dto.price_per_kg,
             dto.expiry_date or None,
             dto.notes,
             dto.invoice_no or None,
@@ -579,7 +578,8 @@ def apply_group_cx(conn, batch_id: str, *, kg: float, price_per_kg: float,
         conn,
         """
         UPDATE raw_batches
-        SET kg_received=%s, kg_available=%s, price_per_kg=%s, supplier_batch_no=%s,
+        SET kg_received=%s, kg_available=%s,
+            price_per_kg=CASE WHEN is_service THEN NULL ELSE %s::numeric END, supplier_batch_no=%s,
             slaughter_date=%s, expiry_date=%s, received_date=%s, invoice_no=%s, notes=%s
         WHERE id=%s RETURNING *
         """,
@@ -898,7 +898,8 @@ def update_batch(batch_id: str, dto: RawBatchUpdate) -> Dict:
             """
             UPDATE raw_batches
             SET supplier_batch_no=%s, slaughter_date=%s, received_date=%s,
-                kg_received=%s, kg_available=%s, price_per_kg=%s,
+                kg_received=%s, kg_available=%s,
+                price_per_kg=CASE WHEN is_service THEN NULL ELSE %s::numeric END,
                 expiry_date=%s, notes=%s
             WHERE id=%s
             RETURNING *

@@ -25,12 +25,12 @@ from app.models.receptions import ReceptionCreate, ReceptionGroupIn, ReceptionUp
 from app.services.hdi_scan_store import (attach_bytes, find_original, save_original,
                                           take_temp)
 from app.services.hdi_scan_render import caption_for, prepare_scan
-from app.services.raw_batches_service import (_batch_used_reason_cx, _cancel_batch_cx,
+from app.services.raw_batches_service import (NUMER_U_WYGASZONY, _batch_used_reason_cx, _cancel_batch_cx,
                                               apply_group_cx, create_batch_cx,
                                               normalize_storage_state,
                                               retarget_material_cx)
 from app.services.raw_batches_service import cancel_reception as raw_batches_cancel_reception
-from app.utils.batch_numbers import delivery_period, format_delivery_no, parse_delivery_no
+from app.utils.batch_numbers import delivery_period, format_delivery_no, parse_delivery_no, seria_u
 from app.utils.ids import cuid, now_iso
 
 logger = get_logger(__name__)
@@ -41,8 +41,8 @@ SUM_TOLERANCE_KG = 0.01
 
 
 def _seq_key(period: str, is_service: bool = False) -> str:
-    """Osobna sekwencja dla przyjęć NA USŁUGĘ — własna seria „1/08U"."""
-    return f"reception_no:{period}{':U' if is_service else ''}"
+    """Licznik miesiąca; dawne przyjęcia NA USŁUGĘ (do 2026) mają serię „1/08U"."""
+    return f"reception_no:{period}{':U' if seria_u(is_service, period) else ''}"
 
 
 def _today_iso() -> str:
@@ -70,7 +70,7 @@ def next_delivery_number(when: Optional[str] = None,
                         (_seq_key(period, is_service),))
         nxt = int(row["value"]) + 1 if row else 1
     return {
-        "nextNo": format_delivery_no(nxt, day, is_service),
+        "nextNo": format_delivery_no(nxt, day, seria_u(is_service, day)),
         "seq": nxt,
         "period": period,
         "note": "Numer zostanie potwierdzony przy zapisie",
@@ -91,7 +91,9 @@ def _allocate_no_cx(conn, day: str, custom: str,
         # Litera „U" w numerze musi zgadzać się z tym, czy dostawa jest na
         # usługę — inaczej dokument trafiłby do serii innej, niż mówi jego
         # własny numer (i pod inne numery porządkowe).
-        if wpisana_usluga != is_service:
+        if wpisana_usluga and not seria_u(True, day):
+            raise HTTPException(400, NUMER_U_WYGASZONY)
+        if wpisana_usluga != seria_u(is_service, day):
             raise HTTPException(
                 400,
                 f"Numer {custom} należy do serii "
@@ -106,12 +108,13 @@ def _allocate_no_cx(conn, day: str, custom: str,
                 f"Numer {custom} wskazuje miesiąc {month:02d}, a data dostawy "
                 f"{day} jest z miesiąca {day[5:7]}. Popraw numer albo datę.")
         period = delivery_period(day)
-        no = format_delivery_no(seq, day, is_service)
+        no = format_delivery_no(seq, day, seria_u(is_service, day))
         if cx_query_one(
                 conn,
                 "SELECT 1 FROM receptions WHERE reception_period=%s AND reception_seq=%s "
-                "AND COALESCE(is_service,false)=%s",
-                (period, seq, is_service)):
+                "AND (COALESCE(is_service,false)=%s OR NOT %s)",
+                # Wspólna seria od 2027: numer jest zajęty bez względu na znacznik.
+                (period, seq, is_service, seria_u(True, day))):
             raise HTTPException(409, f"Przyjęcie {no} już istnieje w tym miesiącu")
         cx_execute(
             conn,
@@ -133,7 +136,7 @@ def _allocate_no_cx(conn, day: str, custom: str,
     )
     if odzyskany and odzyskany.get("seq"):
         seq = int(odzyskany["seq"])
-        return format_delivery_no(seq, day, is_service), seq, period
+        return format_delivery_no(seq, day, seria_u(is_service, day)), seq, period
 
     row = cx_query_one(
         conn,
@@ -142,7 +145,7 @@ def _allocate_no_cx(conn, day: str, custom: str,
         (_seq_key(period, is_service),),
     )
     seq = int(row["value"])
-    return format_delivery_no(seq, day, is_service), seq, period
+    return format_delivery_no(seq, day, seria_u(is_service, day)), seq, period
 
 
 def _insert_reception_cx(conn, *, day: str, supplier_id: str, supplier_name: str,
@@ -420,6 +423,13 @@ def update_reception(reception_id: str, dto: ReceptionUpdate) -> Dict[str, Any]:
             "WHERE id=%s",
             (day, dto.document_no or "", dto.hdi_no or "", dto.notes or "", reception_id),
         )
+        usluga = bool(rec.get("is_service"))
+        if dto.is_service is not None and dto.is_service != usluga:
+            if seria_u(True, rec["reception_period"]):
+                raise HTTPException(400, "Dostawy z 2026 roku mają osobną numerację usług, "
+                                         "znacznika nie da się już zmienić")
+            usluga = dto.is_service
+            _ustaw_usluge_cx(conn, reception_id, usluga, dto.price_per_kg)
 
         istniejace = {
             b["id"]: b for b in cx_query_all(
@@ -450,7 +460,7 @@ def update_reception(reception_id: str, dto: ReceptionUpdate) -> Dict[str, Any]:
                     "palletsH1": g.pallets_h1,
                     "palletsOther": g.pallets_other,
                     "palletsOtherKind": g.pallets_other_kind,
-                    "isService": bool(rec.get("is_service")),
+                    "isService": usluga,
                     "storageState": dto.storage_state,
                 }), reception_id=reception_id)
                 _replace_supplier_lines_cx(conn, reception_id, g, batch_id=nowa["id"])
@@ -510,6 +520,14 @@ def update_reception(reception_id: str, dto: ReceptionUpdate) -> Dict[str, Any]:
     out["warnings"] = []
     logger.info("reception.updated", extra={"reception_no": rec.get("reception_no")})
     return out
+
+
+def _ustaw_usluge_cx(conn, reception_id: str, usluga: bool, cena: float) -> None:
+    """Znacznik „na usługę” poprawiony w edycji. Dotyczy całej dostawy, także partii już
+    użytych: zmienia, czyj to towar i czy ma cenę, a nie kilogramy ani numer."""
+    cx_execute(conn, "UPDATE receptions SET is_service=%s WHERE id=%s", (usluga, reception_id))
+    cx_execute(conn, "UPDATE raw_batches SET is_service=%s, price_per_kg=%s WHERE reception_id=%s",
+               (usluga, None if usluga else cena, reception_id))
 
 
 def _apply_storage_state_cx(conn, reception_id: str, state: str) -> None:

@@ -1,7 +1,7 @@
-"""Przyjęcie mięsa z/s NA USŁUGĘ — osobna seria numerów 48U, 49U…"""
-import pytest
-from fastapi import HTTPException
+"""Dostawy NA USŁUGĘ do końca 2026 — osobna seria numerów 48U, 49U…
 
+Od 2027 zwykłe numery: `test_przyjecie_usluga_2027_db.py`.
+"""
 from app.db import execute, query_all, query_one
 from app.models.raw_batches import RawBatchCreate
 from app.services.raw_batches_service import create_batch, next_batch_number
@@ -67,11 +67,3 @@ def test_podpowiedz_numeru_dla_uslugi(db):
     create_batch(_dto(isService=True))
     assert next_batch_number(is_service=True, dzien="2026-12-01")["suggestedBatchNo"] == "49U"
     assert not next_batch_number(dzien="2026-12-01")["suggestedBatchNo"].endswith("U")
-
-
-def test_usluga_dozwolona_tylko_na_miesie_zs(db):
-    """Usługa dotyczy wyłącznie mięsa z/s — na ćwiartce to pomyłka operatora."""
-    _seed()
-    with pytest.raises(HTTPException) as e:
-        create_batch(_dto(materialTypeId="mat-cwiartka", isService=True))
-    assert e.value.status_code == 400

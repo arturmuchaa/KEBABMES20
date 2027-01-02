@@ -160,7 +160,43 @@ describe('Nowe przyjęcie', () => {
   })
 })
 
+describe('Towar na usługę', () => {
+  it('zaznaczenie chowa cenę, numer zostaje zwykły, zapis idzie bez ceny', async () => {
+    mountEditor()
+    await gotowe()
+    await dostawca('kok', /KOKO/)
+    ustaw('Masa netto, pozycja 1', '700')
+    ustaw('Nr partii, pozycja 1', 'P1')
+    ustaw('Cena / kg (zł)', '10')
+    fireEvent.click(screen.getByRole('checkbox', { name: /Towar na usługę/ }))
+    expect(screen.queryByLabelText('Cena / kg (zł)')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/48U|literą U/)
+    await waitFor(() => expect(cmds.find(c => c.id === 'save')!.disabled).toBe(false))
+    run('save')
+    const dlg = await screen.findByRole('dialog')
+    expect(within(dlg).queryByText('Wartość netto')).toBeNull()
+    fireEvent.click(within(dlg).getByRole('button', { name: /Potwierdź/ }))
+    await waitFor(() => expect(api.rec.create).toHaveBeenCalledTimes(1))
+    expect(api.rec.create.mock.calls[0][0]).toMatchObject({ isService: true, pricePerKg: 0, materialTypeId: 'mat-cwiartka' })
+  })
+})
+
 describe('Edycja przyjęcia', () => {
+  it('zapomniany znacznik usługi da się dołożyć; dostawa z 2026 zostaje, jak była', async () => {
+    api.rec.update.mockResolvedValue({})
+    api.rec.byId.mockResolvedValue({ ...DOK, receivedDate: '2027-01-02' })
+    mountEditor('rec-1')
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Towar na usługę/ }))
+    run('save')
+    await waitFor(() => expect(api.rec.update).toHaveBeenCalledTimes(1))
+    expect(api.rec.update.mock.calls[0][1]).toMatchObject({ isService: true, pricePerKg: 0 })
+    cleanup()
+    api.rec.byId.mockResolvedValue(DOK)
+    mountEditor('rec-1')
+    await screen.findByText(/Część numerów jest już użyta/)
+    expect(screen.queryByRole('checkbox', { name: /Towar na usługę/ })).toBeNull()
+  })
+
   const DOK = {
     id: 'rec-1', receptionNo: '50/10', receivedDate: '2026-10-30', supplierId: 'sup-koko', documentNo: '', hdiNo: '35469', notes: '', isService: false,
     batches: [

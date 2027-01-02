@@ -230,6 +230,12 @@ export function ordinalLabels(
 }
 
 /**
+ * Czy dostawa dostaje numer z osobnej serii „U”. Od 2027 towar na usługę idzie
+ * zwykłą numeracją (właściciel 2.01.2027); litera zostaje przy starszych datach.
+ */
+export const seriaU = (isService: boolean | undefined, receivedDate: string): boolean => !!isService && receivedDate.slice(0, 4) < '2027'
+
+/**
  * normalizeStartNo — numer porządkowy startowy wpisany ręcznie.
  *
  * Operator pisze „55" albo „55u"; seria usługowa wymaga wielkiego „U",

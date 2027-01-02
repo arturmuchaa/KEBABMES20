@@ -18,7 +18,7 @@ import {
 } from '@/lib/containers'
 import {
   checkAgainstHdi, groupLines, nextSupplierBatchNo, normalizeStartNo, ordinalLabels,
-  ordinalsToSend, parseKg, startNoIssue,
+  ordinalsToSend, parseKg, seriaU, startNoIssue,
   receptionIssues, receptionTotalKg, renumberAfterRemove, withContainers,
   type HdiLine, type ReceptionGroup,
 } from '../receptionSplit'
@@ -226,12 +226,12 @@ export function ReceptionForm({
 
   const zapiszNumer = () => {
     if (editedOrdinal === null) return
-    const blad = startNoIssue(ordinalDraft, header.isService)
+    const blad = startNoIssue(ordinalDraft, seriaU(header.isService, header.receivedDate))
     if (blad) { alert(blad); return }
     const czysty = ordinalDraft.trim()
     setOrdinalOverride(prev => {
       const next = { ...prev }
-      if (czysty) next[editedOrdinal] = normalizeStartNo(czysty, header.isService)
+      if (czysty) next[editedOrdinal] = normalizeStartNo(czysty, seriaU(header.isService, header.receivedDate))
       else delete next[editedOrdinal]      // puste = wracamy do automatu
       return next
     })
@@ -473,8 +473,8 @@ export function ReceptionForm({
                 <label htmlFor="rec-usluga" className="cursor-pointer">
                   <div className="text-sm font-semibold">Przyjęcie na usługę</div>
                   <CardDescription className="text-[12px]">
-                    Mięso powierzone przez klienta — numery porządkowe idą osobną
-                    serią z literą U (48U, 49U…) i wchodzą na zwykły magazyn mięsa.
+                    Mięso powierzone przez klienta. Numer partii jak przy każdej
+                    dostawie, bez ceny zakupu.
                   </CardDescription>
                 </label>
               </CardContent>

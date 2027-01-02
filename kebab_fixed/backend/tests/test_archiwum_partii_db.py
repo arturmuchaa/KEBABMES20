@@ -87,8 +87,9 @@ def test_reczny_numer_tez_odklada_stara_partie(db):
 def test_usluga(db):
     _start(db)
     _zuzyj(_partia("2026-07-01", "48U", materialTypeId="mat-mieso-zs"))
-    assert _partia("2027-06-20", "48U", materialTypeId="mat-mieso-zs")["internal_batch_no"] == "48U"
-    assert {t["klucz"] for t in szukaj("48U")} == {"48U", "48U/26"}
+    # Od 2027 usługa ma zwykły numer, a stary „48U” dalej da się odszukać.
+    assert _partia("2027-06-20", materialTypeId="mat-mieso-zs", isService=True)["internal_batch_no"] == "1"
+    assert {t["klucz"] for t in szukaj("48U")} == {"48U"}
 
 
 def test_szukanie_pokazuje_oba_lata_z_data_i_dostawca(dwa_lata):

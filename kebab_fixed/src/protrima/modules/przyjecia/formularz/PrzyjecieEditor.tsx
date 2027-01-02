@@ -9,7 +9,7 @@ import { useApi } from '@/hooks/useApi'
 import { openDocumentBlob, rawBatchesApi, receptionsApi, suppliersApi } from '@/lib/api'
 import { CALIBER_OPTIONS, OTHER_CARRIER_KINDS, caliberKg, caliberValue, containersForKg, type CaliberValue } from '@/lib/containers'
 import {
-  checkAgainstHdi, normalizeStartNo, parseKg, receptionIssues, receptionTotalKg, renumberAfterRemove, startNoIssue,
+  checkAgainstHdi, normalizeStartNo, parseKg, receptionIssues, receptionTotalKg, renumberAfterRemove, seriaU, startNoIssue,
   type ReceptionGroup,
 } from '@/features/raw-batches/receptionSplit'
 import { validateReception } from '@/features/raw-batches/hooks/useRawBatches'
@@ -18,7 +18,7 @@ import { errorText, isDesktopApp, scanDocument } from '@/lib/desktopScanner'
 import { BladSkanera, opisPostepu, skaner, type UstawieniaSkanera, type Zrodlo } from '@/lib/skaner'
 import type { ReceptionHeader, ValidationWarning } from '@/features/raw-batches/types'
 import {
-  SERVICE_MATERIAL_ID, doEdycji, doUtworzenia, dzisIso, grupy, kolejnaPozycja, nowyFormularz, numeryGrup, zamrozona,
+  doEdycji, doUtworzenia, dzisIso, grupy, kolejnaPozycja, nowyFormularz, numeryGrup, zamrozona,
   zDokumentu, zmianaUboju, zSkanu, type FormPrzyjecia, type SkanHdi,
 } from './model'
 import { SzkieletBloku } from '../../../ui/Szkielet'
@@ -68,10 +68,10 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
     setF(z.f); setFrozen(z.frozen)
   }, [edycja, recRes.data])
 
-  // Podpowiedzi numerów: dokument (miesięczny) i numer porządkowy (ciągły, osobna seria usługi).
+  // Podpowiedzi numerów: dokument (miesięczny) i numer porządkowy (ciągły).
   const [sugRec, setSugRec] = useState('')
   const [sugBatch, setSugBatch] = useState('')
-  const usluga = f.header.isService && f.header.materialTypeId === SERVICE_MATERIAL_ID
+  const usluga = !!f.header.isService
   useEffect(() => {
     if (edycja) return
     let zywe = true
@@ -100,8 +100,7 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
     const m = rodzaje.find(x => x.id === id)
     setF(x => ({ ...x, header: {
       ...x.header, materialTypeId: id,
-      // Usługa tylko na mięsie z/s; stan wybiera się tylko przy mięsie czerwonym.
-      isService: id === SERVICE_MATERIAL_ID ? x.header.isService : false,
+      // Stan wybiera się tylko przy mięsie czerwonym.
       storageState: czyCzerwone(m?.category) ? x.header.storageState : 'chlodzony',
     } }))
     setDirty(true)
@@ -147,11 +146,11 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
   const [nrBlad, setNrBlad] = useState<string | null>(null)
   const zapiszNr = () => {
     if (edytNr === null) return
-    const blad = startNoIssue(nrDraft, h.isService)
+    const blad = startNoIssue(nrDraft, seriaU(usluga, h.receivedDate))
     if (blad) { setNrBlad(blad); return }
     const czysty = nrDraft.trim()
     const next = { ...f.ordinalOverride }
-    if (czysty) next[edytNr] = normalizeStartNo(czysty, h.isService)
+    if (czysty) next[edytNr] = normalizeStartNo(czysty, seriaU(usluga, h.receivedDate))
     else delete next[edytNr]   // puste = wracamy do automatu
     upd({ ordinalOverride: next })
     setEdytNr(null); setNrBlad(null)
@@ -380,9 +379,10 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
                 {rodzaj ? <>{rodzaj.requiresDeboning ? 'Na rozbiór (magazyn surowca)' : 'Prosto na magazyn mięsa'} · przyjęcie do <b>{prog.opis}</b>{!prog.wKsiedze && ' (próg zakładowy)'}{czerwone && <> · magazyn nr {magazyn.nr} — {magazyn.nazwa}</>}</> : null}
                 {edycja && materialPoczatkowy && h.materialTypeId !== materialPoczatkowy && <><br /><span className="warn-ink">Zmiana rodzaju przeniesie stan między magazynem surowca a magazynem mięsa (z ruchem w księdze).</span></>}
               </p>
-              {h.materialTypeId === SERVICE_MATERIAL_ID && !edycja && <label className={`rec-service${h.isService ? ' on' : ''}`}>
-                <input type="checkbox" checked={h.isService} onChange={e => setH('isService', e.target.checked)} />
-                <span><b>Przyjęcie na usługę</b><span className="sub">Mięso powierzone przez klienta — numery idą osobną serią z literą U (48U, 49U…).</span></span>
+              {/* Dostawy z 2026 mają na usługę osobną numerację, więc znacznika już się im nie zmienia. */}
+              {(!edycja || !seriaU(true, h.receivedDate)) && <label className={`rec-service${usluga ? ' on' : ''}`}>
+                <input type="checkbox" checked={usluga} onChange={e => setH('isService', e.target.checked)} />
+                <span><b>Towar na usługę</b><span className="sub">Towar należy do klienta. Numer partii jak zwykle, bez ceny zakupu.</span></span>
               </label>}
             </div>
 
@@ -395,8 +395,8 @@ export function PrzyjecieEditor({ tabId, receptionId, active, setCmds, onDone }:
                   <select className="field" value={caliberValue(h.containerKg)} onChange={e => { setF(x => ({ ...x, header: { ...x.header, containerKg: caliberKg(e.target.value as CaliberValue) }, containerOverride: {} })); setDirty(true) }}>
                     {CALIBER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select></label>
-                <label className="fld"><span className="label">Cena / kg (zł){usluga && <span className="faint"> — mięso klienta</span>}</span>
-                  <PoleLiczby value={h.pricePerKg} placeholder="0,00" label="Cena za kg" onChange={v => setH('pricePerKg', v)} /></label>
+                {!usluga && <label className="fld"><span className="label">Cena / kg (zł)</span>
+                  <PoleLiczby value={h.pricePerKg} placeholder="0,00" label="Cena za kg" onChange={v => setH('pricePerKg', v)} /></label>}
                 <label className="fld"><span className="label">Palety H1</span><input className="field num" inputMode="numeric" value={h.palletsH1 || ''} placeholder="0" onChange={e => setH('palletsH1', parseInt(e.target.value) || 0)} /></label>
                 <div className="fld rec-wide"><span className="label">Inne opakowania / palety</span>
                   <span style={{ display: 'flex', gap: 6 }}>
