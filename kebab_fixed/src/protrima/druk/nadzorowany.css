@@ -35,7 +35,7 @@
 .dn-kratka.on::after { content: ''; position: absolute; left: 2.5px; top: 0; width: 3px; height: 6px; border: solid #000; border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); }
 .dn-blad { color: #666; }
 .dn-pole-tekstu { border: 1.4px solid #000; min-height: 64px; padding: 3px 7px; font-size: 9.5px; white-space: pre-wrap; }
-.dn-podpisy { display: grid; margin-top: 12px; }
+.dn-podpisy { display: grid; break-inside: avoid; margin-top: 12px; }
 .dn-podpisy > div { border: 1.4px solid #000; height: 74px; padding: 3px 7px; display: flex; flex-direction: column; }
 .dn-podpisy > div + div { border-left: 0; }
 .dn-podpis-wartosc { font-size: 11px; font-weight: 600; margin-top: 6px; }
@@ -46,7 +46,10 @@
 .dn + .dn { break-before: page; }
 @media print { .print-sheet .dn { min-height: 0; } .print-sheet .dn-tabela th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 /* Inwentaryzacja: arkusz do ręcznego wpisu — wysokie wiersze, szeroka kolumna „Policzono”. */
-.dn .inw-arkusz td { height: 22px; }
+.dn .inw-arkusz td { height: auto; padding-top: 10.5px; padding-bottom: 10.5px; vertical-align: middle; font-size: 11px; }
+.dn .inw-arkusz .nazwa { font-size: 13px; font-weight: 600; }
+.dn .inw-arkusz .partia { width: 66px; } .dn .inw-arkusz .data { width: 74px; } .dn .inw-arkusz .jedn { width: 38px; } .dn .inw-arkusz .uwagi { width: 84px; }
 .dn .inw-arkusz .lp { width: 26px; text-align: right; }
-.dn .inw-arkusz .ilosc { width: 80px; }
+.dn .inw-arkusz .ilosc { width: 180px; }
+.dn .inw-arkusz td.ilosc { border-width: 1.4px; }
 .dn .inw-bez { margin: 2px 0 8px; font-style: italic; }

@@ -112,7 +112,12 @@ describe('Inwentaryzacja — wydruki', () => {
     expect(screen.queryByText('100')).toBeNull()
     expect(screen.queryByText(/System/)).toBeNull()
     expect(screen.getByText('ROZ/1')).toBeTruthy()
-    expect(screen.getAllByTestId('pusty-wiersz')).toHaveLength(10)
+    expect(screen.getAllByTestId('pusty-wiersz')).toHaveLength(6)
+  })
+  it('arkusz spisu ma też pozycje dopisane, a pustej kolumny Partia nie drukuje', () => {
+    render(<ArkuszSpisu spis={{ ...SPIS, wiersze: [W({ id: 'd', partia: '', nazwa: 'SKROBIA', dopisany: true })] }} sekcja="mieso" />)
+    expect(screen.getByText('SKROBIA')).toBeTruthy()
+    expect(screen.queryByText('Partia')).toBeNull()
   })
   it('protokół: tylko wiersze z różnicą, ze znakiem', () => {
     const s = { ...SPIS, status: 'zatwierdzony' as const, wiersze: [W({ id: 'a', policzono: 90 }), W({ id: 'b', lp: 2, partia: 'ROZ/2', stanSystemu: 40, policzono: 40 })] }
