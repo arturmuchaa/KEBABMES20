@@ -2217,6 +2217,7 @@ button.pm-wiersz:hover { background: var(--surface-alt); }
 .fv-ile .field { width: 78px; font-weight: 600; }
 .ws-pop-dodaj { align-self: flex-start; width: 340px; max-width: 100%; }
 .ws-rozl { flex: 1 1 300px; min-width: 0; }
+[role="dialog"] .ws-rozl { flex: none; }
 
 /* Jedna wysyłka na kilku fakturach */
 .dzf { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; flex-basis: 100%; }
