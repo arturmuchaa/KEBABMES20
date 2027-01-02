@@ -138,6 +138,15 @@ export function autoZDokumentow(orderId: string, wz: WzDoc[]): { plate: string; 
   return d?.vehicle_plate ? { plate: d.vehicle_plate, at: d.loaded_at ?? undefined } : undefined
 }
 
+/** Kiedy towar wyjechał: dzień załadunku, a na starszych dokumentach data wydania. Papiery wystawione przed załadunkiem to jeszcze nie wysyłka. */
+export function dataWysylki(orderId: string, status: string | undefined, wz: WzDoc[], zKursu?: string): Date | undefined {
+  const moje = wz.filter(x => (x.source_type ?? x.sourceType) === 'order' && (x.source_id ?? x.sourceId) === orderId && x.status !== 'anulowany')
+  const zaladowano = [...moje.map(x => x.loaded_at), zKursu].filter((x): x is string => !!x).map(x => new Date(x)).sort((a, b) => b.getTime() - a.getTime())[0]
+  if (zaladowano) return new Date(zaladowano.getFullYear(), zaladowano.getMonth(), zaladowano.getDate())
+  if (status !== 'done') return undefined
+  return moje.map(x => dataZApi(x.release_date) ?? dataZApi(x.issued_date)).filter((x): x is Date => !!x).sort((a, b) => b.getTime() - a.getTime())[0]
+}
+
 export function mapujZamowienie(o: ClientOrder, ctx: KontekstZamowien): Order {
   const k = ctx.clients.find(c => c.id === o.clientId)
   const palety = ctx.pallets[o.id]
@@ -164,6 +173,8 @@ export function mapujZamowienie(o: ClientOrder, ctx: KontekstZamowien): Order {
     history: o.createdAt ? [{ at: godzina(o.createdAt) ?? '', who: '', text: 'Zamówienie utworzone', kind: 'create' }] : [],
     docs: dokumentyZamowienia(o.id, ctx.wz),
     zaladunek: ctx.zaladunki?.[o.id] ?? autoZDokumentow(o.id, ctx.wz),
+    wyslano: dataWysylki(o.id, o.status, ctx.wz, ctx.zaladunki?.[o.id]?.at),
+    ...(o.sztuki ? { sztuki: true } : {}),
   }
   return order
 }

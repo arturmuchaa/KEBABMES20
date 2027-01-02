@@ -8,6 +8,7 @@ import { Pusto } from '../../../ui/Pusto'
 import { SzkieletWierszy } from '../../../ui/Szkielet'
 import { stanWyjazdu } from './model'
 import { PoprawWyjazd } from './PoprawWyjazd'
+import { komunikatPoprawki } from './PoprawZamowienie'
 import { Zawartosc, type PozycjaZawartosci } from './Zawartosc'
 
 const dzien = (iso: string) => iso.slice(5, 10).split('-').reverse().join('.')
@@ -99,7 +100,7 @@ function Panel({ w: skrot, onClose, odswiez }: { w: WyjazdSztuk; onClose: () => 
       </div></div>
       {okno === 'popraw' && <PoprawWyjazd w={w} onClose={() => setOkno(null)} onZapis={x => {
         setPelny(x); setOkno(null); odswiez()
-        app.toast({ kind: 'ok', title: 'Poprawiono wyjazd i stan magazynu', detail: x.dokumenty ? `Wydrukuj jeszcze raz: ${[x.dokumenty.wm, x.dokumenty.hdi && `HDI ${x.dokumenty.hdi}`].filter(Boolean).join(', ')}` : undefined }) }} />}
+        app.toast(komunikatPoprawki(x)) }} />}
       {okno === 'anuluj' && <Dialog title="Anulować wyjazd?" onClose={() => setOkno(null)}
         footer={<><button className="btn" onClick={() => setOkno(null)} data-autofocus>Wróć</button><button className="btn primary" style={{ background: 'var(--crit)', borderColor: 'var(--crit)' }} disabled={busy} onClick={() => void rob(() => wyjazdySztukApi.anuluj(w.id))}>Anuluj wyjazd</button></>}>
         <p>Wyjazd zniknie z HMI magazynu. Stan się nie zmieni, bo nic jeszcze nie wyjechało.</p></Dialog>}

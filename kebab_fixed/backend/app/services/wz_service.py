@@ -2188,7 +2188,7 @@ def list_wz() -> List[Dict[str, Any]]:
         "w.release_date, w.currency, w.eur_rate, w.source_type, w.source_id, w.loading_status, "
         "w.loading_diff, w.loading_id, w.vehicle_plate, w.loaded_at, w.created_at, "
         "COALESCE(w.doc_series, 'WZ') AS doc_series, w.split_scope, "
-        "o.id AS order_id, o.order_no, "
+        "o.id AS order_id, o.order_no, o.rodzaj AS order_rodzaj, "
         "EXISTS (SELECT 1 FROM jsonb_array_elements("
         "          COALESCE(w.lines, '[]'::jsonb)) li "
         "        WHERE li->>'stock_type' = 'fg') AS has_fg "

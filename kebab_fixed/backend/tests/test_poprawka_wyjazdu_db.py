@@ -151,3 +151,69 @@ def test_zeskanowana_sztuka_wraca_na_stan(baza):  # noqa: F811
     assert sorted(u["status"] for u in query_all("SELECT status FROM finished_units")) == ["produced", "shipped"]
     wolna = query_one("SELECT order_id, source_finished_goods_id AS g FROM finished_units WHERE status='produced'")
     assert wolna == {"order_id": None, "g": "f1"}
+
+
+def _nowy(x, kg, *wybor, qty_pierwszej=2):
+    d = _partie(x, ("f1", qty_pierwszej)) if qty_pierwszej else _partie(x)
+    d["pozycje"].append({"id": "", "nowy": {"product_type_id": "pt1", "recipe_id": "r1", "kg_per_unit": kg},
+                         "partie": [{"goods_id": g, "pallet_id": None, "qty": n} for g, n in wybor]})
+    return d
+
+
+def test_dodany_inny_kebab_trafia_na_wm_hdi_i_zamowienie(wyjazd):
+    """Pojechała też waga, której nikt nie wpisał (właściciel 2.01.2027: „błąd z ilościami, nie mam jak poprawić”)."""
+    _wyrob("f3", 5, kg=80, partia=B)
+    o = p.okno(wyjazd["id"])
+    assert [(d["kg_per_unit"], d["recipe_id"], [(z["partia"], z["szt"], z["max"]) for z in d["partie"]]) for d in o["mozna_dodac"]] == [(80, "r1", [(B, 0, 5)])]
+    r = p.popraw(wyjazd["id"], _nowy(wyjazd, 80, ("f3", 1)), "Biuro")
+    assert [(x["kg_per_unit"], x["qty"]) for x in r["pozycje"]] == [(50, 2), (80, 1)]
+    assert sorted((l["batch_no"], l["qty"]) for l in _wm() if l["batch_no"]) == [(A, 2), (B, 1)]
+    assert _j(_hdi()["totals"])["qty"] == 3 and query_one("SELECT total_kg::float AS kg FROM client_orders")["kg"] == 180
+    assert query_one("SELECT qty_available AS n FROM finished_goods WHERE id='f3'")["n"] == 4
+    assert p.okno(wyjazd["id"])["mozna_dodac"] == []
+    # Zamiana całej wagi na inną też przechodzi, bo jakaś sztuka jednak pojechała.
+    p.popraw(wyjazd["id"], {"pozycje": [{"id": r["pozycje"][0]["id"], "partie": []}, {"id": r["pozycje"][1]["id"], "partie": [{"goods_id": "f3", "pallet_id": None, "qty": 2}]}],
+                            "towary": [{"towar_id": t["towar_id"], "ilosc": t["ilosc"]} for t in r["towary"]]}, "Biuro")
+    assert _wydane() == {B: 2}
+
+
+def test_dodany_kebab_odmowy_niczego_nie_zostawiaja(wyjazd):
+    _wyrob("f3", 5, kg=80, partia=B)
+    ile = lambda: query_one("SELECT count(*) AS n FROM wyjazdy_sztuk_pozycje")["n"]
+    _odmowa(lambda: p.popraw(wyjazd["id"], _nowy(wyjazd, 80, ("f3", 6)), "Biuro"))         # tyle nie ma
+    _odmowa(lambda: p.popraw(wyjazd["id"], _nowy(wyjazd, 80), "Biuro"), 400)               # dodany, ale bez sztuk
+    _odmowa(lambda: p.popraw(wyjazd["id"], _nowy(wyjazd, 50, ("f1", 1)), "Biuro"), 400)    # ta waga już jest w wyjeździe
+    assert ile() == 1 and _wolne() == {A: 8, B: 13}
+
+
+def test_cofniecie_realizacji_kieruje_do_poprawki(wyjazd):
+    from app.services import orders_service
+    oid = query_one("SELECT id FROM client_orders")["id"]
+    assert "Popraw wyjazd" in _odmowa(lambda: orders_service.cofnij_realizacje(oid))
+
+
+def test_dokumenty_mowia_ze_to_wyjazd_sztuk(wyjazd):
+    from app.services import hdi_service, wz_service
+    assert {d["order_rodzaj"] for d in wz_service.list_wz()} == {"sztuki"} == {d["order_rodzaj"] for d in hdi_service.list_hdi()}
+
+
+def test_zmiana_firmy_w_grupie(wyjazd):
+    """Wyjazd poszedł na inną firmę tego samego klienta (właściciel 2.01.2027): WM, HDI i zamówienie na właściwą, te same numery."""
+    execute("UPDATE clients SET nip='9999999999', address='Testowa 7', city='Miasto' WHERE id='cp'")
+    assert {f["id"] for f in p.okno(wyjazd["id"])["firmy"]} == {"ca", "cp"} and p.okno(wyjazd["id"])["client_id"] == "ca"
+    r = p.popraw(wyjazd["id"], {**_partie(wyjazd, ("f1", 2)), "client_id": "cp"}, "Biuro")
+    assert r["dokumenty"] == wyjazd["dokumenty"] and r["client_id"] == "cp" and r["klient"] == "ALFA DONER POŁUDNIE"
+    wm = query_one("SELECT buyer_name, buyer_nip, buyer_address FROM wz_documents WHERE doc_series='WM'")
+    assert (wm["buyer_name"], wm["buyer_nip"], wm["buyer_address"]) == ("ALFA DONER POŁUDNIE", "9999999999", "Testowa 7 Miasto")
+    h = _hdi()
+    assert h["client_name"] == "ALFA DONER POŁUDNIE" and "9999999999" in _j(h["header"])["recipient"] and "Testowa 7" in _j(h["header"])["unload"]
+    o = query_one("SELECT client_id, client_name, order_no FROM client_orders")
+    assert (o["client_id"], o["client_name"], o["order_no"]) == ("cp", "ALFA DONER POŁUDNIE", wyjazd["order_no"])
+    assert {x["client_id"] for x in query_all("SELECT client_id FROM finished_goods WHERE client_order_no=%s", (wyjazd["order_no"],))} == {"cp"}
+    assert _wolne() == {A: 8, B: 8} and _wydane() == {A: 2}                                 # sama firma nie rusza stanu
+    assert "firma: ALFA DONER → ALFA DONER POŁUDNIE" in r["zmiany"][0]["opis"]
+
+
+def test_zmiana_firmy_tylko_w_tej_samej_grupie(wyjazd):
+    _odmowa(lambda: p.popraw(wyjazd["id"], {**_partie(wyjazd, ("f1", 2)), "client_id": "cb"}, "Biuro"), 400)
+    assert query_one("SELECT client_id FROM client_orders")["client_id"] == "ca"

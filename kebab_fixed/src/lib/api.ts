@@ -2123,6 +2123,7 @@ export function mapClientOrder(raw: any): ClientOrder {
     coverageBasis: raw.coverage_basis ?? raw.coverageBasis,
     priorytet:    Number(raw.priorytet ?? 0),
     doPrzodu:     Boolean(raw.do_przodu ?? raw.doPrzodu),
+    sztuki:       raw.rodzaj === 'sztuki' || undefined,
     linkedCartons: Array.isArray(raw.linkedCartons) ? raw.linkedCartons : undefined,
   } as ClientOrder
 }
@@ -5355,8 +5356,12 @@ export interface PartiaPoprawki { goods_id: string; pallet_id: string | null; pa
 export interface OknoPoprawki {
   przeszkoda: string; /** Grupa klienta: po niej poznajemy towar, który dla niego trzymamy. */ pula: string; towary: TowarSztuk[]
   pozycje: Array<{ id: string; rodzaj: string; receptura: string; kg_per_unit: number; qty: number; partie: PartiaPoprawki[] }>
+  client_id?: string; /** Firmy tego samego klienta, na które można przepisać wyjazd. */ firmy?: Array<{ id: string; nazwa: string; miasto: string; nip: string }>
+  /** Kebab na stanie, którego w wyjeździe nie ma. */
+  mozna_dodac?: KebabDoDodania[]
 }
-export interface PoprawkaWyjazdu { pozycje: Array<{ id: string; partie: Array<{ goods_id: string; pallet_id: string | null; qty: number }> }>; towary: Array<{ towar_id: string; ilosc: string }> }
+export interface KebabDoDodania { product_type_id: string; recipe_id: string; rodzaj: string; receptura: string; kg_per_unit: number; partie: PartiaPoprawki[] }
+export interface PoprawkaWyjazdu { client_id?: string; pozycje: Array<{ id: string; nowy?: { product_type_id: string; recipe_id: string; kg_per_unit: number }; partie: Array<{ goods_id: string; pallet_id: string | null; qty: number }> }>; towary: Array<{ towar_id: string; ilosc: string }> }
 export interface WezwanieAuta { vehicle_id: string; id: string; auto: string; plate: string; uwagi: string; wezwal: string; wezwano_at: string; odebral: string; odebrano_at: string | null
   zamowienia: Array<{ id: string; numer: string; klient: string; szt: number; kg: number }> }
 export type SkanSztuki = { result: 'OK' | 'JUZ_JEST' | 'INNY_WYJAZD' | 'WYDANA' | 'BEZ_PRODUKCJI' | 'INNY_WYROB' | 'NADMIAR' | 'CUDZA' | 'BRAK_NA_STANIE' | 'NIEZNANA' | 'KTORY_KARTON'; /** Do KTORY_KARTON: gdzie ta sztuka może leżeć ('' = luzem). */ miejsca?: Array<{ pallet_id: string; karton: string; szt: number }>; kg?: number; partia?: string; klient?: string; wyjazd?: WyjazdSztuk }

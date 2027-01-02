@@ -48,6 +48,7 @@ export function orderCommands(order: Order | null, app: AppApi, onTab: (t: Detai
   const can = order ? dozwolone(order) : null
   return [
     { id: 'edit', group: 2, label: 'Edytuj', icon: <Pencil size={17} />, kbd: 'F2', disabled: none || !can?.delete, tip: order && !can?.delete ? 'Edytować można szkic albo potwierdzone' : undefined, run: () => order && app.editOrder(order.id) },
+    ...(order?.sztuki && order.status === 'done' ? [{ id: 'popraw', group: 2, label: 'Popraw wyjazd…', icon: <Pencil size={17} />, tip: 'Zmień ilości, partie albo firmę; WM i HDI zachowają numery', run: () => app.poprawWyjazd(order.id) }] : []),
     { id: 'duplicate', group: 2, label: 'Duplikuj', icon: <Copy size={17} />, kbd: 'Ctrl+D', opt: true, disabled: none, run: () => order && app.copyOrder(order.id) },
     { id: 'confirm', group: 2, label: 'Potwierdź', icon: <CheckCheck size={17} />, opt: true, disabled: !can?.confirm, tip: order && !can?.confirm ? 'Dotyczy tylko szkiców' : undefined, run: () => order && akcja('confirm', order) },
     { id: 'pallets', group: 3, label: 'Palety', icon: <Boxes size={17} />, disabled: none || order!.status === 'draft', run: () => onTab('pallets') },
@@ -67,7 +68,7 @@ export function orderCommands(order: Order | null, app: AppApi, onTab: (t: Detai
     ] },
     { id: 'stock', group: 4, label: 'Wyrób w magazynie', icon: <PackageCheck size={17} />, opt: true, disabled: none, tip: 'Pozycje magazynowe przydzielone do zamówienia', run: () => app.gotoStock(order?.id) },
     { id: 'done', group: 8, label: 'Oznacz jako zrealizowane…', icon: <PackageCheck size={15} />, menuOnly: true, disabled: !can?.done, run: () => order && akcja('done', order) },
-    { id: 'undo', group: 8, label: 'Cofnij realizację…', icon: <RotateCcw size={15} />, menuOnly: true, disabled: !can?.undo, run: () => order && akcja('undo', order) },
+    ...(order?.sztuki ? [] : [{ id: 'undo', group: 8, label: 'Cofnij realizację…', icon: <RotateCcw size={15} />, menuOnly: true, disabled: !can?.undo, run: () => order && akcja('undo', order) }]),
     { id: 'cancel', group: 9, label: 'Anuluj zamówienie…', icon: <Ban size={15} />, menuOnly: true, danger: true, disabled: !can?.cancel, run: () => order && akcja('cancel', order) },
     { id: 'delete', group: 9, label: 'Usuń zamówienie…', icon: <Trash2 size={15} />, menuOnly: true, danger: true, disabled: !can?.delete, run: () => order && akcja('delete', order) },
   ]
@@ -95,6 +96,8 @@ export function OrderDetail({ order, tab, onTab, mode, maxed, onMax, onClose, on
   else if (!closed && m.unassignedQty > 0) primary = tab === 'pallets' ? null : <button className="btn primary" onClick={() => onTab('pallets')}><Boxes size={16} />Rozpisz palety</button>
   else if (!closed && m.missingKg === 0 && m.shipPct < 100) primary = tab === 'shipping' ? null : <button className="btn primary" onClick={() => onTab('shipping')}><Truck size={16} />Przygotuj wysyłkę</button>
   else if (!closed && m.missingKg > 0) primary = tab === 'coverage' ? null : <button className="btn" onClick={() => onTab('coverage')}><PackageCheck size={16} />Pokaż braki</button>
+
+  else if (order.sztuki && order.status === 'done') primary = <button className="btn primary" onClick={() => app.poprawWyjazd(order.id)}><Pencil size={16} />Popraw wyjazd…</button>
 
   const counts: Partial<Record<DetailTab, React.ReactNode>> = {
     lines: <span className="badge">{order.lines.length}</span>,

@@ -1,6 +1,6 @@
 """Poprawka wyjazdu sztuk PO załadunku (właściciel 2.01.2027).
 
-Magazyn się pomylił: wpisał inną partię, inną liczbę sztuk albo inną ilość bułek. Biuro wpisuje,
+Magazyn się pomylił: wpisał inną partię, inną liczbę sztuk, inną ilość bułek albo wyjazd poszedł na inną firmę. Biuro wpisuje,
 jak było naprawdę, a program poprawia naraz stan magazynu, zamówienie, zapis załadunku, WM i HDI.
 Numery dokumentów zostają te same, a w zmianach wyjazdu widać, co i kto poprawił.
 """
@@ -80,7 +80,57 @@ def okno(wyjazd_id: str) -> Dict[str, Any]:
                     **{k: x[k] for k in ("goods_id", "pallet_id", "partia", "karton", "obcy")}, "szt": 0, "max": 0})
                 z["max"] += x["szt"]
             pozycje.append({**{k: p[k] for k in ("id", "rodzaj", "receptura", "kg_per_unit", "qty")}, "partie": list(partie.values())})
-        return {"przeszkoda": _przeszkoda(conn, r), "pula": pula, "pozycje": pozycje, "towary": [t for t in pelny["towary"] if t["ilosc"]]}
+        return {"przeszkoda": _przeszkoda(conn, r), "pula": pula, "client_id": r["client_id"], "firmy": _firmy(conn, pula), "pozycje": pozycje,
+                "mozna_dodac": _mozna_dodac(conn, pula, r["cudze"], pelny["pozycje"]), "towary": [t for t in pelny["towary"] if t["ilosc"]]}
+
+
+def _firmy(conn, pula: str) -> List[Dict[str, Any]]:
+    """Firmy tego klienta. Nazwa pełna i miasto, bo dwie spółki potrafią mieć tę samą nazwę skróconą."""
+    return cx_query_all(conn, "SELECT id, name AS nazwa, COALESCE(city,'') AS miasto, COALESCE(nip,'') AS nip FROM clients "
+                              "WHERE COALESCE(NULLIF(group_id,''), id)=%s ORDER BY name, id", (pula,))
+
+
+def _mozna_dodac(conn, pula: str, cudze: bool, pozycje: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Kebab z magazynu, którego w wyjeździe nie ma: rodzaj, receptura i waga, z partiami do wzięcia."""
+    out = []
+    for g in cx_query_all(conn, """SELECT fg.product_type_id, fg.recipe_id, fg.kg_per_unit, COALESCE(MAX(t.name),'') AS rodzaj, MAX(rc.name) AS receptura
+                                     FROM finished_goods fg JOIN recipes rc ON rc.id=fg.recipe_id JOIN product_types t ON t.id=fg.product_type_id
+                                    WHERE COALESCE(fg.qty_available,0) > 0 GROUP BY 1, 2, 3 ORDER BY 5, 4, 3"""):
+        if any(w._pasuje(p, g) for p in pozycje):
+            continue
+        partie = [{**{k: z[k] for k in ("goods_id", "pallet_id", "partia", "karton", "obcy")}, "szt": 0, "max": z["szt"]}
+                  for z in w._zrodla(conn, pula, cudze, g)]
+        if partie:
+            out.append({**g, "kg_per_unit": float(g["kg_per_unit"]), "partie": partie})
+    return out
+
+
+def _nowe_pozycje(conn, wyjazd_id: str, pozycje: List[Dict[str, Any]]) -> None:
+    """Dopisany kebab staje się zwykłą pozycją wyjazdu, na razie z zerem sztuk; sztuki dobierze `_kebab`."""
+    for p in (x for x in pozycje if x.get("nowy")):
+        n, sa = p["nowy"], _pozycje(conn, wyjazd_id)
+        if not sum(int(z["qty"]) for z in p["partie"]):
+            raise HTTPException(400, "Wpisz, ile sztuk dodanego kebabu pojechało")
+        if any(w._pasuje(s, n) for s in sa):
+            raise HTTPException(400, "Ten kebab już jest w wyjeździe. Zmień jego liczbę sztuk")
+        p["id"] = cuid()
+        cx_execute(conn, "INSERT INTO wyjazdy_sztuk_pozycje (id, wyjazd_id, position, product_type_id, recipe_id, kg_per_unit, qty) VALUES (%s,%s,%s,%s,%s,%s,0)",
+                   (p["id"], wyjazd_id, max((s["position"] for s in sa), default=0) + 1, n["product_type_id"], n["recipe_id"], n["kg_per_unit"]))
+
+
+def _firma(conn, r: Dict[str, Any], client_id: str) -> List[str]:
+    """Inna firma tego samego klienta: zamówienie, wydany towar i papiery idą na nią. Numer zamówienia zostaje."""
+    if not client_id or client_id == r["client_id"]:
+        return []
+    nowa = cx_query_one(conn, "SELECT id, name, COALESCE(NULLIF(display_name,''), name) AS klient FROM clients WHERE id=%s", (client_id,))
+    if not nowa or w._pula(conn, client_id) != w._pula(conn, r["client_id"]):
+        raise HTTPException(400, "Wybierz firmę z listy firm tego klienta")
+    stara = cx_query_one(conn, "SELECT name FROM clients WHERE id=%s", (r["client_id"],))["name"]
+    cx_execute(conn, "UPDATE wyjazdy_sztuk SET client_id=%s WHERE id=%s", (client_id, r["id"]))
+    cx_execute(conn, "UPDATE client_orders SET client_id=%s, client_name=%s WHERE id=%s", (client_id, nowa["klient"], r["order_id"]))
+    cx_execute(conn, "UPDATE finished_goods SET client_id=%s, client_name=%s WHERE client_order_no=%s", (client_id, nowa["klient"], r["order_no"]))
+    r.update(client_id=client_id, klient=nowa["klient"])
+    return [f"firma: {stara} → {nowa['name']}"]
 
 
 @atomic_operation
@@ -100,7 +150,9 @@ def _popraw(wyjazd_id: str, dto: Dict[str, Any], kto: str) -> None:
         wm = cx_query_one(conn, "SELECT id, lines FROM wz_documents WHERE loading_id=%s AND source_id=%s AND doc_series='WM' "
                                 "AND COALESCE(status,'')<>'anulowany' FOR UPDATE", (r["loading_id"], r["order_id"]))
         ruch = _Ruch(conn, r, wm["id"] if wm and kurs["wz_status"] == "wystawiony" else None, kto)
-        zmiany = _kebab(conn, r, dto["pozycje"], ruch) + _towary(conn, r, dto["towary"])
+        firma = _firma(conn, r, dto.get("client_id") or "")
+        _nowe_pozycje(conn, wyjazd_id, dto["pozycje"])
+        zmiany = firma + _kebab(conn, r, dto["pozycje"], ruch) + _towary(conn, r, dto["towary"])
         if not zmiany:
             raise HTTPException(409, "Nic się nie zmieniło")
         wiersze = ruch.wiersze()
@@ -326,18 +378,20 @@ def _zamowienie(conn, order_id: str, wiersze: List[Dict[str, Any]]) -> None:
 def _dokumenty(conn, r: Dict[str, Any], wm: Dict[str, Any]) -> None:
     """WM i HDI pod tymi samymi numerami, z treścią policzoną od nowa z poprawionego załadunku."""
     from app.services import hdi_service
-    from app.services.loading_service import _potwierdz_zaladunek_na_dokumencie as sprawdz_wm
+    from app.services.loading_service import _order_buyer, _potwierdz_zaladunek_na_dokumencie as sprawdz_wm
     from app.services.wz_service import build_goods_wz_lines, naming_context
     with shipment.shipment_context(r["order_id"], r["loading_id"]) as wysylka:
         linie = build_goods_wz_lines([{"goods": p["fg"], "count": p["take"]} for p in wysylka["portions"]], *naming_context(r["client_id"], r["klient"]))
         linie += towary_service.linie_wm(r["order_id"], r["loading_id"])
         linie += [l for l in _json(wm["lines"]) or [] if l.get("stock_type") == "reczna" and not l.get("z_zamowienia")]
-        cx_execute(conn, "UPDATE wz_documents SET lines=%s::jsonb WHERE id=%s", (json.dumps(linie, default=str), wm["id"]))
+        nabywca = _order_buyer(conn, cx_query_one(conn, "SELECT * FROM client_orders WHERE id=%s", (r["order_id"],)))
+        cx_execute(conn, "UPDATE wz_documents SET lines=%s::jsonb, buyer_name=%s, buyer_address=%s, buyer_nip=%s WHERE id=%s",
+                   (json.dumps(linie, default=str), nabywca["name"], nabywca["address"], nabywca["nip"], wm["id"]))
         h = cx_query_one(conn, "SELECT id, header FROM hdi_documents WHERE loading_id=%s AND order_id=%s AND COALESCE(status,'')<>'anulowany' FOR UPDATE",
                          (r["loading_id"], r["order_id"]))
         if h:
             d, stary = hdi_service.build_hdi(r["order_id"]), _json(h["header"]) or {}
             naglowek = {**hdi_service._zachowaj_numer_auta(d["header"], stary), **({"shipment_date": stary["shipment_date"]} if stary.get("shipment_date") else {})}
-            cx_execute(conn, "UPDATE hdi_documents SET header=%s::jsonb, items=%s::jsonb, totals=%s::jsonb, incomplete=%s WHERE id=%s",
-                       (json.dumps(naglowek), json.dumps(d["items"]), json.dumps(d["totals"]), d["incomplete"], h["id"]))
+            cx_execute(conn, "UPDATE hdi_documents SET client_name=%s, language=%s, header=%s::jsonb, items=%s::jsonb, totals=%s::jsonb, incomplete=%s WHERE id=%s",
+                       (d["client_name"], d["language"], json.dumps(naglowek), json.dumps(d["items"]), json.dumps(d["totals"]), d["incomplete"], h["id"]))
     sprawdz_wm(r["loading_id"], r["order_id"], wm["id"])

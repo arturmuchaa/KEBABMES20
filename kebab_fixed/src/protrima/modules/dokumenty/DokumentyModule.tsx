@@ -207,7 +207,7 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
             onMouseDown={e => { setMaxed(false); dock.startDrag(e) }} onDoubleClick={() => { dock.reset(); setMaxed(false) }} data-tip="Przeciągnij, aby zmienić rozmiar. Dwuklik — domyślnie." />
           <div className="dock" aria-label={`Dokument ${wybrany.numer}`}>
             <PanelDokumentu d={wybrany} wersja={wersja} wzZHdi={wzZHdi} maxed={maxed} onMax={() => setMaxed(m => !m)} onClose={() => setSel(s => ({ ...s, [zakladka]: null }))}
-              onOtworz={() => void otworz(wybrany)} onDzialanie={co => uruchom(wybrany, co)}
+              onOtworz={() => void otworz(wybrany)} onDzialanie={co => uruchom(wybrany, co)} onPoprawiono={wczytaj}
               onPalety={tryb => wybrany.druk && setPaletyOkno({ druk: wybrany.druk, tryb })} />
           </div>
         </>}
@@ -228,9 +228,9 @@ export function DokumentyModule({ active, setCtx, setCmds }: { active: boolean; 
   )
 }
 
-function PanelDokumentu({ d, wersja, wzZHdi, maxed, onMax, onClose, onOtworz, onDzialanie, onPalety }: {
+function PanelDokumentu({ d, wersja, wzZHdi, maxed, onMax, onClose, onOtworz, onDzialanie, onPalety, onPoprawiono }: {
   d: Dok; wersja: number; wzZHdi: Set<string>; maxed: boolean; onMax: () => void; onClose: () => void; onOtworz: () => void; onDzialanie: (co: Dzialanie) => void
-  onPalety: (tryb: 'wydane' | 'zwrot') => void
+  onPoprawiono: () => void; onPalety: (tryb: 'wydane' | 'zwrot') => void
 }) {
   const otwartyDruk = d.druk?.status === 'oczekuje'
   const powodPalet = otwartyDruk ? undefined : d.stan === 'anulowany' ? 'druk jest anulowany' : 'druk rozliczony — popraw saldo wpisem ręcznym w Saldzie pojemników'
@@ -266,6 +266,7 @@ function PanelDokumentu({ d, wersja, wzZHdi, maxed, onMax, onClose, onOtworz, on
           <button className="btn sm" disabled={!otwartyDruk} data-tip={powodPalet ?? 'Inna liczba palet pojechała niż z ważenia'} onClick={() => onPalety('wydane')}><Pencil size={14} />Popraw wydane…</button>
           <button className="btn sm" disabled={!otwartyDruk} data-tip={powodPalet ?? 'Ile pustych palet klient oddał'} onClick={() => onPalety('zwrot')}><Undo2 size={14} />Wpisz zwrot…</button>
         </>}
+        {d.sztuki && d.orderId && d.stan === 'aktywny' && <button className="btn sm" data-tip="Ilości, partie albo firma; numery WM i HDI zostają" onClick={() => app.poprawWyjazd(d.orderId!, onPoprawiono)}><Pencil size={14} />Popraw wyjazd…</button>}
         {d.orderId && <button className="btn sm ghost" onClick={() => app.openOrder(d.orderId!)}><ShoppingCart size={14} />Zamówienie</button>}
       </div>
       <div className="dock-body dk-podglad-wrap">

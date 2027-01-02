@@ -769,12 +769,14 @@ def cofnij_realizacje(order_id: str) -> Dict[str, Any]:
     numery dokumentów — to one są do anulowania najpierw.
     """
     with transaction() as conn:
-        order = cx_query_one(conn, "SELECT id, order_no, status FROM client_orders "
+        order = cx_query_one(conn, "SELECT id, order_no, status, rodzaj FROM client_orders "
                                    "WHERE id=%s FOR UPDATE", (order_id,))
         if not order:
             raise HTTPException(404, "Zamówienie nie znalezione")
         if (order.get("status") or "") != "done":
             raise HTTPException(409, "Cofnąć można tylko zamówienie zrealizowane")
+        if order.get("rodzaj") == "sztuki":
+            raise HTTPException(409, "To wyjazd sztuk, który już pojechał. Ilości, partie i firmę zmienisz przyciskiem „Popraw wyjazd…”")
         trzymaja = cx_query_all(
             conn,
             "SELECT number FROM wz_documents WHERE source_type='order' AND source_id=%s "

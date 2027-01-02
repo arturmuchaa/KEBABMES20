@@ -8,7 +8,7 @@ import { WyjazdySztuk } from './sztuki/WyjazdySztuk'
 import { PriorytetZnak } from './priorytet'
 import { useApp, Menu, useMenu, Dialog, CommandBar, wierszMenu, type Cmd, type ViewKey, type DetailTab, type OrdersCmd, type MenuItem } from '../../shell/context'
 import { useOrders } from '../../data/store'
-import { computeMetrics, etapZamowienia, isClosed, kg, num, relDay, fmtDay, BUCKET_LABEL, mixingByRecipe, weekday, DOC_NAME, type Bucket, type Metrics, type Order } from '../../data/model'
+import { computeMetrics, etapZamowienia, isClosed, kg, num, relDay, fmtDate, fmtDay, BUCKET_LABEL, mixingByRecipe, weekday, DOC_NAME, type Bucket, type Metrics, type Order } from '../../data/model'
 import { EtapLabel, FlagIcon, StageNode } from '../../ui/Glyphs'
 import { CoverMeter, ProdMeter } from '../../ui/Meters'
 import { OrderDetail, orderCommands, widoczneZakladki } from './OrderDetail'
@@ -18,13 +18,14 @@ import { SzkieletWierszy } from '../../ui/Szkielet'
 import { Pusto } from '../../ui/Pusto'
 import { wariant } from '../../warianty'
 import { etapyZamowienia, nastepnyKrok } from '../../data/krok'
+import { porownajDaty } from './sortowanie'
 import { KrokCell, MikroSzyna } from './warianty/kolumny'
 
 /** Wariant układu listy do porównania (A — obecny, B — kolumna „Dalej”, C — szyna w wierszu). */
 const W = wariant('zamowienia')
 
 type Row = { o: Order; m: Metrics }
-type SortCol = 'no' | 'client' | 'due' | 'status' | 'kg' | 'prod' | 'cover' | 'missing' | 'pallets'
+type SortCol = 'no' | 'client' | 'due' | 'shipped' | 'status' | 'kg' | 'prod' | 'cover' | 'missing' | 'pallets'
 type GroupBy = 'due' | 'client' | 'none'
 
 const VIEWS: Array<{ key: ViewKey; label: string; tip: string; test: (r: Row) => boolean }> = [
@@ -91,15 +92,16 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
     if (bucket) list = list.filter(r => r.m.bucket === bucket)
     if (clients.length) list = list.filter(r => clients.includes(r.o.client.id))
     if (recipes.length) list = list.filter(r => r.o.lines.some(l => recipes.includes(l.recipe)))
-    if (t) list = list.filter(r => [r.o.no, r.o.client.name, r.o.client.city, r.o.notes ?? '', ...r.o.lines.map(l => `${l.recipe} ${l.product} ${l.kgPerUnit} kg`)].join(' ').toLowerCase().includes(t))
-    const dueKey = (r: Row) => (r.o.delivery?.getTime() ?? 9e15) + (r.o.deliveryTime ? Number(r.o.deliveryTime.replace(':', '')) : 0)
+    if (t) list = list.filter(r => [r.o.no, r.o.client.name, r.o.client.city, r.o.notes ?? '', ...(r.o.wyslano ? [`${r.o.wyslano.getDate()}.${r.o.wyslano.getMonth() + 1}`, fmtDay(r.o.wyslano)] : []), ...r.o.lines.map(l => `${l.recipe} ${l.product} ${l.kgPerUnit} kg`)].join(' ').toLowerCase().includes(t))
+    const termin = (r: Row) => r.o.delivery && new Date(r.o.delivery.getTime() + (r.o.deliveryTime ? Number(r.o.deliveryTime.replace(':', '')) : 0))
     const cmp = (a: Row, b: Row) => {
-      if (!sort) return view === 'closed' ? dueKey(b) - dueKey(a) : dueKey(a) - dueKey(b) || a.o.no.localeCompare(b.o.no)
+      if (!sort) return (view === 'closed' ? porownajDaty(a.o.wyslano ?? a.o.delivery, b.o.wyslano ?? b.o.delivery, -1) : porownajDaty(termin(a), termin(b), 1)) || a.o.no.localeCompare(b.o.no)
       const d = sort.dir
       switch (sort.col) {
         case 'no': return d * a.o.no.localeCompare(b.o.no)
         case 'client': return d * a.o.client.name.localeCompare(b.o.client.name)
-        case 'due': return d * (dueKey(a) - dueKey(b))
+        case 'due': return porownajDaty(termin(a), termin(b), d)
+        case 'shipped': return porownajDaty(a.o.wyslano, b.o.wyslano, d)
         case 'status': return d * a.o.status.localeCompare(b.o.status)
         case 'kg': return d * (a.m.orderedKg - b.m.orderedKg)
         case 'prod': return d * (a.m.prodPct - b.m.prodPct)
@@ -220,7 +222,8 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
       { sep: true },
       { label: 'Potwierdź', icon: <Pencil size={15} />, disabled: !dozwolone(r.o).confirm, onSelect: () => akcje.zapytaj('confirm', r.o) },
       { label: 'Oznacz jako zrealizowane…', disabled: !dozwolone(r.o).done, onSelect: () => akcje.zapytaj('done', r.o) },
-      { label: 'Cofnij realizację…', disabled: !dozwolone(r.o).undo, onSelect: () => akcje.zapytaj('undo', r.o) },
+      ...(r.o.sztuki ? [{ label: 'Popraw wyjazd…', icon: <Pencil size={15} />, disabled: r.o.status !== 'done', onSelect: () => app.poprawWyjazd(id) }]
+        : [{ label: 'Cofnij realizację…', disabled: !dozwolone(r.o).undo, onSelect: () => akcje.zapytaj('undo', r.o) }]),
       { sep: true },
       { label: 'Anuluj zamówienie…', icon: <Ban size={15} />, danger: true, disabled: !dozwolone(r.o).cancel, onSelect: () => akcje.zapytaj('cancel', r.o) },
       { label: 'Usuń zamówienie…', danger: true, disabled: !dozwolone(r.o).delete, onSelect: () => akcje.zapytaj('delete', r.o) },
@@ -313,7 +316,8 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
                   <th className="al"><span className="sr">Alert</span></th>
                   {thSort('client', 'Klient')}
                   {thSort('no', 'Numer')}
-                  {thSort('due', 'Wyjazd', '', 'Termin wyjazdu z zakładu')}
+                  {thSort('due', view === 'closed' ? 'Termin' : 'Wyjazd', '', 'Termin wyjazdu z zakładu')}
+                  {view === 'closed' && thSort('shipped', 'Wysłano', '', 'Dzień załadunku, a na starszych zamówieniach data wydania z dokumentu')}
                   {W === 'C'
                     ? <th data-tip={'Etapy zamówienia: przyjęte · plan · produkcja · pokrycie · palety · załadunek · wydano.\n● zrobione · ▲ uwaga · ◆ krytyczne · ○ przed nami'}>Przebieg</th>
                     : thSort('status', 'Status', W === 'B' ? 'side-hide' : '')}
@@ -321,7 +325,7 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
                   {thSort('kg', 'Zamówiono', 'num side-hide')}
                   {thSort('prod', 'Produkcja', 'opt-col', 'Zgłoszono z tabletów produkcyjnych ÷ zamówiono (kg).\nŹródło diagnostyczne — nie zmienia pokrycia.')}
                   {thSort('cover', 'Pokrycie', '', 'Wydano (ciemny) + w magazynie (jasny) ÷ zamówiono (kg).\nTylko wyrób fizycznie przydzielony temu zamówieniu.')}
-                  {thSort('missing', 'Brak, kg', 'num', 'Zamówiono − wydano − w magazynie (kg).\nCzerwony — wyjazd dziś, jutro lub po terminie; bursztynowy — za 2 dni.')}
+                  {view !== 'closed' && thSort('missing', 'Brak, kg', 'num', 'Zamówiono − wydano − w magazynie (kg).\nCzerwony — wyjazd dziś, jutro lub po terminie; bursztynowy — za 2 dni.')}
                   {W === 'A' && thSort('pallets', 'Palety', 'r side-hide', 'Gotowe (spakowane lub dalej) z rozpisanych')}
                   {W === 'A' && <th className="hide-m" data-tip={'Wystawione (pełne) i gotowe do wystawienia (obrys).\nDokumenty jeszcze niedostępne nie są pokazywane.'}>Dokumenty</th>}
                   {W === 'B' && <th className="dalej" data-tip={'Następny krok: czynność biura (pogrubiona — kliknij, by przejść)\nalbo to, na co czekamy (szare).'}>Dalej</th>}
@@ -356,7 +360,7 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
                           </td>
                         </tr>
                       )}
-                      {!isCol && g.rows.map((r, i) => <OrderRow key={r.o.id} r={r} zebra={i % 2 === 1} sel={sel === r.o.id} checked={checked.has(r.o.id)}
+                      {!isCol && g.rows.map((r, i) => <OrderRow key={r.o.id} r={r} zebra={i % 2 === 1} sel={sel === r.o.id} checked={checked.has(r.o.id)} zamkniete={view === 'closed'}
                         onClick={e => onRowClick(e, r.o.id)} onDouble={() => app.openOrder(r.o.id)} onCheck={() => toggleCheck(r.o.id)}
                         onMenu={(e) => { setRowMenuId(r.o.id); rowMenu.open(e) }} onKrok={t => { select(r.o.id); setTab(t) }} />)}
                     </React.Fragment>
@@ -367,12 +371,12 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
                 <tfoot><tr>
                   <td className="cb" /><td className="al" />
                   <td colSpan={2}>Razem — {visible.length} {visible.length === 1 ? 'zamówienie' : visible.length < 5 ? 'zamówienia' : 'zamówień'}</td>
-                  <td /><td className={W === 'B' ? 'side-hide' : undefined} />
+                  <td />{view === 'closed' && <td />}<td className={W === 'B' ? 'side-hide' : undefined} />
                   <td className="num hide-m" style={{ textAlign: 'left' }}>{tot.lines} poz.</td>
                   <td className="num side-hide">{kg(tot.kg)}</td>
                   <td className="opt-col">{view !== 'closed' && <ProdMeter value={tot.kg ? tot.prod / tot.kg * 100 : 0} />}</td>
                   <td>{view !== 'closed' && <CoverMeter ship={tot.kg ? tot.ship / tot.kg * 100 : 0} stock={tot.kg ? (tot.cov - tot.ship) / tot.kg * 100 : 0} />}</td>
-                  <td className="num">{tot.miss ? num(tot.miss) : '0'}</td>
+                  {view !== 'closed' && <td className="num">{tot.miss ? num(tot.miss) : '0'}</td>}
                   {W === 'A' && <td className="num side-hide">{tot.pr}<span className="faint"> z {tot.pt}</span></td>}
                   {W === 'A' && <td className="hide-m" />}
                   {W === 'B' && <td className="dalej" />}
@@ -416,8 +420,10 @@ export function OrdersModule({ cmd, active, setCtx, setCmds }: { cmd: OrdersCmd;
 }
 
 // ─── Wiersz ───────────────────────────────────────────────────────────────
-const OrderRow = React.memo(function OrderRow({ r, zebra, sel, checked, onClick, onDouble, onCheck, onMenu, onKrok }: {
+const OrderRow = React.memo(function OrderRow({ r, zebra, sel, checked, zamkniete, onClick, onDouble, onCheck, onMenu, onKrok }: {
   r: Row; zebra: boolean; sel: boolean; checked: boolean
+  /** Widok „Zamknięte”: zamiast braku stoi dzień wysłania. */
+  zamkniete: boolean
   onClick: (e: React.MouseEvent) => void; onDouble: () => void; onCheck: () => void; onMenu: (e: React.MouseEvent) => void
   onKrok: (t: DetailTab) => void
 }) {
@@ -450,6 +456,7 @@ const OrderRow = React.memo(function OrderRow({ r, zebra, sel, checked, onClick,
           </span>
         ) : <span className="faint">bez terminu</span>}
       </td>
+      {zamkniete && <td>{o.wyslano ? <b className="tnum" title={fmtDate(o.wyslano)}>{fmtDay(o.wyslano)}</b> : <span className="faint">—</span>}</td>}
       {W === 'C'
         ? <td><MikroSzyna etapy={etapyZamowienia(o, m)} e={etapListy} /></td>
         : <td className={W === 'B' ? 'side-hide' : undefined}><EtapLabel e={etapListy} /></td>}
@@ -459,7 +466,7 @@ const OrderRow = React.memo(function OrderRow({ r, zebra, sel, checked, onClick,
       <td className="num side-hide">{kg(m.orderedKg)}</td>
       <td className="opt-col">{o.status === 'draft' || o.status === 'cancelled' ? <span className="faint">—</span> : <ProdMeter value={m.prodPct} />}</td>
       <td>{o.status === 'draft' || o.status === 'cancelled' ? <span className="faint">—</span> : <CoverMeter ship={m.shipPct} stock={m.stockPct} />}</td>
-      <td className="num">{closed ? <span className="faint">—</span> : m.missingKg > 0 ? <span className={brakCls}>{num(m.missingKg)}</span> : <span className="muted">0</span>}</td>
+      {!zamkniete && <td className="num">{closed ? <span className="faint">—</span> : m.missingKg > 0 ? <span className={brakCls}>{num(m.missingKg)}</span> : <span className="muted">0</span>}</td>}
       {W === 'A' && <td className="num side-hide">
         {m.palletsTotal > 0 ? <span data-tip={`Gotowe ${m.palletsReady} z ${m.palletsTotal} rozpisanych palet${m.unassignedQty > 0 ? `\n${num(m.unassignedQty)} szt. jeszcze bez palety` : ''}`}>
             {m.unassignedQty > 0 && <span className="pal-warn" aria-label={`${m.unassignedQty} szt. bez palety`}><StageNode level="warn" size={10} /></span>}

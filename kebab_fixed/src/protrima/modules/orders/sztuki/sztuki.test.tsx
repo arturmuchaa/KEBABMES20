@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WyjazdSztuk } from '@/lib/api'
 import { AppCtx, type Cmd } from '../../../shell/context'
 
-const api = vi.hoisted(() => ({ wyjazdy: { zapisz: vi.fn(), wyslij: vi.fn(), ostatni: vi.fn(), stan: vi.fn(), jeden: vi.fn(), partia: vi.fn(), auta: vi.fn(), powiadom: vi.fn(), oknoPoprawki: vi.fn(), popraw: vi.fn() }, stanAuta: vi.fn(), toast: vi.fn(), orders: [] as unknown[] }))
+const api = vi.hoisted(() => ({ wyjazdy: { zapisz: vi.fn(), wyslij: vi.fn(), ostatni: vi.fn(), stan: vi.fn(), jeden: vi.fn(), partia: vi.fn(), auta: vi.fn(), powiadom: vi.fn(), oknoPoprawki: vi.fn(), popraw: vi.fn(), lista: vi.fn() }, stanAuta: vi.fn(), toast: vi.fn(), orders: [] as unknown[] }))
 vi.mock('@/lib/api', async o => ({ ...(await o() as object),
   wyjazdySztukApi: api.wyjazdy, vehicleLoadingApi: { state: api.stanAuta },
   clientsApi: { list: async () => [{ id: 'c1', name: 'ALFA', displayName: 'ALFA DONER', groupId: 'g1' }] },
@@ -13,6 +13,8 @@ vi.mock('@/lib/api', async o => ({ ...(await o() as object),
 vi.mock('../../../data/store', () => ({ useOrders: () => ({ orders: api.orders }) }))
 vi.mock('../../../data/model', async o => ({ ...(await o() as object), computeMetrics: () => ({ orderedKg: 100 }) }))
 import { braki, doApi, nowyWyjazd, stanWyjazdu, zWyjazdu } from './model'
+import { PoprawZamowienie } from './PoprawZamowienie'
+import { orderCommands } from '../OrderDetail'
 import { PowiadomMagazyn } from './PowiadomMagazyn'
 import { WyjazdEditor } from './WyjazdEditor'
 import { WyjazdySztuk } from './WyjazdySztuk'
@@ -91,6 +93,42 @@ describe('wyjazd po załadunku', () => {
     fireEvent.click(zapisz)
     await waitFor(() => expect(api.wyjazdy.popraw).toHaveBeenCalledWith('w1', { pozycje: [{ id: 'p1', partie: [{ goods_id: 'f2', pallet_id: null, qty: 2 }] }], towary: [{ towar_id: 'bul', ilosc: '6' }] }))
     await waitFor(() => expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Wydrukuj jeszcze raz: WM/1/01/27, HDI 1/01/27' })))
+  })
+  it('dodaje kebab, którego w wyjeździe nie było', async () => {
+    const dodac = { product_type_id: 'pt', recipe_id: 'r', rodzaj: 'KEBAB UDO', receptura: 'WROCŁAW', kg_per_unit: 80, partie: [{ goods_id: 'f8', pallet_id: null, partia: '311226 809', karton: '', obcy: '', szt: 0, max: 3 }] }
+    api.wyjazdy.oknoPoprawki.mockResolvedValue({ ...okno, mozna_dodac: [dodac] }); api.wyjazdy.popraw.mockResolvedValue(po)
+    lista(po)
+    fireEvent.click(await screen.findByRole('button', { name: 'Popraw wyjazd…' }))
+    fireEvent.change(await screen.findByLabelText('Dodaj kebab'), { target: { value: '0' } })
+    const zapisz = screen.getByRole('button', { name: 'Zapisz poprawkę' }) as HTMLButtonElement
+    expect(zapisz.disabled).toBe(true)                                     // dodany, ale jeszcze bez sztuk
+    fireEvent.change(screen.getByLabelText('80 kg, partia 311226 809'), { target: { value: '1' } })
+    fireEvent.click(zapisz)
+    await waitFor(() => expect(api.wyjazdy.popraw).toHaveBeenCalledWith('w1', expect.objectContaining({ pozycje: [
+      { id: 'p1', partie: [{ goods_id: 'f1', pallet_id: null, qty: 2 }] },
+      { id: '', nowy: { product_type_id: 'pt', recipe_id: 'r', kg_per_unit: 80 }, partie: [{ goods_id: 'f8', pallet_id: null, qty: 1 }] }] })))
+  })
+  it('sama zmiana firmy wystarczy do zapisu', async () => {
+    api.wyjazdy.oknoPoprawki.mockResolvedValue({ ...okno, client_id: 'c1', firmy: [{ id: 'c1', nazwa: 'ALFA', miasto: 'Miasto', nip: '1' }, { id: 'c2', nazwa: 'ALFA SPÓŁKA', miasto: 'Osada', nip: '2' }] }); api.wyjazdy.popraw.mockResolvedValue(po)
+    lista(po)
+    fireEvent.click(await screen.findByRole('button', { name: 'Popraw wyjazd…' }))
+    fireEvent.change(await screen.findByLabelText('Firma na WM i HDI'), { target: { value: 'c2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz poprawkę' }))
+    await waitFor(() => expect(api.wyjazdy.popraw).toHaveBeenCalledWith('w1', expect.objectContaining({ client_id: 'c2', pozycje: [{ id: 'p1', partie: [{ goods_id: 'f1', pallet_id: null, qty: 2 }] }] })))
+  })
+  it('z zamówienia: okno poprawki otwiera się po samym zamówieniu, a brak wyjazdu mówi, co jest nie tak', async () => {
+    api.wyjazdy.lista.mockResolvedValue([W({ id: 'inny', order_id: 'o9' }), po]); api.wyjazdy.oknoPoprawki.mockResolvedValue(okno)
+    app(<PoprawZamowienie orderId="o1" onClose={() => {}} onZapis={() => {}} />)
+    expect(await screen.findByLabelText('50 kg, partia 281226 802')).toBeTruthy()
+    expect(api.wyjazdy.oknoPoprawki).toHaveBeenCalledWith('w1')
+    cleanup(); app(<PoprawZamowienie orderId="brak" onClose={() => {}} onZapis={() => {}} />)
+    expect(await screen.findByText(/Nie znaleziono wyjazdu/)).toBeTruthy()
+  })
+  it('zrealizowany wyjazd sztuk ma „Popraw wyjazd” zamiast „Cofnij realizację”', () => {
+    const popraw = vi.fn(), z = (sztuki: boolean) => orderCommands({ id: 'o1', no: 'A/Z/1', status: 'done', docs: [], pallets: [], lines: [], sztuki } as never, { poprawWyjazd: popraw } as never, () => {}, () => {})
+    expect(z(true).some(c => c.id === 'undo')).toBe(false); expect(z(false).some(c => c.id === 'popraw')).toBe(false)
+    const c = z(true).find(x => x.id === 'popraw')!
+    expect(c.label).toBe('Popraw wyjazd…'); c.run!(); expect(popraw).toHaveBeenCalledWith('o1')
   })
   it('wystaw fakturę prowadzi do działu Faktury; po fakturze nie ma już ani jej, ani poprawki', async () => {
     lista(po)

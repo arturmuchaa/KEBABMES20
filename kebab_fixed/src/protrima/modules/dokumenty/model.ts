@@ -26,6 +26,8 @@ export interface Dok {
   waluta?: string
   rodzajHdi?: string
   przewoznik?: string
+  /** WM albo HDI wyjazdu sztuk: po załadunku poprawia się cały wyjazd, nie dokument. */
+  sztuki?: boolean
   /** Druk palet: dane do okien „Popraw wydane” / „Wpisz zwrot” i skrót „wydano · saldo”. */
   druk?: DrukPalet
   zrodlo: Wiersz
@@ -49,7 +51,7 @@ export function zWz(r: Wiersz): Dok {
     rodzaj: 'wz', id: s(r.id), numer: s(r.number), data: iso(r.release_date) || iso(r.issued_date), klient: s(r.buyer_name),
     orderId: r.order_id ? s(r.order_id) : undefined, orderNo: r.order_no ? s(r.order_no) : undefined,
     stan: an ? 'anulowany' : 'aktywny', etykietaStanu: etykieta, seria: s(r.doc_series) === 'WM' ? 'WM' : 'WZ',
-    wartosc: r.valued ? Number(r.total_value ?? 0) : null, waluta: s(r.currency) || 'PLN', zrodlo: r,
+    wartosc: r.valued ? Number(r.total_value ?? 0) : null, waluta: s(r.currency) || 'PLN', sztuki: r.order_rodzaj === 'sztuki', zrodlo: r,
   }
 }
 const STAN_PALET: Record<string, string> = { oczekuje: 'czeka na zwrot', rozliczony: 'rozliczony', anulowany: 'anulowany' }
@@ -87,7 +89,7 @@ export function zHdi(r: Wiersz): Dok {
     rodzaj: 'hdi', id: s(r.id), numer: s(r.number), data: iso(r.issue_date) || iso(r.created_at), klient: s(r.client_name),
     orderId: r.order_id ? s(r.order_id) : undefined, orderNo: r.order_no ? s(r.order_no) : undefined,
     stan: an ? 'anulowany' : 'aktywny', etykietaStanu: an ? 'anulowany' : r.incomplete ? 'niekompletny' : 'wystawiony',
-    rodzajHdi: RODZAJ[s(r.scope) || 'calosc'] ?? s(r.scope), zrodlo: r,
+    rodzajHdi: RODZAJ[s(r.scope) || 'calosc'] ?? s(r.scope), sztuki: r.order_rodzaj === 'sztuki', zrodlo: r,
   }
 }
 
@@ -173,6 +175,7 @@ export function dzialania(d: Dok, kontekst: { wzZHdi?: Set<string> } = {}): Reco
     w.dopisz = an ? nie('dokument jest anulowany') : tak
     w.anuluj = an ? nie('dokument jest już anulowany')
       : kontekst.wzZHdi?.has(d.id) ? nie('do tej WZ jest wystawione HDI — najpierw anuluj HDI (zakładka HDI)')
+      : d.sztuki ? nie('to wyjazd sztuk, który już pojechał. Użyj „Popraw wyjazd…”')
       : r.split_scope ? nie('dokument z kompletu — anuluj go w oknie „Wystaw dokumenty przed załadunkiem”')
       : r.source_type === 'order' && (r.loaded_at || r.loading_status) ? nie('po załadunku towar jest na aucie — anulowanie oddałoby na stan coś, czego nie ma')
       : (r.source_type === 'order' || r.source_type === 'manual') ? tak

@@ -2361,6 +2361,8 @@ export interface ClientOrder {
   /** Priorytet w planowaniu: 0 Normalny, 1 Wysoki, 2 Najwyższy. */
   priorytet?: number
   doPrzodu?: boolean
+  /** Zamówienie powstało z wyjazdu sztuk. */
+  sztuki?: boolean
 }
 
 export interface CreateOrderLineDto {

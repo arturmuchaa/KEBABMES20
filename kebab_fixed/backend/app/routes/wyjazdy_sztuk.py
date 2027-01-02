@@ -56,14 +56,24 @@ class PoprawionaPartia(BaseModel):
     qty: int
 
 
+class NowyKebab(BaseModel):
+    product_type_id: str
+    recipe_id: str
+    kg_per_unit: float
+
+
 class PoprawionaPozycja(BaseModel):
-    id: str
+    id: str = ""
+    # Kebab, którego w wyjeździe nie było: dopisany przy poprawce.
+    nowy: Optional[NowyKebab] = None
     partie: List[PoprawionaPartia]
 
 
 class Poprawka(BaseModel):
     pozycje: List[PoprawionaPozycja]
     towary: List[Towar] = []
+    # Inna firma tego samego klienta; puste = bez zmiany.
+    client_id: str = ""
 
 
 class Zgoda(BaseModel):

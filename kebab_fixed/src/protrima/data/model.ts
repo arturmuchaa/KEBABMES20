@@ -137,6 +137,10 @@ export interface Order {
   docs: OrderDoc[]
   /** Auto, którym zamówienie wyjechało: kurs załadunku czekający na biuro albo dokument wydania z numerem rejestracyjnym. */
   zaladunek?: AutoZamowienia
+  /** Dzień, w którym towar wyjechał (załadunek, a bez niego data wydania z dokumentu). */
+  wyslano?: Date
+  /** Powstało z wyjazdu sztuk: po załadunku poprawia się je oknem „Popraw wyjazd”. */
+  sztuki?: boolean
   /** Priorytet w planowaniu: 0 Normalny, 1 Wysoki, 2 Najwyższy. */
   priorytet?: number
   /** Produkcja z prognozy, bez terminu; prawdziwe zamówienie przejmuje jej sztuki. */

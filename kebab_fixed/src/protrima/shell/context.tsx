@@ -18,6 +18,8 @@ export interface AppApi {
   newOrder(): void
   /** Karta wyjazdu sztuk: nowy albo zmiana istniejącego. */
   wyjazdSztuk(id?: string): void
+  /** Okno „Popraw wyjazd” dla zamówienia, które powstało z wyjazdu sztuk. `po` = co odświeżyć po zapisie. */
+  poprawWyjazd(orderId: string, po?: () => void): void
   /** Edycja zamówienia w karcie roboczej. */
   editOrder(id: string): void
   /** Nowe zamówienie z pozycjami skopiowanymi z istniejącego. */

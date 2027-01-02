@@ -38,6 +38,7 @@ import { BilansDniaModule } from './modules/bilans-dnia/BilansDniaModule'
 import { WyrobRuchModule } from './modules/wyrob-ruch/WyrobRuchModule'
 import { PlanowanieModule } from './modules/planowanie/PlanowanieModule'
 import { WyjazdEditor } from './modules/orders/sztuki/WyjazdEditor'
+import { PoprawZamowienie } from './modules/orders/sztuki/PoprawZamowienie'
 import { OrderEditor } from './modules/orders/edytor/OrderEditor'
 import { ZamowienieDrukDialog } from './modules/orders/druk/ZamowienieDruk'
 import { KartkiPaletDialog } from './modules/orders/druk/KartkiPalet'
@@ -267,6 +268,8 @@ function Shell() {
     openModule('zamowienia')
     setOrdersCmd({ ...cmd, n: Date.now() })
   }, [openModule])
+  const [doPoprawy, setDoPoprawy] = useState<{ orderId: string; po?: () => void } | null>(null)
+  const poprawWyjazd = useCallback((orderId: string, po?: () => void) => setDoPoprawy({ orderId, po }), [])
   const gotoFaktury = useCallback((wyjazd: string) => {
     openModule('faktury')
     setFakturyCmd({ n: Date.now(), wyjazd })
@@ -358,10 +361,10 @@ function Shell() {
   const stala = useStaleFunkcje()
 
   const api = useMemo<AppApi>(() => ({
-    openOrder, gotoOrders, gotoStock, gotoFaktury, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,
+    openOrder, gotoOrders, gotoStock, gotoFaktury, openModule, newOrder: () => newOrder(), editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, poprawWyjazd, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast,
     setStatusCtx: () => undefined,
     appRef, scale: vp.scale, prosty, panel, panelWybor, setPanel,
-  }), [openOrder, gotoOrders, gotoStock, gotoFaktury, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
+  }), [openOrder, gotoOrders, gotoStock, gotoFaktury, openModule, newOrder, editOrder, copyOrder, printOrder, issueWz, printPicking, openCmr, genHdi, splitOrder, wyjazdSztuk, poprawWyjazd, printPallets, openKurs, issueWzFromStock, issueWzFromRaw, newReception, editReception, gotoReceptions, toast, vp.scale, prosty, panel, panelWybor, setPanel])
 
   const badges = useMemo(() => {
     // Kolor licznika = najpoważniejsza sprawa: czerwony tylko, gdy jest coś krytycznego (UX-22).
@@ -558,6 +561,7 @@ function Shell() {
       <Toasts items={toasts} dismiss={id => setToasts(ts => ts.filter(t => t.id !== id))} />
       {palette && <CommandPalette orders={orders} stock={stock} modulDostepny={k => dostepnyDla(k, rola)} onClose={() => setPalette(false)} openOrder={openOrder} openModule={openModule}
         newOrder={newOrder} newReception={newReception} dodajWyrob={dodajWyrob} gotoStock={gotoStock} gotoOrders={gotoOrders} toggleTheme={toggleTheme} toggleNav={toggleNav} showShortcuts={() => setShortcuts(true)} />}
+      {doPoprawy && <PoprawZamowienie orderId={doPoprawy.orderId} onClose={() => setDoPoprawy(null)} onZapis={() => { doPoprawy.po?.(); setDoPoprawy(null); void refresh() }} />}
       {cmrId && <CmrDialog orderId={cmrId} orderNo={orders.find(o => o.id === cmrId)?.no ?? ''} onClose={() => setCmrId(null)} />}
       {kompIds && <ListaKompletacjiDialog orderIds={kompIds} onClose={() => setKompIds(null)} />}
       {kartki && <KartkiPaletDialog orderId={kartki.orderId} palletNos={kartki.nos} onClose={() => setKartki(null)} />}
