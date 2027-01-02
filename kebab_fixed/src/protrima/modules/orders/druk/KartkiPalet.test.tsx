@@ -31,7 +31,8 @@ vi.mock('@/lib/clientNames', () => ({ useClientNames: () => nazwy.klient, useCli
 const typy = vi.hoisted(() => ({ list: vi.fn(() => Promise.resolve([{ id: 't1', name: 'KEBAB UDO 100%', documentName: 'KEBAB UDO' }])) }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig() as object), productTypesApi: typy }))
 import { dataMatrixDataUrl } from '@/features/labels/dataMatrix'
-import { KartkiPaletDialog, zbudujKartki, naglowekWLiniach } from './KartkiPalet'
+import { KartkiPaletDialog, zbudujKartki, naglowekWLiniach, wyrobyPalet } from './KartkiPalet'
+import { rozdzielNazwe } from './nazwaKartki'
 
 const app = { toast: vi.fn() } as unknown as AppApi
 afterEach(cleanup)
@@ -53,6 +54,18 @@ describe('Kartki palet — własna nazwa wyrobu u klienta', () => {
     const wlasna = (_c: unknown, rid: string | undefined, fb: string) => (rid?.endsWith('|r-beyaz') ? 'KEBAB TAVUK BIALY' : fb)
     for (const tryb of ['recipe', 'type', 'type_recipe'] as const)
       expect(zbudujKartki(order, [1], n => n, wlasna, { tryb })[0].recipeHeader).toBe('KEBAB TAVUK BIALY')
+  })
+  it('pełna nazwa z cennika nie psuje wyboru: receptura, rodzaj albo oba', () => {
+    const wlasna = (_c: unknown, rid: string | undefined, fb: string) => (rid?.endsWith('|r-beyaz') ? 'KEBAB UDO BEYAZ' : rid === 'r-beyaz' ? 'BEYAZ' : fb)
+    const na = (tryb: 'recipe' | 'type' | 'type_recipe') => zbudujKartki(order, [1], n => n, wlasna, { tryb })[0].recipeHeader
+    expect([na('recipe'), na('type'), na('type_recipe')]).toEqual(['BEYAZ', 'KEBAB UDO', 'KEBAB UDO BEYAZ'])
+    expect(wyrobyPalet(order, [1], wlasna)).toEqual({ rodzaje: ['KEBAB UDO'], receptury: ['BEYAZ'] })
+  })
+  it('podział nazwy: wg receptury, potem wg rodzaju; inna nazwa zostaje w całości', () => {
+    expect(rozdzielNazwe('KEBAB TAVUK KIRMIZI SEBZELI', 'KEBAB SEBZELI', ['KIRMIZI', 'KIRMIZI SEBZELI'])).toEqual({ rodzaj: 'KEBAB TAVUK', receptura: 'KIRMIZI SEBZELI' })
+    expect(rozdzielNazwe('KEBAB UDO RED', 'KEBAB UDO', ['CZERWONA'])).toEqual({ rodzaj: 'KEBAB UDO', receptura: 'RED' })
+    expect(rozdzielNazwe('KEBAB UDO', 'KEBAB UDO', ['KIRMIZI'])).toEqual({ rodzaj: '', receptura: 'KEBAB UDO' })
+    expect(rozdzielNazwe('', 'KEBAB UDO', ['BEYAZ', 'BEYAZ AFIYET'])).toEqual({ rodzaj: 'KEBAB UDO', receptura: 'BEYAZ' })
   })
 })
 

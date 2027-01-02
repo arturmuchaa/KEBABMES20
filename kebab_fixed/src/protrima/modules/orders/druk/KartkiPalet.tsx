@@ -8,12 +8,11 @@ import { kg, type Order } from '../../../data/model'
 import { FlagIcon } from '../../../ui/Glyphs'
 import { PROBA_DRUK_KARTEK } from '../../../proba'
 import { useClientNames, useClientRecipeNames } from '@/lib/clientNames'
-import { kluczWyrobu } from '@/lib/kluczWyrobu'
 import { buildCartonLabelContent, cartonLabelTotalKg, formatKgCompact } from '@/features/labels/cartonLabelLines'
 import { palletQrPayload } from '@/features/labels/cartonQr'
 import { dataMatrixDataUrl, kodNaEtykiete } from '@/features/labels/dataMatrix'
 import { KOPII_NA_PALETE } from '@/features/labels/CartonLabel'
-import { BEZ_ZAMIAN, TRYBY_NAZWY, naglowekWLiniach, nazwaNaKartce, type OpcjeKartki, type TrybNazwy, type Zamiany } from './nazwaKartki'
+import { BEZ_ZAMIAN, TRYBY_NAZWY, naglowekWLiniach, nazwaNaKartce, nazwyPozycji, type OpcjeKartki, type TrybNazwy, type Zamiany } from './nazwaKartki'
 export { BEZ_ZAMIAN, DLUGA_NAZWA, TRYBY_NAZWY, naglowekWLiniach, nazwaNaKartce, type OpcjeKartki, type TrybNazwy, type Zamiany } from './nazwaKartki'
 import { useApi } from '@/hooks/useApi'
 import { productTypesApi, type CzescKartonu } from '@/lib/api'
@@ -50,11 +49,9 @@ export function wyrobyPalet(order: Order, numery: number[],
   for (const p of order.pallets.filter(x => numery.includes(x.no))) for (const it of p.items) {
     const l = linie.get(it.lineId)
     if (!l) continue
-    const k = { id: order.client.id, name: order.client.name }
-    const wlasna = recepturaNa(k, kluczWyrobu(l.productTypeId, l.recipeId), '')
-    if (!wlasna && l.product && l.product !== '—') rodzaje.add(rodzajNa(l.product))
-    const r = wlasna || recepturaNa(k, l.recipeId, l.recipe ?? '')
-    if (r) receptury.add(r)
+    const n = nazwyPozycji(order.client, { ...l, rodzaj: l.product, receptura: l.recipe }, recepturaNa, rodzajNa)
+    if (n.rodzaj) rodzaje.add(n.rodzaj)
+    if (n.receptura) receptury.add(n.receptura)
   }
   return { rodzaje: [...rodzaje].sort(), receptury: [...receptury].sort() }
 }
@@ -75,8 +72,7 @@ export function zbudujKartki(order: Order, numery: number[], klientNa: (n: strin
   const czescNaKartce = (c: CzescKartonu) => {
     const k = { id: c.clientId, name: c.clientName }
     const items = c.lines.map(l => {
-      const wlasna = recepturaNa(k, kluczWyrobu(l.productTypeId, l.recipeId), '')
-      const n = nazwaNaKartce(!wlasna && l.productTypeName ? rodzajNa(l.productTypeName) : '', wlasna || recepturaNa(k, l.recipeId, l.recipeName), opcje)
+      const u = nazwyPozycji(k, { ...l, rodzaj: l.productTypeName, receptura: l.recipeName }, recepturaNa, rodzajNa), n = nazwaNaKartce(u.rodzaj, u.receptura, opcje)
       return { qty: l.qty, kgPerUnit: l.kgPerUnit, recipeName: n.nazwa, packagingName: l.packagingName }
     })
     const { recipeHeader, lines } = buildCartonLabelContent(items)
@@ -93,11 +89,7 @@ export function zbudujKartki(order: Order, numery: number[], klientNa: (n: strin
     }
     const items = p.items.map(it => {
       const l = linie.get(it.lineId)
-      const k = { id: order.client.id, name: order.client.name }
-      // Własna nazwa wyrobu to cała nazwa — rodzaju już nie doklejamy.
-      const wlasna = recepturaNa(k, kluczWyrobu(l?.productTypeId, l?.recipeId), '')
-      const n = nazwaNaKartce(!wlasna && l?.product && l.product !== '—' ? rodzajNa(l.product) : '',
-        wlasna || recepturaNa(k, l?.recipeId, l?.recipe ?? ''), opcje)
+      const u = nazwyPozycji(order.client, { ...l, rodzaj: l?.product, receptura: l?.recipe }, recepturaNa, rodzajNa), n = nazwaNaKartce(u.rodzaj, u.receptura, opcje)
       return { qty: it.qty, kgPerUnit: Number(l?.kgPerUnit ?? 0), recipeName: n.nazwa, packagingName: l?.packaging ?? '', rodzaj: n.rodzaj, receptura: n.receptura }
     })
     const { recipeHeader, lines } = buildCartonLabelContent(items)

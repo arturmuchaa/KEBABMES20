@@ -3,6 +3,7 @@
  * (receptura / rodzaj / oba), zamiany wpisane przy druku i układ długiej nazwy.
  */
 import { zlozNazweWyrobu } from '@/features/wz/nazwaWyrobu'
+import { kluczWyrobu } from '@/lib/kluczWyrobu'
 
 /** Co stoi na kartce obok liczb: sama receptura (jak dotąd), sam rodzaj albo rodzaj z recepturą. */
 export type TrybNazwy = 'recipe' | 'type' | 'type_recipe'
@@ -19,6 +20,31 @@ export interface OpcjeKartki {
   /** Rodzaj pod nazwą z dokumentów („KEBAB MIX” zamiast „KEBAB MIX 95/5”). */
   rodzajNa?: (productTypeName: string) => string
   zamiany?: Zamiany
+}
+
+type RecepturaNa = (c: { id?: string; name?: string }, recipeId: string | undefined, fallback: string) => string
+
+/**
+ * Pełna nazwa z cennika klienta („KEBAB UDO KIRMIZI”) rozdzielona na rodzaj i recepturę, żeby wybór
+ * przy druku działał (ZAGROS 02.01.2027: wybrana receptura, drukował się też rodzaj). Nazwa, której
+ * nie da się rozdzielić, zostaje w całości. `receptury`: najpierw nazwa u klienta, potem z kartoteki.
+ */
+export function rozdzielNazwe(wlasna: string, rodzaj: string, receptury: string[]): { rodzaj: string; receptura: string } {
+  const w = wlasna.trim(), W = w.toUpperCase(), r = rodzaj.trim()
+  if (!w) return { rodzaj: r, receptura: receptury[0] ?? '' }
+  if (W === r.toUpperCase()) return { rodzaj: '', receptura: w }
+  const koniec = receptury.map(x => x.trim()).filter(x => x && W.endsWith(` ${x.toUpperCase()}`)).sort((a, b) => b.length - a.length)[0]
+  if (koniec) return { rodzaj: w.slice(0, -koniec.length).trim(), receptura: w.slice(-koniec.length) }
+  if (r && W.startsWith(`${r.toUpperCase()} `)) return { rodzaj: w.slice(0, r.length), receptura: w.slice(r.length).trim() }
+  return { rodzaj: '', receptura: w }
+}
+
+/** Rodzaj i receptura pozycji tak, jak nazywa je ten klient. */
+export function nazwyPozycji(klient: { id?: string; name?: string }, l: { productTypeId?: string | null; recipeId?: string | null; rodzaj?: string | null; receptura?: string | null },
+  recepturaNa: RecepturaNa, rodzajNa: (n: string) => string = n => n) {
+  const zKartoteki = l.receptura ?? ''
+  return rozdzielNazwe(recepturaNa(klient, kluczWyrobu(l.productTypeId, l.recipeId), ''), l.rodzaj && l.rodzaj !== '—' ? rodzajNa(l.rodzaj) : '',
+    [recepturaNa(klient, l.recipeId ?? undefined, zKartoteki), zKartoteki])
 }
 
 /** Od tylu znaków nazwa „rodzaj receptura” idzie w dwóch liniach (krótka mieści się większym pismem w jednej). */

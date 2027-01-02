@@ -59,6 +59,9 @@ describe('kartony magazynowe — model', () => {
     const m = kartkaKartonu(MIESZANY, nazwy.klient, nazwy.receptura, { tryb: 'type_recipe', rodzajNa: () => 'KEBAB UDO' })
     expect(m.clientName).toBe('')
     expect(m.totalKg).toBe(600)
+    // Pełna nazwa z cennika klienta: wybór „Receptura” dalej drukuje samą recepturę.
+    const pelna = (k: any, r: string | undefined, fb: string) => (r?.includes('|') ? 'KEBAB UDO ' + nazwy.receptura(k, r.split('|')[1], JEDNORODNY.lines[0].recipeName) : nazwy.receptura(k, r, fb))
+    expect(kartkaKartonu(JEDNORODNY, nazwy.klient, pelna).recipeHeader).toBe(kartkaKartonu(JEDNORODNY, nazwy.klient, nazwy.receptura).recipeHeader)
     expect(kartkaKartonu(JEDNORODNY, nazwy.klient, nazwy.receptura, { nazwa: ' POLAT GRAZ ' }).clientName).toBe('POLAT GRAZ')
   })
   it('nowy karton: puste pozycje nie blokują, błędy per pole; DTO z nazwami z kartotek, bez klienta = pusty klient', () => {

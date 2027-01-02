@@ -6,14 +6,13 @@
  * Kartka kartonu = ten sam wydruk co kartka palety, w stopce „MAGAZYN”,
  * kod `SCARTON|<id>` (StockCartonLabelPage).
  */
-import { kluczWyrobu } from '@/lib/kluczWyrobu'
 import type { OrphanPallet, StockCarton, StockCartonCreateDto } from '@/lib/api'
 import { formatCartonNo } from '@/lib/unitLocation'
 import { zlozNazweWyrobu } from '@/features/wz/nazwaWyrobu'
 import { buildCartonLabelContent, cartonLabelTotalKg } from '@/features/labels/cartonLabelLines'
 import { num } from '@/features/orders/order-entry/model'
 import type { Kartka } from '../../orders/druk/KartkiPalet'
-import { naglowekWLiniach, nazwaNaKartce, type OpcjeKartki } from '../../orders/druk/nazwaKartki'
+import { naglowekWLiniach, nazwaNaKartce, nazwyPozycji, type OpcjeKartki } from '../../orders/druk/nazwaKartki'
 
 export const qrKartonu = (id: string) => `SCARTON|${id}`
 export const nrKartonu = (c: Pick<StockCarton, 'cartonNo'>) => formatCartonNo(c.cartonNo) || '—'
@@ -62,8 +61,7 @@ export function kartkaKartonu(c: StockCarton, klientNa: (n: string) => string,
   opcje: OpcjeKartki = {}): Kartka {
   const items = c.lines.length
     ? c.lines.map(l => {
-      const n = nazwaNaKartce(l.productTypeName && !wlasnaNazwaWyrobu(c, l, recepturaNa) ? (opcje.rodzajNa ?? (x => x))(l.productTypeName) : '',
-        recepturaKartonu(c, l, recepturaNa), opcje)
+      const u = nazwyKartonu(c, l, recepturaNa, opcje.rodzajNa), n = nazwaNaKartce(u.rodzaj, u.receptura, opcje)
       return { qty: l.targetQty, kgPerUnit: l.kgPerUnit, packagingName: l.packagingName, recipeName: n.nazwa, rodzaj: n.rodzaj, receptura: n.receptura }
     })
     // Karton bez rozpisanych pozycji nie niesie id receptury — zostaje nazwa z receptury.
@@ -79,14 +77,10 @@ export function kartkaKartonu(c: StockCarton, klientNa: (n: string) => string,
   }
 }
 
-const recepturaKartonu = (c: StockCarton, l: StockCarton['lines'][number],
-  recepturaNa: (k: { id?: string; name?: string }, recipeId: string | undefined, fallback: string) => string) =>
-  wlasnaNazwaWyrobu(c, l, recepturaNa) || (c.clientName ? recepturaNa({ id: c.clientId, name: c.clientName }, l.recipeId, l.recipeName) : l.recipeName)
-
-/** Cała nazwa wyrobu wpisana u klienta — wtedy rodzaju już nie doklejamy. */
-const wlasnaNazwaWyrobu = (c: StockCarton, l: StockCarton['lines'][number],
-  recepturaNa: (k: { id?: string; name?: string }, recipeId: string | undefined, fallback: string) => string) =>
-  (c.clientName ? recepturaNa({ id: c.clientId, name: c.clientName }, kluczWyrobu(l.productTypeId, l.recipeId), '') : '')
+/** Karton bez klienta nie ma czyich nazw użyć, więc zostają nazwy z kartoteki. */
+const nazwyKartonu = (c: StockCarton, l: StockCarton['lines'][number],
+  recepturaNa: (k: { id?: string; name?: string }, recipeId: string | undefined, fallback: string) => string, rodzajNa?: (n: string) => string) =>
+  nazwyPozycji({ id: c.clientId, name: c.clientName }, { ...l, rodzaj: l.productTypeName, receptura: l.recipeName }, c.clientName ? recepturaNa : (_k, _r, fb) => fb, rodzajNa)
 
 /** Rodzaje i receptury kartonu (przed zamianą) — do pól zamiany przy druku. */
 export function wyrobyKartonu(c: StockCarton,
@@ -94,9 +88,9 @@ export function wyrobyKartonu(c: StockCarton,
   rodzajNa: (n: string) => string = n => n) {
   const rodzaje = new Set<string>(), receptury = new Set<string>()
   for (const l of c.lines) {
-    if (l.productTypeName && !wlasnaNazwaWyrobu(c, l, recepturaNa)) rodzaje.add(rodzajNa(l.productTypeName))
-    const r = recepturaKartonu(c, l, recepturaNa)
-    if (r) receptury.add(r)
+    const n = nazwyKartonu(c, l, recepturaNa, rodzajNa)
+    if (n.rodzaj) rodzaje.add(n.rodzaj)
+    if (n.receptura) receptury.add(n.receptura)
   }
   if (!c.lines.length && c.recipeName) receptury.add(c.recipeName)
   return { rodzaje: [...rodzaje].sort(), receptury: [...receptury].sort() }
