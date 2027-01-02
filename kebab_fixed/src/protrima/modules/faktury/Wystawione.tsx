@@ -10,6 +10,7 @@ import { SzkieletWierszy } from '../../ui/Szkielet'
 import { OdlaczDialog, PdfPonownie, PostepFaktury, SprawdzDialog, komunikat, kwota } from '../wysylki/FakturaSubiekt'
 import { ZalozTowaryDialog } from '../wysylki/ZalozTowary'
 import { nazwaPliku } from '../wysylki/kurs'
+import { PodgladFaktury } from './PodgladFaktury'
 
 const data = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.')
 const STAN: Record<StatusFaktury, [string, string]> = { czeka: ['info', 'Czeka na Subiekta'], w_toku: ['info', 'Subiekt wystawia'], wystawiona: ['ok', 'Wystawiona'], blad: ['crit', 'Nie powstała'],
@@ -60,7 +61,7 @@ function Panel({ f, polaczony, kolejka, odswiez, onClose }: { f: WystawionaFaktu
         {(f.status === 'czeka' || f.status === 'w_toku') && <PostepFaktury key={f.status} wToku={f.status === 'w_toku'} kolejka={f.status === 'czeka' && kolejka} onWycofaj={() => void rob(() => fakturySubiektApi.anuluj(f.id), 'Nie wycofano faktury')} />}
         {f.error && <div className={`note ${f.status === 'blad' ? 'crit' : 'warn'}`} role="alert"><FlagIcon level={f.status === 'blad' ? 'crit' : 'warn'} size={15} /><div>{f.status === 'blad' && <b>Faktura nie powstała. </b>}{f.error}</div></div>}
         <div className="row-wrap">
-          {f.hasPdf && <button className="btn primary" disabled={busy} onClick={() => void rob(() => drukujPdfZSerwera({ url: fakturySubiektApi.pdfUrl(f.id), nazwa: nazwaPliku(f.clientName, 'FAKTURA', f.invoiceNo), rodzaj: 'faktura', dokumentId: f.id }), 'Nie otwarto faktury')}><Printer size={15} />Podgląd i druk</button>}
+          {f.hasPdf && <button className="btn primary" disabled={busy} onClick={() => void rob(() => drukujPdfZSerwera({ url: fakturySubiektApi.pdfUrl(f.id), nazwa: nazwaPliku(f.clientName, 'FAKTURA', f.invoiceNo), rodzaj: 'faktura', dokumentId: f.id }), 'Nie otwarto faktury')}><Printer size={15} />Drukuj / PDF</button>}
           {f.status === 'wystawiona' && f.zrodlo !== 'reczna' && <PdfPonownie faktura={f} faktury={{ odswiez }} />}
           {f.status === 'do_sprawdzenia' && <button className="btn primary" onClick={() => setOkno('sprawdz')}>Sprawdź fakturę w Subiekcie…</button>}
           {zbiorcza && f.status === 'blad' && (brakuje
@@ -71,7 +72,10 @@ function Panel({ f, polaczony, kolejka, odswiez, onClose }: { f: WystawionaFaktu
         </div>
         {f.zrodlo === 'reczna' && <p className="muted">Numer wpisany w Rozrachunkach. Wydruk jest w Subiekcie.</p>}
         {f.zrodlo === 'kurs' && f.status !== 'wystawiona' && <p className="muted">Ta faktura jest z papierów kursu, tam można ją wystawić ponownie.</p>}
-      </div></div>
+      </div>
+        {/* Po „Pobierz PDF ponownie” klucz się zmienia i podgląd bierze nowy plik. */}
+        {f.hasPdf && <PodgladFaktury key={String(f.pdfCzeka)} id={f.id} numer={f.invoiceNo} />}
+      </div>
       {okno === 'sprawdz' && <SprawdzDialog f={f} onClose={zamknij} />}
       {okno === 'zaloz' && <ZalozTowaryDialog f={f} celKg={f.celKg} onClose={zamknij} />}
       {okno === 'odlacz' && <OdlaczDialog f={f} onOdlaczona={zamknij} onClose={zamknij} />}

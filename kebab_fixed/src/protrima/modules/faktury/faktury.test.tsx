@@ -5,8 +5,10 @@ import type { DostawaDoFaktury, KlientDoFaktury } from '@/lib/api'
 import { AppCtx } from '../../shell/context'
 
 const api = vi.hoisted(() => ({ dostawy: vi.fn(), wystawione: vi.fn(), stan: vi.fn(), dostawyPropozycja: vi.fn(), zlecDostawy: vi.fn(), ponow: vi.fn(), anuluj: vi.fn(), odlacz: vi.fn() }))
+const pdf = vi.hoisted(() => ({ blob: vi.fn(), strony: vi.fn() }))
 const app = vi.hoisted(() => ({ toast: vi.fn(), gotoOrders: vi.fn(), openKurs: vi.fn() }))
-vi.mock('@/lib/api', async o => ({ ...(await o() as object), fakturySubiektApi: api }))
+vi.mock('@/lib/api', async o => ({ ...(await o() as object), fakturySubiektApi: { ...api, pdfUrl: (id: string) => `/fv/${id}` }, fetchBlob: pdf.blob, blobToBase64: async () => 'JVBERg==' }))
+vi.mock('@/lib/druk/podglad', () => ({ stronyPodgladu: pdf.strony }))
 vi.mock('@/lib/live', async () => { const { fakeLive } = await import('@/lib/liveFake'); return { live: fakeLive() } })
 import { FakturyModule } from './FakturyModule'
 import { ilosc, podzialZDostaw, rozneMiesiace, wiersze, zostaje } from './model'
@@ -19,6 +21,7 @@ const cena = { v: 17 as number | null }
 
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset()); Object.values(app).forEach(f => f.mockReset()); cena.v = 17
+  pdf.blob.mockReset().mockResolvedValue(new Blob(['%PDF'])); pdf.strony.mockReset().mockImplementation(async (_b: string, na: any) => { na(0, { src: 'data:,1', szer: 595, wys: 842 }, 2); na(1, { src: 'data:,2', szer: 595, wys: 842 }, 2); return 2 })
   api.dostawy.mockResolvedValue([K([D(1), D(2), D(3)])]); api.wystawione.mockResolvedValue([]); api.stan.mockResolvedValue({ wlaczone: true, skonfigurowany: true, polaczony: true, podmiot: '', ostatnio: null })
   api.dostawyPropozycja.mockImplementation(async (ids: string[], f: any[]) => f.map(x => { const kg = x.ilosci.reduce((s: number, i: any) => s + i.ilosc * i.kg_per_unit, 0)
     return { clientId: x.client_id, clientName: '', currency: 'PLN', wdt: false, powod: '', terminDni: 7, kg, blad: '', wm: ids.map(o => `WM/${o.slice(1)}/01/27`), dataDostawy: `2027-01-0${ids[ids.length - 1].slice(1)}`, lines: [{ productTypeId: 'pt', recipeId: 'r', name: 'UDO WROCŁAW', invoiceName: 'Kebab z kurczaka', kg, price: cena.v }] } }))
@@ -98,5 +101,25 @@ describe('Faktury: wystawione', () => {
     expect(t.queryByText('FS 7/01/2027')).toBeNull(); fireEvent.click(t.getByText('BETA'))
     fireEvent.click(screen.getByRole('button', { name: 'Wystaw ponownie' }))
     await waitFor(() => expect(api.ponow).toHaveBeenCalledWith('f2'))
+  })
+  it('wybrana faktura od razu pokazuje swój wydruk; bez PDF nic nie pobiera', async () => {
+    api.wystawione.mockResolvedValue([F({}), F({ id: 'f2', invoiceNo: 'FS 8/01/2027', hasPdf: false })])
+    ekran()
+    fireEvent.click(await screen.findByRole('tab', { name: /Wystawione/ }))
+    fireEvent.click(await screen.findByText('FS 8/01/2027'))
+    expect(screen.queryByLabelText('Wydruk faktury FS 8/01/2027')).toBeNull()
+    fireEvent.click(screen.getByText('FS 7/01/2027'))
+    const w = within(await screen.findByLabelText('Wydruk faktury FS 7/01/2027'))
+    expect(await w.findByAltText('Strona 2')).toBeTruthy(); expect(w.getAllByRole('img')).toHaveLength(2)
+    expect(pdf.blob.mock.calls).toEqual([['/fv/f1']])
+  })
+  it('gdy wydruku nie da się pokazać, mówi dlaczego i pozwala spróbować jeszcze raz', async () => {
+    api.wystawione.mockResolvedValue([F({})]); pdf.blob.mockRejectedValueOnce(new Error('Brak połączenia'))
+    ekran()
+    fireEvent.click(await screen.findByRole('tab', { name: /Wystawione/ }))
+    fireEvent.click(await screen.findByText('FS 7/01/2027'))
+    expect(await screen.findByText(/Brak połączenia/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+    expect(await screen.findByAltText('Strona 1')).toBeTruthy()
   })
 })

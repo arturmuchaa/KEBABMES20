@@ -1501,6 +1501,9 @@ button.pm-partie:hover { background: var(--row-hover, var(--surface-alt)); box-s
 .dk-podglad-wrap { display: flex; flex-direction: column; min-height: 0; padding: 0; }
 .dk-podglad-skala { flex: 1; overflow: auto; padding: 12px; background: var(--surface-sunk, var(--surface-alt)); }
 .dk-kartka { margin: 0 auto; overflow: hidden; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .18); }
+.fk-wydruk { border-top: 1px solid var(--line-soft); }
+.fk-wydruk img { display: block; width: 100%; }
+.fk-wydruk img + img { margin-top: 12px; }
 .dk-podglad { border: 0; background: #fff; display: block; }
 .dk-podglad-ladowanie { padding: 24px 16px; }
 .dk-podglad-blad { margin: 16px; }
