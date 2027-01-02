@@ -102,3 +102,44 @@ def test_ujemne_400(db):
     with pytest.raises(HTTPException) as e:
         inw.wpisz(s['id'], _wiersz(s, 'mieso')['id'], -1)
     assert e.value.status_code == 400
+
+
+def _przyprawy(db):
+    stany()
+    execute("INSERT INTO ingredients(id, name, unit, active, is_unlimited) VALUES ('ing2','ALFA MIX','kg',true,false), ('ing3','SKROBIA','kg',true,false), "
+            "('ing4','Woda','L',true,true), ('ing5','WYCOFANA','kg',false,false), ('ing6','KARTON','szt',true,false)")
+    # Partia sprzed 09.2026: bez zapisanej nazwy. Skrobia zużyta do zera.
+    execute("INSERT INTO ingredient_stock(id, ingredient_id, ingredient_name, qty_available, qty_initial) "
+            "VALUES ('is2','ing2',NULL,40,50), ('is3','ing3',NULL,0,25), ('is5','ing5',NULL,0,5)")
+    return inw.utworz_spis('2027-01-02', 'Jan T.')
+
+
+def test_przyprawy_maja_nazwe_z_kartoteki_i_sa_tez_te_ze_stanem_zero(db):
+    p = _sekcja(_przyprawy(db), 'przyprawy')
+    assert [(w['nazwa'], w['stanSystemu'], w['ref']) for w in p] == [
+        ('ALFA MIX', 40, {'ingredientId': 'ing2'}), ('SKROBIA', 0, {'ingredientId': 'ing3'}), ('Sól', 5, {'ingredientId': 'ing1'})]
+
+
+def test_przyprawa_ze_stanem_zero_po_policzeniu_wraca_na_stan(db):
+    s = _przyprawy(db)
+    for w in s['wiersze']:
+        inw.wpisz(s['id'], w['id'], 12 if w['nazwa'] == 'SKROBIA' else w['stanSystemu'])
+    assert next(x for x in inw.roznice(s['id'])['sekcje'] if x['sekcja'] == 'przyprawy')['roznicaSuma'] == 12
+    assert inw.zatwierdz(s['id'], 'Biuro')['nowychPartii'] == 1
+    from app.db import query_one
+    r = query_one("SELECT ingredient_name, qty_available FROM ingredient_stock WHERE ingredient_id='ing3' AND qty_available > 0")
+    assert (r['ingredient_name'], float(r['qty_available'])) == ('SKROBIA', 12)
+
+
+def test_dopisana_przyprawa_laczy_sie_z_kartoteka_po_nazwie(db):
+    s = _przyprawy(db)
+    assert inw.dopisz(s['id'], 'przyprawy', ' skrobia ', 3, 'kg', {})['ref'] == {'ingredientId': 'ing3'}
+    assert inw.dopisz(s['id'], 'przyprawy', 'NIEZNANA', 3, 'kg', {})['ref'] == {}
+
+
+def test_uboczne_po_polsku(db):
+    execute("INSERT INTO byproduct_lots(id, kind, kg, status) VALUES ('u1','bones',3,'open'), ('u2','backs',4,'open'), ('u3','other',5,'open')")
+    s = inw.utworz_spis('2027-01-02', 'Jan T.')
+    assert sorted((w['nazwa'], w['ref']['kind']) for w in _sekcja(s, 'uboczne')) == [
+        ('Grzbiety', 'backs'), ('Inne (skóra/tłuszcz/ubytek)', 'other'), ('Kości', 'bones')]
+    assert inw.dopisz(s['id'], 'uboczne', 'kości', 3, 'kg', {})['ref'] == {'kind': 'bones'}

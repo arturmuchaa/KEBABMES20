@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 
 from app.db import cx_execute, cx_query_all, cx_query_one, query_all, query_one, transaction
+from app.services.byproducts_service import KIND_LABELS
 from app.utils.ids import cuid
 
 SEKCJE = ('surowiec', 'mieso', 'przyprawione', 'uboczne', 'przyprawy', 'opakowania', 'wyrob')
@@ -47,7 +48,7 @@ def _pozycje_cx(conn) -> List[Dict[str, Any]]:
 
     def dodaj(sekcja, rows, ref_typ, ref_id, nazwa, partia, data, jedn, stan, ref=lambda r: {}):
         for r in rows:
-            out.append({'sekcja': sekcja, 'ref_typ': ref_typ, 'ref_id': ref_id(r), 'nazwa': nazwa(r) or '',
+            out.append({'sekcja': sekcja, 'ref_typ': ref_typ(r) if callable(ref_typ) else ref_typ, 'ref_id': ref_id(r), 'nazwa': nazwa(r) or '',
                         'partia': partia(r) or '', 'data': data(r), 'jednostka': jedn(r) or 'kg',
                         'stan': float(stan(r) or 0), 'ref': {k: v for k, v in ref(r).items() if v}})
 
@@ -67,13 +68,23 @@ def _pozycje_cx(conn) -> List[Dict[str, Any]]:
           lambda r: 'kg', lambda r: r['kg_available'], lambda r: {'recipeId': r['recipe_id']})
     dodaj('uboczne', cx_query_all(conn, """SELECT kind, SUM(kg) AS kg FROM byproduct_lots WHERE status='open'
             GROUP BY kind HAVING SUM(kg) > %s ORDER BY kind""", (EPS,)),
-          'byproduct_kind', lambda r: r['kind'], lambda r: r['kind'], lambda r: '', lambda r: None,
+          'byproduct_kind', lambda r: r['kind'], lambda r: KIND_LABELS.get(r['kind'], r['kind']), lambda r: '', lambda r: None,
           lambda r: 'kg', lambda r: r['kg'], lambda r: {'kind': r['kind']})
-    dodaj('przyprawy', cx_query_all(conn, """SELECT s.id, s.batch_no, s.ingredient_id, s.ingredient_name, s.received_date, s.expiry_date,
-                   s.qty_available, i.unit FROM ingredient_stock s LEFT JOIN ingredients i ON i.id = s.ingredient_id
-            WHERE s.qty_available > %s ORDER BY s.ingredient_name, s.received_date NULLS LAST""", (EPS,)),
-          'ingredient', lambda r: r['id'], lambda r: r['ingredient_name'], lambda r: r['batch_no'],
-          lambda r: r['expiry_date'] or r['received_date'], lambda r: r['unit'] or 'kg', lambda r: r['qty_available'],
+    # Nazwa z kartoteki, gdy partia jej nie ma (partie sprzed 09.2026 zapisywały się bez nazwy).
+    # Przyprawa zużyta w programie do zera też jest na liście: na półce zwykle coś jeszcze stoi.
+    dodaj('przyprawy', cx_query_all(conn, """SELECT s.id, 'ingredient' AS typ, s.batch_no, s.ingredient_id,
+                   COALESCE(NULLIF(btrim(s.ingredient_name),''), i.name) AS nazwa,
+                   COALESCE(s.expiry_date, s.received_date) AS data, s.received_date, s.qty_available, i.unit
+              FROM ingredient_stock s LEFT JOIN ingredients i ON i.id = s.ingredient_id WHERE s.qty_available > %(e)s
+            UNION ALL
+            SELECT NULL, 'nowy', '', i.id, i.name, NULL, NULL, 0, i.unit FROM ingredients i
+             WHERE COALESCE(i.active, true) AND NOT COALESCE(i.is_unlimited, false)
+               AND NOT EXISTS (SELECT 1 FROM ingredient_stock s WHERE s.ingredient_id = i.id AND s.qty_available > %(e)s)
+               AND (EXISTS (SELECT 1 FROM ingredient_stock s WHERE s.ingredient_id = i.id)
+                    OR EXISTS (SELECT 1 FROM recipe_ingredients r WHERE r.ingredient_id = i.id))
+            ORDER BY nazwa, received_date NULLS LAST""", {'e': EPS}),
+          lambda r: r['typ'], lambda r: r['id'], lambda r: r['nazwa'], lambda r: r['batch_no'],
+          lambda r: r['data'], lambda r: r['unit'] or 'kg', lambda r: r['qty_available'],
           lambda r: {'ingredientId': r['ingredient_id']})
     dodaj('opakowania', cx_query_all(conn, """SELECT id, code, name, type, unit, expiry_date, kg_available FROM packaging
             WHERE kg_available > %s ORDER BY type, name, created_at""", (EPS,)),
@@ -188,6 +199,13 @@ def dopisz(spis_id: str, sekcja: str, nazwa: str, ilosc: float, jednostka: str, 
         raise HTTPException(400, 'Podaj nazwę pozycji')
     with transaction() as conn:
         _szkic_cx(conn, spis_id)
+        # Bez powiązania z kartoteką mieszanie nie zdjęłoby przyprawy ze stanu.
+        if sekcja == 'przyprawy' and not (ref or {}).get('ingredientId'):
+            i = cx_query_one(conn, "SELECT id FROM ingredients WHERE lower(btrim(name)) = lower(%s) ORDER BY active DESC LIMIT 1", (nazwa.strip(),))
+            ref = {**(ref or {}), 'ingredientId': i['id']} if i else ref
+        if sekcja == 'uboczne' and not (ref or {}).get('kind'):
+            k = next((k for k, v in KIND_LABELS.items() if v.lower() == nazwa.strip().lower()), None)
+            ref = {**(ref or {}), 'kind': k} if k else ref
         n = cx_query_one(conn, "SELECT COALESCE(MAX(lp),0) AS m FROM inwentaryzacja_wiersze WHERE spis_id=%s AND sekcja=%s",
                          (spis_id, sekcja))['m']
         r = cx_query_one(conn, """INSERT INTO inwentaryzacja_wiersze
@@ -398,7 +416,7 @@ def zatwierdz(spis_id: str, kto: str) -> Dict[str, Any]:
             raise HTTPException(400, f"Nie wpisano wszystkich pozycji ({len(puste)}): {opis}{reszta}")
         for w in rows:
             t = w['ref_typ']
-            if w['dopisany']:
+            if w['dopisany'] or t == 'nowy':
                 nowych += 1 if (_dopisany_cx(conn, w, spis) and w['sekcja'] != 'uboczne') else 0
             elif t in _TABELE:
                 korekt += 1 if _ustaw_partie_cx(conn, w, spis) else 0
