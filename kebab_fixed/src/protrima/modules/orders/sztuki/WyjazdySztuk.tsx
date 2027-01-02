@@ -23,16 +23,15 @@ export function WyjazdySztuk({ lista, blad, sel, onSel, odswiez }: { lista: Wyja
   return (
     <div className={`workarea${wybrany ? ' side' : ''}`}>
       <div className="list-pane" style={{ flex: '1 1 55%' }}><div className="tbl-wrap"><table className="tbl ws-lista" aria-label="Wyjazdy sztuk">
-        <thead><tr><th>Wyjazd</th><th>Klient</th><th>Stan</th><th>Co jedzie</th><th className="num">Razem</th><th className="hide-m">Auto</th><th className="hide-m">Dokumenty</th></tr></thead>
+        <thead><tr><th>Wyjazd</th><th>Klient</th><th>Co jedzie</th><th className="num">Razem</th><th className="hide-m">Auto</th><th className="hide-m">Dokumenty</th></tr></thead>
         <tbody>
-          {!lista && !blad && <SzkieletWierszy kolumny={7} />}
-          {!lista && blad && <tr><td colSpan={7}><Pusto ikona={<Truck size={20} />} tytul="Nie udało się pobrać wyjazdów">{blad}</Pusto></td></tr>}
-          {lista?.length === 0 && <tr><td colSpan={7}><Pusto ikona={<Truck size={20} />} tytul="Nie ma jeszcze wyjazdów sztuk" akcja={<button className="btn sm primary" onClick={() => app.wyjazdSztuk()}><Plus size={14} />Nowy wyjazd sztuk</button>}>
+          {!lista && !blad && <SzkieletWierszy kolumny={6} />}
+          {!lista && blad && <tr><td colSpan={6}><Pusto ikona={<Truck size={20} />} tytul="Nie udało się pobrać wyjazdów">{blad}</Pusto></td></tr>}
+          {lista?.length === 0 && <tr><td colSpan={6}><Pusto ikona={<Truck size={20} />} tytul="Nie ma jeszcze wyjazdów sztuk" akcja={<button className="btn sm primary" onClick={() => app.wyjazdSztuk()}><Plus size={14} />Nowy wyjazd sztuk</button>}>
             Małe dostawy ze stanu: magazyn dostaje dzwonek, a po załadunku powstaje WM i HDI.</Pusto></td></tr>}
           {lista?.map((w, i) => { const s = stanWyjazdu(w); return (
             <tr key={w.id} className={`row${i % 2 ? ' zebra' : ''}${w.id === sel ? ' sel' : ''}`} aria-selected={w.id === sel} onClick={() => onSel(w.id)} onDoubleClick={() => { if (w.status === 'szkic' || w.status === 'wyslany') app.wyjazdSztuk(w.id) }}>
-              <td className="tnum">{dzien(w.data)}</td><td className="strong">{w.klient}</td>
-              <td><span className={`tag ${s.ton}`}>{s.opis}</span></td>
+              <td className="tnum">{dzien(w.data)}</td><td className="ws-kto"><b>{w.klient}</b><span className={`tag ${s.ton}`}>{s.opis}</span></td>
               <td><Zawartosc pozycje={zawartosc(w)} /></td><td className="num"><b>{w.szt} szt.</b><div className="sub">{kg(w.kg)}</div></td><td className="hide-m">{w.plate}</td>
               <td className="hide-m">{w.dokumenty && <>{w.dokumenty.wm}{w.dokumenty.hdi && <div>HDI {w.dokumenty.hdi}</div>}</>}{w.faktury?.map(f => <div key={f}>{f === 'w trakcie' ? 'faktura w trakcie' : f}</div>)}</td>
             </tr>) })}

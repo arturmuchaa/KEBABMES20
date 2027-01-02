@@ -2200,7 +2200,12 @@ button.pm-wiersz:hover { background: var(--surface-alt); }
 .ws-zaw b { text-align: right; }
 .ws-lista td { white-space: normal !important; height: auto !important; padding-top: 9px; padding-bottom: 9px; vertical-align: top; }
 .ws-lista td:first-child, .ws-lista td.num { white-space: nowrap !important; }
+.ws-kto b { display: block; margin-bottom: 4px; }
 .ws-pop { flex-shrink: 0; }
+/* Te same kolumny w każdej tabeli okna: „Było” i „Pojechało” stoją jedno pod drugim. */
+.ws-pop .tbl { table-layout: fixed; }
+.ws-pop .tbl th:last-child { width: 200px; }
+.ws-pop .tbl th:nth-last-child(2) { width: 90px; }
 .ws-pop-h { display: flex; align-items: baseline; gap: 10px; padding: 11px 14px; }
 .ws-pop-h > b, .ws-pop-h > .field { margin-left: auto; }
 .ws-pop-h > .field { width: 220px; }
